@@ -4,7 +4,10 @@ on:
   push:
     branches: [main]
     paths: ['.github/workflows/m2-market-qualified-release.yml']
-permissions: {contents: read, actions: read}
+permissions: {contents: read}
+concurrency:
+  group: m2-market-qualified-release
+  cancel-in-progress: false
 jobs:
   release:
     if: github.repository == 'masterxfix/MOSA-2' && github.ref == 'refs/heads/main'
@@ -22,29 +25,15 @@ jobs:
           tools: none
       - name: Check stock and ETF behavior and shared reader before deployment
         run: |
+          python3 scripts/build_pages.py --check
+          node tests/isin_automation_browser_check.cjs
+          node tests/isin_details_browser_check.cjs
+          node tests/isin_refresh_browser_check.cjs
           php tests/test_market_publications.php
           php tests/test_market_tick_sources.php
           php tests/test_schema7_additive_market.php
           php tests/test_m2_market_round_robin.php
           PYTHONPATH=.:tests python3 -B -m unittest -q test_market_collector_v1 test_mifir_files test_quote_selection test_market_current test_current_web test_observation_read test_market_view
-      - name: Wait for the previous activation and select its verified final state
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          for n in $(seq 1 32); do
-            result=$(gh api repos/masterxfix/MOSA-2/actions/runs/46844947293 --jq '.conclusion // "pending"')
-            [ "$result" = pending ] || break
-            sleep 30
-          done
-          case "$result" in
-            success) previous=c229ce7d1b625b0342f95727693714c969fa7549 ;;
-            failure) previous=25e562fc1c0e8d1728f9dd06615805c19b8d2362 ;;
-            *) exit 1 ;;
-          esac
-          echo "M2_PREVIOUS_RELEASE=$previous" >> "$GITHUB_ENV"
-          echo "M2_WEB_BASE=$previous" >> "$GITHUB_ENV"
-          echo "M2_WEB_SOURCE_BLOB=$(git rev-parse "$previous:api/market_sources.php")" >> "$GITHUB_ENV"
       - name: Activate qualified release and verify automatic writes on Dogado
         env:
           MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}

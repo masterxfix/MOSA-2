@@ -12,6 +12,15 @@ $dir=sys_get_temp_dir().'/m2-rotation-'.bin2hex(random_bytes(8));
 if(!mkdir($dir,0700))throw new RuntimeException('test_dir_creation');
 $files=[];
 try{
+    $large=array_fill_keys(array_map(static fn($n)=>sprintf('asset%03d',$n),range(1,100)),[]);
+    $batchFile=$dir.'/large.txt';$files[]=$batchFile;
+    $all=[];
+    for($i=0;$i<5;$i++)$all+=iterator_to_array(\Mosa2\MosaMarket\scheduledAssets($large,$batchFile,static fn()=>100.0));
+    if(array_keys($all)!==array_keys($large))throw new RuntimeException('100 assets in five unconstrained ticks');
+    $slow=0;
+    $limited=iterator_to_array(\Mosa2\MosaMarket\scheduledAssets($large,$batchFile,static function()use(&$slow){return $slow++*31.;}));
+    assertBatch(['asset001'],$limited,'time budget');
+    assertBatch(['asset002'],dueRoundRobin($large,$batchFile,1),'resume after slow tick');
     $four=array_fill_keys(['A','B','C','D'],['asset_class'=>'equity']);
     $file=$dir.'/round-robin-four.txt';$files[]=$file;
     // A completed run can make the following cron minute skip the DB lock.

@@ -72,7 +72,7 @@ function catalog():array {
         'gettex_delayed'=>[
             'name'=>'gettex (Börse München)','venue'=>'gettex',
             'url'=>'https://www.gettex.de/handel/delayed-data/',
-            'requests'=>[],'scheduled'=>false,'status'=>'candidate',
+            'requests'=>[],'scheduled'=>false,'status'=>'on_demand',
             'data_role'=>'delayed_market_data',
         ],
         'openfigi'=>[

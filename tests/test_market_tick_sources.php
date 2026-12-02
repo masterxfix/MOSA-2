@@ -20,7 +20,7 @@ sameValue('excluded',$all['eodhd']['status']??null,'EODHD marked excluded');$n++
 sameValue(null,providerOf('twelve_data_quote'),'Twelve Data request key excluded');$n++;
 sameValue(null,providerOf('eodhd_delayed'),'EODHD delayed request key excluded');$n++;
 foreach(['london_stock_exchange_delayed',
-         'gettex_delayed','openfigi'] as $candidate){
+         'openfigi'] as $candidate){
     sameValue('candidate',$all[$candidate]['status']??null,'candidate source status '.$candidate);$n++;
     sameValue(false,$all[$candidate]['scheduled']??null,'candidate never scheduled '.$candidate);$n++;
     sameValue([],$all[$candidate]['requests']??null,'candidate has no HTTP endpoints '.$candidate);$n++;
@@ -31,6 +31,7 @@ sameValue(false,\Mosa2\MarketSources\allowed(['request_key'=>'twelve_data_quote'
     'url'=>'https://api.twelvedata.com/quote?isin=SE0000115446'],'SE0000115446'),'Twelve Data URL rejected');$n++;
 sameValue(false,\Mosa2\MarketSources\allowed(['request_key'=>'eodhd_search',
     'url'=>'https://eodhd.com/api/search/SE0000115446?api_token=exampletoken123&fmt=json&limit=100'],'SE0000115446'),'EODHD URL rejected');$n++;
+sameValue('on_demand',$all['gettex_delayed']['status'],'gettex manual publications');$n++;
 sameValue(null,providerOf('yahoo_home_market'),'Yahoo excluded from M2 provider catalog');$n++;
 sameValue(false,\Mosa2\MarketSources\allowed(['request_key'=>'yahoo_home_search',
     'url'=>'https://query1.finance.yahoo.com/v1/finance/search?q=SE0000115446&quotesCount=10&newsCount=0'],'SE0000115446'),'Yahoo search never reauthorized');$n++;
