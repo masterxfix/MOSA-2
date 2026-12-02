@@ -101,13 +101,14 @@ jobs:
                       print('M2_FEED_HEALTH',status)
                   except FileNotFoundError:pass
               with paramiko.SFTPClient.from_transport(transport) as sftp:
-                  for directory,names in [(web.TEST_ROOT,sorted(profile.CURRENT_WEB_PACKAGE|{'api/market_sources.php','api/market_core/native_currency_units.json'})),
+                  for directory,names in [(web.TEST_ROOT,sorted(profile.CURRENT_WEB_PACKAGE|{'api/market_sources.php','api/market_core/native_currency_units.json','index.html','home.html','marktdaten.html','assets/js/isin_quotes.js'})),
                       (release.PERIODIC+'/releases/'+pins[0].decode(),['api/market_sources.php','scripts/market_collector/mosa_tick.php'])]:
                       for path in names:
                           with sftp.open(directory+'/'+path,'rb') as handle: raw=handle.read(530000)
                           if len(raw)>=530000:raise RuntimeError('unexpected source size')
                           oid=subprocess.check_output(['git','hash-object','--stdin'],input=raw).decode().strip()
                           print('M2_FILE', 'web' if directory==web.TEST_ROOT else 'private',path,oid)
+                          if path.endswith('.html'):print('M2_SCRIPT_LINK',path,re.findall(rb'assets/js/isin_quotes\.js(?:\?[^" ]*)?',raw))
                           if path=='api/market_sources.php':
                               # Print only function names and content digests for comparing deployed revisions.
                               groups=re.split(rb'(?m)^function ([a-zA-Z0-9_]+)\(',raw)
