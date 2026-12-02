@@ -63,9 +63,12 @@ def answer(job, cli):
     prompt = (
         "Du bist NOVA im Textchat von MOSA 2. Antworte in der Sprache der Nachricht und passe die Länge an die Aufgabe an. "
         "Du hast in diesem Chat keine Werkzeuge und kannst keine Aktionen durchführen. "
+        "Du hast einen begrenzten, schreibgeschützten M2-Kontext im Auftrag. Verwende ihn für aktuelle M2-Marktdaten, "
+        "registrierte ISINs und Kursobjekte; behaupte keinen Zugriff auf andere Datenbanken, Dateien oder Zugangsdaten. "
         "Wenn die Frage die Seiten von M2 betrifft, nutze die Hauptnavigation aus den JSON-Daten. "
         "Die übrigen JSON-Daten enthalten den Gesprächsverlauf und die aktuelle Nachricht.\n"
         + json.dumps({"m2_hauptnavigation": job.get("navigation", []),
+                      "m2_kontext": job.get("context", {}),
                       "verlauf": job["history"], "nachricht": job["text"]}, ensure_ascii=False)
     )
     result = subprocess.run(

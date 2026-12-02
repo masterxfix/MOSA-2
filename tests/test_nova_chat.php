@@ -5,6 +5,7 @@ namespace Mosa2\NovaChat;
 
 if (($argv[1] ?? '') === 'codex') define('MOSA2_CODEX_CHAT_ROUTE', true);
 require __DIR__.'/../api/nova_chat_store.php';
+require_once __DIR__.'/../api/codex_context.php';
 
 function check(bool $value, string $label): void
 {
@@ -40,6 +41,13 @@ check(!acceptsText("Text\x00"), 'Invalid control character rejected');
 check(!acceptsText("\xff"), 'Invalid UTF-8 rejected');
 check(navigationLabels(file_get_contents(__DIR__.'/../index.html')) ===
     ['Projektüberblick', 'Marktdaten & Messungen', 'Fundamentaldaten'], 'Use the generated M2 navigation');
+$contextLine = \Mosa2\CodexContext\navigationLine([
+    'version' => 'mosa2_codex_context_v1',
+    'as_of' => '2026-12-02 18:00:00Z',
+    'market' => ['status' => 'ok', 'registered_isins' => 1, 'registered' => [], 'items' => []],
+]);
+check(str_starts_with($contextLine, 'Aktueller M2-Lesekontext (schreibgeschützt'), 'NOVA gets a bounded context line');
+check(!preg_match('/password|dsn|token|secret/i', $contextLine), 'NOVA context line excludes private fields');
 $now = 1000;
 $data = ['seen' => 0, 'chats' => []];
 $request = ['id' => str_repeat('a', 32), 'text' => 'Wie funktioniert ein Test?'];

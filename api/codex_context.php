@@ -29,6 +29,22 @@ function registeredItem(array $item): array
 }
 
 /**
+ * Compatibility line for the current NOVA worker, which only forwards the
+ * navigation array to its local inference process. The structured context is
+ * still also sent as its own job field for updated workers.
+ */
+function navigationLine(array $context): string
+{
+    try {
+        $json = json_encode($context, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if (strlen($json) > 12000) throw new RuntimeException('context_limit');
+        return 'Aktueller M2-Lesekontext (schreibgeschützt, keine Aktionen): '.$json;
+    } catch (\Throwable) {
+        return 'Aktueller M2-Lesekontext (schreibgeschützt): {"version":"'.VERSION.'","market":{"status":"unavailable"}}';
+    }
+}
+
+/**
  * Build a bounded, read-only M2 snapshot for the separate Codex text run.
  * Failure is represented as unavailable context so chat transport remains
  * usable without turning a database error into a published exception.

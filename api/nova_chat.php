@@ -57,9 +57,14 @@ try {
         if (isset($result['job'])) {
             $homepage = @file_get_contents(dirname(__DIR__).'/index.html', false, null, 0, 32768);
             $result['job']['navigation'] = is_string($homepage) ? navigationLabels($homepage) : [];
+            // Both agents receive the same bounded, read-only M2 snapshot.
+            // NOVA also gets a compatibility navigation line for its currently
+            // installed worker, which predates the structured context field.
+            $result['job']['context'] = \Mosa2\CodexContext\read();
+            if (!$isCodex) {
+                $result['job']['navigation'][] = \Mosa2\CodexContext\navigationLine($result['job']['context']);
+            }
             if ($isCodex) {
-                // Supply a bounded, read-only M2 context. The Codex session cannot read repository files.
-                $result['job']['context'] = \Mosa2\CodexContext\read();
                 if (is_string($homepage)) {
                     $result['job']['overview'] = preg_match('/<main\b[^>]*>(.*?)<\/main>/is', $homepage, $main)
                         ? trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($main[1]), ENT_QUOTES, 'UTF-8')) ?? '')
