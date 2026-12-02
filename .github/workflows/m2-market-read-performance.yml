@@ -107,6 +107,25 @@ jobs:
               rc,out,err,_=remote.remote_call(transport,remote.command(phpbin,remote.BOOTSTRAP),json.dumps({'source':probe}).encode(),timeout=30)
               if rc or err:raise RuntimeError('source connectivity check')
               print('M2_GETTEX_FROM_HOST',json.loads(out))
+              probe=r'''
+              $root=$mosa_input['release'];
+              require $root.'/scripts/market_collector/mosa_tick.php';
+              $db=new PDO($cfg['dsn'],$cfg['user'],$cfg['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+              $rows=$db->query("SELECT i.normalized_value,a.asset_class FROM m2_asset_identifiers i JOIN m2_assets a ON a.entity_id=i.asset_id WHERE i.identifier_type='isin' AND i.is_primary=1 AND i.valid_to IS NULL LIMIT 10")->fetchAll(PDO::FETCH_KEY_PAIR);
+              $checks=[];
+              foreach($rows as $isin=>$stored){
+                $req=fixlabMosaMarketSourceLabLsRequest('lang_schwarz_search','Instrument','/_rpc/json/.lstc/instrument/search/main',['q'=>$isin,'localeId'=>2]);
+                $resp=fixlabMosaMarketSourceLabLiveTransport($req);
+                $matches=json_decode($resp['body']??'',true);
+                $type=is_array($matches)?fixlabMosaMarketSourceLabClassifyInstruments($matches,$isin,new DateTimeImmutable()):[];
+                $checks[]=['stored'=>$stored,'http'=>$resp['http_status']??null,'type'=>$type['instrument_type']??null];
+              }
+              $last=$db->query("SELECT s.source_key,c.stream_key,c.watermark_at FROM m2_sync_checkpoints c JOIN m2_sources s ON s.id=c.source_id WHERE c.stream_key='scheduled_market_cooldown' AND c.watermark_at>UTC_TIMESTAMP()")->fetchAll(PDO::FETCH_ASSOC);
+              echo json_encode(['instrument_search'=>$checks,'active_cooldowns'=>$last]);
+              '''
+              probe="$cfg=require '/var/www/vhosts/web213.server10.configcenter.info/mosa2-market-read-private/access.php';"+probe
+              rc,out,err,_=remote.remote_call(transport,remote.command(phpbin,remote.BOOTSTRAP),json.dumps({'source':probe,'release':release.PERIODIC+'/releases/'+pins[0].decode()}).encode(),timeout=60)
+              if not rc and not err:print('M2_INSTRUMENT_IDENTITY',json.loads(out))
           PY
   growth:
     runs-on: ubuntu-24.04
