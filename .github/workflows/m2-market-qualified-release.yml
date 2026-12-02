@@ -35,5 +35,6 @@ jobs:
           MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
           MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
           M2_PREVIOUS_RELEASE: 62c348739da1e1b33200c8c50baee63c0b706979
+          M2_WEB_SOURCE_BLOB: b6743c0c1b49bab988b3a822810cae9a9ed29489
           M2_WEB_BASE: 6fa2399a7b9186f95a86e98c4aa34736e7ece4e7
         run: python3 -B scripts/market_release_check.py

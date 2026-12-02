@@ -122,7 +122,8 @@ def main():
         with paramiko.SFTPClient.from_transport(transport) as sftp:
             # Refuse to overwrite any out-of-band edit in the web files.
             for name,new in files:
-                old=subprocess.check_output(['git','show',os.environ['M2_WEB_BASE']+':'+name])
+                baseline = os.environ['M2_WEB_SOURCE_BLOB'] if name == 'api/market_sources.php' else os.environ['M2_WEB_BASE']+':'+name
+                old=subprocess.check_output(['git','cat-file','blob',baseline])
                 with sftp.open(web.TEST_ROOT+'/'+name,'rb') as f:
                     if f.read(max(len(old),len(new))+1) not in (old,new):
                         raise ValueError('web baseline differs: '+name)
