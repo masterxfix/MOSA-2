@@ -29,6 +29,7 @@ jobs:
           node tests/isin_automation_browser_check.cjs
           node tests/isin_details_browser_check.cjs
           node tests/isin_refresh_browser_check.cjs
+          php -l scripts/market_collector/openfigi.php
           php tests/test_market_publications.php
           php tests/test_market_tick_sources.php
           php tests/test_schema7_additive_market.php

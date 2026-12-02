@@ -78,7 +78,7 @@ function catalog():array {
         'openfigi'=>[
             'name'=>'OpenFIGI','venue'=>'global_identifiers',
             'url'=>'https://www.openfigi.com/api/documentation',
-            'requests'=>[],'scheduled'=>false,'status'=>'candidate',
+            'requests'=>[],'scheduled'=>true,'status'=>'active',
             'data_role'=>'instrument_identifiers',
         ],
     ];

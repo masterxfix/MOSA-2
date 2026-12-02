@@ -23,4 +23,6 @@ foreach(['DE0008404005','IE00B1XNHC34'] as $isin){
 $html='<span item="751@1" field="bidSize">200</span><table><tr><th>Periode</th><td></td><td>52 Wochen</td></tr></table>';
 $d=instrumentPage($html,751);
 if($d['fields'][0]['instrument_match']!==true||$d['tables'][0]['rows'][0]!==['Periode','','52 Wochen'])throw new RuntimeException('page');
+$map=\Mosa2\MarketFiles\mappingResponse('[{"data":[{"figi":"a"},{"figi":"b"}]},{"warning":"No mapping"}]',['ID1','ID2']);
+if(array_keys($map)!==['ID1']||count($map['ID1']['data'])!==2)throw new RuntimeException('mapping');
 echo "PASS delayed stock/ETF quotes, native trades and complete table cells\n";

@@ -30,6 +30,7 @@ EXTRAS = (
     "scripts/market_collector/nordic_files.py",
     "scripts/market_collector/mifir_evidence.php",
     "scripts/market_collector/response_evidence.php",
+    "scripts/market_collector/openfigi.php",
     "scripts/market_file_ingestion.py",
     "scripts/market_collector/http_transport.py",
 )

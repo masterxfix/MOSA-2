@@ -126,6 +126,19 @@ jobs:
               rc,out,err,_=remote.remote_call(transport,remote.command(phpbin,remote.BOOTSTRAP),json.dumps({'source':probe}).encode(),timeout=30)
               if rc or err:raise RuntimeError('source connectivity check')
               print('M2_GETTEX_FROM_HOST',json.loads(out))
+              probe=r"""
+              $host='https://tradereports.nasdaq.com/api/regulatory/trade-reports?type=POST_TRADE&assetClass=EQUITY';
+              $result=[];
+              foreach(['automatic'=>CURL_IPRESOLVE_WHATEVER,'ipv4'=>CURL_IPRESOLVE_V4] as $family=>$resolve){
+                  $h=curl_init($host);
+                  curl_setopt_array($h,[CURLOPT_IPRESOLVE=>$resolve,CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>7,CURLOPT_TIMEOUT=>12]);
+                  $body=curl_exec($h);$i=curl_getinfo($h);
+                  $result[$family]=['http'=>$i['http_code'],'error'=>curl_errno($h),'dns'=>$i['namelookup_time'],'connect'=>$i['connect_time'],'tls'=>$i['appconnect_time']??null,'total'=>$i['total_time'],'bytes'=>is_string($body)?strlen($body):0];
+              }
+              echo json_encode($result,JSON_THROW_ON_ERROR);
+              """
+              rc,out,err,_=remote.remote_call(transport,remote.command(phpbin,remote.BOOTSTRAP),json.dumps({'source':probe}).encode(),timeout=32)
+              if not rc and not err:print('M2_NORDIC_ROUTE',json.loads(out))
               probe=r'''
               $root=$mosa_input['release'];
               require $root.'/scripts/market_collector/mosa_tick.php';
