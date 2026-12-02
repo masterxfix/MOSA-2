@@ -8,6 +8,7 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from scripts.market_collector.mifir_files import FEEDS, collect
 from scripts.market_collector.http_transport import mifir_get
+from scripts.market_collector import euronext_files
 
 if __name__=='__main__':
     os.umask(0o077)
@@ -18,6 +19,13 @@ if __name__=='__main__':
     registered=set(config['isins'])
     if not registered or not all(re.fullmatch('[A-Z]{2}[A-Z0-9]{9}[0-9]',i) for i in registered):
         raise ValueError('registered_identities')
+    feeds=FEEDS
+    adapter=collect
+    if config.get('provider')=='euronext_delayed':
+        # Two oldest report streams per minute cover all 14 public selections in seven ticks.
+        attempts=config.get('attempts',{})
+        feeds=sorted(euronext_files.STREAMS,key=lambda feed: attempts.get(feed,''))[:2]
+        adapter=euronext_files.collect
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
-        pending={feed:pool.submit(collect,feed,root,registered,config['cursors'].get(feed),mifir_get) for feed in FEEDS}
+        pending={feed:pool.submit(adapter,feed,root,registered,config['cursors'].get(feed),mifir_get) for feed in feeds}
         print(json.dumps({feed:job.result() for feed,job in pending.items()}))

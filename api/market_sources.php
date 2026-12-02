@@ -47,7 +47,7 @@ function catalog():array {
         'euronext_delayed'=>[
             'name'=>'Euronext (inkl. Oslo)','venue'=>'euronext_markets',
             'url'=>'https://www.euronext.com/en/data/pricing-specs-agreements/mifid-ii-compliant-data',
-            'requests'=>[],'scheduled'=>false,'status'=>'candidate',
+            'requests'=>[],'scheduled'=>true,'status'=>'active',
             'data_role'=>'delayed_market_data',
         ],
         'nasdaq_nordic_delayed'=>[

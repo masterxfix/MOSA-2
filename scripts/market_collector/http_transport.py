@@ -103,7 +103,8 @@ class OfficialDownload(HTTPRedirectHandler):
 
 
 def mifir_get(url, maximum):
-    if not url.startswith(MIFIR_BASE):
+    if not (url.startswith(MIFIR_BASE) or re.fullmatch(
+            r'https://marketdata\.euronext\.com/data-reporting-service/trades-file/download/(EQUITIES|ETFS_FUNDS)/(LAST_15_MINUTES|LAST_HOUR|SINCE_PREVIOUS_TRADING_DAY)/(AMS|BRU|DUB|LIS|MIL|OSL|PAR)',url)):
         raise ValueError("publication_url")
     with build_opener(OfficialDownload).open(MifirRequest(url, headers={'Cache-Control':'no-cache'}), timeout=7) as reply:
         data = reply.read(maximum+1)

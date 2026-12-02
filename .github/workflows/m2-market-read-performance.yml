@@ -50,6 +50,7 @@ jobs:
           $schema=(int)$db->query('SELECT MAX(version) FROM m2_schema_migrations')->fetchColumn();
           $streams=$db->query("SELECT stream_key,cursor_value FROM m2_sync_checkpoints WHERE stream_key LIKE 'mifir:%' ORDER BY stream_key")->fetchAll(PDO::FETCH_KEY_PAIR);
           $evidence=$db->query("SELECT COUNT(*) AS files,COUNT(DISTINCT f.asset_id) AS assets,MAX(f.observed_at) AS latest FROM m2_provider_fetches f JOIN m2_files d ON d.id=f.file_id WHERE d.storage_backend='dogado_private_market_ndjson_gzip_v1'")->fetch();
+          $rows=$db->query("SELECT a.asset_class,s.source_key,c.currency,c.market_at FROM m2_market_current c JOIN m2_sources s ON s.id=c.source_id JOIN m2_assets a ON a.entity_id=c.asset_id ORDER BY c.asset_id")->fetchAll();
           $groups=$db->query("SELECT a.asset_class,COUNT(*) AS files,COUNT(DISTINCT a.entity_id) AS assets FROM m2_provider_fetches f JOIN m2_files d ON d.id=f.file_id JOIN m2_assets a ON a.entity_id=f.asset_id WHERE d.storage_backend='dogado_private_market_ndjson_gzip_v1' GROUP BY a.asset_class")->fetchAll();
           $db->rollBack();
           $web='/var/www/vhosts/web213.server10.configcenter.info/mosa2-test.scharwerk.de';
@@ -62,7 +63,7 @@ jobs:
               $times[]=round((hrtime(true)-$start)/1000000,2);
           }
           sort($times,SORT_NUMERIC);
-          echo json_encode(['schema'=>$schema,'counts'=>$counts,'file_streams'=>$streams,'file_evidence'=>$evidence,'evidence_by_class'=>$groups,'samples_ms'=>$times,
+          echo json_encode(['schema'=>$schema,'counts'=>$counts,'file_streams'=>$streams,'file_evidence'=>$evidence,'evidence_by_class'=>$groups,'current_sources'=>$rows,'samples_ms'=>$times,
               'median_ms'=>$times[3],'max_ms'=>$times[6],'items'=>count($result['items']),
               'registered'=>count($result['registered']),'utc'=>gmdate('c')],JSON_THROW_ON_ERROR);
           """
@@ -82,6 +83,11 @@ jobs:
               pins=re.findall(rb'/releases/([a-f0-9]{40})/scripts/market_collector/mosa_tick.php',cron)
               if len(pins)!=1:raise RuntimeError('cron release identity')
               print('M2_ACTIVE',pins[0].decode())
+              with paramiko.SFTPClient.from_transport(transport) as sftp:
+                  try:
+                      with sftp.open(release.PERIODIC+'/state/market-file-health.json','rb') as handle: status=json.load(handle)
+                      print('M2_FEED_HEALTH',status)
+                  except FileNotFoundError:pass
               with paramiko.SFTPClient.from_transport(transport) as sftp:
                   for directory,names in [(web.TEST_ROOT,sorted(profile.CURRENT_WEB_PACKAGE|{'api/market_sources.php','api/market_core/native_currency_units.json'})),
                       (release.PERIODIC+'/releases/'+pins[0].decode(),['api/market_sources.php','scripts/market_collector/mosa_tick.php'])]:

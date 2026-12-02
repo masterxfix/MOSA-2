@@ -13,6 +13,7 @@ use function Mosa2\IsinQuote\{asPrice,sourceAllowed};
 
 require_once __DIR__.'/actions_acceptance.php';
 require_once __DIR__.'/mifir_evidence.php';
+require_once __DIR__.'/response_evidence.php';
 require_once __DIR__.'/../market_current/refresh.php';
 
 require_once dirname(__DIR__,2).'/api/market_source_engine.php';
@@ -42,16 +43,39 @@ function sourceRegistry(PDO $db,bool $internationalAuthorized=false,bool $eodhdA
     return $registry;
 }
 
-function deferSource(PDO $db,string $sourceId,int $status,mixed $retryAfter): void {
+function deferSource(PDO $db,string $sourceId,int $status,mixed $retryAfter,string $resource='scheduled_market_cooldown'): void {
     $now=time();
     $retry=is_string($retryAfter)&&ctype_digit($retryAfter)?$now+min((float)$retryAfter,31536000):
         (is_string($retryAfter)?strtotime($retryAfter):false);
     $until=max($now+($status===429?60:86400),$retry?:0);
-    $query=$db->prepare("INSERT INTO m2_sync_checkpoints (source_id,stream_key,watermark_at,updated_at)
-        VALUES (?,'scheduled_market_cooldown',?,UTC_TIMESTAMP(6))
-        ON DUPLICATE KEY UPDATE watermark_at=GREATEST(COALESCE(watermark_at,UTC_TIMESTAMP(6)),?),updated_at=UTC_TIMESTAMP(6)");
+    $query=$db->prepare("INSERT INTO m2_sync_checkpoints (source_id,stream_key,cursor_value,watermark_at,updated_at)
+        VALUES (?,?,?, ?,UTC_TIMESTAMP(6)) ON DUPLICATE KEY UPDATE
+        cursor_value=?,watermark_at=GREATEST(COALESCE(watermark_at,UTC_TIMESTAMP(6)),?),updated_at=UTC_TIMESTAMP(6)");
     $stamp=gmdate('Y-m-d H:i:s',(int)$until);
-    $query->execute([$sourceId,$stamp,$stamp]);
+    $reason=$retry?'retry_after':'http_'.$status;
+    $query->execute([$sourceId,$resource,$reason,$stamp,$reason,$stamp]);
+}
+
+/** A legacy, locally generated day-long block also disabled the independent ISIN search.
+ * Allow one normal exact-ISIN recovery check after 15 min. Keep explicit provider waits intact. */
+function recoverInstrumentSearch(PDO $db,string $sourceId,string $isin,array &$requests): void {
+    $q=$db->prepare("SELECT watermark_at FROM m2_sync_checkpoints WHERE source_id=? AND stream_key='scheduled_market_cooldown'
+        AND cursor_value IS NULL AND updated_at<UTC_TIMESTAMP()-INTERVAL 15 MINUTE AND watermark_at>UTC_TIMESTAMP()
+        AND TIMESTAMPDIFF(SECOND,updated_at,watermark_at) BETWEEN 86399 AND 86400");
+    $q->execute([$sourceId]);$expiry=$q->fetchColumn();
+    if(!$expiry)return;
+    $mark=$db->prepare("UPDATE m2_sync_checkpoints SET cursor_value='recovery_checked' WHERE source_id=?
+        AND stream_key='scheduled_market_cooldown' AND watermark_at=? AND cursor_value IS NULL");
+    $mark->execute([$sourceId,$expiry]);
+    if($mark->rowCount()!==1)return;
+    $req=\fixlabMosaMarketSourceLabLsRequest('lang_schwarz_search','Instrument','/_rpc/json/.lstc/instrument/search/main',['q'=>$isin,'localeId'=>2]);
+    $reply=fetchSource($req,$requests);
+    $rows=json_decode($reply['body']??'',true);
+    if(($reply['http_status']??null)===200&&is_array($rows)&&\fixlabMosaMarketSourceLabInstrument($rows,$isin)!==null){
+        $q=$db->prepare("UPDATE m2_sync_checkpoints SET watermark_at=UTC_TIMESTAMP(6),cursor_value='recovered_search',
+            updated_at=UTC_TIMESTAMP(6) WHERE source_id=? AND stream_key='scheduled_market_cooldown' AND watermark_at=? AND cursor_value='recovery_checked'");
+        $q->execute([$sourceId,$expiry]);
+    }
 }
 
 function fetchSource(array $request,array &$requests): array {
@@ -96,13 +120,15 @@ function eodhdFetch(PDO $db,string $isin,string $sourceId,array $cfg,
 }
 
 function acquire(PDO $db,array $registry,string $isin,string $assetClass,array &$requests,array $units,?array $international=null,?array $eodhd=null): ?array {
+    if(isset($registry['lang_schwarz']))recoverInstrumentSearch($db,$registry['lang_schwarz']['id'],$isin,$requests);
     $ready=$db->prepare("SELECT COUNT(*) FROM m2_sync_checkpoints WHERE source_id=?
-        AND stream_key='scheduled_market_cooldown' AND watermark_at>UTC_TIMESTAMP(6)");
+        AND stream_key IN ('scheduled_market_cooldown',?) AND watermark_at>UTC_TIMESTAMP(6)");
     $allowed=[];
     foreach ($registry as $source) {
-        $ready->execute([$source['id']]);
-        if ((int)$ready->fetchColumn()!==0) continue;
-        foreach ($source['requests'] as $key) $allowed[$key]=$source['id'];
+        foreach ($source['requests'] as $key){
+            $ready->execute([$source['id'],$key.':'.$isin]);
+            if ((int)$ready->fetchColumn()===0)$allowed[$key]=$source['id'];
+        }
     }
     if ($allowed===[]) return ['fact'=>null,'identity'=>[]];
 
@@ -120,8 +146,10 @@ function acquire(PDO $db,array $registry,string $isin,string $assetClass,array &
             $status=$response['http_status']??null;
             if (in_array($status,[401,403,429],true)) {
                 $id=$allowed[$key];
-                deferSource($db,$id,$status,$response['retry_after']??null);
-                $allowed=array_filter($allowed,static fn($sourceId)=>$sourceId!==$id);
+                $local=$status===403&&empty($response['retry_after']);
+                deferSource($db,$id,$status,$response['retry_after']??null,$local?$key.':'.$isin:'scheduled_market_cooldown');
+                if($local)unset($allowed[$key]);
+                else $allowed=array_filter($allowed,static fn($sourceId)=>$sourceId!==$id);
             }
             return $response;
         },now:$requestedAt,assetType:$assetType,lsQuoteClock:static fn(?string $clock,DateTimeImmutable $now)=>
@@ -192,6 +220,7 @@ function acquire(PDO $db,array $registry,string $isin,string $assetClass,array &
             $lab,$isin,$resolvedType,$registry,$captured,new DateTimeImmutable('now',new DateTimeZone('UTC')),$units
         ),
         'identity'=>\Mosa2\MarketSources\identityEvidence($lab,$isin,$registry),
+        'evidence'=>array_intersect_key($lab,array_flip(['instrument','raw_responses'])),
     ];
 }
 
@@ -396,10 +425,16 @@ function main(): void {
                 try {
                     $acquired=acquire($db,$registry,$isin,$asset['class'],$requests,$unitRegistry,$international,$eodhd);
                     $fact=$acquired['fact']??null;
-                    if($fact===null&&isset($registry['deutsche_boerse_delayed'])){
-                        $fileFact=\Mosa2\MarketFiles\recent($db,$periodic.'/state/market-evidence',$asset['id'],
-                            $registry['deutsche_boerse_delayed']['id'],$isin,$unitRegistry);
-                        if($fileFact!==null&&\Mosa2\MarketFiles\sourceForFact($db,$fileFact))$fact=$fileFact;
+                    if($fact===null){
+                        $delayed=[];
+                        foreach(['deutsche_boerse_delayed','euronext_delayed'] as $provider){
+                            if(!isset($registry[$provider]))continue;
+                            $candidate=\Mosa2\MarketFiles\recent($db,$periodic.'/state/market-evidence',$asset['id'],
+                                $registry[$provider]['id'],$isin,$unitRegistry);
+                            if($candidate!==null)$delayed[]=$candidate;
+                        }
+                        usort($delayed,static fn($a,$b)=>strcmp($b['market_at'],$a['market_at'])?:strcmp($a['provider'],$b['provider']));
+                        foreach($delayed as $candidate)if(\Mosa2\MarketFiles\sourceForFact($db,$candidate)){$fact=$candidate;break;}
                     }
                     if($fact===null){
                         $unavailable[]=$isin;
@@ -414,17 +449,30 @@ function main(): void {
                     $items[$isin]['identity']=$identity['status'];
                     if(isset($identity['name']))$items[$isin]['name']=$identity['name'];
                     if(isset($identity['asset_class']))$items[$isin]['asset_class']=$identity['asset_class'];
+                    try{
+                        $items[$isin]['responses']=\Mosa2\MarketFiles\responseDocuments($db,$periodic.'/state/market-evidence',
+                            $asset['id'],$isin,$registry,$acquired['evidence']??[]);
+                    }catch(Throwable $e){$items[$isin]['responses']='market_evidence_failed';}
                 } catch (Throwable $error) {
                     $code=$error->getMessage();
                     $items[$isin]=['failure'=>preg_match('/^[a-z0-9_]{1,80}$/D',$code)?$code:'m2_market_write_failed'];
                 }
             }
             $feedStatus=[];
-            if(isset($registry['deutsche_boerse_delayed'])){
+            foreach(['deutsche_boerse_delayed','euronext_delayed'] as $provider){
+                if(!isset($registry[$provider]))continue;
                 try{
-                    $feedStatus=\Mosa2\MarketFiles\ingest($db,$config['python'],$periodic.'/state/market-evidence',
-                        $registry['deutsche_boerse_delayed']['id'],$registered);
-                }catch(Throwable $e){$feedStatus=['status'=>'market_evidence_failed'];}
+                    $feedStatus[$provider]=\Mosa2\MarketFiles\ingest($db,$config['python'],$periodic.'/state/market-evidence',
+                        $registry[$provider]['id'],$registered,$provider);
+                }catch(Throwable $e){$feedStatus[$provider]=['status'=>'market_evidence_failed'];}
+            }
+            $health=$periodic.'/state/market-file-health.json';
+            $stage=tempnam($periodic.'/state','.file-health-');
+            if(is_string($stage)){
+                try{
+                    $summary=json_encode(['utc'=>gmdate('c'),'feeds'=>$feedStatus],JSON_THROW_ON_ERROR);
+                    if(file_put_contents($stage,$summary,LOCK_EX)===strlen($summary))rename($stage,$health);
+                }finally{if(is_file($stage))unlink($stage);}
             }
             echo json_encode(['delayed_files'=>$feedStatus,'checked_at'=>gmdate('c'),'registered'=>count($registered),'due'=>count($due),
                 'provider_requests'=>$requests,'unavailable'=>$unavailable,'items'=>$items],JSON_THROW_ON_ERROR).PHP_EOL;
