@@ -441,7 +441,7 @@ function main(): void {
                     $fact=$acquired['fact']??null;
                     if($fact===null){
                         $delayed=[];
-                        foreach(['deutsche_boerse_delayed','euronext_delayed','nasdaq_nordic_delayed'] as $provider){
+                        foreach(['deutsche_boerse_delayed','euronext_delayed','nasdaq_nordic_delayed','london_stock_exchange_delayed'] as $provider){
                             if(!isset($registry[$provider]))continue;
                             $candidate=\Mosa2\MarketFiles\recent($db,$periodic.'/state/market-evidence',$asset['id'],
                                 $registry[$provider]['id'],$isin,$unitRegistry);
@@ -473,7 +473,7 @@ function main(): void {
                 }
             }
             $feedStatus=[];
-            foreach(['deutsche_boerse_delayed','euronext_delayed','nasdaq_nordic_delayed'] as $provider){
+            foreach(['deutsche_boerse_delayed','euronext_delayed','nasdaq_nordic_delayed','london_stock_exchange_delayed'] as $provider){
                 if(!isset($registry[$provider]))continue;
                 try{
                     $feedStatus[$provider]=\Mosa2\MarketFiles\ingest($db,$config['python'],$periodic.'/state/market-evidence',

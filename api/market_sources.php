@@ -59,7 +59,7 @@ function catalog():array {
         'london_stock_exchange_delayed'=>[
             'name'=>'London Stock Exchange (LSEG)','venue'=>'london_stock_exchange',
             'url'=>'https://dmd.lseg.com/',
-            'requests'=>[],'scheduled'=>false,'status'=>'candidate',
+            'requests'=>[],'scheduled'=>true,'status'=>'active',
             'data_role'=>'delayed_market_data',
         ],
         'deutsche_boerse_delayed'=>[

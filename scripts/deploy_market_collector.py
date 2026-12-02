@@ -28,6 +28,7 @@ EXTRAS = (
     "scripts/market_collector/mifir_files.py",
     "scripts/market_collector/euronext_files.py",
     "scripts/market_collector/nordic_files.py",
+    "scripts/market_collector/london_files.py",
     "scripts/market_collector/publication_https.php",
     "scripts/market_collector/mifir_evidence.php",
     "scripts/market_collector/response_evidence.php",

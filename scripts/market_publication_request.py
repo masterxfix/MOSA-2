@@ -10,7 +10,7 @@ import re
 import tempfile
 from urllib.request import build_opener
 
-from market_collector import nordic_files
+from market_collector import nordic_files, london_files
 from market_collector.mifir_files import BASE, ISIN, ON_DEMAND, filenames, save_evidence
 
 GETTEX='https://erdk.bayerische-boerse.de:8000/delayed-data/MUNC-MUND/'
@@ -29,7 +29,7 @@ if((int)$db->query("SELECT GET_LOCK('m2-collector-scheduler',15)")->fetchColumn(
 try{
     $db->beginTransaction();
     $provider=$mosa_input['provider'];
-    if(!in_array($provider,['gettex_delayed','deutsche_boerse_delayed','nasdaq_nordic_delayed'],true))exit(4);
+    if(!in_array($provider,['gettex_delayed','deutsche_boerse_delayed','nasdaq_nordic_delayed','london_stock_exchange_delayed'],true))exit(4);
     $catalog=\Mosa2\MarketSources\catalog()[$provider];
     $q=$db->prepare('SELECT id,enabled FROM m2_sources WHERE source_key=? FOR UPDATE');
     $q->execute(['provider:'.$provider]);$row=$q->fetch(PDO::FETCH_ASSOC);
@@ -69,6 +69,11 @@ def selection(feed, slot, fetch):
         if name is None or name not in listing['CurrentFiles']:
             raise ValueError('requested slot not published')
         return 'deutsche_boerse_delayed',name,BASE+'download/'+name
+    if feed in london_files.STREAMS:
+        listed=london_files.files(london_files.listing(fetch),feed)
+        name=max(listed,default=None) if slot=='latest' else feed+'-'+dt.strftime('%Y-%m-%dT%H_%M')+'.csv'
+        if name not in listed:raise ValueError('requested slot not published')
+        return 'london_stock_exchange_delayed',name,london_files.download_url(listed[name],fetch)
     if feed in nordic_files.ON_DEMAND:
         prefix, names = nordic_files.listing(feed,fetch)
         name = (names[-1] if names else None) if slot=='latest' else feed+'-'+dt.strftime('%Y-%m-%dT%H%M')
@@ -92,6 +97,9 @@ def selection(feed, slot, fetch):
 
 
 def extract(path, feed, name, isins):
+    if feed in london_files.STREAMS:
+        with path.open('r',encoding='utf-8-sig',newline='') as stream:
+            return london_files.extract(stream,set(isins))
     if feed in nordic_files.ON_DEMAND:
         with path.open('r',encoding='utf-8-sig',newline='') as stream:
             return nordic_files.extract_csv(stream,set(isins))
@@ -167,7 +175,7 @@ def main():
         active=releases.PERIODIC+'/releases/'+pins[0].decode()
         report=php(transport,binary,STORE,release=active,folder=home,provider=provider,
             file=dict(name=name,sha=digest.hexdigest(),bytes=size,
-                      mime='text/csv' if feed in nordic_files.ON_DEMAND else 'application/gzip'),assets=result)
+                      mime='text/csv' if feed in nordic_files.ON_DEMAND or feed in london_files.STREAMS else 'application/gzip'),assets=result)
         print('M2 manual source file verified:',feed,name,'registered assets',report['assets'],'records',sum(x['records'] for x in result.values()))
 
 
