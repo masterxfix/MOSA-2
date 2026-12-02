@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import re
+import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -107,6 +108,22 @@ def mifir_get(url, maximum):
     if not (url.startswith(MIFIR_BASE) or nasdaq or re.fullmatch(
             r'https://marketdata\.euronext\.com/data-reporting-service/trades-file/download/(EQUITIES|ETFS_FUNDS)/(LAST_15_MINUTES|LAST_HOUR|SINCE_PREVIOUS_TRADING_DAY)/(AMS|BRU|DUB|LIS|MIL|OSL|PAR)',url)):
         raise ValueError("publication_url")
+    if nasdaq:
+        # Use the system TLS stack also used for the host's public report connectivity check.
+        # Read at most one byte beyond the limit even for chunked responses without a length.
+        with subprocess.Popen(['curl', '--disable', '--silent', '--fail', '--proto', '=https',
+                '--connect-timeout', '10', '--max-time', '20', '--max-filesize', str(maximum), url],
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
+            try:
+                data = process.stdout.read(maximum + 1)
+                if len(data) > maximum:
+                    raise ValueError('download_size')
+                if process.wait():
+                    raise ValueError('publication_transport')
+                return data
+            finally:
+                if process.poll() is None:
+                    process.kill()
     with build_opener(OfficialDownload).open(MifirRequest(url, headers={'Cache-Control':'no-cache'}), timeout=7) as reply:
         if reply.headers.get('Content-Length') and int(reply.headers['Content-Length'])>maximum:
             raise ValueError('download_size')

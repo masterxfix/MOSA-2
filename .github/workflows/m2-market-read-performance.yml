@@ -1,13 +1,17 @@
 name: M2 market database read performance
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows: ["Qualify and activate the M2 market collector"]
+    branches: [main]
+    types: [completed]
   push:
     branches: [main]
     paths: ['.github/workflows/m2-market-read-performance.yml']
 permissions: {contents: read}
 jobs:
   inspect:
-    if: github.repository == 'masterxfix/MOSA-2' && github.ref == 'refs/heads/main'
+    if: github.repository == 'masterxfix/MOSA-2' && github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     steps:
@@ -160,6 +164,7 @@ jobs:
               if not rc and not err:print('M2_INSTRUMENT_IDENTITY',json.loads(out))
           PY
   growth:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     services:
