@@ -4,12 +4,12 @@ on:
   push:
     branches: [main]
     paths: ['.github/workflows/m2-market-qualified-release.yml']
-permissions: {contents: read}
+permissions: {contents: read, actions: read}
 jobs:
   release:
     if: github.repository == 'masterxfix/MOSA-2' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 38
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false, fetch-depth: 0}
@@ -22,10 +22,29 @@ jobs:
           tools: none
       - name: Check stock and ETF behavior and shared reader before deployment
         run: |
+          php tests/test_market_publications.php
           php tests/test_market_tick_sources.php
           php tests/test_schema7_additive_market.php
           php tests/test_m2_market_round_robin.php
           PYTHONPATH=.:tests python3 -B -m unittest -q test_market_collector_v1 test_mifir_files test_quote_selection test_market_current test_current_web test_observation_read test_market_view
+      - name: Wait for the previous activation and select its verified final state
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          for n in $(seq 1 32); do
+            result=$(gh api repos/masterxfix/MOSA-2/actions/runs/46840816893 --jq '.conclusion // "pending"')
+            [ "$result" = pending ] || break
+            sleep 30
+          done
+          case "$result" in
+            success) previous=53af154cf83cc57a2d8617877ba90cb5c935b52d ;;
+            failure) previous=f425f38b1c66ed6ddee955a80fc52c6db20b0fb2 ;;
+            *) exit 1 ;;
+          esac
+          echo "M2_PREVIOUS_RELEASE=$previous" >> "$GITHUB_ENV"
+          echo "M2_WEB_BASE=$previous" >> "$GITHUB_ENV"
+          echo "M2_WEB_SOURCE_BLOB=$(git rev-parse "$previous:api/market_sources.php")" >> "$GITHUB_ENV"
       - name: Activate qualified release and verify automatic writes on Dogado
         env:
           MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
@@ -34,7 +53,4 @@ jobs:
           MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
           MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
           MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
-          M2_PREVIOUS_RELEASE: f425f38b1c66ed6ddee955a80fc52c6db20b0fb2
-          M2_WEB_SOURCE_BLOB: fb9c9798db7b4bce1932105e086f09998bac26ec
-          M2_WEB_BASE: f425f38b1c66ed6ddee955a80fc52c6db20b0fb2
         run: python3 -B scripts/market_release_check.py
