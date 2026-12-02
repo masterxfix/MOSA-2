@@ -77,3 +77,77 @@ function ingest(PDO $db,string $python,string $folder,string $source,array $asse
     }
     return $summary;
 }
+
+/** Extract one price from a publication, keeping the complete record in evidence. */
+function candidate(array $row,string $isin):?array {
+    if(($row['instrumentIdentificationCode']??null)!==$isin || ($row['priceNotation']??null)!=='MONE'
+        || !preg_match('/^[A-Z]{3}$/D',$row['priceCurrency']??''))return null;
+    $quote=isset($row['side']);
+    $venue=$row[$quote?'venue':'venueOfExecution']??null;
+    if(!is_string($venue)||!preg_match('/^[A-Z0-9]{4}$/D',$venue))return null;
+    if($quote){
+        $bids=$row['side']['BUYI']??[];$asks=$row['side']['SELL']??[];
+        // Some auctions publish several levels. A midpoint requires two executable top prices.
+        $top=static function(array $levels,bool $buy):?array{
+            $best=null;
+            foreach($levels as $level){
+                if(!is_array($level)||!is_numeric($level['quantity']??null)||$level['quantity']<=0
+                    ||\Mosa2\IsinQuote\asPrice($level['price']??null)===null||!is_string($level['updateDateAndTime']??null))continue;
+                if($best===null||($buy?$level['price']>$best['price']:$level['price']<$best['price']))$best=$level;
+            }
+            return $best;
+        };
+        $bid=$top($bids,true);$ask=$top($asks,false);
+        if($bid===null||$ask===null||$bid['price']>$ask['price'])return null;
+        $stamp=min($bid['updateDateAndTime'],$ask['updateDateAndTime']);
+        $fields=['bid'=>$bid['price'],'ask'=>$ask['price'],'mid'=>($bid['price']+$ask['price'])/2];
+    }else{
+        if(!is_numeric($row['quantity']??null)||$row['quantity']<=0||!is_string($row['transactionIdentificationCode']??null)
+            ||trim((string)($row['flags']??''))!=='' && trim((string)$row['flags'])!=='ALGO')return null;
+        $fields=['price'=>$row['price']??null];$stamp=$row['tradingDateAndTime']??null;
+    }
+    if(!is_string($stamp)||!preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/D',$stamp))return null;
+    $kind=$quote?'quote':'trade';
+    $provider='mifir_'.strtolower($venue).'_'.$kind.'_'.strtolower($row['priceCurrency']);
+    return $fields+['provider_key'=>$provider,'source_key'=>$provider,'isin'=>$isin,'venue_key'=>$venue,
+        'currency'=>$row['priceCurrency'],'available'=>true,'quoted_at'=>$stamp,'data_type'=>$quote?'quote':'last_trade'];
+}
+
+function recent(PDO $db,string $folder,string $asset,string $source,string $isin,array $units):?array {
+    $q=$db->prepare("SELECT d.storage_key,HEX(d.sha256) AS sha,f.observed_at FROM m2_provider_fetches f
+        JOIN m2_files d ON d.id=f.file_id WHERE f.asset_id=? AND f.source_id=? AND f.observed_at>=UTC_TIMESTAMP(6)-INTERVAL 30 MINUTE
+        AND d.storage_backend=? ORDER BY f.observed_at DESC,f.id DESC LIMIT 36");
+    $q->execute([$asset,$source,BACKEND]);
+    $now=new \DateTimeImmutable('now',new \DateTimeZone('UTC'));
+    $best=null;
+    foreach($q->fetchAll(PDO::FETCH_ASSOC) as $file){
+        $sha=strtolower($file['sha']);$key=substr($sha,0,2).'/'.$sha.'.ndjson.gz';
+        if($file['storage_key']!==$key)continue;
+        $path=$folder.'/'.$key;
+        if(realpath($path)!==$path||hash_file('sha256',$path)!==$sha)throw new RuntimeException('market_evidence_readback');
+        $stream=gzopen($path,'rb');
+        if($stream===false)throw new RuntimeException('market_evidence_open');
+        try{
+            while(($line=gzgets($stream,1048577))!==false){
+                $row=json_decode($line,true,64,JSON_THROW_ON_ERROR);
+                $data=candidate($row,$isin);if($data===null)continue;
+                $p=$data['provider_key'];
+                $fact=\Mosa2\MarketSources\fact($data,$p,$isin,[$p=>true],[$p=>$file['observed_at']],$now,1800,$units);
+                if($fact===null)continue;
+                if($best===null||[$fact['market_at'],$fact['bid']!==null,$fact['provider']]>[$best['market_at'],$best['bid']!==null,$best['provider']])$best=$fact;
+            }
+        }finally{gzclose($stream);}
+    }
+    return $best;
+}
+
+function sourceForFact(PDO $db,array $fact):bool {
+    $key='provider:'.$fact['provider'];
+    $q=$db->prepare('SELECT enabled,source_type FROM m2_sources WHERE source_key=?');
+    $q->execute([$key]);
+    if($row=$q->fetch(PDO::FETCH_ASSOC))return (int)$row['enabled']===1&&$row['source_type']==='market_data';
+    $q=$db->prepare("INSERT INTO m2_sources (source_key,source_type,display_name,base_url,enabled,created_at,updated_at)
+        VALUES (?,'market_data',?,'https://mfs.deutsche-boerse.com/',1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
+    $q->execute([$key,'Deutsche Börse · '.$fact['venue_key']]);
+    return true;
+}

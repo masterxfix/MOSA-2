@@ -17,7 +17,8 @@ function catalog():array {
         ],
         'tradegate_bsx'=>[
             'name'=>'Tradegate BSX','venue'=>'tradegate_bsx','url'=>'https://www.tradegatebsx.com/',
-            'requests'=>['tradegate_quote','tradegate_trade'],'scheduled'=>true,
+            'requests'=>['tradegate_quote','tradegate_trade'],'scheduled'=>false,'status'=>'historical',
+            // Automated access uses the official DGAT publication files.
             'preview_alias'=>'tradegate','preview_request'=>'tradegate_quote',
             'preview_label'=>'Tradegate BSX · Mid',
         ],

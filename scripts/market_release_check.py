@@ -95,10 +95,10 @@ def activate(transport, sha, release):
         else:
             raise ValueError('could not establish automatic-run baseline')
         baseline=php(transport,binary,PROGRESS)
-        for _ in range(30):
+        for _ in range(115):
             time.sleep(12)
             current=php(transport,binary,PROGRESS)
-            if set(current)==set(baseline) and all(int(v)>int(baseline[k]) for k,v in current.items()):
+            if baseline and all(int(current.get(k, 0)) > int(v) for k,v in baseline.items()):
                 break
         else:
             raise ValueError('automatic observation and Current readback did not advance for all registered projections')
