@@ -3,7 +3,6 @@ import csv
 from datetime import datetime
 import gzip
 import hashlib
-import io
 import json
 import os
 from pathlib import Path
@@ -11,6 +10,7 @@ import re
 import tempfile
 from urllib.request import build_opener
 
+from market_collector import nordic_files
 from market_collector.mifir_files import BASE, ISIN, ON_DEMAND, filenames, save_evidence
 
 GETTEX='https://erdk.bayerische-boerse.de:8000/delayed-data/MUNC-MUND/'
@@ -29,7 +29,7 @@ if((int)$db->query("SELECT GET_LOCK('m2-collector-scheduler',15)")->fetchColumn(
 try{
     $db->beginTransaction();
     $provider=$mosa_input['provider'];
-    if(!in_array($provider,['gettex_delayed','deutsche_boerse_delayed'],true))exit(4);
+    if(!in_array($provider,['gettex_delayed','deutsche_boerse_delayed','nasdaq_nordic_delayed'],true))exit(4);
     $catalog=\Mosa2\MarketSources\catalog()[$provider];
     $q=$db->prepare('SELECT id,enabled FROM m2_sources WHERE source_key=? FOR UPDATE');
     $q->execute(['provider:'.$provider]);$row=$q->fetch(PDO::FETCH_ASSOC);
@@ -69,6 +69,12 @@ def selection(feed, slot, fetch):
         if name is None or name not in listing['CurrentFiles']:
             raise ValueError('requested slot not published')
         return 'deutsche_boerse_delayed',name,BASE+'download/'+name
+    if feed in nordic_files.ON_DEMAND:
+        prefix, names = nordic_files.listing(feed,fetch)
+        name = (names[-1] if names else None) if slot=='latest' else feed+'-'+dt.strftime('%Y-%m-%dT%H%M')
+        if not name or name not in names:
+            raise ValueError('requested slot not published')
+        return 'nasdaq_nordic_delayed',name,prefix+name
     match=re.fullmatch(r'gettex-(mund|munc)-(pretrade|posttrade)',feed)
     if not match:
         raise ValueError('unknown feed')
@@ -86,6 +92,9 @@ def selection(feed, slot, fetch):
 
 
 def extract(path, feed, name, isins):
+    if feed in nordic_files.ON_DEMAND:
+        with path.open('r',encoding='utf-8-sig',newline='') as stream:
+            return nordic_files.extract_csv(stream,set(isins))
     selected={}
     ids={s.encode():s for s in isins}
     expanded=0
@@ -135,7 +144,7 @@ def main():
         binary,_=remote.capability(transport)
         isins=php(transport,binary,DB+REGISTRY)
         if not isins:raise ValueError('no active M2 registrations')
-        folder=Path(work);path=folder/'input.gz'
+        folder=Path(work);path=folder/'publication'
         digest=hashlib.sha256();size=0
         with client.open(url,timeout=60) as res,path.open('wb') as out:
             while block:=res.read(1024**2):
@@ -157,7 +166,8 @@ def main():
         if rc or err or len(pins)!=1:raise RuntimeError('active collector identity')
         active=releases.PERIODIC+'/releases/'+pins[0].decode()
         report=php(transport,binary,STORE,release=active,folder=home,provider=provider,
-            file=dict(name=name,sha=digest.hexdigest(),bytes=size),assets=result)
+            file=dict(name=name,sha=digest.hexdigest(),bytes=size,
+                      mime='text/csv' if feed in nordic_files.ON_DEMAND else 'application/gzip'),assets=result)
         print('M2 manual source file verified:',feed,name,'registered assets',report['assets'],'records',sum(x['records'] for x in result.values()))
 
 

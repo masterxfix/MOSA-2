@@ -5,7 +5,7 @@ on:
       feed:
         description: Official file service
         type: choice
-        options: [DETR-pretrade, gettex-mund-pretrade, gettex-mund-posttrade, gettex-munc-pretrade, gettex-munc-posttrade]
+        options: [DETR-pretrade, NordicETP-pretrade, gettex-mund-pretrade, gettex-mund-posttrade, gettex-munc-pretrade, gettex-munc-posttrade]
         required: true
       slot:
         description: Published UTC minute (YYYY-MM-DDTHH:MM) or latest

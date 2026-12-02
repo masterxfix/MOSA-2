@@ -59,6 +59,12 @@ class Euronext(unittest.TestCase):
 
 
 class Nordic(unittest.TestCase):
+    def test_etp_order_book_is_read_only_on_request(self):
+        from scripts.market_collector import nordic_files
+        self.assertIn('NordicETP-pretrade',nordic_files.ON_DEMAND)
+        self.assertNotIn('NordicETP-pretrade',nordic_files.STREAMS)
+        self.assertIn('NordicETP-posttrade',nordic_files.STREAMS)
+
     def test_exact_isin_all_columns_and_numeric_spelling(self):
         from scripts.market_collector.nordic_files import extract
         wire=b'"sep=;"\r\nInstrument identification code;Venue;Price;Unknown\r\nSE0000170375;XSTO;118.20000;reported\r\nIE00B1XNHC34;XSTO;8.10;second\r\n'
