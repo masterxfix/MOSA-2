@@ -23,6 +23,9 @@ curl_setopt_array($client,[
         return fwrite(STDOUT,$chunk);
     },
 ]);
+if(parse_url($url, PHP_URL_HOST)==='dmd.lseg.com'){
+    curl_setopt($client,CURLOPT_USERAGENT,'MOSA2/1.0 (private delayed market data collector)');
+}
 $ok=curl_exec($client);
 $status=(int)curl_getinfo($client,CURLINFO_RESPONSE_CODE);
 if($ok===false || $status!==200){
