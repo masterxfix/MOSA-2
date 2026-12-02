@@ -1,7 +1,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 for(const file of ['marktdaten.html','index.html']){
   const html=fs.readFileSync(__dirname+'/../'+file,'utf8');
-  assert.ok(html.includes('assets/js/isin_quotes.js?v=market-registry-live-12'),file+' uses the current ISIN script cache version');
+  assert.ok(html.includes('assets/js/isin_quotes.js?v=market-registry-live-13'),file+' uses the current ISIN script cache version');
   assert.ok(!html.includes('data-isin-details-toggle'),file+' no longer has the details control');
 }
 
@@ -33,7 +33,7 @@ const sandbox={document,localStorage,Intl,Date,JSON,Number,String,Object,Array,S
 
 vm.runInNewContext(fs.readFileSync(__dirname+'/../assets/js/isin_quotes.js','utf8'),sandbox);
 assert.equal(table.children.length,3,'Standard view renders exactly one row per ISIN');
-assert.ok(table.children[0].textContent.includes('11,00 USD'),'Latest successful course is selected by market time');
+assert.ok(table.children[0].textContent.includes('11,0000 USD'),'Latest successful course is selected by market time');
 assert.ok(table.children[0].textContent.includes('Newest market time'),'Selected row keeps its source');
 assert.ok(!table.children[0].textContent.includes('12,00'),'Later capture time does not override market time');
 assert.ok(table.children[1].textContent.includes('Veraltet'),'Old successful course is marked stale');

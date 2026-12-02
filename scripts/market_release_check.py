@@ -64,7 +64,7 @@ $db->rollBack();echo json_encode((object)$res);
 """
 
 
-def activate(transport, sha, release):
+def activate(transport, sha, release, previous):
     binary, _ = remote.capability(transport)
     before = run(transport, '/usr/bin/crontab -l')
     lines = before.splitlines(keepends=True)
@@ -75,7 +75,7 @@ def activate(transport, sha, release):
     idx = matches[0]
     pattern = re.escape(releases.PERIODIC.encode()+b'/releases/') + rb'([a-f0-9]{40})' + re.escape(suffix)
     found = re.findall(pattern, lines[idx])
-    if len(found) != 1 or found[0].decode() != os.environ['M2_PREVIOUS_RELEASE']:
+    if len(found) != 1 or found[0].decode() != previous:
         raise ValueError('active M2 release changed')
     print('M2 bounded read-only preflight', php(transport,binary,PREFLIGHT,release=release),flush=True)
     lines[idx] = re.sub(pattern, (release+'/scripts/market_collector/mosa_tick.php').encode(), lines[idx], count=1)
@@ -117,18 +117,28 @@ def main():
     sha=os.environ['GITHUB_SHA']
     if not re.fullmatch('[a-f0-9]{40}',sha) or os.environ['GITHUB_REF']!='refs/heads/main':
         raise ValueError('reviewed main revision required')
-    files=testsite.selected_files(json.dumps(sorted(testsite.CURRENT_WEB_PACKAGE | {'api/market_sources.php'})))
+    files=testsite.selected_files(json.dumps(sorted(testsite.CURRENT_WEB_PACKAGE | {'api/market_sources.php','assets/js/isin_quotes.js','index.html','home.html','marktdaten.html'})))
     with ssh.ssh_client(testsite.configuration(),{},paramiko) as transport:
+        before=run(transport,'/usr/bin/crontab -l')
+        active=[line for line in before.splitlines() if not line.lstrip().startswith(b'#') and b'/scripts/market_collector/mosa_tick.php' in line]
+        if len(active)!=1:
+            raise ValueError('single scheduled M2 job required')
+        pattern=re.escape(releases.PERIODIC.encode()+b'/releases/')+rb'([a-f0-9]{40})/scripts/market_collector/mosa_tick\.php'
+        match=re.search(pattern,active[0])
+        if not match:
+            raise ValueError('active M2 release identity')
+        previous=match[1].decode()
+        subprocess.run(['git','merge-base','--is-ancestor',previous,sha],check=True)
         with paramiko.SFTPClient.from_transport(transport) as sftp:
             # Refuse to overwrite any out-of-band edit in the web files.
             for name,new in files:
-                baseline = os.environ['M2_WEB_SOURCE_BLOB'] if name == 'api/market_sources.php' else os.environ['M2_WEB_BASE']+':'+name
+                baseline = previous+':'+name
                 old=subprocess.check_output(['git','cat-file','blob',baseline])
                 with sftp.open(web.TEST_ROOT+'/'+name,'rb') as f:
                     if f.read(max(len(old),len(new))+1) not in (old,new):
                         raise ValueError('web baseline differs: '+name)
             releases.install(sftp,sha)
-        activate(transport,sha,releases.PERIODIC+'/releases/'+sha)
+        activate(transport,sha,releases.PERIODIC+'/releases/'+sha,previous)
         with paramiko.SFTPClient.from_transport(transport) as sftp:
             web.upload(sftp,web.TEST_ROOT,files,profile='test')
             for name,new in files:

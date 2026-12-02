@@ -1,5 +1,5 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const cacheVersion='market-registry-live-12';
+const cacheVersion='market-registry-live-13';
 for(const file of ['marktdaten.html']){
   const html=fs.readFileSync(__dirname+'/../'+file,'utf8');
   assert.ok(html.includes('assets/js/isin_quotes.js?v='+cacheVersion),file+' uses the current ISIN script cache version');
@@ -109,7 +109,7 @@ const sandbox={document,localStorage,fetch,AbortController,Intl,Date,JSON,Number
   await new Promise(setImmediate);
   assert.equal(calls.length,4,'OK works without a progress list');
   assert.equal(errorStatus.hidden,true,'A successful query clears the previous error');
-  assert.match(table.textContent,/DroneShield.*10,00 EUR/);
+  assert.match(table.textContent,/DroneShield.*10,0000 EUR/);
 
   input.value='IE00BMYDM794';
   form.events.submit({preventDefault(){}});
@@ -121,6 +121,6 @@ const sandbox={document,localStorage,fetch,AbortController,Intl,Date,JSON,Number
   assert.equal(calls.length,7,'Refresh works without a progress list');
   assert.equal(errorStatus.hidden,false);
   assert.equal(errorStatus.textContent,'Mindestens eine Kursabfrage konnte nicht erfolgreich aktualisiert werden.');
-  assert.match(table.textContent,/DroneShield.*10,00 EUR/);
+  assert.match(table.textContent,/DroneShield.*10,0000 EUR/);
   console.log('PASS refresh and OK: sequential requests, persistence, one inline error at a time');
 })().catch(error=>{console.error(error);process.exit(1)});

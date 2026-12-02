@@ -374,6 +374,19 @@ function dueRoundRobin(array $registered,string $cursorFile,int $maxBatchSize=2)
     return $due;
 }
 
+/** Increase the target batch with the active registry, then stop starting work
+ * when the per-tick budget is exhausted. A slow instrument never skips the next one. */
+function scheduledAssets(array $registered,string $cursorFile,callable $clock): \Generator {
+    $count=count($registered);
+    $target=min($count,max(2,(int)ceil($count/5)));
+    $started=$clock();
+    for($i=0;$i<$target && ($i===0||$clock()-$started<30.0);$i++){
+        $next=dueRoundRobin($registered,$cursorFile,1);
+        $isin=array_key_first($next);
+        yield $isin=>$next[$isin];
+    }
+}
+
 function main(): void {
     if (PHP_SAPI!=='cli'||realpath($_SERVER['SCRIPT_FILENAME']??'')!==__FILE__) exit(1);
     ini_set('display_errors','0');
@@ -412,7 +425,7 @@ function main(): void {
             $unitRegistry=$registered===[]?[]:\Mosa2\MarketSources\persistedUnitRegistry($db);
             // Persistent rotation survives minute skips and slow source requests.
             // Protected private state; no dependence on UTC minute parity.
-            $due=dueRoundRobin($registered,$periodic.'/state/market-scheduler-cursor-v1.txt');
+            $due=scheduledAssets($registered,$periodic.'/state/market-scheduler-cursor-v1.txt',static fn()=>hrtime(true)/1e9);
             $config=[
                 'project'=>$project,'python'=>'/opt/alt/python311/bin/python3.11','php'=>PHP_BINARY,
                 'runtime_path'=>'/opt/plesk/php/8.4/bin:/usr/bin:/bin','private_root'=>$periodic.'/work',
@@ -474,7 +487,7 @@ function main(): void {
                     if(file_put_contents($stage,$summary,LOCK_EX)===strlen($summary))rename($stage,$health);
                 }finally{if(is_file($stage))unlink($stage);}
             }
-            echo json_encode(['delayed_files'=>$feedStatus,'checked_at'=>gmdate('c'),'registered'=>count($registered),'due'=>count($due),
+            echo json_encode(['delayed_files'=>$feedStatus,'checked_at'=>gmdate('c'),'registered'=>count($registered),'due'=>count($items),
                 'provider_requests'=>$requests,'unavailable'=>$unavailable,'items'=>$items],JSON_THROW_ON_ERROR).PHP_EOL;
         } finally {
             $db->query("SELECT RELEASE_LOCK('m2-collector-scheduler')");
