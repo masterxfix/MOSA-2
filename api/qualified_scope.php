@@ -36,8 +36,8 @@ function binding(array $r,string $isin,bool $published=false): array {
     return $r;
 }
 function sourceDetails(string $source): array {
-    if(preg_match('/^provider:(mifir|euronext|nasdaq)_([a-z0-9]{4})_(quote|trade)_[a-z]{3}$/D',$source,$match))
-        return ['venue'=>(['euronext'=>'Euronext','nasdaq'=>'Nasdaq','mifir'=>'Deutsche Börse'][$match[1]]).' · '.strtoupper($match[2]),
+    if(preg_match('/^provider:(mifir|euronext|nasdaq|lseg)_([a-z0-9]{4})_(quote|trade)_[a-z]{3}$/D',$source,$match))
+        return ['venue'=>(['lseg'=>'London Stock Exchange','euronext'=>'Euronext','nasdaq'=>'Nasdaq','mifir'=>'Deutsche Börse'][$match[1]]).' · '.strtoupper($match[2]),
             'quote_type'=>$match[3]==='quote'?'Mid (Geld/Brief, verzögert)':'Letzter Handel (verzögert)'];
     return match($source){
         'provider:boerse_frankfurt_api'=>['venue'=>'Börse Frankfurt · XFRA','quote_type'=>'Letzter Handel'],

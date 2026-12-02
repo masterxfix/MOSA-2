@@ -33,6 +33,7 @@ jobs:
           PYTHONPATH=.:tests python3 -B -m unittest -q test_mifir_files
           php -l scripts/market_collector/openfigi.php
           php -l scripts/market_collector/publication_https.php
+          php -l api/qualified_scope.php
           php tests/test_market_publications.php
           php tests/test_market_tick_sources.php
           php tests/test_schema7_additive_market.php
