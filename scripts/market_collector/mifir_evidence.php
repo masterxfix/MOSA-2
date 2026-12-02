@@ -46,7 +46,7 @@ function ingest(PDO $db,string $python,string $folder,string $source,array $asse
     $process=proc_open([$python,dirname(__DIR__).'/market_file_ingestion.py'],[['pipe','r'],['pipe','w'],['file','/dev/null','a']],$pipes);
     if(!is_resource($process))throw new RuntimeException('market_evidence_process');
     try{
-        $payload=json_encode(['provider'=>$provider,'directory'=>$folder,'isins'=>array_keys($assets),'cursors'=>(object)$cursors,'attempts'=>(object)$attempts],JSON_THROW_ON_ERROR);
+        $payload=json_encode(['php_binary'=>PHP_BINARY,'provider'=>$provider,'directory'=>$folder,'isins'=>array_keys($assets),'cursors'=>(object)$cursors,'attempts'=>(object)$attempts],JSON_THROW_ON_ERROR);
         check(fwrite($pipes[0],$payload)===strlen($payload),'market_evidence_input');
         fclose($pipes[0]);
         $report=stream_get_contents($pipes[1]);

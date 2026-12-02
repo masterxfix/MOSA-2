@@ -1,5 +1,6 @@
 """Central collector entry for delayed publication files."""
 import concurrent.futures
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -29,6 +30,7 @@ if __name__=='__main__':
         attempts=config.get('attempts',{})
         feeds=sorted(euronext_files.STREAMS,key=lambda feed: attempts.get(feed,''))[:2]
         adapter=euronext_files.collect
+    get=partial(mifir_get,php_binary=config['php_binary'])
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
-        pending={feed:pool.submit(adapter,feed,root,registered,config['cursors'].get(feed),mifir_get) for feed in feeds}
+        pending={feed:pool.submit(adapter,feed,root,registered,config['cursors'].get(feed),get) for feed in feeds}
         print(json.dumps({feed:job.result() for feed,job in pending.items()}))
