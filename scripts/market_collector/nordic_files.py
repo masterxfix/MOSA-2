@@ -45,4 +45,4 @@ def collect(feed, root, registered, previous, get):
                 assets=evidence,mime='text/csv',gap_from=gap if not completed else None))
         return dict(files=completed,status='ok')
     except Exception as exc:
-        return dict(files=completed,status=str(exc) if type(exc) is ValueError and re.fullmatch('[a-z_]+',str(exc)) else type(exc).__name__)
+        return dict(files=completed,status=str(exc) if type(exc) is ValueError and re.fullmatch('[a-z0-9_]+',str(exc)) else type(exc).__name__)
