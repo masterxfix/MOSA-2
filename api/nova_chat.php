@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Mosa2\NovaChat;
 
 require_once __DIR__.'/nova_chat_store.php';
+require_once __DIR__.'/codex_context.php';
 
 ini_set('display_errors', '0');
 header('Content-Type: application/json; charset=utf-8');
@@ -56,11 +57,14 @@ try {
         if (isset($result['job'])) {
             $homepage = @file_get_contents(dirname(__DIR__).'/index.html', false, null, 0, 32768);
             $result['job']['navigation'] = is_string($homepage) ? navigationLabels($homepage) : [];
-            if ($isCodex && is_string($homepage)) {
-                // Supply the published overview as text. The Codex session cannot read repository files.
-                $result['job']['overview'] = preg_match('/<main\b[^>]*>(.*?)<\/main>/is', $homepage, $main)
-                    ? trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($main[1]), ENT_QUOTES, 'UTF-8')) ?? '')
-                    : '';
+            if ($isCodex) {
+                // Supply a bounded, read-only M2 context. The Codex session cannot read repository files.
+                $result['job']['context'] = \Mosa2\CodexContext\read();
+                if (is_string($homepage)) {
+                    $result['job']['overview'] = preg_match('/<main\b[^>]*>(.*?)<\/main>/is', $homepage, $main)
+                        ? trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($main[1]), ENT_QUOTES, 'UTF-8')) ?? '')
+                        : '';
+                }
             }
         }
         reply($status, $result);

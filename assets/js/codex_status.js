@@ -11,6 +11,7 @@
   function display(state) {
     dot.dataset.state = state;
     var label = state === "running" ? "Codex arbeitet" :
+      state === "connected" ? "Codex verbunden" :
       state === "idle" ? "Kein aktiver Codex-Auftrag" : "Codex-Status unbekannt";
     dot.setAttribute("aria-label", label);
     dot.title = label;
@@ -39,7 +40,7 @@
       if (!response.ok) throw new Error("unavailable");
       var data = await response.json();
       if (!data || data.contract_version !== "mosa2_codex_status_v1" ||
-          !["running", "idle", "unavailable"].includes(data.state)) {
+          !["running", "connected", "idle", "unavailable"].includes(data.state)) {
         throw new Error("invalid_status");
       }
       display(data.state);

@@ -6,6 +6,7 @@ const dot = {dataset:{}, attrs:{},title:'',setAttribute(k,v){this.attrs[k]=v;}};
 const handlers = {};
 const queue = [
   {status:200,ok:true,json:async()=>({contract_version:'mosa2_codex_status_v1',state:'running'})},
+  {status:200,ok:true,json:async()=>({contract_version:'mosa2_codex_status_v1',state:'connected'})},
   {status:200,ok:true,json:async()=>({contract_version:'mosa2_codex_status_v1',state:'idle'})},
   {status:200,ok:true,json:async()=>({contract_version:'mosa2_codex_status_v1',state:'unavailable'})},
   {status:200,ok:true,json:async()=>({contract_version:'mosa2_codex_status_v1',state:'invalid'})},
@@ -20,6 +21,7 @@ vm.runInNewContext(code,{document,window,performance:{now:()=>120},fetch:async()
 const flush = async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
 (async()=>{
  await flush();assert.equal(dot.dataset.state,'running');assert.equal(dot.title,'Codex arbeitet');assert.equal(dot.dataset.readyMs,'120');
+ scheduled();await flush();assert.equal(dot.dataset.state,'connected');assert.equal(dot.attrs['aria-label'],'Codex verbunden');
  scheduled();await flush();assert.equal(dot.dataset.state,'idle');assert.equal(dot.attrs['aria-label'],'Kein aktiver Codex-Auftrag');
  scheduled();await flush();assert.equal(dot.dataset.state,'unavailable');assert.equal(dot.attrs['aria-label'],'Codex-Status unbekannt');
  handlers.focus();await flush();assert.equal(dot.dataset.state,'unavailable');

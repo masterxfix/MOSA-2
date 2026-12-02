@@ -65,6 +65,11 @@ function snapshot(string $directory): array
     return $data;
 }
 
+function workerConnected(array $data, int $now): bool
+{
+    return is_int($data['seen'] ?? null) && $data['seen'] > $now - FRESH;
+}
+
 function transaction(string $directory, callable $update): array
 {
     $path = $directory.'/chat.lock';
@@ -144,7 +149,7 @@ function browserView(array $data, string $owner, int $now, string $csrf): array
     foreach ($data['chats'][$owner]['messages'] ?? [] as $job) {
         $messages[] = array_intersect_key($job, array_flip(['id', 'text', 'state', 'reply']));
     }
-    return ['csrf' => $csrf, 'connected' => $data['seen'] > $now - FRESH || (chatName() === 'NOVA' && running($data, $now)),
+    return ['csrf' => $csrf, 'connected' => workerConnected($data, $now) || (chatName() === 'NOVA' && running($data, $now)),
         'messages' => $messages];
 }
 
