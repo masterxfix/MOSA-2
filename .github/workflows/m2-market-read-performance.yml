@@ -123,10 +123,8 @@ jobs:
               $ctx=stream_context_create(['http'=>['timeout'=>8,'follow_location'=>0]]);
               $html=@file_get_contents($listing,false,$ctx,0,500000);
               $found=is_string($html)&&preg_match('~https://erdk\.bayerische-boerse\.de:8000/delayed-data/MUNC-MUND/posttrade/posttrade\.[0-9.]+\.mund\.csv\.gz~',$html,$matches);
-              $remote=$found?@fopen($matches[0],'rb',false,$ctx):false;
-              $gzip=$remote!==false&&fread($remote,2)==="\x1f\x8b";
-              if($remote!==false)fclose($remote);
-              echo json_encode(['listing'=>(bool)$found,'gzip'=>$gzip]);
+              // Large gettex publications are opened only by the explicit on-demand workflow.
+              echo json_encode(['listing'=>(bool)$found]);
               """
               rc,out,err,_=remote.remote_call(transport,remote.command(phpbin,remote.BOOTSTRAP),json.dumps({'source':probe}).encode(),timeout=30)
               if rc or err:raise RuntimeError('source connectivity check')
