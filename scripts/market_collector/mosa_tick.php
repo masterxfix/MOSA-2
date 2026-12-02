@@ -16,8 +16,8 @@ require_once __DIR__.'/../market_current/refresh.php';
 
 require_once dirname(__DIR__,2).'/api/market_source_engine.php';
 require_once dirname(__DIR__,2).'/api/isin_quote.php';
-require_once dirname(__DIR__,2).'/api/market_core/twelve_data.php';
-require_once dirname(__DIR__,2).'/api/market_core/eodhd.php';
+require_once __DIR__.'/twelve_data.php';
+require_once __DIR__.'/eodhd.php';
 
 // One common provider catalog for every registered ISIN and every object class.
 // No extra provider-specific or security-specific scheduled collectors.
@@ -195,25 +195,33 @@ function acquire(PDO $db,array $registry,string $isin,string $assetClass,array &
 }
 
 function syncFact(callable $connect,array $config,string $password,string $isin,string $name,array $fact): array {
-    $contract=$config['state_contract'];
-    $state=capture($connect,$contract);
     $provider=$fact['provider'];
-    $manifest=quoteManifest($state,['isin'=>$isin,'name'=>$name,
-        'quote_unit_key'=>$fact['quote_unit_key']??'EUR','currency'=>$fact['currency']],[
+    $source=[
         'source_key'=>$provider,'reference_key'=>$provider,
         'venue_key'=>$fact['venue_key']??\Mosa2\MarketSources\catalog()[$provider]['venue'],
         'family'=>'mosa_live_quote',
         'reference'=>'M2 acquisition using the MOSA source adapter and quote router',
         'provider_key'=>$provider,'adapter_module'=>'m2_market_observation','adapter_class'=>'MarketObservation',
-    ]);
+    ];
+    $selection=['isin'=>$isin,'name'=>$name,'quote_unit_key'=>$fact['quote_unit_key']??'EUR','currency'=>$fact['currency']];
+    $evidence=\Mosa2\MarketAcceptance\quoteEvidence($isin,$fact['currency'],$source);
+    $candidate=\Mosa2\Phase3D\candidate($evidence);
+    check(is_string($candidate['proposed_route_key']),'scheduled_route_key');
+    $config['state_contract']['scheduled_fact']=[
+        'isin'=>$isin,'source_key'=>'provider:'.$provider,'market_at'=>$fact['market_at'],
+        'external_key'=>'market-v1:'.hash('sha256',$candidate['proposed_route_key']),
+    ];
+    $contract=$config['state_contract'];
+    $state=capture($connect,$contract);
+    $manifest=quoteManifest($state,$selection,$source);
     $plan=completePlan($state,$manifest);
     $assetId=$plan['asset']['asset_id'];
     $current=null;
     foreach ($state['m2_market_current'] as $row) if ($row['asset_id']===$assetId) $current=$row;
     if ($current!==null && $current['route_id']===($plan['route']['route_id']??null)
         && $current['market_at']===$fact['market_at']
-        && asPrice((float)$current['price'])===$fact['price']
-        && asPrice((float)$current['bid'])===$fact['bid'] && asPrice((float)$current['ask'])===$fact['ask']) {
+        && asPrice($current['price'])===$fact['price']
+        && asPrice($current['bid'])===$fact['bid'] && asPrice($current['ask'])===$fact['ask']) {
         return ['writer'=>'UNCHANGED'];
     }
 

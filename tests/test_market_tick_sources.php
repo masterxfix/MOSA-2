@@ -72,6 +72,17 @@ sameValue('lang_schwarz',choose($reverse,$isin,'stock',$active,$captured,$now)['
     'best narrower quote beats former ETF Tradegate default');$n++;
 sameValue(choose($reverse,$isin,'stock',$active,$captured,$now),
     choose($reverse,$isin,'etf',$active,$captured,$now),'ETF receives same Lang & Schwarz winner');$n++;
+// A tighter quote for the wrong security must never displace a valid quote.
+$wrong=$lab;
+$wrong['sources']['tradegate_quote']['isin']='NO0010081235';
+foreach(['stock','etf'] as $kind){
+    sameValue('lang_schwarz',choose($wrong,$isin,$kind,$active,$captured,$now)['provider']??null,
+        'eligible quote survives rejected tighter quote');$n++;
+    $late=$captured;
+    $late['tradegate_trade']='2026-11-12 12:04:06.000000';
+    sameValue($captured['tradegate_quote'],choose($lab,$isin,$kind,$active,$late,$now)['observed_at']??null,
+        'quote receipt is independent of later trades response');$n++;
+}
 // Berlin market closure is not a hidden exception for ETF quotes.
 $night=new DateTimeImmutable('2026-11-12T22:30:07+01:00');
 $nightLab=$lab;

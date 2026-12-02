@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-require_once dirname(__DIR__).'/api/market_core/eodhd.php';
+require_once dirname(__DIR__).'/scripts/market_collector/eodhd.php';
 use function Mosa2\MarketInternational\Eodhd\{reserve,cachedRoute,saveRoute,saveUnavailable};
 $dsn=getenv('M2_LOCAL_MYSQL_DSN');
 if(!is_string($dsn)||!str_starts_with($dsn,'mysql:host=127.0.0.1;'))

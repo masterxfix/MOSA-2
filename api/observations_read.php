@@ -44,10 +44,10 @@ function read(PDO $p,array $config,string $now,bool $preferCurrent=false,bool $i
     $result=readTransaction($p,static function()use($p,$now,$stale,$preferCurrent,$includeRegistry){
         $published=\Mosa2\CurrentRead\published($p,$now,$stale);
         $facts=$p->prepare('SELECT /*+ MAX_EXECUTION_TIME(1500) */ id,'.implode(',',FIELDS).',observation_format_version,HEX(dedupe_key) AS dedupe_hex
-            FROM m2_market_observations WHERE asset_id=? AND source_id=? ORDER BY market_at DESC,id DESC LIMIT 101');
+            FROM m2_market_observations WHERE asset_id=? AND source_id=? AND route_id=? ORDER BY market_at DESC,id DESC LIMIT 101');
         $items=[];
         foreach($published as $entry){
-            $r=$entry['route'];$facts->execute([$r['asset_id'],$r['source_id']]);
+            $r=$entry['route'];$facts->execute([$r['asset_id'],$r['source_id'],$r['route_id']]);
             $observation=latest($facts->fetchAll(PDO::FETCH_ASSOC),$r,$r['isin'],$now,$stale);
             if(!$preferCurrent){$items[]=$observation;continue;}
             $current=$entry['item']+['isin'=>$r['isin']]+sourceDetails($r['source_key']);

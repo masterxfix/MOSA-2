@@ -262,9 +262,12 @@ function fact(array $source,string $key,string $isin,array $registry,array $capt
         &&(!is_string($source['venue_key']??null)
             ||preg_match('/^[A-Z0-9]{4}$/D',$source['venue_key'])!==1))return null;
     $unit=$units[$quoteUnit];
-    $observed=null;
-    foreach($registry[$provider]['requests'] as $requestKey)
-        if(isset($captured[$requestKey]))$observed=$captured[$requestKey];
+    // L&S returns both observations in one page; Tradegate returns them separately.
+    $responseKey=match($key) {
+        'lang_schwarz_quote','lang_schwarz_trade'=>'lang_schwarz_page',
+        default=>$key,
+    };
+    $observed=$captured[$responseKey]??null;
     $price=\Mosa2\IsinQuote\asPrice(($source['data_type']??null)==='quote'?$source['mid']??null:$source['price']??null);
     if($observed===null||$price===null||!is_string($source['quoted_at']??null))return null;
     try {
@@ -313,18 +316,19 @@ function choose(array $lab,string $isin,string $assetType,array $registry,array 
     // Route independent complete quotes per native unit, not by comparing
     // raw prices in mutually inconvertible currencies.
     $groups=[];
+    $facts=[];
     foreach($sources as $key=>$source){
-        if(($source['data_type']??null)!=='quote'||!is_string($source['currency']??null)
-            ||!isset($units[$source['currency']]))continue;
+        if(!is_array($source)||($source['data_type']??null)!=='quote')continue;
+        $candidate=fact($source,$key,$isin,$registry,$captured,$now,300,$units);
+        if($candidate===null)continue;
         $groups[$source['currency']][$key]=$source;
+        $facts[$key]=$candidate;
     }
     $qualifiedQuotes=[];
     foreach($groups as $group){
         $router=\fixlabMosaMarketQuoteRouter($group);
         $key=$router['selected_quote']['source_key']??null;
-        if(!is_string($key)||!isset($group[$key]))continue;
-        $chosen=fact($group[$key],$key,$isin,$registry,$captured,$now,300,$units);
-        if($chosen!==null)$qualifiedQuotes[]=$chosen;
+        if($key!==null)$qualifiedQuotes[]=$facts[$key];
     }
     if($qualifiedQuotes!==[]){
         usort($qualifiedQuotes,static fn(array $a,array $b):int=>

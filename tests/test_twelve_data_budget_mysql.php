@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-require_once dirname(__DIR__).'/api/market_core/twelve_data.php';
+require_once dirname(__DIR__).'/scripts/market_collector/twelve_data.php';
 use function Mosa2\MarketInternational\TwelveData\reserve;
 
 $dsn=getenv('M2_LOCAL_MYSQL_DSN');

@@ -9,6 +9,37 @@ require_once __DIR__.'/onboarding.php';
 require_once __DIR__.'/../phase3o/live_writer.php';
 
 function strings(array $row): array {foreach($row as &$v)if($v!==null)$v=(string)$v;unset($v);return $row;}
+/** Read only the identity, route revisions and timestamp that the scheduled writer can change. */
+function scheduledFactState(PDO $p,array $scope): array {
+    $isin=$scope['isin'];
+    $asset=boundedRows($p,"SELECT a.entity_id,a.display_name,a.asset_class,e.canonical_name
+        FROM m2_asset_identifiers i JOIN m2_assets a ON a.entity_id=i.asset_id JOIN m2_entities e ON e.id=a.entity_id
+        WHERE i.identifier_type='isin' AND i.normalized_value=? AND i.scope_key=''
+          AND i.is_primary=1 AND i.valid_to IS NULL AND a.status='active' AND e.status='active' LIMIT 2",[$isin],1);
+    same(count($asset),1,'scheduled_registered_asset');
+    $asset=$asset[0];
+    $identity=['canonical_name'=>$asset['canonical_name'],'display_name'=>$asset['display_name'],'asset_class'=>$asset['asset_class'],
+        'identifier_type'=>'isin','identifier_value'=>$isin,'normalized_value'=>$isin,'scope_key'=>'','is_primary'=>1];
+    $state=\Mosa2\MarketIdentity\identityState(new RuntimeStore($p),$identity);
+    $sources=boundedRows($p,'SELECT * FROM m2_sources WHERE source_key=? LIMIT 2',[$scope['source_key']],1);
+    same(count($sources),1,'scheduled_market_source');
+    $assetId=$asset['entity_id'];
+    $sourceId=$sources[0]['id'];
+    $state['m2_sources']=$sources;
+    // Include both uniqueness groups and the outgoing Current route for transition approvals.
+    $routes=$p->prepare("SELECT * FROM m2_asset_source_routes WHERE asset_id=?
+        OR (source_id=? AND route_type='quote' AND external_key=?) ORDER BY id");
+    $routes->execute([$assetId,$sourceId,$scope['external_key']]);
+    $state['m2_asset_source_routes']=array_map(__NAMESPACE__.'\\strings',$routes->fetchAll(PDO::FETCH_ASSOC));
+    $state['m2_market_current']=boundedRows($p,'SELECT *,HEX(observation_dedupe_key) AS observation_dedupe_key
+        FROM m2_market_current WHERE asset_id=? LIMIT 1',[$assetId],1);
+    // Keep every matching timestamp across route revisions and legacy formats for conflict and replay checks.
+    $facts=$p->prepare('SELECT *,HEX(dedupe_key) AS dedupe_key FROM m2_market_observations
+        WHERE asset_id=? AND source_id=? AND market_at=? ORDER BY id');
+    $facts->execute([$assetId,$sourceId,$scope['market_at']]);
+    $state['m2_market_observations']=array_map(__NAMESPACE__.'\\strings',$facts->fetchAll(PDO::FETCH_ASSOC));
+    return $state;
+}
 function snapshot(PDO $p,array $contract=[]): array {
     require_once __DIR__.'/schema_contract.php';
     $envelope=\Mosa2\CollectorSchema5\envelope($contract['schema_version']??3);$tables=$envelope['tables'];
@@ -21,6 +52,11 @@ function snapshot(PDO $p,array $contract=[]): array {
     }
     $expectedTables=array_merge($tables,$extra);sort($expectedTables);
     same(\Mosa2\Phase2\tables($p),$expectedTables,'table_set');$out=[];
+    if(isset($contract['scheduled_fact'])){
+        same($contract['schema_version'],6,'scheduled_schema');
+        $out=scheduledFactState($p,$contract['scheduled_fact']);
+        $tables=['m2_schema_migrations','m2_units'];
+    }
     foreach($tables as $t){
         $cols=$p->query('SHOW COLUMNS FROM '.qi($t))->fetchAll();$select=[];
         foreach($cols as $c)$select[]=(str_starts_with(strtolower($c['Type']),'binary(')?'HEX('.qi($c['Field']).')':qi($c['Field'])).' AS '.qi($c['Field']);

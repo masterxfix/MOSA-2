@@ -28,6 +28,12 @@ function gettexManifest(array $state,array $selection): array {
         'adapter_class'=>'GettexDelayedTradeV1',
     ]);
 }
+function quoteEvidence(string $isin,string $currency,array $provider): array {
+    return ['sample_id'=>'LIVE-'.substr(hash('sha256',$isin),0,10),'source_reference'=>'qualified:'.$provider['reference_key'].':'.$isin,'family'=>$provider['family'],
+        'row'=>['isin'=>$isin,'provider_key'=>$provider['source_key'],'venue_key'=>$provider['venue_key'],'currency'=>$currency,'quote_variant'=>null,'series'=>'snapshot','observation_kind'=>'market_quote'],
+        'proof'=>['external_identity'=>['isin'=>$isin,'venue'=>$provider['venue_key']],'route_reference'=>$provider['reference'],
+            'unit_class'=>'currency_per_instrument']];
+}
 function quoteManifest(array $state,array $selection,array $provider): array {
     $isin=$selection['isin'];check(\Mosa2\Phase3D\isinValid($isin),'scope_isin');
     $ids=array_values(array_filter($state['m2_asset_identifiers'],static fn($r)=>$r['identifier_type']==='isin'&&$r['normalized_value']===$isin&&$r['scope_key']===''));
@@ -56,10 +62,7 @@ function quoteManifest(array $state,array $selection,array $provider): array {
     }
     $units=array_fill_keys(\Mosa2\MarketIdentity\UNIT_FIELDS,null);
     $units['unit_contract_version']='mosa2-market-unit-v1';$units['quote_unit_key']=$unitKey;$units['quote_unit_version']='1';
-    $evidence=['sample_id'=>'LIVE-'.substr(hash('sha256',$isin),0,10),'source_reference'=>'qualified:'.$provider['reference_key'].':'.$isin,'family'=>$provider['family'],
-        'row'=>['isin'=>$isin,'provider_key'=>$provider['source_key'],'venue_key'=>$provider['venue_key'],'currency'=>$currency,'quote_variant'=>null,'series'=>'snapshot','observation_kind'=>'market_quote'],
-        'proof'=>['external_identity'=>['isin'=>$isin,'venue'=>$provider['venue_key']],'route_reference'=>$provider['reference'],
-            'unit_class'=>'currency_per_instrument']];
+    $evidence=quoteEvidence($isin,$currency,$provider);
     $sources=array_values(array_filter($state['m2_sources'],static fn($r)=>$r['source_key']==='provider:'.$provider['source_key']));
     same(count($sources),1,'scope_source');
     $route=planMarketRoute($state['m2_asset_source_routes'],['asset_id'=>$id,'source_id'=>$sources[0]['id'],'route_type'=>'quote','priority'=>0,'enabled'=>$selection['route_enabled']??0,'evidence'=>$evidence],$units);

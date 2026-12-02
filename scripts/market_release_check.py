@@ -1,0 +1,140 @@
+"""Qualify and activate a reviewed market-only release on the M2 test host."""
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import time
+
+import paramiko
+
+import collector_actions as ssh
+import collector_db_locality as remote
+import deploy_market_collector as releases
+import deploy_sftp as web
+import deploy_test_sftp as testsite
+
+
+def run(transport, command, payload=b'', timeout=60):
+    rc, out, err, _ = remote.remote_call(transport, command, payload, timeout=timeout)
+    if rc or err:
+        raise RuntimeError('market release command failed')
+    return out
+
+
+def php(transport, binary, code, **values):
+    wire = json.dumps(dict(source=code, **values)).encode()
+    return json.loads(run(transport, remote.command(binary, remote.BOOTSTRAP), wire))
+
+
+DB = r"""
+$base='/var/www/vhosts/web213.server10.configcenter.info';
+$cfg=require $base.'/mosa2-market-read-private/access.php';
+if ($cfg['user']!=='h29077_mosa2_read' || $cfg['dsn']!=='mysql:host=127.0.0.1;port=3307;dbname=h29077_mosa2_test;charset=utf8mb4') exit(2);
+$db=new PDO($cfg['dsn'],$cfg['user'],$cfg['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false]);
+unset($cfg);
+$db->exec('SET SESSION TRANSACTION READ ONLY');
+$db->beginTransaction();
+if ($db->query('SELECT @@session.transaction_read_only')->fetchColumn()!=1) exit(3);
+"""
+PREFLIGHT = DB + r"""
+require $mosa_input['release'].'/scripts/market_collector/mosa_tick.php';
+$current=$db->query("SELECT i.normalized_value AS isin,s.source_key,r.external_key,c.asset_id,c.market_at,c.observation_id
+    FROM m2_market_current c JOIN m2_asset_identifiers i ON i.asset_id=c.asset_id AND i.identifier_type='isin'
+    AND i.scope_key='' AND i.is_primary=1 AND i.valid_to IS NULL JOIN m2_sources s ON s.id=c.source_id
+    JOIN m2_asset_source_routes r ON r.id=c.route_id ORDER BY c.asset_id LIMIT 20")->fetchAll();
+$times=[];
+foreach ($current as $row){
+    $start=hrtime(true);
+    $state=\Mosa2\MarketLive\scheduledFactState($db,$row);
+    if (count($state['m2_market_current'])!==1 || $state['m2_market_current'][0]['observation_id']!==(string)$row['observation_id']
+        || !in_array((string)$row['observation_id'],array_column($state['m2_market_observations'],'id'),true)) exit(4);
+    $times[]=round((hrtime(true)-$start)/1000000,2);
+}
+if (!$times) exit(5);
+$db->rollBack();
+echo json_encode(['validated'=>count($times),'scope_ms'=>$times]);
+"""
+PROGRESS = DB + r"""
+$res=$db->query("SELECT c.asset_id,c.observation_id FROM m2_market_current c JOIN m2_market_observations o
+    ON o.id=c.observation_id AND o.asset_id=c.asset_id AND o.source_id=c.source_id AND o.route_id=c.route_id
+    AND o.dedupe_key=c.observation_dedupe_key ORDER BY c.asset_id")->fetchAll(PDO::FETCH_KEY_PAIR);
+$db->rollBack();echo json_encode((object)$res);
+"""
+
+
+def activate(transport, sha, release):
+    binary, _ = remote.capability(transport)
+    before = run(transport, '/usr/bin/crontab -l')
+    lines = before.splitlines(keepends=True)
+    suffix = b'/scripts/market_collector/mosa_tick.php'
+    matches = [i for i,line in enumerate(lines) if suffix in line and not line.lstrip().startswith(b'#')]
+    if len(matches) != 1:
+        raise ValueError('single scheduled M2 job required')
+    idx = matches[0]
+    pattern = re.escape(releases.PERIODIC.encode()+b'/releases/') + rb'([a-f0-9]{40})' + re.escape(suffix)
+    found = re.findall(pattern, lines[idx])
+    if len(found) != 1 or found[0].decode() != os.environ['M2_PREVIOUS_RELEASE']:
+        raise ValueError('active M2 release changed')
+    print('M2 bounded read-only preflight', php(transport,binary,PREFLIGHT,release=release),flush=True)
+    lines[idx] = re.sub(pattern, (release+'/scripts/market_collector/mosa_tick.php').encode(), lines[idx], count=1)
+    after = b''.join(lines)
+    if run(transport,'/usr/bin/crontab -l') != before:
+        raise ValueError('cron changed before activation')
+    run(transport,'/usr/bin/crontab -',after)
+    try:
+        if run(transport,'/usr/bin/crontab -l') != after:
+            raise ValueError('cron readback failed')
+        # A previous invocation may still be finishing. Start the comparison after it releases the scheduler.
+        for _ in range(45):
+            busy=php(transport,binary,DB+"echo json_encode($db->query(\"SELECT IS_USED_LOCK('m2-collector-scheduler')\")->fetchColumn()!==null);")
+            if not busy:
+                break
+            time.sleep(3)
+        else:
+            raise ValueError('could not establish automatic-run baseline')
+        baseline=php(transport,binary,PROGRESS)
+        for _ in range(30):
+            time.sleep(12)
+            current=php(transport,binary,PROGRESS)
+            if set(current)==set(baseline) and all(int(v)>int(baseline[k]) for k,v in current.items()):
+                break
+        else:
+            raise ValueError('automatic observation and Current readback did not advance for all registered projections')
+        if run(transport,'/usr/bin/crontab -l') != after:
+            raise ValueError('cron changed during acceptance')
+        print('M2 automatic observation + Current readback',len(current),'assets',sha,flush=True)
+    except BaseException:
+        if run(transport,'/usr/bin/crontab -l') == after:
+            run(transport,'/usr/bin/crontab -',before)
+            if run(transport,'/usr/bin/crontab -l') != before:
+                raise RuntimeError('rollback readback failed')
+        raise
+
+
+def main():
+    sha=os.environ['GITHUB_SHA']
+    if not re.fullmatch('[a-f0-9]{40}',sha) or os.environ['GITHUB_REF']!='refs/heads/main':
+        raise ValueError('reviewed main revision required')
+    files=testsite.selected_files(json.dumps(sorted(testsite.CURRENT_WEB_PACKAGE | {'api/market_sources.php'})))
+    with ssh.ssh_client(testsite.configuration(),{},paramiko) as transport:
+        with paramiko.SFTPClient.from_transport(transport) as sftp:
+            # Refuse to overwrite any out-of-band edit in the web files.
+            for name,new in files:
+                old=subprocess.check_output(['git','show',os.environ['M2_WEB_BASE']+':'+name])
+                with sftp.open(web.TEST_ROOT+'/'+name,'rb') as f:
+                    if f.read(max(len(old),len(new))+1) not in (old,new):
+                        raise ValueError('web baseline differs: '+name)
+            releases.install(sftp,sha)
+        activate(transport,sha,releases.PERIODIC+'/releases/'+sha)
+        with paramiko.SFTPClient.from_transport(transport) as sftp:
+            web.upload(sftp,web.TEST_ROOT,files,profile='test')
+            for name,new in files:
+                with sftp.open(web.TEST_ROOT+'/'+name,'rb') as f:
+                    if f.read(len(new)+1)!=new:
+                        raise ValueError('web readback failed: '+name)
+
+
+if __name__=='__main__':
+    main()
