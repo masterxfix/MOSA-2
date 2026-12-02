@@ -105,3 +105,22 @@ jobs:
               if rc or err:raise RuntimeError('source connectivity check')
               print('M2_GETTEX_FROM_HOST',json.loads(out))
           PY
+  growth:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MYSQL_ROOT_HOST: '%'
+          MYSQL_DATABASE: mosa2_collector_isolated
+        ports: ['127.0.0.1:3307:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=5s --health-timeout=5s --health-retries=24
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - run: python3 -m pip install --disable-pip-version-check PyMySQL==1.1.2 cryptography
+      - run: PYTHONPATH=.:tests MOSA2_ISOLATED_MYSQL=1 python3 -B tests/market_history_growth.py
