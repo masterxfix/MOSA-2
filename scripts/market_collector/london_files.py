@@ -4,7 +4,6 @@ import hashlib
 import io
 import json
 import re
-from urllib.parse import urlsplit
 
 from .mifir_files import save_evidence
 
@@ -26,8 +25,7 @@ def files(index, feed):
 
 def download_url(key,get):
     url=json.loads(get(BASE+'download?fileName='+key,65536))['result']['preSignedUrl']
-    parts=urlsplit(url)
-    if parts.scheme!='https' or parts.netloc!=BUCKET or parts.fragment:
+    if not isinstance(url,str) or not url.startswith('https://'+BUCKET+'/') or re.search(r'[\s#\\]',url):
         raise ValueError('publication_url')
     return url
 
