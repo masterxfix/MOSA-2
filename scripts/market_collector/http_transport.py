@@ -103,7 +103,8 @@ class OfficialDownload(HTTPRedirectHandler):
 
 
 def mifir_get(url, maximum):
-    if not (url.startswith(MIFIR_BASE) or re.fullmatch(
+    nasdaq = re.fullmatch(r'https://tradereports\.nasdaq\.com/api/regulatory/(?:trade-reports|trade-report/download)\?type=(?:PRE|POST)_TRADE&assetClass=(?:EQUITY|BALTIC_EQUITY|ETP)(?:&fileName=(?:NordicEquity|BalticEquity|NordicETP)-(?:pretrade|posttrade)-[0-9T-]+)?',url)
+    if not (url.startswith(MIFIR_BASE) or nasdaq or re.fullmatch(
             r'https://marketdata\.euronext\.com/data-reporting-service/trades-file/download/(EQUITIES|ETFS_FUNDS)/(LAST_15_MINUTES|LAST_HOUR|SINCE_PREVIOUS_TRADING_DAY)/(AMS|BRU|DUB|LIS|MIL|OSL|PAR)',url)):
         raise ValueError("publication_url")
     with build_opener(OfficialDownload).open(MifirRequest(url, headers={'Cache-Control':'no-cache'}), timeout=7) as reply:

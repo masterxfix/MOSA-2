@@ -23,8 +23,6 @@ def filenames(feed, listing, previous):
     names = sorted({n for n in listing['CurrentFiles'] if isinstance(n,str) and pattern.fullmatch(n)})
     if previous is None:
         return names[-1:]
-    if previous not in names and names and previous<names[0]:
-        raise ValueError('cursor_outside_published_window')
     return [n for n in names if n>previous][:3]
 
 
@@ -80,11 +78,14 @@ def collect(feed, root, registered, previous, get):
     completed=[]
     try:
         index=json.loads(get(BASE+feed,2*1024**2))
-        for filename in filenames(feed,index,previous):
+        due=filenames(feed,index,previous)
+        published=sorted(n for n in index['CurrentFiles'] if isinstance(n,str) and re.fullmatch(re.escape(feed)+r'-\d{4}-\d{2}-\d{2}T\d{2}_\d{2}\.json\.gz',n))
+        gap=previous if previous and published and previous<published[0] else None
+        for filename in due:
             wire=get(BASE+'download/'+filename,MAX_WIRE)
             selected=matching_rows(wire,registered)
             evidence={isin:save_evidence(root,rows) for isin,rows in selected.items()}
-            completed.append(dict(name=filename,sha=hashlib.sha256(wire).hexdigest(),bytes=len(wire),assets=evidence))
+            completed.append(dict(name=filename,sha=hashlib.sha256(wire).hexdigest(),bytes=len(wire),assets=evidence,gap_from=gap if not completed else None))
         return dict(files=completed,status='ok')
     except Exception as exc:
         # Never log transient signed URLs or response contents.

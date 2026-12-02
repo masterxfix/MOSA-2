@@ -8,7 +8,7 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from scripts.market_collector.mifir_files import SCHEDULED, collect
 from scripts.market_collector.http_transport import mifir_get
-from scripts.market_collector import euronext_files
+from scripts.market_collector import euronext_files, nordic_files
 
 if __name__=='__main__':
     os.umask(0o077)
@@ -21,6 +21,9 @@ if __name__=='__main__':
         raise ValueError('registered_identities')
     feeds=SCHEDULED
     adapter=collect
+    if config.get('provider')=='nasdaq_nordic_delayed':
+        feeds=nordic_files.STREAMS
+        adapter=nordic_files.collect
     if config.get('provider')=='euronext_delayed':
         # Two oldest report streams per minute cover all 14 public selections in seven ticks.
         attempts=config.get('attempts',{})

@@ -63,12 +63,20 @@ function ingest(PDO $db,string $python,string $folder,string $source,array $asse
     foreach($streams as $feed=>$result){
         $euro=$provider==='euronext_delayed';
         $pattern=$euro?'/^(AMS|BRU|DUB|LIS|MIL|OSL|PAR)-(EQUITIES|ETFS_FUNDS)$/D':'/^(DGAT|DFRA|DETR)-(pretrade|posttrade)$/D';
+        $nordic=$provider==='nasdaq_nordic_delayed';
+        if($nordic)$pattern='/^(NordicEquity|BalticEquity|NordicETP)-(pretrade|posttrade)$/D';
         check(preg_match($pattern,$feed)===1,'market_evidence_stream');
         $count=0;
         foreach($result['files'] as $file){
-            check(preg_match('/^'.preg_quote($feed,'/').'-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}_[0-9]{2}'.($euro?'\.zip':'\.json\.gz').'$/D',$file['name'])===1,'market_evidence_filename');
+            $suffix=$nordic?'T[0-9]{4}':'T[0-9]{2}_[0-9]{2}'.($euro?'\.zip':'\.json\.gz');
+            check(preg_match('/^'.preg_quote($feed,'/').'-[0-9]{4}-[0-9]{2}-[0-9]{2}'.$suffix.'$/D',$file['name'])===1,'market_evidence_filename');
             $db->beginTransaction();
             try{
+                if(!empty($file['gap_from'])){
+                    $event=$db->prepare("INSERT INTO m2_events (event_type,source_id,occurred_at,observed_at,metadata_json,created_at)
+                        VALUES ('market_publication_gap',?,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),?,UTC_TIMESTAMP(6))");
+                    $event->execute([$source,json_encode(['stream'=>$feed,'last'=>$file['gap_from'],'resumed'=>$file['name']],JSON_THROW_ON_ERROR)]);
+                }
                 foreach($file['assets'] as $isin=>$evidence){
                     check(isset($assets[$isin]),'market_evidence_registered');
                     store($db,$source,$assets[$isin]['id'],$isin,$file,$evidence,$folder);
@@ -90,6 +98,15 @@ function ingest(PDO $db,string $python,string $folder,string $source,array $asse
 
 /** Extract one price from a publication, keeping the complete record in evidence. */
 function candidate(array $row,string $isin):?array {
+    $nordic=isset($row['Instrument identification code']);
+    if($nordic){
+        // A single book side is valuable evidence. It is never a two-sided quote.
+        if(!isset($row['Trading date and time'])||($row['Missing Price']??'')!=='')return null;
+        $row=['instrumentIdentificationCode'=>$row['Instrument identification code'],'priceNotation'=>$row['Price notation']??null,
+              'priceCurrency'=>$row['Price currency']??null,'venueOfExecution'=>$row['Venue of execution']??null,
+              'quantity'=>$row['Quantity']??null,'transactionIdentificationCode'=>$row['Transaction identification code']??null,
+              'price'=>$row['Price']??null,'flags'=>$row['Flags']??'','tradingDateAndTime'=>$row['Trading date and time']];
+    }
     $euronext=isset($row['MifidInstrumentID']);
     if($euronext){
         if(($row['MmtModificationIndicator']??null)!=='-' || ($row['MissingPrice']??'')!=='' ||
@@ -127,7 +144,7 @@ function candidate(array $row,string $isin):?array {
     }
     if(!is_string($stamp)||!preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/D',$stamp))return null;
     $kind=$quote?'quote':'trade';
-    $provider=($euronext?'euronext_':'mifir_').strtolower($venue).'_'.$kind.'_'.strtolower($row['priceCurrency']);
+    $provider=($euronext?'euronext_':($nordic?'nasdaq_':'mifir_')).strtolower($venue).'_'.$kind.'_'.strtolower($row['priceCurrency']);
     return $fields+['provider_key'=>$provider,'source_key'=>$provider,'isin'=>$isin,'venue_key'=>$venue,
         'currency'=>$row['priceCurrency'],'available'=>true,'quoted_at'=>$stamp,'data_type'=>$quote?'quote':'last_trade'];
 }
@@ -168,7 +185,8 @@ function sourceForFact(PDO $db,array $fact):bool {
     $q=$db->prepare("INSERT INTO m2_sources (source_key,source_type,display_name,base_url,enabled,created_at,updated_at)
         VALUES (?,'market_data',?,?,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
     $euronext=str_starts_with($fact['provider'],'euronext_');
-    $q->execute([$key,($euronext?'Euronext':'Deutsche Börse').' · '.$fact['venue_key'],
-        $euronext?'https://marketdata.euronext.com/data-reporting-service/trades-file':'https://mfs.deutsche-boerse.com/']);
+    $nasdaq=str_starts_with($fact['provider'],'nasdaq_');
+    $q->execute([$key,($euronext?'Euronext':($nasdaq?'Nasdaq':'Deutsche Börse')).' · '.$fact['venue_key'],
+        $euronext?'https://marketdata.euronext.com/data-reporting-service/trades-file':($nasdaq?'https://tradereports.nasdaq.com/':'https://mfs.deutsche-boerse.com/')]);
     return true;
 }
