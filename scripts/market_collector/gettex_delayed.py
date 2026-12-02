@@ -7,8 +7,8 @@ import re
 from .contracts import ObservationCandidate, require, validate_payload
 
 FILE_BASE = 'https://erdk.bayerische-boerse.de:8000/delayed-data/MUNC-MUND/posttrade/'
-MAX_FILE_BYTES = 2 * 1024 * 1024
-MAX_UNCOMPRESSED_BYTES = 16 * 1024 * 1024
+MAX_FILE_BYTES = 16 * 1024 * 1024
+MAX_UNCOMPRESSED_BYTES = 128 * 1024 * 1024
 STAMP = '%Y-%m-%d %H:%M:%S.%f'
 FILE_STAMP = '%Y%m%d.%H.%M'
 
@@ -17,6 +17,37 @@ def file_slot(value):
     requested = datetime.strptime(value, STAMP)
     # Wait until the newest slot can have been published with its 15-minute delay.
     return requested.replace(minute=requested.minute // 15 * 15, second=0, microsecond=0) - timedelta(minutes=15)
+
+
+def posttrade_rows(compressed, instruments, end):
+    """Stream all five venue fields for all registered ISINs in one pass."""
+    require(len(compressed) <= MAX_FILE_BYTES, 'Gettex compressed size')
+    wanted = {isin.encode('ascii') for isin in instruments}
+    start = end - timedelta(minutes=15)
+    expanded = 0
+    try:
+        with gzip.GzipFile(fileobj=BytesIO(compressed)) as stream:
+            while line := stream.readline(4097):
+                expanded += len(line)
+                require(len(line) <= 4096 and expanded <= MAX_UNCOMPRESSED_BYTES, 'Gettex expanded size')
+                if line.partition(b',')[0] not in wanted:
+                    continue
+                fields = line.rstrip(b'\r\n').decode('ascii').split(',')
+                require(len(fields) == 5, 'Gettex posttrade columns')
+                isin, clock, currency, price, quantity = fields
+                require(re.fullmatch(r'\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?', clock), 'Gettex trade clock')
+                fmt = '%H:%M:%S.%f' if '.' in clock else '%H:%M:%S'
+                market = datetime.combine(start.date(), datetime.strptime(clock, fmt).time())
+                if market < start and start.date() != end.date():
+                    market += timedelta(days=1)
+                require(start <= market < end, 'Gettex trade outside file slot')
+                require(re.fullmatch(r'[A-Z]{3}', currency), 'Gettex currency')
+                require(re.fullmatch(r'[0-9]{1,18}(?:\.[0-9]{1,10})?', price)
+                        and any(c in '123456789' for c in price), 'Gettex price')
+                require(re.fullmatch(r'[0-9]{1,18}(?:\.[0-9]{1,10})?', quantity), 'Gettex reported size')
+                yield isin, market, currency, price, quantity
+    except (EOFError, OSError) as error:
+        raise ValueError('Gettex invalid gzip') from error
 
 
 class GettexDelayedTradeV1:
@@ -45,29 +76,11 @@ class GettexDelayedTradeV1:
         end = datetime.strptime(key[1], FILE_STAMP)
         self.archive_request(route.instrument, payload.requested_at, key[1])
         require(len(payload.payload_bytes) <= MAX_FILE_BYTES, 'Gettex compressed size')
-        try:
-            with gzip.GzipFile(fileobj=BytesIO(payload.payload_bytes)) as file:
-                raw = file.read(MAX_UNCOMPRESSED_BYTES+1)
-        except (EOFError, OSError) as error:
-            raise ValueError('Gettex invalid gzip') from error
-        require(len(raw) <= MAX_UNCOMPRESSED_BYTES, 'Gettex expanded size')
-        start = end-timedelta(minutes=15)
         candidates = {}
-        for line in raw.splitlines():
-            parts = line.split(b',')
-            if parts[0] != route.instrument.encode('ascii'):
+        for _, market, currency, price, quantity in posttrade_rows(payload.payload_bytes, {route.instrument}, end):
+            # Zero reported size does not establish an execution.
+            if not any(digit in '123456789' for digit in quantity):
                 continue
-            require(len(parts) == 5, 'Gettex posttrade columns')
-            _, clock, currency, price, _ = (value.decode('ascii') for value in parts)
-            require(re.fullmatch(r'\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?', clock), 'Gettex trade clock')
-            time_format = '%H:%M:%S.%f' if '.' in clock else '%H:%M:%S'
-            market = datetime.combine(start.date(), datetime.strptime(clock, time_format).time())
-            if market < start and start.date() != end.date():
-                market += timedelta(days=1)
-            require(start <= market < end, 'Gettex trade outside file slot')
-            require(re.fullmatch(r'[A-Z]{3}', currency), 'Gettex currency')
-            require(re.fullmatch(r'[0-9]{1,18}(?:\.[0-9]{1,10})?', price) and any(c in '123456789' for c in price),
-                    'Gettex trade price')
             require(candidates.setdefault(market, (currency, price)) == (currency, price), 'Gettex ambiguous market time')
         require(bool(candidates), 'Gettex trade unavailable')
         market = max(candidates)

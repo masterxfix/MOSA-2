@@ -37,7 +37,8 @@ class ObservationReadTests(unittest.TestCase):
         self.assertEqual(r["parameters"][0],[])
         self.assertTrue(any("FROM m2_market_current c" in q for q in r["sql"]))
         self.assertTrue(all("m2_market_bars" not in q for q in r["sql"]))
-        self.assertIn("WHERE asset_id=? AND source_id=? ORDER BY market_at DESC,id DESC LIMIT 101",r["sql"][-1])
+        self.assertIn("WHERE asset_id=? AND source_id=? AND route_id=? ORDER BY market_at DESC,id DESC LIMIT 101",r["sql"][-1])
+        self.assertEqual(len(r["parameters"][-1]),3)
         self.assertIn("MAX_EXECUTION_TIME",r["sql"][-1])
 
     def test_missing_and_legacy_missing_are_clear(self):

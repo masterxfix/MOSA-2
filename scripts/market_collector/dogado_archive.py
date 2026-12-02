@@ -44,9 +44,9 @@ def run_archive(data):
                 with os.fdopen(fd,'rb') as source:
                     info=os.fstat(source.fileno())
                     need(stat.S_ISREG(info.st_mode) and info.st_uid==UID and info.st_nlink==1
-                         and 0<info.st_size<=2097152,'ARCHIVE_PRIVATE_FILE')
+                         and 0<info.st_size<=16*1024*1024,'ARCHIVE_PRIVATE_FILE')
                     os.fchmod(source.fileno(),0o600)
-                    need(hashlib.sha256(source.read(2097153)).hexdigest()==archive['sha256'],'ARCHIVE_FILE_DIGEST')
+                    need(hashlib.sha256(source.read(16*1024*1024+1)).hexdigest()==archive['sha256'],'ARCHIVE_FILE_DIGEST')
                 archive['private_path']=str(reserved/filename)
                 os.mkdir('replay',0o700,dir_fd=original)
                 work=reserved/'replay'
