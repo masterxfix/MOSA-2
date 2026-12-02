@@ -64,11 +64,13 @@ function ingest(PDO $db,string $python,string $folder,string $source,array $asse
         $euro=$provider==='euronext_delayed';
         $pattern=$euro?'/^(AMS|BRU|DUB|LIS|MIL|OSL|PAR)-(EQUITIES|ETFS_FUNDS)$/D':'/^(DGAT|DFRA|DETR)-(pretrade|posttrade)$/D';
         $nordic=$provider==='nasdaq_nordic_delayed';
+        $london=$provider==='london_stock_exchange_delayed';
+        if($london)$pattern='/^XLON-(pre|post)$/D';
         if($nordic)$pattern='/^(NordicEquity|BalticEquity|NordicETP)-(pretrade|posttrade)$/D';
         check(preg_match($pattern,$feed)===1,'market_evidence_stream');
         $count=0;
         foreach($result['files'] as $file){
-            $suffix=$nordic?'T[0-9]{4}':'T[0-9]{2}_[0-9]{2}'.($euro?'\.zip':'\.json\.gz');
+            $suffix=$nordic?'T[0-9]{4}':'T[0-9]{2}_[0-9]{2}'.($london?'\.csv':($euro?'\.zip':'\.json\.gz'));
             check(preg_match('/^'.preg_quote($feed,'/').'-[0-9]{4}-[0-9]{2}-[0-9]{2}'.$suffix.'$/D',$file['name'])===1,'market_evidence_filename');
             $db->beginTransaction();
             try{
@@ -98,6 +100,12 @@ function ingest(PDO $db,string $python,string $folder,string $source,array $asse
 
 /** Extract one price from a publication, keeping the complete record in evidence. */
 function candidate(array $row,string $isin):?array {
+    $london=isset($row['mifidPrice'],$row['mifidQuantity']);
+    if($london){
+        if(($row['venueOfExecution']??null)!=='XLON'||!in_array($row['priceNotation']??null,['','MONE'],true))return null;
+        $row['price']=$row['mifidPrice'];$row['quantity']=$row['mifidQuantity'];
+        $row['flags']=trim($row['mifidFlags']??'',',');$row['priceNotation']='MONE';
+    }
     $nordic=isset($row['Instrument identification code']);
     if($nordic){
         // A single book side is valuable evidence. It is never a two-sided quote.
@@ -144,7 +152,7 @@ function candidate(array $row,string $isin):?array {
     }
     if(!is_string($stamp)||!preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/D',$stamp))return null;
     $kind=$quote?'quote':'trade';
-    $provider=($euronext?'euronext_':($nordic?'nasdaq_':'mifir_')).strtolower($venue).'_'.$kind.'_'.strtolower($row['priceCurrency']);
+    $provider=($london?'lseg_':($euronext?'euronext_':($nordic?'nasdaq_':'mifir_'))).strtolower($venue).'_'.$kind.'_'.strtolower($row['priceCurrency']);
     return $fields+['provider_key'=>$provider,'source_key'=>$provider,'isin'=>$isin,'venue_key'=>$venue,
         'currency'=>$row['priceCurrency'],'available'=>true,'quoted_at'=>$stamp,'data_type'=>$quote?'quote':'last_trade'];
 }
@@ -186,7 +194,7 @@ function sourceForFact(PDO $db,array $fact):bool {
         VALUES (?,'market_data',?,?,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
     $euronext=str_starts_with($fact['provider'],'euronext_');
     $nasdaq=str_starts_with($fact['provider'],'nasdaq_');
-    $q->execute([$key,($euronext?'Euronext':($nasdaq?'Nasdaq':'Deutsche Börse')).' · '.$fact['venue_key'],
-        $euronext?'https://marketdata.euronext.com/data-reporting-service/trades-file':($nasdaq?'https://tradereports.nasdaq.com/':'https://mfs.deutsche-boerse.com/')]);
+    $q->execute([$key,(str_starts_with($fact['provider'],'lseg_')?'LSEG':($euronext?'Euronext':($nasdaq?'Nasdaq':'Deutsche Börse'))).' · '.$fact['venue_key'],
+        $euronext?'https://marketdata.euronext.com/data-reporting-service/trades-file':($nasdaq?'https://tradereports.nasdaq.com/':(str_starts_with($fact['provider'],'lseg_')?'https://dmd.lseg.com/':'https://mfs.deutsche-boerse.com/'))]);
     return true;
 }

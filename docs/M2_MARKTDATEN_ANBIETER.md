@@ -13,7 +13,7 @@ Alle aktiven ISINs verwenden denselben M2-Collector, die gleiche Kursauswahl und
 | Euronext | Automatischer Wechsel zwischen sieben Handelsplätzen und den Produktgruppen Aktien und ETFs/Fonds | Ausgeführte Geschäfte. In M2 anhand der archivierten Originalfelder für Oslo in NOK und ETFP in EUR verifiziert. |
 | Nasdaq Nordic/Baltic | Fünf automatische Ströme für Nordic und Baltic Equity vor und nach Handel sowie Nordic ETP nach Handel | Die Prüfprotokolle weisen je Strom heruntergeladene Publikationen, Anzahl passender Datensätze und Abrufstatus aus. |
 | OpenFIGI | Automatische Zuordnung über die registrierte ISIN | Alle zurückgegebenen Listings und Kennungen bleiben erhalten. Die Kursauswahl verwendet dafür ausschließlich Handelspreise aus den Kursquellen. |
-| LSEG | Kandidat | Der Dateidienst erfordert die separate Annahme der Nutzungsbedingungen. |
+| LSEG (XLON) | Vor- und Nachhandel im zentralen Minutenjob, 15 Minuten verzögert | Vollständige Quellenfelder je registrierter ISIN. Dateien über 8 MiB je Minute sind manuell abrufbar. |
 | Yahoo Finance, Twelve Data, EODHD | Durch Nutzerentscheidung ausgeschlossen | Historische Implementierungen bleiben als Entwicklungsreferenz erhalten. |
 
 Der Preis für die Anzeige und die Archivierung sind voneinander unabhängig. M2 bewahrt auch weitere Felder und passende Trades anderer Handelsplätze auf, wenn ein frischer deutscher Geld-/Briefkurs die Anzeige bestimmt. Vollständige Quellenzeilen liegen als komprimierte Dateien im privaten M2-Bereich. Die Datenbank verbindet sie über ISIN, Quelle, Zeit und Prüfsumme. Ein erfolgreich gelesener Marktbericht kann für die registrierten Wertpapiere null Treffer haben.

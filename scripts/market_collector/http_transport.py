@@ -105,10 +105,11 @@ class OfficialDownload(HTTPRedirectHandler):
 
 def mifir_get(url, maximum, *, php_binary="php"):
     nasdaq = re.fullmatch(r'https://tradereports\.nasdaq\.com/api/regulatory/(?:trade-reports|trade-report/download)\?type=(?:PRE|POST)_TRADE&assetClass=(?:EQUITY|BALTIC_EQUITY|ETP)(?:&fileName=(?:NordicEquity|BalticEquity|NordicETP)-(?:pretrade|posttrade)-[0-9T-]+)?',url)
-    if not (url.startswith(MIFIR_BASE) or nasdaq or re.fullmatch(
+    london = url.startswith(("https://dmd.lseg.com/api/web/", "https://lseg-dmd20-prod-euw2-mdaas-files-bucket.s3.eu-west-2.amazonaws.com/"))
+    if not (url.startswith(MIFIR_BASE) or london or nasdaq or re.fullmatch(
             r'https://marketdata\.euronext\.com/data-reporting-service/trades-file/download/(EQUITIES|ETFS_FUNDS)/(LAST_15_MINUTES|LAST_HOUR|SINCE_PREVIOUS_TRADING_DAY)/(AMS|BRU|DUB|LIS|MIL|OSL|PAR)',url)):
         raise ValueError("publication_url")
-    if nasdaq:
+    if nasdaq or london:
         from pathlib import Path
         response = subprocess.run([php_binary, str(Path(__file__).with_name('publication_https.php')), url, str(maximum)],
                                   stdin=subprocess.DEVNULL, capture_output=True, timeout=19)

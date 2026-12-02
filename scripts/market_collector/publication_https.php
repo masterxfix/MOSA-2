@@ -4,7 +4,7 @@ declare(strict_types=1);
 if (PHP_SAPI !== 'cli' || count($argv) !== 3) exit(2);
 [$script,$url,$limitText]=$argv;
 if (!ctype_digit($limitText) || ($limit=(int)$limitText)<1 || $limit>32*1024*1024
-    || !preg_match('~^https://tradereports\.nasdaq\.com/api/regulatory/(?:trade-reports|trade-report/download)\?type=(?:PRE|POST)_TRADE&assetClass=(?:EQUITY|BALTIC_EQUITY|ETP)(?:&fileName=(?:NordicEquity|BalticEquity|NordicETP)-(?:pretrade|posttrade)-[0-9T-]+)?$~D',$url)) exit(2);
+    || (!in_array(parse_url($url, PHP_URL_HOST), ['dmd.lseg.com','lseg-dmd20-prod-euw2-mdaas-files-bucket.s3.eu-west-2.amazonaws.com'],true) && !preg_match('~^https://tradereports\.nasdaq\.com/api/regulatory/(?:trade-reports|trade-report/download)\?type=(?:PRE|POST)_TRADE&assetClass=(?:EQUITY|BALTIC_EQUITY|ETP)(?:&fileName=(?:NordicEquity|BalticEquity|NordicETP)-(?:pretrade|posttrade)-[0-9T-]+)?$~D',$url))) exit(2);
 $client=curl_init($url);
 $total=0;
 $tooLarge=false;
