@@ -1,0 +1,74 @@
+name: M2 market database read performance
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m2-market-read-performance.yml']
+permissions: {contents: read}
+jobs:
+  inspect:
+    if: github.repository == 'masterxfix/MOSA-2' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
+      - name: Measure the deployed registered market reader with the private read-only account
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+        run: |
+          python3 -B - <<'PY'
+          import json,sys
+          sys.path.insert(0,'scripts')
+          import collector_actions as ssh, collector_db_locality as remote, deploy_test_sftp as dep
+          import paramiko
+          src = r"""
+          $cfg=require '/var/www/vhosts/web213.server10.configcenter.info/mosa2-market-read-private/access.php';
+          $dsn='mysql:host=127.0.0.1;port=3307;dbname=h29077_mosa2_test;charset=utf8mb4';
+          if(($cfg['user']??null)!=='h29077_mosa2_read'||($cfg['dsn']??null)!==$dsn)
+              throw new RuntimeException('DB_READER_ACCOUNT');
+          $db=new PDO($dsn,$cfg['user'],$cfg['password'],[
+              PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,
+              PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
+          unset($cfg);
+          $db->exec('SET SESSION TRANSACTION READ ONLY');
+          $db->beginTransaction();
+          if($db->query('SELECT DATABASE()')->fetchColumn()!=='h29077_mosa2_test'
+              ||(int)$db->query('SELECT @@session.transaction_read_only')->fetchColumn()!==1)
+              throw new RuntimeException('DB_READER_READONLY');
+          $db->exec('SET SESSION MAX_EXECUTION_TIME=1800');
+          $counts=[];
+          foreach (['m2_market_observations','m2_market_current','m2_market_bars'] as $table) {
+              $counts[$table]=(int)$db->query('SELECT COUNT(*) FROM '.$table)->fetchColumn();
+          }
+          $schema=(int)$db->query('SELECT MAX(version) FROM m2_schema_migrations')->fetchColumn();
+          $db->rollBack();
+          $web='/var/www/vhosts/web213.server10.configcenter.info/mosa2-test.scharwerk.de';
+          require_once $web.'/api/observations_read.php';
+          $times=[];
+          for ($i=0;$i<7;$i++) {
+              $start=hrtime(true);
+              $result=\Mosa2\ObservationRead\read($db,['stale_seconds'=>300],(new DateTimeImmutable('now',new DateTimeZone('UTC')))->format('Y-m-d H:i:s.u'),true,true);
+              if (($result['status']??null)!=='ok') throw new RuntimeException('M2_READER_FAILED');
+              $times[]=round((hrtime(true)-$start)/1000000,2);
+          }
+          sort($times,SORT_NUMERIC);
+          echo json_encode(['schema'=>$schema,'counts'=>$counts,'samples_ms'=>$times,
+              'median_ms'=>$times[3],'max_ms'=>$times[6],'items'=>count($result['items']),
+              'registered'=>count($result['registered']),'utc'=>gmdate('c')],JSON_THROW_ON_ERROR);
+          """
+          with ssh.ssh_client(dep.configuration(),{},paramiko) as transport:
+              phpbin,_=remote.capability(transport)
+              rc,out,err,_=remote.remote_call(transport,
+                  remote.command(phpbin,remote.BOOTSTRAP),
+                  json.dumps({'source':src}).encode(),timeout=45)
+              if rc or err:raise RuntimeError('M2_ENRICHMENT_DB_READ_FAILED')
+              data=json.loads(out)
+              print('M2_MARKET_DB_PERFORMANCE '+json.dumps(data),flush=True)
+          PY
