@@ -11,7 +11,7 @@ $all=catalog();$active=scheduled();
 sameValue(['lang_schwarz','tradegate_bsx','boerse_frankfurt_api','twelve_data','eodhd',
     'euronext_delayed','nasdaq_nordic_delayed','london_stock_exchange_delayed',
     'deutsche_boerse_delayed','gettex_delayed','openfigi'],array_keys($all),'one source catalog including inactive research candidates');$n++;
-sameValue(['lang_schwarz','tradegate_bsx','boerse_frankfurt_api'],array_keys($active),'scheduled sources');$n++;
+sameValue(['lang_schwarz','tradegate_bsx','boerse_frankfurt_api','deutsche_boerse_delayed'],array_keys($active),'scheduled sources');$n++;
 sameValue(array_keys($active),array_keys(\Mosa2\MarketSources\scheduled(true)),'Twelve Data excluded even with former authorization flag');$n++;
 sameValue(array_keys($active),array_keys(\Mosa2\MarketSources\scheduled(false,true)),'EODHD excluded even with former authorization flag');$n++;
 sameValue(array_keys($active),array_keys(\Mosa2\MarketSources\scheduled(true,true)),'both exclusions persist with both flags');$n++;
@@ -20,7 +20,7 @@ sameValue('excluded',$all['eodhd']['status']??null,'EODHD marked excluded');$n++
 sameValue(null,providerOf('twelve_data_quote'),'Twelve Data request key excluded');$n++;
 sameValue(null,providerOf('eodhd_delayed'),'EODHD delayed request key excluded');$n++;
 foreach(['euronext_delayed','nasdaq_nordic_delayed','london_stock_exchange_delayed',
-         'deutsche_boerse_delayed','gettex_delayed','openfigi'] as $candidate){
+         'gettex_delayed','openfigi'] as $candidate){
     sameValue('candidate',$all[$candidate]['status']??null,'candidate source status '.$candidate);$n++;
     sameValue(false,$all[$candidate]['scheduled']??null,'candidate never scheduled '.$candidate);$n++;
     sameValue([],$all[$candidate]['requests']??null,'candidate has no HTTP endpoints '.$candidate);$n++;
