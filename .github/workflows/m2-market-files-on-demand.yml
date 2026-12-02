@@ -1,0 +1,33 @@
+name: M2 large market file on demand
+on:
+  workflow_dispatch:
+    inputs:
+      feed:
+        description: Official file service
+        type: choice
+        options: [DETR-pretrade, gettex-mund-pretrade, gettex-mund-posttrade, gettex-munc-pretrade, gettex-munc-posttrade]
+        required: true
+      slot:
+        description: Published UTC minute (YYYY-MM-DDTHH:MM) or latest
+        required: true
+        default: latest
+permissions: {contents: read}
+jobs:
+  import:
+    if: github.repository == 'masterxfix/MOSA-2' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
+      - run: PYTHONPATH=. python3 -B scripts/market_publication_request.py
+        env:
+          INPUT_FEED: ${{ inputs.feed }}
+          INPUT_SLOT: ${{ inputs.slot }}
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}

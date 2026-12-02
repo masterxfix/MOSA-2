@@ -53,7 +53,7 @@ function catalog():array {
         'nasdaq_nordic_delayed'=>[
             'name'=>'Nasdaq Nordic/Baltic','venue'=>'nasdaq_nordic_baltic',
             'url'=>'https://tradereports.nasdaq.com/',
-            'requests'=>[],'scheduled'=>false,'status'=>'candidate',
+            'requests'=>[],'scheduled'=>true,'status'=>'active',
             'data_role'=>'delayed_market_data',
         ],
         'london_stock_exchange_delayed'=>[

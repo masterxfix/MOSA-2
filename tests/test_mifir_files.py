@@ -38,8 +38,7 @@ class MarketFiles(unittest.TestCase):
         listing={'CurrentFiles':list(reversed(names))+['../unrelated']}
         self.assertEqual(feeds.filenames('DGAT-posttrade',listing,None),names[-1:])
         self.assertEqual(feeds.filenames('DGAT-posttrade',listing,names[0]),names[1:4])
-        with self.assertRaisesRegex(ValueError,'cursor_outside'):
-            feeds.filenames('DGAT-posttrade',listing,names[0].replace('07_10','07_09'))
+        self.assertEqual(feeds.filenames('DGAT-posttrade',listing,names[0].replace('07_10','07_09')),names[:3])
 
 
 class Euronext(unittest.TestCase):
@@ -57,3 +56,13 @@ class Euronext(unittest.TestCase):
         self.assertEqual(en.extract(stream.getvalue(),{'NO0010081235'},end-timedelta(minutes=1),end),{})
         result=en.extract(stream.getvalue(),{'NO0010081235'},end,end+timedelta(minutes=1))
         self.assertEqual(json.loads(result['NO0010081235'])['Extra'],'0003.000100')
+
+
+class Nordic(unittest.TestCase):
+    def test_exact_isin_all_columns_and_numeric_spelling(self):
+        from scripts.market_collector.nordic_files import extract
+        wire=b'"sep=;"\r\nInstrument identification code;Venue;Price;Unknown\r\nSE0000170375;XSTO;118.20000;reported\r\nIE00B1XNHC34;XSTO;8.10;second\r\n'
+        r=extract(wire,{'SE0000170375'})
+        self.assertEqual(set(r),{'SE0000170375'})
+        self.assertEqual(json.loads(r['SE0000170375'])['Price'],'118.20000')
+        self.assertEqual(json.loads(r['SE0000170375'])['Unknown'],'reported')

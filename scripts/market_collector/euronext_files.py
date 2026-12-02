@@ -56,16 +56,19 @@ def collect(feed, root, registered, previous, get, now=None):
     window='LAST_15_MINUTES' if end-start<=timedelta(minutes=12) else 'LAST_HOUR'
     if end-start>timedelta(minutes=55):
         window='SINCE_PREVIOUS_TRADING_DAY'
+    gap=None
     if end-start>timedelta(days=2):
-        return dict(files=[],status='cursor_outside_published_window')
+        gap=previous
+        start=end-timedelta(minutes=55)
+        window='LAST_HOUR'
     name=f'{feed}-{end.strftime(FORMAT)}.zip'
     try:
         wire=get(BASE+segment+'/'+window+'/'+location,MAX_WIRE)
         selected=extract(wire,registered,start,end)
         evidence={isin:save_evidence(root,rows) for isin,rows in selected.items()}
-        return dict(files=[dict(name=name,sha=hashlib.sha256(wire).hexdigest(),bytes=len(wire),assets=evidence)],status='ok')
+        return dict(files=[dict(name=name,sha=hashlib.sha256(wire).hexdigest(),bytes=len(wire),assets=evidence,gap_from=gap)],status='ok')
     except Exception as exc:
         # The official download form documents 404 as no file for this selection.
         if getattr(exc,'code',None)==404:
-            return dict(files=[dict(name=name,sha=None,bytes=0,assets={})],status='empty')
+            return dict(files=[dict(name=name,sha=None,bytes=0,assets={},gap_from=gap)],status='empty')
         return dict(files=[],status=str(exc) if type(exc) is ValueError and re.fullmatch('[a-z_]+',str(exc)) else type(exc).__name__)
