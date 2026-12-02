@@ -9,6 +9,10 @@ from scripts.market_collector import mifir_files as feeds
 
 
 class MarketFiles(unittest.TestCase):
+    def test_large_market_files_require_an_explicit_request(self):
+        self.assertNotIn('DETR-pretrade', feeds.SCHEDULED)
+        self.assertIn('DETR-posttrade', feeds.SCHEDULED)
+        self.assertEqual(set(feeds.FEEDS)-set(feeds.SCHEDULED),{'DETR-pretrade'})
     def test_asset_rows_preserve_exact_payload_and_share_processing(self):
         ids=['DE0008404005','IE00B1XNHC34','CNE100006CQ4']
         bodies=[('{"instrumentIdentificationCode":"'+i+'","price":3.00001000,"future":[7],"publicationDateAndTime":"2026-12-02T07:42:00.123456789Z"}\n').encode() for i in ids]

@@ -107,6 +107,8 @@ def mifir_get(url, maximum):
             r'https://marketdata\.euronext\.com/data-reporting-service/trades-file/download/(EQUITIES|ETFS_FUNDS)/(LAST_15_MINUTES|LAST_HOUR|SINCE_PREVIOUS_TRADING_DAY)/(AMS|BRU|DUB|LIS|MIL|OSL|PAR)',url)):
         raise ValueError("publication_url")
     with build_opener(OfficialDownload).open(MifirRequest(url, headers={'Cache-Control':'no-cache'}), timeout=7) as reply:
+        if reply.headers.get('Content-Length') and int(reply.headers['Content-Length'])>maximum:
+            raise ValueError('download_size')
         data = reply.read(maximum+1)
         if len(data)>maximum or (reply.headers.get('Content-Length') and len(data)!=int(reply.headers['Content-Length'])):
             raise ValueError('download_size')

@@ -10,6 +10,9 @@ import tempfile
 
 BASE = "https://mfs.deutsche-boerse.com/api/"
 FEEDS = tuple(f"{venue}-{kind}" for venue in ("DGAT", "DFRA", "DETR") for kind in ("posttrade", "pretrade"))
+# The large full-market Xetra order book is explicitly requested per slot.
+ON_DEMAND = ('DETR-pretrade',)
+SCHEDULED = tuple(feed for feed in FEEDS if feed not in ON_DEMAND)
 ISIN = re.compile(rb'"instrumentIdentificationCode"\s*:\s*"([A-Z0-9]{12})"')
 MAX_WIRE = 32 * 1024**2
 MAX_EXPANDED = 256 * 1024**2
