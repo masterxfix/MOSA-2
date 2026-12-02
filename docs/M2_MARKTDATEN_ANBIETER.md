@@ -9,9 +9,9 @@ Alle aktiven ISINs verwenden denselben M2-Collector, die gleiche Kursauswahl und
 | Lang & Schwarz | Automatische ISIN-Abfrage | Identität, Wertpapierart, Geld/Brief, Größen, Trades, Tabellen und weitere gelieferte Felder |
 | Börse Frankfurt | Automatische ISIN-Abfrage für XFRA | Handelsdaten und vollständige erfolgreiche JSON-Antwort |
 | Deutsche Börse | Automatisch für DGAT und DFRA vor und nach Handel sowie DETR nach Handel | Alle zur registrierten ISIN passenden Datensätze der verarbeiteten Dateien, einschließlich Preis, Mengen, Quellkennungen und Zeitstempeln. Tradegate nutzt diesen Dateidienst. |
-| Xetra-Vorhandel und gettex | Auf ausdrücklichen Abruf je veröffentlichter Datei | Der Abruf filtert die Gesamtmarktdatei nach der aktuellen M2-Registrierung. M2 speichert passende Datensätze und den Hash der Quelldatei. |
+| Xetra-Vorhandel, gettex und Nasdaq Nordic ETP-Vorhandel | Auf ausdrücklichen Abruf je veröffentlichter Datei | Der Abruf filtert die Gesamtmarktdatei nach der aktuellen M2-Registrierung. M2 speichert passende Datensätze und den Hash der Quelldatei. |
 | Euronext | Automatischer Wechsel zwischen sieben Handelsplätzen und den Produktgruppen Aktien und ETFs/Fonds | Ausgeführte Geschäfte. In M2 anhand der archivierten Originalfelder für Oslo in NOK und ETFP in EUR verifiziert. |
-| Nasdaq Nordic/Baltic | Sechs konfigurierte Vor- und Nachhandelsströme für Nordic Equity, Baltic Equity und Nordic ETP | Die Prüfprotokolle weisen je Strom heruntergeladene Publikationen, Anzahl passender Datensätze und Abrufstatus aus. |
+| Nasdaq Nordic/Baltic | Fünf automatische Ströme für Nordic und Baltic Equity vor und nach Handel sowie Nordic ETP nach Handel | Die Prüfprotokolle weisen je Strom heruntergeladene Publikationen, Anzahl passender Datensätze und Abrufstatus aus. |
 | OpenFIGI | Automatische Zuordnung über die registrierte ISIN | Alle zurückgegebenen Listings und Kennungen bleiben erhalten. Die Kursauswahl verwendet dafür ausschließlich Handelspreise aus den Kursquellen. |
 | LSEG | Kandidat | Der Dateidienst erfordert die separate Annahme der Nutzungsbedingungen. |
 | Yahoo Finance, Twelve Data, EODHD | Durch Nutzerentscheidung ausgeschlossen | Historische Implementierungen bleiben als Entwicklungsreferenz erhalten. |
