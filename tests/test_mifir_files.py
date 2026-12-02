@@ -36,3 +36,20 @@ class MarketFiles(unittest.TestCase):
         self.assertEqual(feeds.filenames('DGAT-posttrade',listing,names[0]),names[1:4])
         with self.assertRaisesRegex(ValueError,'cursor_outside'):
             feeds.filenames('DGAT-posttrade',listing,names[0].replace('07_10','07_09'))
+
+
+class Euronext(unittest.TestCase):
+    def test_native_csv_fields_and_adjacent_windows(self):
+        import io
+        from datetime import datetime, timezone, timedelta
+        from zipfile import ZipFile
+        from scripts.market_collector import euronext_files as en
+        stream=io.BytesIO()
+        with ZipFile(stream,'w') as archive:
+            archive.writestr('Trades_Equities.csv','(c) Euronext\nMifidInstrumentID,PublicationDateTime,Venue,TradeUniqueIdentifier,Extra\n'
+                'NO0010081235,2026-12-02T07:00:00.000000Z,XOSL,test,0003.000100\n'
+                'DE0008404005,2026-12-02T07:00:00.000000Z,XOSL,test2,0\n')
+        end=datetime(2026,12,2,7,tzinfo=timezone.utc)
+        self.assertEqual(en.extract(stream.getvalue(),{'NO0010081235'},end-timedelta(minutes=1),end),{})
+        result=en.extract(stream.getvalue(),{'NO0010081235'},end,end+timedelta(minutes=1))
+        self.assertEqual(json.loads(result['NO0010081235'])['Extra'],'0003.000100')

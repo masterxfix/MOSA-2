@@ -29,21 +29,24 @@ function store(PDO $db,string $source,string $asset,string $isin,array $file,arr
     $fileId=$db->lastInsertId();
     $insert=$db->prepare("INSERT INTO m2_provider_fetches
         (fetch_key,source_id,asset_id,file_id,payload_sha256,payload_bytes,content_type,observed_at,http_status,parser_key,parser_version,parse_status,created_at)
-        VALUES (UNHEX(?),?,?,?,UNHEX(?),?,'application/gzip',UTC_TIMESTAMP(6),200,?,'1','parsed',UTC_TIMESTAMP(6))");
+        VALUES (UNHEX(?),?,?,?,UNHEX(?),?,?,UTC_TIMESTAMP(6),200,?,'1','parsed',UTC_TIMESTAMP(6))");
     // Include the official feed and minute in the parser key for traceability.
-    $parser='mifir_'.substr($file['name'],0,-8);
-    $insert->execute([$key,$source,$asset,$fileId,$file['sha'],$file['bytes'],$parser]);
+    $parser=$file['parser']??'mifir_'.preg_replace('/\.(zip|json\.gz)$/D','',$file['name']);
+    $insert->execute([$key,$source,$asset,$fileId,$file['sha'],$file['bytes'],($file['mime']??(str_ends_with($file['name'],'.zip')?'application/zip':'application/gzip')),$parser]);
 }
 
-function ingest(PDO $db,string $python,string $folder,string $source,array $assets):array {
-    $q=$db->prepare("SELECT stream_key,cursor_value FROM m2_sync_checkpoints WHERE source_id=? AND stream_key LIKE 'mifir:%'");
+function ingest(PDO $db,string $python,string $folder,string $source,array $assets,string $provider):array {
+    $q=$db->prepare("SELECT stream_key,cursor_value,updated_at FROM m2_sync_checkpoints WHERE source_id=? AND stream_key LIKE 'mifir:%'");
     $q->execute([$source]);
-    $cursors=[];
-    foreach($q->fetchAll(PDO::FETCH_KEY_PAIR) as $key=>$value)$cursors[substr($key,6)]=$value;
+    $cursors=[];$attempts=[];
+    foreach($q->fetchAll(PDO::FETCH_ASSOC) as $item){
+        $feed=substr($item['stream_key'],6);
+        $cursors[$feed]=$item['cursor_value'];$attempts[$feed]=$item['updated_at'];
+    }
     $process=proc_open([$python,dirname(__DIR__).'/market_file_ingestion.py'],[['pipe','r'],['pipe','w'],['file','/dev/null','a']],$pipes);
     if(!is_resource($process))throw new RuntimeException('market_evidence_process');
     try{
-        $payload=json_encode(['directory'=>$folder,'isins'=>array_keys($assets),'cursors'=>(object)$cursors],JSON_THROW_ON_ERROR);
+        $payload=json_encode(['provider'=>$provider,'directory'=>$folder,'isins'=>array_keys($assets),'cursors'=>(object)$cursors,'attempts'=>(object)$attempts],JSON_THROW_ON_ERROR);
         check(fwrite($pipes[0],$payload)===strlen($payload),'market_evidence_input');
         fclose($pipes[0]);
         $report=stream_get_contents($pipes[1]);
@@ -58,10 +61,12 @@ function ingest(PDO $db,string $python,string $folder,string $source,array $asse
         VALUES (?,?,?,UTC_TIMESTAMP(6)) ON DUPLICATE KEY UPDATE cursor_value=?,updated_at=UTC_TIMESTAMP(6)");
     $summary=[];
     foreach($streams as $feed=>$result){
-        check(preg_match('/^(DGAT|DFRA|DETR)-(pretrade|posttrade)$/D',$feed)===1,'market_evidence_stream');
+        $euro=$provider==='euronext_delayed';
+        $pattern=$euro?'/^(AMS|BRU|DUB|LIS|MIL|OSL|PAR)-(EQUITIES|ETFS_FUNDS)$/D':'/^(DGAT|DFRA|DETR)-(pretrade|posttrade)$/D';
+        check(preg_match($pattern,$feed)===1,'market_evidence_stream');
         $count=0;
         foreach($result['files'] as $file){
-            check(preg_match('/^'.preg_quote($feed,'/').'-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}_[0-9]{2}\.json\.gz$/D',$file['name'])===1,'market_evidence_filename');
+            check(preg_match('/^'.preg_quote($feed,'/').'-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}_[0-9]{2}'.($euro?'\.zip':'\.json\.gz').'$/D',$file['name'])===1,'market_evidence_filename');
             $db->beginTransaction();
             try{
                 foreach($file['assets'] as $isin=>$evidence){
@@ -73,6 +78,11 @@ function ingest(PDO $db,string $python,string $folder,string $source,array $asse
                 $db->commit();
             }finally{if($db->inTransaction())$db->rollBack();}
         }
+        if($result['files']===[] && $euro){
+            $attempt=$db->prepare("INSERT INTO m2_sync_checkpoints (source_id,stream_key,updated_at) VALUES (?,?,UTC_TIMESTAMP(6))
+                ON DUPLICATE KEY UPDATE updated_at=UTC_TIMESTAMP(6)");
+            $attempt->execute([$source,'mifir:'.$feed]);
+        }
         $summary[$feed]=['files'=>count($result['files']),'records'=>$count,'status'=>$result['status']];
     }
     return $summary;
@@ -80,6 +90,15 @@ function ingest(PDO $db,string $python,string $folder,string $source,array $asse
 
 /** Extract one price from a publication, keeping the complete record in evidence. */
 function candidate(array $row,string $isin):?array {
+    $euronext=isset($row['MifidInstrumentID']);
+    if($euronext){
+        if(($row['MmtModificationIndicator']??null)!=='-' || ($row['MissingPrice']??'')!=='' ||
+            ($row['MmtContributionToPrice']??null)!=='-')return null;
+        $row=['instrumentIdentificationCode'=>$row['MifidInstrumentID'],'priceNotation'=>$row['MifidPriceNotation']??null,
+              'priceCurrency'=>$row['MifidCurrency']??null,'venueOfExecution'=>$row['Venue']??null,
+              'quantity'=>$row['MifidQuantity']??null,'transactionIdentificationCode'=>$row['TradeUniqueIdentifier']??null,
+              'price'=>$row['MifidPrice']??null,'tradingDateAndTime'=>$row['TradingDateTime']??null];
+    }
     if(($row['instrumentIdentificationCode']??null)!==$isin || ($row['priceNotation']??null)!=='MONE'
         || !preg_match('/^[A-Z]{3}$/D',$row['priceCurrency']??''))return null;
     $quote=isset($row['side']);
@@ -108,7 +127,7 @@ function candidate(array $row,string $isin):?array {
     }
     if(!is_string($stamp)||!preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/D',$stamp))return null;
     $kind=$quote?'quote':'trade';
-    $provider='mifir_'.strtolower($venue).'_'.$kind.'_'.strtolower($row['priceCurrency']);
+    $provider=($euronext?'euronext_':'mifir_').strtolower($venue).'_'.$kind.'_'.strtolower($row['priceCurrency']);
     return $fields+['provider_key'=>$provider,'source_key'=>$provider,'isin'=>$isin,'venue_key'=>$venue,
         'currency'=>$row['priceCurrency'],'available'=>true,'quoted_at'=>$stamp,'data_type'=>$quote?'quote':'last_trade'];
 }
@@ -147,7 +166,9 @@ function sourceForFact(PDO $db,array $fact):bool {
     $q->execute([$key]);
     if($row=$q->fetch(PDO::FETCH_ASSOC))return (int)$row['enabled']===1&&$row['source_type']==='market_data';
     $q=$db->prepare("INSERT INTO m2_sources (source_key,source_type,display_name,base_url,enabled,created_at,updated_at)
-        VALUES (?,'market_data',?,'https://mfs.deutsche-boerse.com/',1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
-    $q->execute([$key,'Deutsche Börse · '.$fact['venue_key']]);
+        VALUES (?,'market_data',?,?,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
+    $euronext=str_starts_with($fact['provider'],'euronext_');
+    $q->execute([$key,($euronext?'Euronext':'Deutsche Börse').' · '.$fact['venue_key'],
+        $euronext?'https://marketdata.euronext.com/data-reporting-service/trades-file':'https://mfs.deutsche-boerse.com/']);
     return true;
 }
