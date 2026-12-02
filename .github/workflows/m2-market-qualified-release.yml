@@ -9,7 +9,7 @@ jobs:
   release:
     if: github.repository == 'masterxfix/MOSA-2' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 38
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false, fetch-depth: 0}
@@ -34,7 +34,7 @@ jobs:
           MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
           MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
           MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
-          M2_PREVIOUS_RELEASE: 07bcb60a9821c49603631e606c6f60fb47a33c64
-          M2_WEB_SOURCE_BLOB: d12ee7e3349dca9fdbb575b39cd0d7c6cff9583b
-          M2_WEB_BASE: 07bcb60a9821c49603631e606c6f60fb47a33c64
+          M2_PREVIOUS_RELEASE: f425f38b1c66ed6ddee955a80fc52c6db20b0fb2
+          M2_WEB_SOURCE_BLOB: fb9c9798db7b4bce1932105e086f09998bac26ec
+          M2_WEB_BASE: f425f38b1c66ed6ddee955a80fc52c6db20b0fb2
         run: python3 -B scripts/market_release_check.py

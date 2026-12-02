@@ -396,6 +396,11 @@ function main(): void {
                 try {
                     $acquired=acquire($db,$registry,$isin,$asset['class'],$requests,$unitRegistry,$international,$eodhd);
                     $fact=$acquired['fact']??null;
+                    if($fact===null&&isset($registry['deutsche_boerse_delayed'])){
+                        $fileFact=\Mosa2\MarketFiles\recent($db,$periodic.'/state/market-evidence',$asset['id'],
+                            $registry['deutsche_boerse_delayed']['id'],$isin,$unitRegistry);
+                        if($fileFact!==null&&\Mosa2\MarketFiles\sourceForFact($db,$fileFact))$fact=$fileFact;
+                    }
                     if($fact===null){
                         $unavailable[]=$isin;
                         $items[$isin]=['quote'=>'UNAVAILABLE'];

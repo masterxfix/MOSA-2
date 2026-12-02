@@ -2,6 +2,8 @@ import gzip
 import json
 from pathlib import Path
 import tempfile
+import subprocess
+import sys
 import unittest
 from scripts.market_collector import mifir_files as feeds
 
@@ -20,6 +22,13 @@ class MarketFiles(unittest.TestCase):
             self.assertEqual(gzip.decompress(path.read_bytes()),bodies[0]*2)
         with self.assertRaises((EOFError,OSError)):
             feeds.matching_rows(wire[:-5],set(ids))
+    def test_private_cli_from_scheduler_working_directory(self):
+        script=Path(feeds.__file__).resolve().parents[1]/'market_file_ingestion.py'
+        with tempfile.TemporaryDirectory() as root:
+            run=subprocess.run([sys.executable,'-I','-B',str(script)],cwd=root,
+                input=json.dumps({'directory':root,'isins':[],'cursors':{}}),text=True,capture_output=True)
+            self.assertNotEqual(run.returncode,0)
+            self.assertIn('ValueError: registered_identities',run.stderr)
     def test_cursor_order_recovery_and_gap(self):
         names=['DGAT-posttrade-2026-12-02T07_%02d.json.gz'%i for i in range(10,16)]
         listing={'CurrentFiles':list(reversed(names))+['../unrelated']}

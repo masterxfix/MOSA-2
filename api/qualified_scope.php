@@ -36,6 +36,9 @@ function binding(array $r,string $isin,bool $published=false): array {
     return $r;
 }
 function sourceDetails(string $source): array {
+    if(preg_match('/^provider:mifir_([a-z0-9]{4})_(quote|trade)_[a-z]{3}$/D',$source,$match))
+        return ['venue'=>'Deutsche Börse · '.strtoupper($match[1]),
+            'quote_type'=>$match[2]==='quote'?'Mid (Geld/Brief, verzögert)':'Letzter Handel (verzögert)'];
     return match($source){
         'provider:boerse_frankfurt_api'=>['venue'=>'Börse Frankfurt · XFRA','quote_type'=>'Letzter Handel'],
         'provider:tradegate_bsx_mid'=>['venue'=>'Tradegate BSX · XGAT','quote_type'=>'Mid (Geld/Brief)'],

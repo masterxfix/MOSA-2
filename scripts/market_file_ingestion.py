@@ -5,8 +5,9 @@ import os
 from pathlib import Path
 import re
 import sys
-from market_collector.mifir_files import FEEDS, collect
-from market_collector.http_transport import mifir_get
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from scripts.market_collector.mifir_files import FEEDS, collect
+from scripts.market_collector.http_transport import mifir_get
 
 if __name__=='__main__':
     os.umask(0o077)
