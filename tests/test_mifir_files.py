@@ -72,3 +72,21 @@ class Nordic(unittest.TestCase):
         self.assertEqual(set(r),{'SE0000170375'})
         self.assertEqual(json.loads(r['SE0000170375'])['Price'],'118.20000')
         self.assertEqual(json.loads(r['SE0000170375'])['Unknown'],'reported')
+
+
+class London(unittest.TestCase):
+    def test_registered_source_fields_and_manual_size_boundary(self):
+        from scripts.market_collector import london_files as london
+        from io import StringIO
+        rows=london.extract(StringIO('instrumentIdentificationCode;mifidPrice;future\nGB0000000000;2.300;test\nGB1111111111;1.10;other\n'),{'GB0000000000'})
+        self.assertEqual(list(rows),['GB0000000000'])
+        self.assertEqual(json.loads(rows['GB0000000000'])['mifidPrice'],'2.300')
+        name='XLON-post-2026-12-02T10_09.csv'
+        index={london.STREAMS['XLON-post']:[{'fileName':name,'fileKey':'test/'+name}]}
+        def fetch(url,limit):
+            if url.startswith(london.BASE):
+                return json.dumps({'result':{'preSignedUrl':'https://'+london.BUCKET+'/'+name}})
+            raise ValueError('download_size')
+        result=london.collect('XLON-post',None,set(),None,fetch,index)
+        self.assertEqual(result['status'],'on_demand')
+        self.assertEqual(result['files'][0]['assets'],{})
