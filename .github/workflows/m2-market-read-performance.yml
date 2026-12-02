@@ -71,4 +71,37 @@ jobs:
               if rc or err:raise RuntimeError('M2_ENRICHMENT_DB_READ_FAILED')
               data=json.loads(out)
               print('M2_MARKET_DB_PERFORMANCE '+json.dumps(data),flush=True)
+              import hashlib,subprocess
+              import deploy_sftp as web,deploy_market_collector as release,deploy_test_sftp as profile
+              import re
+              rc,cron,err,_=remote.remote_call(transport,'/usr/bin/crontab -l',timeout=15)
+              if rc or err:raise RuntimeError('cron inspection')
+              pins=re.findall(rb'/releases/([a-f0-9]{40})/scripts/market_collector/mosa_tick.php',cron)
+              if len(pins)!=1:raise RuntimeError('cron release identity')
+              print('M2_ACTIVE',pins[0].decode())
+              with paramiko.SFTPClient.from_transport(transport) as sftp:
+                  for directory,names in [(web.TEST_ROOT,sorted(profile.CURRENT_WEB_PACKAGE|{'api/market_sources.php','api/market_core/native_currency_units.json'})),
+                      (release.PERIODIC+'/releases/'+pins[0].decode(),['api/market_sources.php','scripts/market_collector/mosa_tick.php'])]:
+                      for path in names:
+                          with sftp.open(directory+'/'+path,'rb') as handle: raw=handle.read(530000)
+                          if len(raw)>=530000:raise RuntimeError('unexpected source size')
+                          oid=subprocess.check_output(['git','hash-object','--stdin'],input=raw).decode().strip()
+                          print('M2_FILE', 'web' if directory==web.TEST_ROOT else 'private',path,oid)
+                          if path=='api/market_sources.php':
+                              # Print only function names and content digests for comparing deployed revisions.
+                              groups=re.split(rb'(?m)^function ([a-zA-Z0-9_]+)\(',raw)
+                              print('M2_FUNCTIONS',[(groups[i].decode(),hashlib.sha256(groups[i+1].strip()).hexdigest()[:12]) for i in range(1,len(groups),2)])
+              probe=r"""
+              $listing='https://www.gettex.de/handel/delayed-data/posttrade-data/';
+              $ctx=stream_context_create(['http'=>['timeout'=>8,'follow_location'=>0]]);
+              $html=@file_get_contents($listing,false,$ctx,0,500000);
+              $found=is_string($html)&&preg_match('~https://erdk\.bayerische-boerse\.de:8000/delayed-data/MUNC-MUND/posttrade/posttrade\.[0-9.]+\.mund\.csv\.gz~',$html,$matches);
+              $remote=$found?@fopen($matches[0],'rb',false,$ctx):false;
+              $gzip=$remote!==false&&fread($remote,2)==="\x1f\x8b";
+              if($remote!==false)fclose($remote);
+              echo json_encode(['listing'=>(bool)$found,'gzip'=>$gzip]);
+              """
+              rc,out,err,_=remote.remote_call(transport,remote.command(phpbin,remote.BOOTSTRAP),json.dumps({'source':probe}).encode(),timeout=30)
+              if rc or err:raise RuntimeError('source connectivity check')
+              print('M2_GETTEX_FROM_HOST',json.loads(out))
           PY
