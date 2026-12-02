@@ -43,7 +43,7 @@ def render(filename):
     brand = "#inhalt" if key == "overview" else "./"
     stored = " data-isin-stored-quotes" if key == "market" else ""
     latency = ' inkl. Daten' if key == "fundamentals" else ''
-    scripts = ['codex_status.js?v=20261110', 'nova_status.js?v=nova-status-1', 'reader_status.js?v=reader-status-2',
+    scripts = ['codex_status.js?v=m2-transport-1', 'nova_status.js?v=nova-status-1', 'reader_status.js?v=reader-status-2',
                'nova_chat.js?v=m2-chat-1',
                'market.js?v=page-shell-1',
                'isin_quotes.js?v=market-registry-live-2', 'fundamentals.js?v=page-shell-1',
