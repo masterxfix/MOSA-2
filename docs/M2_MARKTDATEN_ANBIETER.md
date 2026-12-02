@@ -1,4 +1,34 @@
-# MOSA 2 – Kursanbieter: Aufgaben und tatsächliche Auswahlregeln
+# MOSA 2 – Kursquellen für Aktien und ETFs
+
+## Betriebsstand am 2. Dezember 2026
+
+Alle aktiven ISINs verwenden denselben M2-Collector, die gleiche Kursauswahl und denselben Datenbank-Writer. Der Minutenjob rotiert durch die Registrierung. Die Größe der Gruppe wächst mit dem Bestand. Die Marktdatenansicht liest gespeicherte Ergebnisse alle 30 Sekunden. Handelszeit, Erfassungszeit, Kursart und Originalwährung bleiben unterscheidbar.
+
+| Quelle | Betrieb im privaten M2 | Verarbeitete Informationen |
+| --- | --- | --- |
+| Lang & Schwarz | Automatische ISIN-Abfrage | Identität, Wertpapierart, Geld/Brief, Größen, Trades, Tabellen und weitere gelieferte Felder |
+| Börse Frankfurt | Automatische ISIN-Abfrage für XFRA | Handelsdaten und vollständige erfolgreiche JSON-Antwort |
+| Deutsche Börse | Automatisch für DGAT und DFRA vor und nach Handel sowie DETR nach Handel | Alle zur registrierten ISIN passenden Datensätze der verarbeiteten Dateien, einschließlich Preis, Mengen, Quellkennungen und Zeitstempeln. Tradegate nutzt diesen Dateidienst. |
+| Xetra-Vorhandel und gettex | Auf ausdrücklichen Abruf je veröffentlichter Datei | Der Abruf filtert die Gesamtmarktdatei nach der aktuellen M2-Registrierung. M2 speichert passende Datensätze und den Hash der Quelldatei. |
+| Euronext | Automatischer Wechsel zwischen sieben Handelsplätzen und den Produktgruppen Aktien und ETFs/Fonds | Ausgeführte Geschäfte. In M2 anhand der archivierten Originalfelder für Oslo in NOK und ETFP in EUR verifiziert. |
+| Nasdaq Nordic/Baltic | Sechs konfigurierte Vor- und Nachhandelsströme für Nordic Equity, Baltic Equity und Nordic ETP | Die Prüfprotokolle weisen je Strom heruntergeladene Publikationen, Anzahl passender Datensätze und Abrufstatus aus. |
+| OpenFIGI | Automatische Zuordnung über die registrierte ISIN | Alle zurückgegebenen Listings und Kennungen bleiben erhalten. Die Kursauswahl verwendet dafür ausschließlich Handelspreise aus den Kursquellen. |
+| LSEG | Kandidat | Der Dateidienst erfordert die separate Annahme der Nutzungsbedingungen. |
+| Yahoo Finance, Twelve Data, EODHD | Durch Nutzerentscheidung ausgeschlossen | Historische Implementierungen bleiben als Entwicklungsreferenz erhalten. |
+
+Der Preis für die Anzeige und die Archivierung sind voneinander unabhängig. M2 bewahrt auch weitere Felder und passende Trades anderer Handelsplätze auf, wenn ein frischer deutscher Geld-/Briefkurs die Anzeige bestimmt. Vollständige Quellenzeilen liegen als komprimierte Dateien im privaten M2-Bereich. Die Datenbank verbindet sie über ISIN, Quelle, Zeit und Prüfsumme. Ein erfolgreich gelesener Marktbericht kann für die registrierten Wertpapiere null Treffer haben.
+
+Die Marktdatenseite zeigte NEL und UBTECH als Aktien sowie iShares Global Clean Energy Transition als ETF. Alle drei hatten automatisch gespeicherte EUR-Kurse. Die private Datenbank lieferte zusätzlich Euronext-Handelsdaten mit MIC und Originalwährung und OpenFIGI-Zuordnungen für beide Wertpapierklassen. Die Nachweise beziehen sich auf die dokumentierten Börsen und Instrumente. Ein offizieller HKD-Handel für UBTECH und eine weltweite 24-Stunden-Versorgung sind weiterhin offen.
+
+- [Zentraler Quellenkatalog](../api/market_sources.php)
+- [Qualifizierung und automatischer Observation-/Current-Readback](https://github.com/masterxfix/MOSA-2/actions/workflows/m2-market-qualified-release.yml)
+- [Datenbankmessung und Quellenstatus](https://github.com/masterxfix/MOSA-2/actions/workflows/m2-market-read-performance.yml)
+- [Manueller Abruf großer Marktdateien](https://github.com/masterxfix/MOSA-2/actions/workflows/m2-market-files-on-demand.yml)
+
+## Historischer Stand vom 12. November 2026
+
+<details>
+<summary>Damals aktive Quellen, frühere Abnahmen und Einzelprüfung NZX anzeigen</summary>
 
 **Dokumentationsstand:** 12.11.2026. **Aktiver M2-Collector:** `a82439c0`; ein gemeinsamer ISIN-Kursauswahlweg für Aktien und ETFs, live nachgewiesen. Die internationale Originalwährungsabdeckung ist weiterhin keine freigegebene Gesamtfunktion.
 
@@ -185,3 +215,5 @@ NZXplorer höchstens für separate **Tagesdaten-/Identitätsprüfung offen**;
 keine Alternative für das Ziel einer minütlichen Originalwährungsabfrage.
 M2-Quellenkatalog, Cron, DB und die sechs priorisierten Kandidaten
 bleiben unverändert. Keine stille NZX-Website-Scraping-Lösung.
+
+</details>
