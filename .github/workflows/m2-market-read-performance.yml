@@ -60,6 +60,8 @@ jobs:
           $history=$db->query("SELECT TABLE_NAME,DATA_LENGTH,INDEX_LENGTH FROM information_schema.tables WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('m2_market_observations','m2_market_current','m2_provider_fetches','m2_files')")->fetchAll();
           $coverage=$db->query("SELECT s.source_key,a.asset_class,COUNT(*) AS files,MIN(f.observed_at) AS first_received,MAX(f.observed_at) AS last_received FROM m2_provider_fetches f JOIN m2_files d ON d.id=f.file_id JOIN m2_sources s ON s.id=f.source_id JOIN m2_assets a ON a.entity_id=f.asset_id WHERE d.storage_backend='dogado_private_market_ndjson_gzip_v1' GROUP BY s.source_key,a.asset_class")->fetchAll();
           $known=$db->query("SELECT s.source_key,f.parser_key,HEX(d.sha256) AS sha,d.storage_key FROM m2_sources s JOIN m2_provider_fetches f ON s.id=f.source_id JOIN m2_files d ON d.id=f.file_id WHERE s.source_key='provider:euronext_delayed' AND d.storage_backend='dogado_private_market_ndjson_gzip_v1' ORDER BY f.id DESC LIMIT 10")->fetchAll();
+          $london=$db->query("SELECT s.source_key,f.parser_key,HEX(d.sha256) AS sha,d.storage_key FROM m2_sources s JOIN m2_provider_fetches f ON s.id=f.source_id JOIN m2_files d ON d.id=f.file_id WHERE s.source_key='provider:london_stock_exchange_delayed' AND d.storage_backend='dogado_private_market_ndjson_gzip_v1' ORDER BY f.id DESC LIMIT 12")->fetchAll();
+          $known=array_merge($known,$london);
           $native=[];
           foreach($known as $file){
               $sha=strtolower($file['sha']);
@@ -67,6 +69,7 @@ jobs:
               $path='/var/www/vhosts/web213.server10.configcenter.info/private/mosa2-collector/periodic/state/market-evidence/'.$file['storage_key'];
               if(realpath($path)!==$path||hash_file('sha256',$path)!==$sha)throw new RuntimeException('evidence_readback');
               $handle=gzopen($path,'rb');$row=json_decode(gzgets($handle,1048576),true,64,JSON_THROW_ON_ERROR);gzclose($handle);
+              if(($row['venueOfExecution']??null)==='XLON' && isset($row['instrumentIdentificationCode'],$row['mifidPrice'],$row['priceCurrency'],$row['tradingDateAndTime']))$native['XLON/'.$row['priceCurrency']]=true;
               if(isset($row['Venue'],$row['MifidCurrency'],$row['TradeUniqueIdentifier']))$native[$row['Venue'].'/'.$row['MifidCurrency']]=true;
           }
           $db->rollBack();
