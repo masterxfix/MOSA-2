@@ -20,6 +20,12 @@ foreach(['DE0008404005','IE00B1XNHC34'] as $isin){
     if($v['provider_key']!=='euronext_xosl_trade_nok'||$v['price']!=='1.7600000')throw new RuntimeException('trade');
     if(candidate(['MmtModificationIndicator'=>'CANC']+$trade,$isin)!==null||candidate($trade,'INVALID')!==null)throw new RuntimeException('cancel');
 }
+$row=['instrumentIdentificationCode'=>'IE00B1XNHC34','mifidPrice'=>'3.156','mifidQuantity'=>'66',
+    'tradingDateAndTime'=>'2026-12-02T10:09:14.857896416Z','priceNotation'=>'','priceCurrency'=>'GBP',
+    'venueOfExecution'=>'XLON','transactionIdentificationCode'=>'1569785452185382','mifidFlags'=>',,,ALGO,,,'];
+$london=candidate($row,'IE00B1XNHC34');
+if($london['provider_key']!=='lseg_xlon_trade_gbp'||$london['price']!=='3.156'
+    ||candidate(['mifidFlags'=>'CANC']+$row,'IE00B1XNHC34')!==null)throw new RuntimeException('London trade');
 $html='<span item="751@1" field="bidSize">200</span><table><tr><th>Periode</th><td></td><td>52 Wochen</td></tr></table>';
 $d=instrumentPage($html,751);
 if($d['fields'][0]['instrument_match']!==true||$d['tables'][0]['rows'][0]!==['Periode','','52 Wochen'])throw new RuntimeException('page');
