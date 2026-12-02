@@ -33,13 +33,13 @@ jobs:
         run: |
           set -eu
           for n in $(seq 1 32); do
-            result=$(gh api repos/masterxfix/MOSA-2/actions/runs/46840816893 --jq '.conclusion // "pending"')
+            result=$(gh api repos/masterxfix/MOSA-2/actions/runs/46844378892 --jq '.conclusion // "pending"')
             [ "$result" = pending ] || break
             sleep 30
           done
           case "$result" in
-            success) previous=53af154cf83cc57a2d8617877ba90cb5c935b52d ;;
-            failure) previous=f425f38b1c66ed6ddee955a80fc52c6db20b0fb2 ;;
+            success) previous=25e562fc1c0e8d1728f9dd06615805c19b8d2362 ;;
+            failure) previous=53af154cf83cc57a2d8617877ba90cb5c935b52d ;;
             *) exit 1 ;;
           esac
           echo "M2_PREVIOUS_RELEASE=$previous" >> "$GITHUB_ENV"

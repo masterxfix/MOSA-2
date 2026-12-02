@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from scripts.market_collector.mifir_files import FEEDS, collect
+from scripts.market_collector.mifir_files import SCHEDULED, collect
 from scripts.market_collector.http_transport import mifir_get
 from scripts.market_collector import euronext_files
 
@@ -19,7 +19,7 @@ if __name__=='__main__':
     registered=set(config['isins'])
     if not registered or not all(re.fullmatch('[A-Z]{2}[A-Z0-9]{9}[0-9]',i) for i in registered):
         raise ValueError('registered_identities')
-    feeds=FEEDS
+    feeds=SCHEDULED
     adapter=collect
     if config.get('provider')=='euronext_delayed':
         # Two oldest report streams per minute cover all 14 public selections in seven ticks.
