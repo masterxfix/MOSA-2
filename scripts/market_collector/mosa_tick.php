@@ -14,6 +14,7 @@ use function Mosa2\IsinQuote\{asPrice,sourceAllowed};
 require_once __DIR__.'/actions_acceptance.php';
 require_once __DIR__.'/mifir_evidence.php';
 require_once __DIR__.'/response_evidence.php';
+require_once __DIR__.'/openfigi.php';
 require_once __DIR__.'/../market_current/refresh.php';
 
 require_once dirname(__DIR__,2).'/api/market_source_engine.php';
@@ -478,6 +479,10 @@ function main(): void {
                     $feedStatus[$provider]=\Mosa2\MarketFiles\ingest($db,$config['python'],$periodic.'/state/market-evidence',
                         $registry[$provider]['id'],$registered,$provider);
                 }catch(Throwable $e){$feedStatus[$provider]=['status'=>'market_evidence_failed'];}
+            }
+            if(isset($registry['openfigi'])){
+                try{$feedStatus['openfigi']=\Mosa2\MarketFiles\identifiers($db,$periodic.'/state/market-evidence',$registry['openfigi']['id']);}
+                catch(Throwable $e){$feedStatus['openfigi']=['status'=>'mapping_failed'];}
             }
             $health=$periodic.'/state/market-file-health.json';
             $stage=tempnam($periodic.'/state','.file-health-');

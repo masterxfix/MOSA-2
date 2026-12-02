@@ -6,6 +6,7 @@ import re
 import shlex
 import subprocess
 import time
+import tempfile
 
 import paramiko
 
@@ -113,6 +114,23 @@ def activate(transport, sha, release, previous):
         raise
 
 
+def web_revision(name, before, previous, target):
+    if before in (previous,target):
+        return target
+    if not name.endswith(('.html','.js')):
+        raise ValueError('web baseline differs: '+name)
+    # Keep deployed page features that were developed separately from the market release.
+    # A three-way merge accepts disjoint edits only and fails closed on conflicts.
+    with tempfile.TemporaryDirectory() as work:
+        paths=[Path(work)/label for label in ('live','baseline','requested')]
+        for path, data in zip(paths,(before,previous,target)):
+            path.write_bytes(data)
+        merged=subprocess.run(['git','merge-file','-p',*map(str,paths)],capture_output=True)
+        if merged.returncode:
+            raise ValueError('conflicting deployed page change: '+name)
+        return merged.stdout
+
+
 def main():
     sha=os.environ['GITHUB_SHA']
     if not re.fullmatch('[a-f0-9]{40}',sha) or os.environ['GITHUB_REF']!='refs/heads/main':
@@ -130,18 +148,26 @@ def main():
         previous=match[1].decode()
         subprocess.run(['git','merge-base','--is-ancestor',previous,sha],check=True)
         with paramiko.SFTPClient.from_transport(transport) as sftp:
-            # Refuse to overwrite any out-of-band edit in the web files.
+            changes=[]
             for name,new in files:
-                baseline = previous+':'+name
-                old=subprocess.check_output(['git','cat-file','blob',baseline])
+                old=subprocess.check_output(['git','cat-file','blob',previous+':'+name])
                 with sftp.open(web.TEST_ROOT+'/'+name,'rb') as f:
-                    if f.read(max(len(old),len(new))+1) not in (old,new):
-                        raise ValueError('web baseline differs: '+name)
+                    before_file=f.read(1024*1024+1)
+                if len(before_file)>1024*1024:
+                    raise ValueError('unexpected web file size: '+name)
+                desired=web_revision(name,before_file,old,new)
+                if desired!=before_file:
+                    changes.append((name,before_file,desired))
             releases.install(sftp,sha)
         activate(transport,sha,releases.PERIODIC+'/releases/'+sha,previous)
         with paramiko.SFTPClient.from_transport(transport) as sftp:
-            web.upload(sftp,web.TEST_ROOT,files,profile='test')
-            for name,new in files:
+            for name,before_file,_ in changes:
+                with sftp.open(web.TEST_ROOT+'/'+name,'rb') as f:
+                    if f.read(len(before_file)+1)!=before_file:
+                        raise ValueError('web file changed during qualification: '+name)
+            if changes:
+                web.upload(sftp,web.TEST_ROOT,[(n,data) for n,_,data in changes],profile='test')
+            for name,_,new in changes:
                 with sftp.open(web.TEST_ROOT+'/'+name,'rb') as f:
                     if f.read(len(new)+1)!=new:
                         raise ValueError('web readback failed: '+name)
