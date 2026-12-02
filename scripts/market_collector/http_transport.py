@@ -86,3 +86,29 @@ class ReadOnlyHttpTransport:
             self.last_error = ('timeout' if isinstance(error, TimeoutError)
                 or isinstance(getattr(error, 'reason', None), TimeoutError) else 'network_error')
             raise ValueError('read_only_http_'+self.last_error) from None
+
+
+from urllib.parse import urlsplit
+from urllib.request import build_opener, HTTPRedirectHandler, Request as MifirRequest
+
+MIFIR_BASE='https://mfs.deutsche-boerse.com/api/'
+
+class OfficialDownload(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        dest = urlsplit(newurl)
+        if (not req.full_url.startswith(MIFIR_BASE+"download/") or dest.scheme != 'https'
+                or dest.netloc != 'storage.googleapis.com' or dest.path.rsplit('/',1)[-1] != req.full_url.rsplit('/',1)[-1]):
+            raise ValueError('download_redirect')
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def mifir_get(url, maximum):
+    if not url.startswith(MIFIR_BASE):
+        raise ValueError("publication_url")
+    with build_opener(OfficialDownload).open(MifirRequest(url, headers={'Cache-Control':'no-cache'}), timeout=7) as reply:
+        data = reply.read(maximum+1)
+        if len(data)>maximum or (reply.headers.get('Content-Length') and len(data)!=int(reply.headers['Content-Length'])):
+            raise ValueError('download_size')
+        return data
+
+

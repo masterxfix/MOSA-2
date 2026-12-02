@@ -12,6 +12,7 @@ use function Mosa2\MarketAcceptance\{capture,quoteManifest};
 use function Mosa2\IsinQuote\{asPrice,sourceAllowed};
 
 require_once __DIR__.'/actions_acceptance.php';
+require_once __DIR__.'/mifir_evidence.php';
 require_once __DIR__.'/../market_current/refresh.php';
 
 require_once dirname(__DIR__,2).'/api/market_source_engine.php';
@@ -370,14 +371,14 @@ function main(): void {
         $db=$connect();
         if ((int)$db->query("SELECT GET_LOCK('m2-collector-scheduler',0)")->fetchColumn()!==1) return;
         try {
-            $rows=$db->query("SELECT i.normalized_value AS isin,a.display_name AS name,a.asset_class AS asset_class FROM m2_asset_identifiers i
+            $rows=$db->query("SELECT a.entity_id AS asset_id,i.normalized_value AS isin,a.display_name AS name,a.asset_class AS asset_class FROM m2_asset_identifiers i
                 JOIN m2_assets a ON a.entity_id=i.asset_id AND a.status='active'
                 JOIN m2_entities e ON e.id=a.entity_id AND e.status='active'
                 WHERE i.identifier_type='isin' AND i.scope_key='' AND i.is_primary=1 AND i.valid_to IS NULL
                   AND (i.valid_from IS NULL OR i.valid_from<=UTC_TIMESTAMP(6))
                 ORDER BY i.normalized_value")->fetchAll(PDO::FETCH_ASSOC);
             $registered=[];
-            foreach($rows as $row)$registered[$row['isin']]=['name'=>$row['name'],'class'=>$row['asset_class']];
+            foreach($rows as $row)$registered[$row['isin']]=['name'=>$row['name'],'class'=>$row['asset_class'],'id'=>(string)$row['asset_id']];
             $registry=$registered===[]?[]:sourceRegistry($db,$international!==null,$eodhd!==null);
             $unitRegistry=$registered===[]?[]:\Mosa2\MarketSources\persistedUnitRegistry($db);
             // Persistent rotation survives minute skips and slow source requests.
@@ -413,7 +414,14 @@ function main(): void {
                     $items[$isin]=['failure'=>preg_match('/^[a-z0-9_]{1,80}$/D',$code)?$code:'m2_market_write_failed'];
                 }
             }
-            echo json_encode(['checked_at'=>gmdate('c'),'registered'=>count($registered),'due'=>count($due),
+            $feedStatus=[];
+            if(isset($registry['deutsche_boerse_delayed'])){
+                try{
+                    $feedStatus=\Mosa2\MarketFiles\ingest($db,$config['python'],$periodic.'/state/market-evidence',
+                        $registry['deutsche_boerse_delayed']['id'],$registered);
+                }catch(Throwable $e){$feedStatus=['status'=>'market_evidence_failed'];}
+            }
+            echo json_encode(['delayed_files'=>$feedStatus,'checked_at'=>gmdate('c'),'registered'=>count($registered),'due'=>count($due),
                 'provider_requests'=>$requests,'unavailable'=>$unavailable,'items'=>$items],JSON_THROW_ON_ERROR).PHP_EOL;
         } finally {
             $db->query("SELECT RELEASE_LOCK('m2-collector-scheduler')");

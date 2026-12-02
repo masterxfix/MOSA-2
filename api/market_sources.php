@@ -64,7 +64,8 @@ function catalog():array {
         'deutsche_boerse_delayed'=>[
             'name'=>'Deutsche Börse (MiFIR-Dateidienst)','venue'=>'deutsche_boerse_publication',
             'url'=>'https://www.mds.deutsche-boerse.com/mds-en/real-time-data/Delayed-data',
-            'requests'=>[],'scheduled'=>false,'status'=>'candidate',
+            'requests'=>[],'scheduled'=>true,'status'=>'active',
+            'feeds'=>['DGAT','DFRA','DETR'],
             'data_role'=>'delayed_market_data',
         ],
         'gettex_delayed'=>[

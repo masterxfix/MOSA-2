@@ -48,6 +48,8 @@ jobs:
               $counts[$table]=(int)$db->query('SELECT COUNT(*) FROM '.$table)->fetchColumn();
           }
           $schema=(int)$db->query('SELECT MAX(version) FROM m2_schema_migrations')->fetchColumn();
+          $streams=$db->query("SELECT stream_key,cursor_value FROM m2_sync_checkpoints WHERE stream_key LIKE 'mifir:%' ORDER BY stream_key")->fetchAll(PDO::FETCH_KEY_PAIR);
+          $evidence=$db->query("SELECT COUNT(*) AS files,COUNT(DISTINCT f.asset_id) AS assets,MAX(f.observed_at) AS latest FROM m2_provider_fetches f JOIN m2_files d ON d.id=f.file_id WHERE d.storage_backend='dogado_private_market_ndjson_gzip_v1'")->fetch();
           $db->rollBack();
           $web='/var/www/vhosts/web213.server10.configcenter.info/mosa2-test.scharwerk.de';
           require_once $web.'/api/observations_read.php';
@@ -59,7 +61,7 @@ jobs:
               $times[]=round((hrtime(true)-$start)/1000000,2);
           }
           sort($times,SORT_NUMERIC);
-          echo json_encode(['schema'=>$schema,'counts'=>$counts,'samples_ms'=>$times,
+          echo json_encode(['schema'=>$schema,'counts'=>$counts,'file_streams'=>$streams,'file_evidence'=>$evidence,'samples_ms'=>$times,
               'median_ms'=>$times[3],'max_ms'=>$times[6],'items'=>count($result['items']),
               'registered'=>count($result['registered']),'utc'=>gmdate('c')],JSON_THROW_ON_ERROR);
           """
