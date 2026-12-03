@@ -117,6 +117,7 @@ Beim normalen EUR-Vergleich akzeptiert die Auswahl in der Regel höchstens **300
 3. **MIC ist nicht automatisch Heimatbörse:** Eine durch den Anbieter belegte Handelsplatzkennung muss zur tatsächlichen Heimatmarktbehauptung zusätzlich fachlich eingeordnet werden.
 4. **Globale Handelszeiten:** Der ETF-spezifische Berliner Ausschluss ist aus der M2-Auswahl entfernt. Handelsunterbrechungen, Feiertage und internationale Sitzungskalender sind trotzdem noch nicht vollständig live abgenommen.
 5. **Abnahme offen:** Erforderlich sind echte internationale Quellenantworten aus mehreren Zeitzonen, M2-eigene Observations/Current, korrektes Kursalter, ISIN/MIC/Originalwährung und **visuelle Browserkontrolle** am tatsächlich genutzten M2-Startweg.
+6. **Kursauswahl nach Aktualität:** Innerhalb derselben Währung gewinnt seit der zentralen Auswahlkorrektur der jüngste validierte `market_at`-Zeitpunkt. Ein verifizierter Handelsplatz-MIC (z. B. XETA) erhält keinen pauschalen Vorrang vor einem aktuelleren L&S-/Tradegate-Kurs. Bei gleichem Marktzeitpunkt folgen Erfassungszeitpunkt und vollständige Geld-/Brief-Offerte als Tie-Breaker; Währungen werden weiterhin nicht künstlich umgerechnet.
 
 Es gibt **keinen separaten Collector pro Land oder einzelner ISIN**. Die historischen internationalen Adapter bleiben nur für Offline-Regressionen erhalten und sind aus der laufzeitfähigen Quellenregistrierung ausgeschlossen. Neue Anbieteradapter brauchen dieselbe zentrale ISIN-neutrale Registrierungs- und Auswahlarchitektur.
 
