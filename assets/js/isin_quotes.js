@@ -6,6 +6,73 @@
   const typeLabels = Object.freeze({stock:"Aktie",etf:"ETF",fund:"Fonds",other:"Sonstiges",unknown:"Unbekannt"});
   const confirmedTypes = new Set(["stock","etf","fund","other"]);
   const valid = value => typeof value === "string" && /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/.test(value);
+  // Reviewed MOSA variants, keyed by M2's canonical identifier rather than MOSA object IDs.
+  const logoVariants = new Map([
+    ["NO0010081235", ["Aktie", "logo", "light"]],
+    ["DE0005936124", ["Aktie", "logo", "light"]],
+    ["DE000A0JBPG2", ["Aktie", "logo", "light"]],
+    ["IE00BMYDM794", ["ETF", "symbol", ""]],
+  ]);
+  function validLogoIsin(isin) {
+    if (!valid(isin)) return false;
+    const digits = isin.replace(/[A-Z]/g, letter => String(letter.charCodeAt(0) - 55));
+    const sum = [...digits].reverse().reduce((total, digit, index) => {
+      const value = Number(digit) * (index % 2 + 1);
+      return total + Math.floor(value / 10) + value % 10;
+    }, 0);
+    return sum % 10 === 0;
+  }
+  function logoUrls(isin, type, clientId) {
+    if (!clientId || !validLogoIsin(isin) || !["Aktie", "ETF"].includes(type)) return [];
+    const [expectedType, preferred, theme] = logoVariants.get(isin) || [type, "icon", ""];
+    if (expectedType !== type) return [];
+    const path = `https://cdn.brandfetch.io/isin/${isin}/w/80/h/80${theme ? "/theme/" + theme : ""}`;
+    return [...new Set([preferred, "icon", "symbol", "logo"])].map(variant =>
+      `${path}/fallback/404/type/${variant}?c=${encodeURIComponent(clientId)}`);
+  }
+  function paintInstrument(cell, name, urls) {
+    const key = JSON.stringify([name, urls]);
+    if (cell.dataset.instrumentLogo === key) return;
+    cell.dataset.instrumentLogo = key;
+    const label = document.createElement("span");
+    label.className = "market-instrument";
+    const tile = document.createElement("span");
+    tile.className = "market-instrument-logo";
+    tile.setAttribute("aria-hidden", "true");
+    const initial = document.createElement("span");
+    initial.textContent = [...name][0]?.toLocaleUpperCase("de-DE") || "–";
+    const title = document.createElement("span");
+    title.textContent = name;
+    tile.append(initial);
+    label.append(tile, title);
+    cell.replaceChildren(label);
+    if (!urls.length) return;
+    const image = document.createElement("img");
+    image.alt = "";
+    image.width = image.height = 28;
+    image.loading = "lazy";
+    image.decoding = "async";
+    image.referrerPolicy = "strict-origin";
+    let attempt = 0;
+    function fallback(index) {
+      if (index !== attempt) return;
+      attempt++;
+      if (attempt < urls.length) image.src = urls[attempt];
+      else image.remove();
+    }
+    image.addEventListener("error", () => fallback(attempt));
+    image.addEventListener("load", async () => {
+      const index = attempt;
+      try {
+        await image.decode();
+        if (index === attempt && image.naturalWidth > 0) tile.classList.add("market-instrument-logo-ready");
+      } catch {
+        fallback(index);
+      }
+    });
+    tile.append(image);
+    image.src = urls[0];
+  }
   const validQuote = (quote, isin) => Boolean(quote && quote.isin===isin && (quote.provider==="stored" || sourceKey(quote.provider))
     && typeof quote.price === "string" && /^\d+(?:\.\d{1,12})?$/.test(quote.price)
     && Number(quote.price)>0 && /^[A-Z]{3}$/.test(quote.currency)
@@ -17,6 +84,18 @@
   if (!forms.length) return {dispose() {}};
   const scope = new AbortController();
   const listeners = {signal:scope.signal};
+  let logoClientId = null;
+  if ([...root.querySelectorAll("[data-isin-table]")].some(table => table.dataset.isinLogos !== undefined)) {
+    fetch("api/instrument_logo_config.php", {signal:scope.signal})
+      .then(response => response.ok ? response.json() : null)
+      .then(config => {
+        const clientId = config?.client_id;
+        if (typeof clientId !== "string" || !/^[A-Za-z0-9_-]{6,200}$/.test(clientId)) return;
+        logoClientId = clientId;
+        paint();
+      })
+      .catch(() => { /* Keep initials when logo configuration is unavailable. */ });
+  }
   const storedQuotes = new Map();
   const registeredAssets = new Map();
   const storedRoot=root===document ? document.querySelector("[data-isin-stored-quotes]") : root;
@@ -238,7 +317,12 @@
         }
       }
       if(status && row.dataset.status!==status)row.dataset.status=status;
-      values.forEach((value,i)=>{if(row.cells[i].textContent!==value)row.cells[i].textContent=value;});
+      values.forEach((value,i)=>{
+        const cell = row.cells[i];
+        if (i === 0 && key !== "empty" && tbody.dataset.isinLogos !== undefined)
+          paintInstrument(cell, value, logoUrls(values[8], values[1], logoClientId));
+        else if (cell.textContent !== value) cell.textContent = value;
+      });
       if(key!=="empty"){
         const original=fullNames.get(values[8])||"";
         const tooltip=original && original!==values[0]?original:"";

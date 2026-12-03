@@ -19,6 +19,10 @@ on:
         description: Exact reviewed commit for deployment
         type: string
         required: true
+      logo_client_id:
+        description: Public Brandfetch Logo API browser client ID for instrument_logo_config.php
+        type: string
+        required: false
       nova_worker_sha256:
         description: Optional one-time SHA-256 verifier for the private NOVA chat worker
         type: string
@@ -82,6 +86,29 @@ jobs:
           php tests/test_nova_chat.php
           php tests/test_nova_chat.php codex
           php -r '$_SERVER=["REQUEST_METHOD"=>"POST","SERVER_NAME"=>"mosa2-test.scharwerk.de","HTTP_HOST"=>"mosa2-test.scharwerk.de:443"]; require "api/isin_quote.php"; \Mosa2\IsinQuote\main(); if (http_response_code()!==403) exit(1);'
+      - name: Configure the public logo client for this testsite upload
+        if: inputs.operation == 'deploy' && inputs.logo_client_id != ''
+        env:
+          M2_LOGO_CLIENT_ID: ${{ inputs.logo_client_id }}
+          M2_WEB_FILES: ${{ inputs.files_json }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import re
+
+          name = 'api/instrument_logo_config.php'
+          client_id = os.environ['M2_LOGO_CLIENT_ID']
+          if name not in json.loads(os.environ['M2_WEB_FILES']) or not re.fullmatch(r'[A-Za-z0-9_-]{6,200}', client_id):
+              raise SystemExit('A valid public client ID and the selected logo config endpoint are required.')
+          path = Path(name)
+          source = path.read_text(encoding='utf-8')
+          setting = "getenv('M2_BRANDFETCH_LOGO_CLIENT_ID')"
+          if source.count(setting) != 1:
+              raise SystemExit('Unexpected logo config source.')
+          path.write_text(source.replace(setting, setting + " ?: '" + client_id + "'"), encoding='utf-8')
+          PY
       - name: Backup explicit web files before deployment
         if: inputs.operation == 'deploy'
         env:
