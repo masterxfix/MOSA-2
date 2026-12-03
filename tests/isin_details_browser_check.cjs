@@ -1,7 +1,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 for(const file of ['marktdaten.html','index.html']){
   const html=fs.readFileSync(__dirname+'/../'+file,'utf8');
-  assert.ok(html.includes('assets/js/isin_quotes.js?v=market-instrument-logos-1'),file+' uses the current ISIN script cache version');
+  assert.ok(html.includes('assets/js/isin_quotes.js?v=market-instrument-types-1'),file+' uses the current ISIN script cache version');
   assert.ok(!html.includes('data-isin-details-toggle'),file+' no longer has the details control');
 }
 
@@ -9,10 +9,12 @@ const {E}=require('./fixtures/isin_dom.cjs');
 
 const form=new E('form'),table=new E('tbody');
 table.dataset.isinActions='';
+table.dataset.isinTypeBadges='';
 const document={
   querySelectorAll:selector=>selector==='[data-isin-form]'?[form]:selector==='[data-isin-table]'?[table]:[],
   querySelector:()=>null,
   createElement:tag=>new E(tag),
+  createElementNS:(_namespace,tag)=>new E(tag),
   createDocumentFragment:()=>new E('fragment')
 };
 
@@ -25,7 +27,7 @@ const entries=[
   {isin:'DE0000000002',name:'Beta',instrument_type:'stock',quotes:[
     {isin:'DE0000000002',provider:'tradegate_trade',source:'Old successful course',price:'5.00',currency:'EUR',quote_type:'Trade',market_at:'2026-11-07T00:00:00Z',captured_at:'2026-11-07T00:05:00Z',refresh_failed_at:'2026-11-08T10:00:00Z'}
   ],errors:[{provider:'yahoo_home_market',code:'SOURCE_TIMEOUT',captured_at:'2026-11-08T10:01:00Z'}]},
-  {isin:'FR0000000003',name:'Gamma',instrument_type:'stock',quotes:[],errors:[{provider:'tradegate_trade',code:'NO_QUOTE',captured_at:'2026-11-08T10:02:00Z'}]}
+  {isin:'FR0000000003',name:'Gamma',instrument_type:'etf',quotes:[],errors:[{provider:'tradegate_trade',code:'NO_QUOTE',captured_at:'2026-11-08T10:02:00Z'}]}
 ];
 const storage=new Map([['mosa2-isin-lookup-v1',JSON.stringify(entries)]]);
 const localStorage={getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)};
@@ -33,6 +35,12 @@ const sandbox={document,localStorage,Intl,Date,JSON,Number,String,Object,Array,S
 
 vm.runInNewContext(fs.readFileSync(__dirname+'/../assets/js/isin_quotes.js','utf8'),sandbox);
 assert.equal(table.children.length,3,'Standard view renders exactly one row per ISIN');
+for (const [index, label, kind] of [[0,'Aktie','stock'],[2,'ETF','etf']]) {
+  const cell=table.children[index].cells[1];
+  assert.equal(cell.textContent,label);
+  assert.equal(cell.children[0].className,'market-type-badge market-type-badge--'+kind);
+  assert.equal(cell.children[0].children[0].getAttribute('aria-hidden'),'true');
+}
 assert.ok(table.children[0].textContent.includes('11,0000 USD'),'Latest successful course is selected by market time');
 assert.ok(table.children[0].textContent.includes('Newest market time'),'Selected row keeps its source');
 assert.ok(!table.children[0].textContent.includes('12,00'),'Later capture time does not override market time');
