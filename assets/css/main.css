@@ -264,6 +264,16 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 .market-table tr[data-status="missing"] td:is(:last-child:not(.isin-row-action), .isin-quote-status) { color: var(--muted); }
 .market-table tr[data-status="stored"] td:is(:last-child:not(.isin-row-action), .isin-quote-status) { color: var(--positive); }
 .observation-table { font-size: .72rem; }
+.observation-table [data-isin-sort] {
+  display: inline-flex; align-items: center; gap: .3rem;
+  padding: 0; border: 0; color: inherit; letter-spacing: inherit;
+  background: transparent; cursor: pointer; text-align: left;
+}
+.observation-table [data-isin-sort]:hover,
+.observation-table th[aria-sort] { color: var(--text); }
+.observation-table [data-isin-sort] span::after { content: "↕"; }
+.observation-table [aria-sort="ascending"] span::after { content: "↑"; }
+.observation-table [aria-sort="descending"] span::after { content: "↓"; }
 .observation-table th, .observation-table td { padding: 20px 12px; }
 .observation-table td:first-child { font-size: .85rem; min-width: 130px; }
 .observation-table td:nth-child(3), .observation-table td:nth-child(4) { font-size: .7rem; }
@@ -307,6 +317,10 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
   .market-section { padding-top: 26px; }
   .market-table-wrap, .observation-table-wrap { overflow-x: visible; }
   .market-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .observation-table thead { display: block; position: static; clip-path: none; width: auto; height: auto; overflow: visible; }
+  .observation-table thead tr { display: flex; flex-wrap: wrap; gap: 8px 14px; padding: 0 0 12px; }
+  .observation-table thead th { padding: 0; border: 0; }
+  .observation-table thead th:last-child { display: none; }
   .market-table, .market-table tbody, .market-table tr, .market-table td { display: block; width: 100%; }
   .market-table tr { padding: 22px 0; border-bottom: 1px solid var(--line); }
   .market-table td, .observation-table td { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: 12px; padding: 6px 0; border: 0; overflow-wrap: anywhere; font-size: .78rem; }
