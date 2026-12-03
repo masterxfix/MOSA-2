@@ -11,7 +11,7 @@ $all=catalog();$active=scheduled();
 sameValue(['lang_schwarz','tradegate_bsx','boerse_frankfurt_api','twelve_data','eodhd',
     'euronext_delayed','nasdaq_nordic_delayed','london_stock_exchange_delayed',
     'deutsche_boerse_delayed','gettex_delayed','openfigi'],array_keys($all),'one source catalog including inactive research candidates');$n++;
-sameValue(['lang_schwarz','boerse_frankfurt_api','euronext_delayed','nasdaq_nordic_delayed','london_stock_exchange_delayed','deutsche_boerse_delayed','openfigi'],array_keys($active),'scheduled sources');$n++;
+sameValue(['lang_schwarz','tradegate_bsx','boerse_frankfurt_api','euronext_delayed','nasdaq_nordic_delayed','london_stock_exchange_delayed','deutsche_boerse_delayed','openfigi'],array_keys($active),'scheduled sources');$n++;
 sameValue(array_keys($active),array_keys(\Mosa2\MarketSources\scheduled(true)),'Twelve Data excluded even with former authorization flag');$n++;
 sameValue(array_keys($active),array_keys(\Mosa2\MarketSources\scheduled(false,true)),'EODHD excluded even with former authorization flag');$n++;
 sameValue(array_keys($active),array_keys(\Mosa2\MarketSources\scheduled(true,true)),'both exclusions persist with both flags');$n++;
@@ -32,13 +32,13 @@ sameValue(false,\Mosa2\MarketSources\allowed(['request_key'=>'yahoo_home_search'
     'url'=>'https://query1.finance.yahoo.com/v1/finance/search?q=SE0000115446&quotesCount=10&newsCount=0'],'SE0000115446'),'Yahoo search never reauthorized');$n++;
 sameValue('boerse_frankfurt_api',providerOf('boerse_frankfurt_trade'),'shared Frankfurt key');$n++;
 sameValue(['tradegate_quote','tradegate_trade'],$all['tradegate_bsx']['requests'],'shared Tradegate request keys');$n++;
-sameValue(false,isset(\Mosa2\MarketSources\singlePreview()['tradegate']),'HTML preview requires permission');$n++;
+sameValue('tradegate_quote',\Mosa2\MarketSources\singlePreview()['tradegate']['request_key'],'active Tradegate preview uses shared catalog');$n++;
 sameValue('boerse_frankfurt_trade',\Mosa2\MarketSources\singlePreview()['frankfurt']['request_key'],'manual Frankfurt uses shared provider catalog');$n++;
 sameValue(false,str_contains(file_get_contents(dirname(__DIR__).'/api/isin_quote.php'),'const SOURCES ='),'no duplicate PHP preview provider array');$n++;
 sameValue(false,str_contains(file_get_contents(dirname(__DIR__).'/assets/js/isin_quotes.js'),'const providers ='),'no duplicate browser provider array');$n++;
 $isin='SE0000115446';
 $tradegate='https://www.tradegatebsx.com/orderbuch.php?isin='.$isin;
-sameValue(false,\Mosa2\IsinQuote\sourceAllowed(['request_key'=>'tradegate_quote','url'=>$tradegate],$isin),'HTML transport disabled');$n++;
+sameValue(true,\Mosa2\IsinQuote\sourceAllowed(['request_key'=>'tradegate_quote','url'=>$tradegate],$isin),'active Tradegate transport scope');$n++;
 sameValue(false,\Mosa2\IsinQuote\sourceAllowed(['request_key'=>'tradegate_quote','url'=>$tradegate],'NO0010081235'),'wrong ISIN');$n++;
 sameValue(false,\Mosa2\IsinQuote\sourceAllowed(['request_key'=>'tradegate_quote','url'=>'https://example.org/orderbuch.php?isin='.$isin],$isin),'foreign host');$n++;
 sameValue(true,\Mosa2\IsinQuote\sourceAllowed(['request_key'=>'boerse_frankfurt_trade','url'=>'https://api.live.deutsche-boerse.com/v1/data/price_information/single?isin='.$isin.'&mic=XFRA'],$isin),'Frankfurt scope');$n++;
@@ -80,6 +80,18 @@ $latestCaptured=$captured;
 $latestCaptured['lang_schwarz_page']='2026-11-12 12:04:06.000000';
 sameValue('lang_schwarz',choose($latest,$isin,'stock',$active,$latestCaptured,$now)['provider']??null,
     'newer quote beats narrower older quote');$n++;
+// A newer last trade must not displace a still-current complete quote.
+$tradeNewer=$lab;
+$tradeNewer['sources']['boerse_frankfurt_trade']=[
+    'source_key'=>'boerse_frankfurt_trade','provider_key'=>'boerse_frankfurt_api',
+    'provider_label'=>'Börse Frankfurt','venue_label'=>'Frankfurt · XFRA',
+    'data_type'=>'last_trade','available'=>true,'isin'=>$isin,'currency'=>'EUR',
+    'price'=>5.60,'quoted_at'=>'2026-11-12T12:04:06+00:00',
+];
+$tradeNewerCaptured=$captured;
+$tradeNewerCaptured['boerse_frankfurt_trade']='2026-11-12 12:04:06.500000';
+sameValue('tradegate_bsx',choose($tradeNewer,$isin,'stock',$active,$tradeNewerCaptured,$now)['provider']??null,
+    'complete quote beats newer last trade');$n++;
 // A tighter quote for the wrong security must never displace a valid quote.
 $wrong=$lab;
 $wrong['sources']['tradegate_quote']['isin']='NO0010081235';
