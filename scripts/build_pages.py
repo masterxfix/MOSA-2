@@ -47,7 +47,7 @@ def render(filename):
     scripts = ['codex_status.js?v=20261110', 'nova_status.js?v=nova-status-1', 'reader_status.js?v=reader-status-2',
                'nova_chat.js?v=m2-chat-1',
                'market.js?v=page-shell-1',
-               'isin_quotes.js?v=market-registry-live-13',
+               'isin_quotes.js?v=market-instrument-logos-1',
                'navigation.js?v=overview-market-2']
     scripts = "\n".join(f'  <script src="assets/js/{src}" defer></script>' for src in scripts)
     return f'''<!doctype html>
@@ -59,7 +59,7 @@ def render(filename):
   <meta name="description" content="{escape(description)}">
   <meta name="color-scheme" content="dark">
   <title>MOSA 2 · {escape(title)}</title>
-  <link rel="stylesheet" href="assets/css/main.css?v=home-ui-1">
+  <link rel="stylesheet" href="assets/css/main.css?v=market-instrument-logos-1">
 {scripts}
 </head>
 <body{stored} class="{key}-page" data-site-shell>
