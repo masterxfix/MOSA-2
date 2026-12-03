@@ -17,8 +17,7 @@ function catalog():array {
         ],
         'tradegate_bsx'=>[
             'name'=>'Tradegate BSX','venue'=>'tradegate_bsx','url'=>'https://www.tradegatebsx.com/',
-            'requests'=>['tradegate_quote','tradegate_trade'],'scheduled'=>false,'status'=>'historical',
-            // Automated access uses the official DGAT publication files.
+            'requests'=>['tradegate_quote','tradegate_trade'],'scheduled'=>true,
             'preview_alias'=>'tradegate','preview_request'=>'tradegate_quote',
             'preview_label'=>'Tradegate BSX · Mid',
         ],
@@ -356,7 +355,11 @@ function choose(array $lab,string $isin,string $assetType,array $registry,array 
         $v=fact($sources[$key],$key,$isin,$registry,$captured,$now,300,$units);
         if($v!==null)$alternatives[]=$v;
     }
-    $otherFacts=array_merge($qualifiedQuotes,$alternatives);
+    // A complete current quote is a live executable indication. Prefer it
+    // over a newer last trade, which may remain unchanged while the quote
+    // moves. Compare freshness only within the selected fact class.
+    if($qualifiedQuotes!==[])return latestFacts($qualifiedQuotes);
+    $otherFacts=$alternatives;
     if($nativeFacts!==[]){
         // An international native fact is only comparable to same-currency
         // observations. Preserve the existing native fallback otherwise.
