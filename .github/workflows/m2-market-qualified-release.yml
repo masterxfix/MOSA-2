@@ -1,5 +1,5 @@
 name: Qualify and activate the M2 market collector
-# Manual release trigger for the reviewed same-currency freshness fix.
+# Manual release trigger for the reviewed active quote-source freshness fix.
 on:
   workflow_dispatch:
   push:
