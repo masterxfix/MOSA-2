@@ -4,6 +4,43 @@
   // No client-side provider catalog: the MOSA core defines response scopes.
   const sourceKey = value => typeof value==="string" && /^[a-z][a-z0-9_]{2,63}$/.test(value);
   const typeLabels = Object.freeze({stock:"Aktie",etf:"ETF",fund:"Fonds",other:"Sonstiges",unknown:"Unbekannt"});
+  const typeIcons = new Map([
+    ["Aktie", ["stock", [
+      ["path", {d:"M14 21H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v8M8 7h6M8 11h6M8 15h3"}],
+      ["circle", {cx:"17", cy:"17", r:"3"}],
+      ["path", {d:"m15 19-1 4 3-1 3 1-1-4"}],
+    ]]],
+    ["ETF", ["etf", [
+      ["path", {d:"m12 3 10 5-10 5L2 8l10-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"}],
+    ]]],
+  ]);
+  function paintInstrumentType(cell, label) {
+    if (cell.textContent === label) return;
+    const definition = typeIcons.get(label);
+    if (!definition) {
+      cell.textContent = label;
+      return;
+    }
+    const [kind, shapes] = definition;
+    const ns = "http://www.w3.org/2000/svg";
+    const icon = document.createElementNS(ns, "svg");
+    const iconAttributes = {
+      viewBox:"0 0 24 24", fill:"none", stroke:"currentColor", "stroke-width":"1.7",
+      "stroke-linecap":"round", "stroke-linejoin":"round", "aria-hidden":"true", focusable:"false",
+    };
+    for (const [name, value] of Object.entries(iconAttributes)) icon.setAttribute(name, value);
+    for (const [tag, attributes] of shapes) {
+      const shape = document.createElementNS(ns, tag);
+      for (const [name, value] of Object.entries(attributes)) shape.setAttribute(name, value);
+      icon.append(shape);
+    }
+    const badge = document.createElement("span");
+    badge.className = "market-type-badge market-type-badge--" + kind;
+    const text = document.createElement("span");
+    text.textContent = label;
+    badge.append(icon, text);
+    cell.replaceChildren(badge);
+  }
   const confirmedTypes = new Set(["stock","etf","fund","other"]);
   const valid = value => typeof value === "string" && /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/.test(value);
   // Reviewed MOSA variants, keyed by M2's canonical identifier rather than MOSA object IDs.
@@ -321,6 +358,8 @@
         const cell = row.cells[i];
         if (i === 0 && key !== "empty" && tbody.dataset.isinLogos !== undefined)
           paintInstrument(cell, value, logoUrls(values[8], values[1], logoClientId));
+        else if (i === 1 && tbody.dataset.isinTypeBadges !== undefined)
+          paintInstrumentType(cell, value);
         else if (cell.textContent !== value) cell.textContent = value;
       });
       if(key!=="empty"){
