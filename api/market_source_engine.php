@@ -107,15 +107,15 @@ function fixlabMosaMarketQuoteRouter(array $sources):array
     if(count($currencies)!==1){$result['decision_code']='currency_mismatch';$result['decision_label']='Die vollständigen Offerten haben unterschiedliche Währungen; die Simulation entscheidet nicht.';return $result;}
     usort($eligible,static function(array$left,array$right):int{
         if($left['freshness_rank']!==$right['freshness_rank'])return $right['freshness_rank']<=>$left['freshness_rank'];
-        $spreadDifference=$left['spread_bps']-$right['spread_bps'];if(abs($spreadDifference)>0.000000001)return $spreadDifference<0?-1:1;
         if($left['age_seconds']!==$right['age_seconds'])return $left['age_seconds']<=>$right['age_seconds'];
+        $spreadDifference=$left['spread_bps']-$right['spread_bps'];if(abs($spreadDifference)>0.000000001)return $spreadDifference<0?-1:1;
         return strcmp($left['source_key'],$right['source_key']);
     });
     $winner=$eligible[0];$runnerUp=$eligible[1]??null;$code='only_eligible_source';
     if(is_array($runnerUp)){
         if($winner['freshness_rank']>$runnerUp['freshness_rank'])$code='fresher_quote';
-        elseif(abs($winner['spread_bps']-$runnerUp['spread_bps'])>0.000000001)$code='narrower_relative_spread';
         elseif($winner['age_seconds']<$runnerUp['age_seconds'])$code='younger_quote';
+        elseif(abs($winner['spread_bps']-$runnerUp['spread_bps'])>0.000000001)$code='narrower_relative_spread';
         else$code='stable_source_key';
     }
     $reason=match($code){

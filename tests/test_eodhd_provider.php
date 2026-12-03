@@ -74,6 +74,18 @@ foreach(['stock','etf'] as $assetClass){
     $assert('AUD',$winner['currency']??null,'no EUR rewrite '.$assetClass);
     $assert('XASX',$winner['venue_key']??null,'physical MIC '.$assetClass);
 }
+// Physical exchange identity does not outrank a newer same-currency quote.
+$xeta=$s;$xeta['currency']='EUR';$xeta['venue_key']='XETA';
+$xeta['quoted_at']='2026-11-12T11:59:50+00:00';
+$newerLs=$eur;$newerLs['quoted_at']='2026-11-12T11:59:55+00:00';
+$sameCurrency=choose(['sources'=>['eodhd_delayed'=>$xeta,'tradegate_quote'=>$newerLs]],
+    $isin,'etf',$registry,$captured,$now,$units);
+$assert('tradegate_bsx',$sameCurrency['provider']??null,'newer same-currency L&S quote beats older XETA');
+$xeta['quoted_at']='2026-11-12T11:59:55+00:00';
+$olderLs=$eur;$olderLs['quoted_at']='2026-11-12T11:59:50+00:00';
+$sameCurrency=choose(['sources'=>['eodhd_delayed'=>$xeta,'tradegate_quote'=>$olderLs]],
+    $isin,'etf',$registry,$captured,$now,$units);
+$assert('eodhd',$sameCurrency['provider']??null,'newer XETA quote beats older L&S');
 $stale=$quote;$stale['timestamp']=$now->getTimestamp()-1801;
 $assert(false,source($isin,$route,$stale,$now)['available'],'stale delayed quote not freshened');
 $badCode=$quote;$badCode['code']='OTHER.AU';

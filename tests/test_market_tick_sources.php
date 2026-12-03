@@ -70,6 +70,16 @@ sameValue('lang_schwarz',choose($reverse,$isin,'stock',$active,$captured,$now)['
     'best narrower quote beats former ETF Tradegate default');$n++;
 sameValue(choose($reverse,$isin,'stock',$active,$captured,$now),
     choose($reverse,$isin,'etf',$active,$captured,$now),'ETF receives same Lang & Schwarz winner');$n++;
+// A newer quote wins even when its spread is wider; market time is primary.
+$latest=$lab;
+$latest['sources']['lang_schwarz_quote']['quoted_at']='2026-11-12T12:04:05+00:00';
+$latest['sources']['lang_schwarz_quote']['age_seconds']=2;
+$latest['sources']['lang_schwarz_quote']['bid']=5.00;
+$latest['sources']['lang_schwarz_quote']['ask']=6.00;
+$latestCaptured=$captured;
+$latestCaptured['lang_schwarz_page']='2026-11-12 12:04:06.000000';
+sameValue('lang_schwarz',choose($latest,$isin,'stock',$active,$latestCaptured,$now)['provider']??null,
+    'newer quote beats narrower older quote');$n++;
 // A tighter quote for the wrong security must never displace a valid quote.
 $wrong=$lab;
 $wrong['sources']['tradegate_quote']['isin']='NO0010081235';
