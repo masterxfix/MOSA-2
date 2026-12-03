@@ -282,7 +282,8 @@ function fact(array $source,string $key,string $isin,array $registry,array $capt
     if($quote&&(!is_numeric($source['bid']??null)||!is_numeric($source['ask']??null)
         ||(float)$source['ask']<(float)$source['bid']))return null;
     return [
-        'provider'=>$provider,'market_at'=>$market->format('Y-m-d H:i:s.u'),
+        'provider'=>$provider,'source_key'=>$key,'data_type'=>$source['data_type']??null,
+        'market_at'=>$market->format('Y-m-d H:i:s.u'),
         'observed_at'=>$received->format('Y-m-d H:i:s.u'),
         'currency'=>$unit['currency'],'quote_unit_key'=>$unit['quote_unit_key'],
         'venue_key'=>is_string($source['venue_key']??null)
@@ -294,26 +295,41 @@ function fact(array $source,string $key,string $isin,array $registry,array $capt
         'volume'=>null,
     ];
 }
+/** Choose the newest validated observation without comparing raw prices. */
+function latestFacts(array $facts):?array {
+    if($facts===[])return null;
+    usort($facts,static function(array $left,array $right):int {
+        $market=strcmp((string)($right['market_at']??''),(string)($left['market_at']??''));
+        if($market!==0)return $market;
+        $observed=strcmp((string)($right['observed_at']??''),(string)($left['observed_at']??''));
+        if($observed!==0)return $observed;
+        $leftQuote=is_numeric($left['bid']??null)&&is_numeric($left['ask']??null);
+        $rightQuote=is_numeric($right['bid']??null)&&is_numeric($right['ask']??null);
+        if($leftQuote!==$rightQuote)return $rightQuote<=>$leftQuote;
+        return strcmp((string)($left['provider']??''),(string)($right['provider']??''));
+    });
+    return $facts[0];
+}
 /**
  * One quote-selection policy for every registered ISIN, including stocks and ETFs.
  * Asset class remains identity metadata and never changes price-provider ranking,
  * currency checks, quote freshness or market-hours eligibility.
- * Prefer validated complete quotes to last trades; never invent FX or bid/ask.
+ * Prefer the newest validated market observation; never invent FX or bid/ask.
  */
 function choose(array $lab,string $isin,string $assetType,array $registry,array $captured,
                 DateTimeImmutable $now,?array $units=null):?array {
     $units??=defaultUnits();
     $sources=is_array($lab['sources']??null)?$lab['sources']:[];
-    // When licensed international evidence includes an exact physical MIC,
-    // prefer that genuine local-market trade over fresher German EUR listings.
-    // The existing EUR router remains the fallback when the native quote is
-    // unavailable, stale, or has no verified exchange identity.
+    // Keep an exact physical MIC, but compare it with other valid facts in
+    // the same currency. A venue label alone must never outrank a newer quote.
+    // Different currencies remain separate because M2 has no FX conversion.
+    $nativeFacts=[];
     foreach(['twelve_data_quote'=>300,'eodhd_delayed'=>1800] as $nativeKey=>$maxNativeAge){
         $native=$sources[$nativeKey]??null;
         if(!is_array($native)||!is_string($native['venue_key']??null)
             ||preg_match('/^[A-Z0-9]{4}$/D',$native['venue_key'])!==1)continue;
         $nativeFact=fact($native,$nativeKey,$isin,$registry,$captured,$now,$maxNativeAge,$units);
-        if($nativeFact!==null)return $nativeFact;
+        if($nativeFact!==null)$nativeFacts[]=$nativeFact;
     }
     // Route independent complete quotes per native unit, not by comparing
     // raw prices in mutually inconvertible currencies.
@@ -332,11 +348,6 @@ function choose(array $lab,string $isin,string $assetType,array $registry,array 
         $key=$router['selected_quote']['source_key']??null;
         if($key!==null)$qualifiedQuotes[]=$facts[$key];
     }
-    if($qualifiedQuotes!==[]){
-        usort($qualifiedQuotes,static fn(array $a,array $b):int=>
-            strcmp($b['market_at'],$a['market_at'])?:strcmp($a['provider'],$b['provider']));
-        return $qualifiedQuotes[0];
-    }
     $alternatives=[];
     foreach(['lang_schwarz_trade','tradegate_trade','boerse_frankfurt_trade','twelve_data_quote'] as $key) {
         if(!isset($sources[$key])||!in_array($sources[$key]['data_type']??null,['last_trade','market_snapshot'],true))continue;
@@ -345,6 +356,16 @@ function choose(array $lab,string $isin,string $assetType,array $registry,array 
         $v=fact($sources[$key],$key,$isin,$registry,$captured,$now,300,$units);
         if($v!==null)$alternatives[]=$v;
     }
-    usort($alternatives,static fn(array $a,array $b):int=>strcmp($b['market_at'],$a['market_at'])?:strcmp($a['provider'],$b['provider']));
-    return $alternatives[0]??null;
+    $otherFacts=array_merge($qualifiedQuotes,$alternatives);
+    if($nativeFacts!==[]){
+        // An international native fact is only comparable to same-currency
+        // observations. Preserve the existing native fallback otherwise.
+        $currency=$nativeFacts[0]['currency']??null;
+        $sameCurrency=array_values(array_filter(
+            array_merge($nativeFacts,$otherFacts),
+            static fn(array $candidate):bool=>($candidate['currency']??null)===$currency
+        ));
+        return latestFacts($sameCurrency)??$nativeFacts[0];
+    }
+    return latestFacts($otherFacts);
 }
