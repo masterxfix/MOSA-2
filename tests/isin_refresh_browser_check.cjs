@@ -6,6 +6,7 @@ for(const file of ['marktdaten.html']){
   assert.doesNotMatch(html,/data-isin-steps|class="isin-steps"/,file+' has no progress list');
   assert.doesNotMatch(html,/data-isin-clear|Browserliste leeren/,file+' contains no browser clear-all control');
   assert.doesNotMatch(html,/data-isin-details-toggle|Alle Details anzeigen/,file+' contains no details toggle');
+  assert.doesNotMatch(html,/data-isin-refresh/,file+' uses automatic updates without a manual refresh button');
   assert.match(html,/<p[^>]*data-isin-error[^>]*role="status"[^>]*hidden/);
 }
 
