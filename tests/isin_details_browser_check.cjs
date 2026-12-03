@@ -1,17 +1,24 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 for(const file of ['marktdaten.html','index.html']){
   const html=fs.readFileSync(__dirname+'/../'+file,'utf8');
-  assert.ok(html.includes('assets/js/isin_quotes.js?v=market-instrument-types-1'),file+' uses the current ISIN script cache version');
+  assert.ok(html.includes('assets/js/isin_quotes.js?v=market-table-sort-1'),file+' uses the current ISIN script cache version');
   assert.ok(!html.includes('data-isin-details-toggle'),file+' no longer has the details control');
 }
 
 const {E}=require('./fixtures/isin_dom.cjs');
 
 const form=new E('form'),table=new E('tbody');
+const sortButtons=[0,2,5,7].map(column=>{
+  const heading=new E('th'), button=new E('button');
+  heading.removeAttribute=name=>delete heading.attributes[name];
+  button.dataset.isinSort=String(column);
+  heading.append(button);
+  return button;
+});
 table.dataset.isinActions='';
 table.dataset.isinTypeBadges='';
 const document={
-  querySelectorAll:selector=>selector==='[data-isin-form]'?[form]:selector==='[data-isin-table]'?[table]:[],
+  querySelectorAll:selector=>selector==='[data-isin-form]'?[form]:selector==='[data-isin-table]'?[table]:selector==='[data-isin-sort]'?sortButtons:[],
   querySelector:()=>null,
   createElement:tag=>new E(tag),
   createElementNS:(_namespace,tag)=>new E(tag),
@@ -49,4 +56,22 @@ assert.ok(!table.textContent.includes('SOURCE_TIMEOUT')&&!table.textContent.incl
 assert.ok(table.children[2].textContent.includes('Kein erfolgreicher Kurs vorhanden'),'Missing successful course is explicit');
 assert.ok(!fs.readFileSync(__dirname+'/../assets/js/isin_quotes.js','utf8').includes('data-isin-details-toggle'),'Removed control has no event handler or state');
 assert.equal(table.children.length,3,'One row per ISIN is retained');
+const rowNames=()=>table.children.map(row=>row.cells[0].textContent);
+const originalRows=[...table.children];
+const [sortName,sortPrice,sortMarket,sortAge]=sortButtons;
+for(const sort of [sortPrice,sortMarket]){
+  sort.events.click();
+  assert.equal(sort.parentNode.getAttribute('aria-sort'),'ascending');
+  assert.deepEqual(rowNames(),['Beta','Alpha','Gamma']);
+  sort.events.click();
+  assert.equal(sort.parentNode.getAttribute('aria-sort'),'descending');
+  assert.deepEqual(rowNames(),['Alpha','Beta','Gamma']);
+}
+sortAge.events.click();
+assert.deepEqual(rowNames(),['Alpha','Beta','Gamma'],'Age orders newest market timestamp first');
+sortName.events.click();
+sortName.events.click();
+assert.deepEqual(rowNames(),['Gamma','Beta','Alpha']);
+assert.equal(sortAge.parentNode.getAttribute('aria-sort'),null);
+assert.deepEqual([...table.children].reverse(),originalRows,'Sorting reuses existing rows');
 console.log('PASS compact view: market-time quote selection, stale/missing states, no obsolete details toggle');

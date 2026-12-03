@@ -327,6 +327,39 @@
     return core+variant;
   }
   const headings=["Wertpapier","Typ","Kurs","Währung / Einheit","Quelle / Handelsplatz","Marktzeit","Abgerufen","Datenalter","ISIN","Status"];
+  const sortButtons = [...root.querySelectorAll("[data-isin-sort]")];
+  const sortCollator = new Intl.Collator("de-DE", {numeric:true, sensitivity:"base"});
+  let sortColumn = null;
+  let sortDirection = 1;
+  function sortValue(values, quote) {
+    switch (sortColumn) {
+      case 2: return quote ? Number(quote.price) : null;
+      case 5: return quote?.market_at ?? null;
+      case 6: return quote?.captured_at ?? null;
+      case 7: return quote?.market_at ?? null;
+      default: return values[sortColumn] === "—" ? null : values[sortColumn];
+    }
+  }
+  function compareSortValues(a, b) {
+    if (a === null) return b === null ? 0 : 1;
+    if (b === null) return -1;
+    if (sortColumn === 2) return sortDirection * (a - b);
+    if (sortColumn >= 5 && sortColumn <= 7)
+      return sortDirection * (sortColumn === 7 ? compareTimestamp(b, a) : compareTimestamp(a, b));
+    return sortDirection * sortCollator.compare(a, b);
+  }
+  for (const button of sortButtons) button.addEventListener("click", () => {
+    const column = Number(button.dataset.isinSort);
+    sortDirection = sortColumn === column ? -sortDirection : 1;
+    sortColumn = column;
+    for (const headerButton of sortButtons) {
+      const heading = headerButton.parentNode;
+      if (headerButton === button)
+        heading.setAttribute("aria-sort", sortDirection === 1 ? "ascending" : "descending");
+      else heading.removeAttribute("aria-sort");
+    }
+    paint();
+  }, listeners);
   function reconcileRows(tbody, rows, fullNames) {
     const actions=tbody.dataset.isinActions!==undefined;
     const existing=new Map(Array.from(tbody.children,row=>[row.dataset.isinRow,row]));
@@ -419,12 +452,14 @@
       const fullNames=new Map(displayed.map(entry=>[entry.isin,entry.name||entry.isin]));
       for(const entry of displayed){
         const main=entry.isin+":main";
-        const first=rows.length;
         const latest=(marketView?storedQuotes.get(entry.isin):null) || best(entry);
-        rows.push(latest?quoteRow(main,entry,latest):missingRow(main,entry));
-        if(ownIsins.has(entry.isin))rows[first][3]=entry.isin;
-        if(dbRegistry && registeredAssets.has(entry.isin))rows[first][4]=entry.isin;
+        const row=latest?quoteRow(main,entry,latest):missingRow(main,entry);
+        if(ownIsins.has(entry.isin))row[3]=entry.isin;
+        if(dbRegistry && registeredAssets.has(entry.isin))row[4]=entry.isin;
+        if(sortColumn!==null)row[5]=sortValue(row[2],latest);
+        rows.push(row);
       }
+      if(sortColumn!==null)rows.sort((a,b)=>compareSortValues(a[5],b[5]));
       if(!rows.length)rows.push(["empty",null,["Noch keine ISIN eingegeben."]]);
       reconcileRows(tbody,rows,fullNames);
     }
