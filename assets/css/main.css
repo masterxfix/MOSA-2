@@ -387,8 +387,9 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 }
 
 /* ISIN input and progress only — existing palette, fonts and all previous rules untouched. */
-.isin-form { max-width: 500px; margin-top: 28px; }
-.isin-form label { display: block; margin-bottom: 9px; font-size: .76rem; color: var(--muted); }
+.observation-eyebrow { margin-bottom: 12px; }
+.observation-heading { align-items: center; }
+.isin-form { width: 100%; max-width: 500px; min-width: 0; }
 .isin-form-row { display: flex; gap: 10px; }
 .isin-form-row input { min-width: 0; flex: 1; padding: 12px 14px; font: inherit; font-size: .88rem; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 2px; }
 .isin-form-row input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -396,7 +397,11 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 .isin-form-row button:disabled { opacity: .6; cursor: wait; }
 .asset-index small { display: block; margin-top: 5px; font-size: .68rem; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
 .asset-index .isin-empty { display: block; color: var(--muted); font-size: .85rem; }
-@media (max-width: 760px) { .isin-form-row { gap: 8px; } .isin-form-row input { width: 100%; } }
+@media (max-width: 760px) {
+  .observation-heading { align-items: start; }
+  .isin-form-row { gap: 8px; }
+  .isin-form-row input { width: 100%; }
+}
 
 
 /* M2 Home: scoped groundwork for future authenticated device controls. */
