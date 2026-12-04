@@ -91,6 +91,18 @@ function harness({market=true,entries=initial,lifecycle=false,actions=false,dbRe
 }
 
 (async()=>{
+  const movement = harness();
+  await flush();
+  const prices = () => movement.table.children.map(row => row.cells[2].dataset.direction);
+  assert.deepEqual(prices(), ["neutral", "neutral"]);
+  movement.update([{...stored[1],price:"19.00"}, {...stored[0],price:"11.00"}]);
+  await movement.advance(30000);
+  assert.deepEqual(prices(), ["up", "down"]);
+  await movement.advance(30000);
+  assert.deepEqual(prices(), ["neutral", "neutral"]);
+  movement.update([{...stored[0],currency:"USD",price:"12.00"}, stored[1]]);
+  await movement.advance(30000);
+  assert.deepEqual(prices(), ["neutral", "up"]);
   const m=harness();await flush();
   assert.equal(m.root.dataset.dataSuccess,'true');
   // Compare Berlin calendar days, not the rounded "Datenalter" field.
