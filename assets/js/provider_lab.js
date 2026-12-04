@@ -99,12 +99,16 @@
     const currencies = new Set();
     for (const provider of data.providers || []) {
       const fields = provider.fields || [];
+      for (const row of provider.archive?.rows || []) {
+        const unit = row.MifidCurrency || row["Price currency"] || row.priceCurrency;
+        if (/^[A-Z]{3}$/.test(unit || "")) currencies.add(unit);
+      }
       for (const field of fields) {
         if (field.field === "currency" && /^[A-Z]{3}$/.test(field.value) &&
             fields.some(x => x.role === field.role && x.field === "available" && x.value === "true")) currencies.add(field.value);
       }
     }
-    output.append(element("h2", null, "Handelswährungen im Abruf"));
+    output.append(element("h2", null, "Handelswährungen aus Abruf und Archiv"));
     output.append(element("p", "context-note", currencies.size ? Array.from(currencies).join(", ") +
       ". Jede Währung gehört zum Kurs am jeweiligen Handelsplatz. " +
       (currencies.size === 1 ? "Ein Vergleich mit einem Kurs in einer zweiten Währung ist aus diesem Abruf nicht möglich." : "Für einen Vergleich benötigt NOVA zusätzlich einen Wechselkurs zum Kurszeitpunkt.") : "Kein Kurs mit bestätigter Währung."));

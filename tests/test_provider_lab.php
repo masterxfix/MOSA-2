@@ -30,7 +30,7 @@ $result=inspect($isin,$transport,$now);
 tSame($result['request_count'],5,'five approved requests');
 tSame($sent,['lang_schwarz_search','lang_schwarz_page','tradegate_quote',
     'tradegate_trade','boerse_frankfurt_trade'],'Yahoo never sent');
-tSame(count($result['providers']),3,'three providers');
+tSame(count(array_filter($result['providers'],static fn($p)=>count($p['requests'])>0)),3,'three directly queried providers');
 tSame($result['storage'],'none','read only');
 tSame($result['identity']['name'],'Testgesellschaft','exact ISIN resolved');
 tSame($result['identity']['wkn'],'A0TEST','WKN from search');
