@@ -94,7 +94,7 @@
     output.append(info);
     const summary=element("p","provider-lab-subnote",
       "Abfrage: "+(data.requested_at||"—")+" · "+data.request_count
-      +" echte Anbieter-Requests · keine Datenbankspeicherung.");
+      +" direkte Anbieterabrufe · keine Datenbankspeicherung.");
     output.append(summary);
     const currencies = new Set();
     for (const provider of data.providers || []) {
@@ -113,6 +113,19 @@
       box.append(element("h2",null,provider.name));
       box.append(element("p","context-note","Handelsplatz: "+provider.venue));
       const fields = provider.fields || [];
+      if (provider.archive) {
+        box.append(element("p","context-note",provider.archive.status));
+        const records = provider.archive.rows || [];
+        const labels = {MifidPrice:"Kurs",price:"Kurs",mifidPrice:"Kurs",MifidCurrency:"Währung",priceCurrency:"Währung",MifidQuantity:"Stückzahl",quantity:"Menge",Venue:"Handelsplatz",venueOfExecution:"Handelsplatz",TradingDateTime:"Handelszeit",tradingDateAndTime:"Handelszeit",figi:"FIGI",ticker:"Kürzel",name:"Name",exchCode:"Börsenkennung",securityType:"Wertpapierart"};
+        if (records.length) {
+          const columns = [...new Set(records.flatMap(Object.keys))];
+          const values = records.map(record => Object.fromEntries(Object.entries(record).map(([k,v]) => [k,typeof v === "object" && v !== null ? JSON.stringify(v) : v])));
+          box.append(element("p","context-note","Originalfelder des jüngsten gespeicherten Abrufs für diese ISIN. Anzeige bis zu 150 Zeilen."));
+          box.append(listTable(values,columns.map(k=>labels[k] || k),columns));
+        }
+        output.append(box);
+        continue;
+      }
       if (fields.length) {
         const rows = [];
         const stored = new Set(["price", "bid", "ask", "currency", "quoted_at"]);
@@ -170,7 +183,7 @@
       return;
     }
     button.disabled=true;output.replaceChildren();
-    status.textContent="Manuelle Anbieterabfragen laufen. Keine Datenbankaktion.";
+    status.textContent="Anbieter werden abgefragt und gespeicherte Treffer gelesen.";
     const controller=new AbortController();
     const timeout=setTimeout(()=>controller.abort(),60000);
     try{

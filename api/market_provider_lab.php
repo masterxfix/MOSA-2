@@ -201,7 +201,8 @@ function main():void {
         }
         $_SESSION['at']=$at;
         session_write_close();
-        respond(200,inspect($isin));
+        require_once __DIR__.'/provider_lab_archive.php';
+        respond(200,attachArchives(inspect($isin)));
     }catch(Throwable){
         respond(502,['status'=>'error','code'=>'SOURCE_LAB_UNAVAILABLE']);
     }finally{
