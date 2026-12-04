@@ -55,6 +55,35 @@
     else section.append(element("p","context-note","Keine Werte in der Anbieterantwort."));
     return section;
   }
+  const extraLabels = {
+    changeToPrevDayAbsolute: "Veränderung zum Vortag (Kurswährung)",
+    changeToPrevDayInPercent: "Veränderung zum Vortag (%)",
+    turnoverInEur: "Handelsumsatz (EUR)", priceFixings: "Anzahl Preisfeststellungen",
+    minimumTradableUnit: "Kleinste handelbare Menge", weeks52High: "52-Wochen-Hoch",
+    weeks52Low: "52-Wochen-Tief", tradingTimeStart: "Handelsbeginn (Börsenzeit)",
+    tradingTimeEnd: "Handelsende (Börsenzeit)", mic: "Handelsplatzkennung (MIC)",
+    tradedInPercent: "Notierung in Prozent", Change: "Kursänderung",
+    Umsatz: "Handelsumsatz", "Ø-Preis": "Durchschnittlicher Handelspreis"
+  };
+  function extraRows(raw) {
+    const rows = [];
+    for (const entry of raw) {
+      const field = entry.field.split(".").pop();
+      if (!Object.hasOwn(extraLabels, field) || entry.value == null || entry.value === "(null)") continue;
+      let value = entry.value;
+      if (/^-?\d+(?:\.\d+)?$/.test(value)) value = Number(value).toLocaleString("de-DE", {maximumFractionDigits: 10});
+      if (value === "false") value = "Nein";
+      if (value === "true") value = "Ja";
+      rows.push({field: extraLabels[field], value, storage: field === "mic" ? "Wenn der Collector den Handelsplatz zuordnet" : "Nur Anbieterantwort"});
+    }
+    const headers = raw.filter(entry => /^tradegate_quote\.table\.1\.column_/.test(entry.field));
+    for (const header of headers) {
+      if (header.value !== "Kürzel") continue;
+      const symbol = raw.find(entry => entry.field === header.field.replace(".1.", ".2."));
+      if (symbol) rows.push({field: "Börsenkürzel", value: symbol.value, storage: "Nur Anbieterantwort"});
+    }
+    return rows;
+  }
   function render(data) {
     output.replaceChildren();
     const identity=data.identity||{};
@@ -67,10 +96,41 @@
       "Abfrage: "+(data.requested_at||"—")+" · "+data.request_count
       +" echte Anbieter-Requests · keine Datenbankspeicherung.");
     output.append(summary);
+    const currencies = new Set();
+    for (const provider of data.providers || []) {
+      const fields = provider.fields || [];
+      for (const field of fields) {
+        if (field.field === "currency" && /^[A-Z]{3}$/.test(field.value) &&
+            fields.some(x => x.role === field.role && x.field === "available" && x.value === "true")) currencies.add(field.value);
+      }
+    }
+    output.append(element("h2", null, "Handelswährungen im Abruf"));
+    output.append(element("p", "context-note", currencies.size ? Array.from(currencies).join(", ") +
+      ". Jede Währung gehört zum Kurs am jeweiligen Handelsplatz. " +
+      (currencies.size === 1 ? "Ein Vergleich mit einem Kurs in einer zweiten Währung ist aus diesem Abruf nicht möglich." : "Für einen Vergleich benötigt NOVA zusätzlich einen Wechselkurs zum Kurszeitpunkt.") : "Kein Kurs mit bestätigter Währung."));
     for (const provider of data.providers||[]) {
       const box=element("section","provider-lab-provider");
       box.append(element("h2",null,provider.name));
       box.append(element("p","context-note","Handelsplatz: "+provider.venue));
+      const fields = provider.fields || [];
+      if (fields.length) {
+        const rows = [];
+        const stored = new Set(["price", "bid", "ask", "currency", "quoted_at"]);
+        for (const field of ["price", "bid", "ask", "volume", "day_high", "day_low", "previous_close", "bid_size", "ask_size", "trade_size", "mid", "reported_mid", "spread", "spread_percent", "currency", "quoted_at"]) {
+          const supplied = fields.filter(x => x.field === field && x.value != null && x.value !== "(null)" && x.value !== "");
+          const values = supplied.map(x => {
+            const role = x.role.endsWith("_trade") ? "Handel" : "Quote";
+            const number = Number(x.value);
+            const value = Number.isFinite(number) ? number.toLocaleString("de-DE", {maximumFractionDigits: 10}) : x.value;
+            return value + " (" + role + ")";
+          });
+          rows.push({field: names[field], value: values.join(" · ") || "Kein Wert", storage: stored.has(field) ? "Bei gültiger Beobachtung" : "Kein separates DB-Feld befüllt"});
+        }
+        rows.push(...extraRows(provider.raw_fields || []));
+        box.append(listTable(rows, ["Information", "Kostenloser Abruf", "Reguläre Kursspeicherung"], ["field", "value", "storage"]));
+      } else {
+        box.append(element("p", "context-note", provider.requests?.length ? "Keine Kursfelder im Abruf erkannt." : "Für diese Quelle wurde keine Anfrage ausgeführt."));
+      }
       const requests=(provider.requests||[]).map(r=>({
         name:r.key,http:r.http_status===null?"—":String(r.http_status),
         latency:r.latency_ms===null?"—":r.latency_ms+" ms",
@@ -79,14 +139,17 @@
       }));
       box.append(details("Abrufstatus",requests,
         ["Abruf","HTTP","Dauer","Antwortbytes","Fehler"],
-        ["name","http","latency","bytes","error"],true));
+        ["name","http","latency","bytes","error"]));
       const values=(provider.fields||[]).map(x=>({
         field:(names[x.field]||x.field)+" · "+x.field,
         value:x.value,role:x.role
       }));
       box.append(details("Vom M2-Parser erkannte Felder",values,
-        ["Feld","Wert","Quellenrolle"],["field","value","role"],true));
+        ["Feld","Wert","Quellenrolle"],["field","value","role"]));
       const raw=provider.raw_fields||[];
+      if (raw.some(x => /lang_schwarz_page\.field\.tradeSize/.test(x.field))) {
+        box.append(element("p", "context-note", "Die Originalseite enthält weitere Ausführungen mit Uhrzeit, Preis und Stückzahl. Die Zuordnung jeder Tabellenzeile zum gewählten Wertpapier ist ungeprüft."));
+      }
       box.append(details("Weitere Rohfelder der Originalantwort",raw,
         ["Originalfeld / Pfad","Gelieferter Wert"],["field","value"]));
       if((provider.raw_fields_truncated||[]).length)
@@ -95,9 +158,13 @@
           ". Das Rohdokument wird aus Sicherheitsgründen nicht veröffentlicht."));
       output.append(box);
     }
-    if ((data.providers||[]).length!==3)
-      status.textContent="Die Anbieterantwort ist unvollständig: Erwartet werden drei Anbieter.";
-    else status.textContent="Abfrage abgeschlossen. Alle drei Anbieter sind getrennt dargestellt; ausgefallene Requests bleiben erkennbar.";
+    for (const [name, reason] of [["Twelve Data", "Kostenlose Abdeckung für M2 ungeklärt."], ["EODHD", "Das kostenlose Kontingent wurde für den M2-Betrieb als zu klein eingestuft."]]) {
+      const box = element("section", "provider-lab-provider");
+      box.append(element("h2", null, name), element("p", "context-note", reason + " In M2 deaktiviert. Kein Abruf und keine Kursspeicherung."));
+      output.append(box);
+    }
+    status.textContent = "Abfrage abgeschlossen.";
+
   }
   form.addEventListener("submit",async event=>{
     event.preventDefault();
