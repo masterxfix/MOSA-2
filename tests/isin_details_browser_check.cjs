@@ -1,7 +1,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 for(const file of ['marktdaten.html','index.html']){
   const html=fs.readFileSync(__dirname+'/../'+file,'utf8');
-  assert.ok(html.includes('assets/js/isin_quotes.js?v=quote-direction-1'),file+' uses the current ISIN script cache version');
+  assert.ok(html.includes('assets/js/isin_quotes.js?v=market-amount-1'),file+' uses the current ISIN script cache version');
   assert.ok(!html.includes('data-isin-details-toggle'),file+' no longer has the details control');
 }
 
@@ -48,7 +48,7 @@ for (const [index, label, kind] of [[0,'Aktie','stock'],[2,'ETF','etf']]) {
   assert.equal(cell.children[0].className,'market-type-badge market-type-badge--'+kind);
   assert.equal(cell.children[0].children[0].getAttribute('aria-hidden'),'true');
 }
-assert.ok(table.children[0].textContent.includes('11,0000 USD'),'Latest successful course is selected by market time');
+assert.ok(table.children[0].cells[2].getAttribute('aria-label')==='11,00 USD','Latest successful course is selected by market time');
 assert.ok(table.children[0].textContent.includes('Newest market time'),'Selected row keeps its source');
 assert.ok(!table.children[0].textContent.includes('12,00'),'Later capture time does not override market time');
 assert.ok(table.children[1].textContent.includes('Veraltet'),'Old successful course is marked stale');

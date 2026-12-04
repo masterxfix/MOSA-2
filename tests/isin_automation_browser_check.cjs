@@ -150,10 +150,10 @@ function harness({market=true,entries=initial,lifecycle=false,actions=false,dbRe
   assert.deepEqual(m.table.children,[first,second]);
   assert.deepEqual(first.cells,cells);assert.deepEqual(second.cells,secondCells);
   assert.equal(m.table.insertions,inserts);
-  assert.equal(cells[2].textContent,'11,0000 EUR');
+  assert.equal(cells[2].getAttribute('aria-label'),'11,00 €');
   assert.equal(m.countdown.textContent,'Nächste automatische Aktualisierung in 30 s',
     'The deadline restarts after the actual stored GET, not after a made-up collector tick');
-  assert.deepEqual(cells.map((cell,i)=>cell.textWrites-before[i]),[0,0,1,0,0,0,0,1,0,0]);
+  assert.deepEqual(cells.map((cell,i)=>cell.textWrites-before[i]),[0,0,0,0,0,0,0,1,0,0]);
   assert.deepEqual(secondCells.map((cell,i)=>cell.textWrites-secondBefore[i]),[0,0,0,0,0,0,0,1,0,0]);
   const stableRows=[...m.table.children], stableInserts=m.table.insertions;
   m.input.value='draft ISIN';
@@ -175,7 +175,7 @@ function harness({market=true,entries=initial,lifecycle=false,actions=false,dbRe
   assert.equal(m.calls.length,5,'An overdue read resumes when visible');
   assert.equal(m.root.dataset.isinReadHttp,'503');
   assert.deepEqual(m.table.children,stableRows);
-  assert.equal(stableRows[0].cells[2].textContent,'11,0000 EUR');
+  assert.equal(stableRows[0].cells[2].getAttribute('aria-label'),'11,00 €');
   assert.match(stableRows[0].cells[9].textContent,/Veraltet/);
   m.status(200);m.hold();await m.advance(30000);await m.advance(35000);
   assert.equal(m.calls.length,6,'Slow read cannot overlap the next cycle');
@@ -216,7 +216,7 @@ function harness({market=true,entries=initial,lifecycle=false,actions=false,dbRe
   assert.equal(incompleteWithQuote.table.children[0].cells[0].textContent,a,'ISIN placeholder remains visible');
   assert.equal(incompleteWithQuote.table.children[0].cells[1].textContent,'Unbekannt',
     'Unverified asset class is honestly shown as unknown');
-  assert.equal(incompleteWithQuote.table.children[0].cells[2].textContent,'10,0000 EUR',
+  assert.equal(incompleteWithQuote.table.children[0].cells[2].getAttribute('aria-label'),'10,00 €',
     'A real stored quote is not hidden just because metadata is incomplete');
   incompleteWithQuote.update([asset(a,'Fully Verified Corp.','10.00')]);
   await incompleteWithQuote.advance(30000);
@@ -226,7 +226,7 @@ function harness({market=true,entries=initial,lifecycle=false,actions=false,dbRe
   await incompleteWithQuote.advance(30000);
   assert.equal(incompleteWithQuote.table.children[0].cells[0].textContent,'Fully Verified Corp.');
   assert.equal(incompleteWithQuote.table.children[0].cells[1].textContent,'Aktie');
-  assert.equal(incompleteWithQuote.table.children[0].cells[2].textContent,'10,0000 EUR');
+  assert.equal(incompleteWithQuote.table.children[0].cells[2].getAttribute('aria-label'),'10,00 €');
   const directlyRegistered=harness({market:true,entries:[],actions:true,dbRegistry:true,registered:[],initialItems:[]});
   await flush();
   directlyRegistered.input.value=a;
@@ -290,7 +290,7 @@ function harness({market=true,entries=initial,lifecycle=false,actions=false,dbRe
   assert.equal(directlyRegistered.table.children[0].cells[0].textContent,'Fully Verified Corp.',
     'Next stored-data read replaces placeholders with complete verified asset');
   assert.equal(directlyRegistered.table.children[0].cells[1].textContent,'Aktie');
-  assert.equal(directlyRegistered.table.children[0].cells[2].textContent,'10,0000 EUR');
+  assert.equal(directlyRegistered.table.children[0].cells[2].getAttribute('aria-label'),'10,00 €');
   assert.equal(directlyRegistered.table.children[0].cells[10].firstElementChild.dataset.isinDbDelete,a);
   const registeredFund=harness({entries:[],initialItems:[],registered:[{isin:a,name:'Portfolio Fonds',asset_class:'fund'}]});
   await flush();
