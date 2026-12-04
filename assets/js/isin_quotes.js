@@ -67,8 +67,9 @@
     return [...new Set([preferred, "icon", "symbol", "logo"])].map(variant =>
       `${path}/fallback/404/type/${variant}?c=${encodeURIComponent(clientId)}`);
   }
-  function paintInstrument(cell, name, urls) {
-    const key = JSON.stringify([name, urls]);
+  const countryNames = new Intl.DisplayNames(["de"], {type:"region"});
+  function paintInstrument(cell, name, urls, country) {
+    const key = JSON.stringify([name, urls, country]);
     if (cell.dataset.instrumentLogo === key) return;
     cell.dataset.instrumentLogo = key;
     const label = document.createElement("span");
@@ -82,6 +83,24 @@
     title.textContent = name;
     tile.append(initial);
     label.append(tile, title);
+    if (country && /^[A-Z]{2}$/.test(country)) {
+      const flag = document.createElement("img");
+      const description = "Herkunftsland laut ISIN: " + countryNames.of(country);
+      flag.width = 18;
+      flag.height = 13;
+      flag.style.objectFit = "contain";
+      flag.alt = description;
+      flag.title = description;
+      flag.referrerPolicy = "no-referrer";
+      flag.addEventListener("error", () => {
+        const fallback = document.createElement("abbr");
+        fallback.title = description;
+        fallback.textContent = country;
+        flag.replaceWith(fallback);
+      }, {once:true});
+      flag.src = "https://flagcdn.com/w40/" + country.toLowerCase() + ".png";
+      label.append(flag);
+    }
     cell.replaceChildren(label);
     if (!urls.length) return;
     const image = document.createElement("img");
@@ -289,7 +308,7 @@
         for(const asset of result.registered || []) {
           if(!asset || !valid(asset.isin) || typeof asset.name!=="string" || !asset.name.trim())continue;
           const instrument_type=({equity:"stock",etf:"etf",fund:"fund",other:"other"})[asset.asset_class] || "unknown";
-          registeredAssets.set(asset.isin,{isin:asset.isin,name:asset.name,instrument_type,quotes:[],volume:result.volumes?.[asset.isin]});
+          registeredAssets.set(asset.isin,{isin:asset.isin,name:asset.name,instrument_type,quotes:[],isin_country:asset.isin_country,volume:result.volumes?.[asset.isin]});
         }
         storedQuotes.clear();
         for(const [isin,quote] of fresh)storedQuotes.set(isin,quote);
@@ -497,7 +516,8 @@
       values.forEach((value,i)=>{
         const cell = row.cells[i];
         if (i === 0 && key !== "empty" && tbody.dataset.isinLogos !== undefined)
-          paintInstrument(cell, value, logoUrls(values[8], values[1], logoClientId));
+          paintInstrument(cell, value, logoUrls(values[8], values[1], logoClientId),
+            values[1]==="Aktie" ? registeredAssets.get(values[8])?.isin_country : null);
         else if (i === 1 && tbody.dataset.isinTypeBadges !== undefined)
           paintInstrumentType(cell, value);
         else if (i === 2) paintPrice(cell, value, marketView && storedQuotes.get(values[8])?.direction);
