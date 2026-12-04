@@ -25,7 +25,10 @@ try{
     if($view==="registered"){
         require_once __DIR__."/market_day_volume.php";
         require_once __DIR__."/market_source_engine.php";
+        $venues=require __DIR__."/market_reference_venues.php";
         foreach($result["registered"] as $i=>$asset){
+            if($asset["asset_class"]==="equity" && isset($venues[$asset["isin"]]))
+                $result["registered"][$i]["reference_venue"]=$venues[$asset["isin"]];
             if($asset["asset_class"]!=="equity" || preg_match("/\\b(?:ADR|GDR|ADS|depositary|depository|Hinterlegungsschein)\\b/iu",$asset["name"]))continue;
             $country=fixlabMosaMarketIdentityCountryCode($asset["isin"]);
             if($country!==null)$result["registered"][$i]["isin_country"]=$country;

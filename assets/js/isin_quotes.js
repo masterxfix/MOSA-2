@@ -308,7 +308,7 @@
         for(const asset of result.registered || []) {
           if(!asset || !valid(asset.isin) || typeof asset.name!=="string" || !asset.name.trim())continue;
           const instrument_type=({equity:"stock",etf:"etf",fund:"fund",other:"other"})[asset.asset_class] || "unknown";
-          registeredAssets.set(asset.isin,{isin:asset.isin,name:asset.name,instrument_type,quotes:[],isin_country:asset.isin_country,volume:result.volumes?.[asset.isin]});
+          registeredAssets.set(asset.isin,{isin:asset.isin,name:asset.name,instrument_type,quotes:[],isin_country:asset.isin_country,reference_venue:asset.reference_venue,volume:result.volumes?.[asset.isin]});
         }
         storedQuotes.clear();
         for(const [isin,quote] of fresh)storedQuotes.set(isin,quote);
@@ -482,6 +482,7 @@
   }
   function reconcileRows(tbody, rows, fullNames) {
     const actions=tbody.dataset.isinActions!==undefined;
+    const showReference=tbody.dataset.isinReference!==undefined;
     const showVolume=tbody.dataset.isinVolume!==undefined;
     const existing=new Map(Array.from(tbody.children,row=>[row.dataset.isinRow,row]));
     let next=tbody.firstElementChild;
@@ -495,9 +496,14 @@
         for(let i=0;i<values.length;i++){
           const cell=document.createElement("td");
           cell.dataset.label=key==="empty"?"ISIN":headings[i];
-          if(key==="empty")cell.colSpan=(actions||showVolume)?11:10;
+          if(key==="empty")cell.colSpan=headings.length+Number(actions)+Number(showReference)+Number(showVolume);
           if(i===2)cell.className="market-price";
           if((actions||showVolume) && i===headings.length-1)cell.className="isin-quote-status";
+          row.append(cell);
+        }
+        if(showReference && key!=="empty"){
+          const cell=document.createElement("td");
+          cell.dataset.label="Referenzhandelsplatz";
           row.append(cell);
         }
         if(showVolume && key!=="empty"){
@@ -562,8 +568,27 @@
           cell.append(remote);
         }
       }
-      if(showVolume && key!=="empty"){
+      if(showReference && key!=="empty"){
         const cell=row.cells[values.length];
+        const venue=registeredAssets.get(values[8])?.reference_venue;
+        if(venue){
+          if(cell.dataset.source!==venue.source){
+            const link=document.createElement("a");
+            link.href=venue.source;
+            link.target="_blank";
+            link.rel="noopener noreferrer";
+            link.textContent=venue.name;
+            link.title=venue.mic+" · Beleg zum Listing öffnen";
+            cell.replaceChildren(link);
+            cell.dataset.source=venue.source;
+          }
+        }else{
+          delete cell.dataset.source;
+          cell.textContent=values[1]==="Aktie"?"Offen":"—";
+        }
+      }
+      if(showVolume && key!=="empty"){
+        const cell=row.cells[values.length+Number(showReference)];
         const volume=storedStatus==="ok" ? registeredAssets.get(values[8])?.volume : null;
         cell.textContent=volume ? volumeFormat.format(volume.pieces)+" Stk." : "—";
         cell.title=volume ? "Tagesvolumen Frankfurt (XFRA) · Stand "+date(volume.market_at) : "Kein bestätigtes Frankfurter Tagesvolumen";
