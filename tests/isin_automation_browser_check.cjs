@@ -98,6 +98,11 @@ function harness({market=true,entries=initial,lifecycle=false,actions=false,dbRe
   movement.update([{...stored[1],price:"19.00"}, {...stored[0],price:"11.00"}]);
   await movement.advance(30000);
   assert.deepEqual(prices(), ["up", "down"]);
+  const amount = movement.table.children[0].cells[2].firstElementChild;
+  const pulse = amount.children[3];
+  assert.equal(pulse.className, "market-amount market-price-pulse");
+  pulse.events.animationend();
+  assert.equal(amount.children.length, 3);
   await movement.advance(30000);
   assert.deepEqual(prices(), ["neutral", "neutral"]);
   movement.update([{...stored[0],currency:"USD",price:"12.00"}, stored[1]]);
