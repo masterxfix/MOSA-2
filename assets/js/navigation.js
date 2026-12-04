@@ -91,9 +91,9 @@
     const started = performance.now();
     const timeout = setTimeout(() => controller.abort(), 5000);
     try {
-      const version = "overview-market-1";
+      const version = "m2-fragments-2";
       const asset = new URL("assets/main-" + next.dataset.page + ".html?v=" + version, home.href);
-      const response = await fetch(asset, {credentials: "same-origin", signal: controller.signal});
+      const response = await fetch(asset, {credentials: "same-origin", cache: "no-cache", signal: controller.signal});
       if (!response.ok || response.redirected) throw Error("Main unavailable");
       const template = document.createElement("template");
       template.innerHTML = await response.text();
