@@ -384,8 +384,9 @@
     paint();
   }, listeners);
   const displayUnit = unit => unit === "EUR" ? "€" : unit;
-  function paintPrice(cell, value) {
+  function paintPrice(cell, value, direction) {
     if (cell.dataset.priceLabel === value) return;
+    const showLens = cell.dataset.priceLabel && (direction === "up" || direction === "down");
     cell.dataset.priceLabel = value;
     if (value === "—") {
       cell.textContent = value;
@@ -404,6 +405,12 @@
     const unit = document.createElement("small");
     unit.textContent = value.slice(split + 1);
     amount.append(integer, decimals, unit);
+    if (showLens) {
+      const lens = amount.cloneNode(true);
+      lens.className = "market-amount market-price-pulse";
+      lens.addEventListener("animationend", () => lens.remove(), {once: true});
+      amount.append(lens);
+    }
     cell.setAttribute("aria-label", value);
     cell.replaceChildren(amount);
   }
@@ -440,7 +447,7 @@
           paintInstrument(cell, value, logoUrls(values[8], values[1], logoClientId));
         else if (i === 1 && tbody.dataset.isinTypeBadges !== undefined)
           paintInstrumentType(cell, value);
-        else if (i === 2) paintPrice(cell, value);
+        else if (i === 2) paintPrice(cell, value, marketView && storedQuotes.get(values[8])?.direction);
         else if (cell.textContent !== value) cell.textContent = value;
       });
       if(key!=="empty"){

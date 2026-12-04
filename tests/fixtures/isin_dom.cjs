@@ -12,6 +12,14 @@ class E {
     const siblings=this.parentNode.children;
     return siblings[siblings.indexOf(this)+1]??null;
   }
+  cloneNode(deep=false){
+    const copy=new E(this.tagName);
+    copy.text=this.text;
+    copy.className=this.className;
+    copy.attributes={...this.attributes};
+    if(deep)copy.append(...this.children.map(child=>child.cloneNode(true)));
+    return copy;
+  }
   append(...items){
     for(const item of items){
       if(item.tagName==='fragment')this.append(...item.children);
