@@ -8,7 +8,7 @@ require_once __DIR__.'/read_model.php';
 
 require_once __DIR__.'/qualified_scope.php';
 /** Bounded candidate set. The 101st row is a completeness sentinel, not displayed. */
-function latest(array $rows,array $route,string $isin,string $now,int $stale): array {
+function latest(array $rows,array $route,string $isin,string $now,int $stale,bool $withHistory=false): array {
     checked(count($rows)<=101);
     $base=['name'=>$route['display_name'],'isin'=>$isin,'source'=>$route['source_name'],]+sourceDetails($route['source_key']);
     $facts=[];
@@ -25,6 +25,23 @@ function latest(array $rows,array $route,string $isin,string $now,int $stale): a
     }
     if($r===null)return $base+['status'=>'missing'];
     $item=present($r+['display_name'=>$base['name'],'source_name'=>$route['source_name'],'venue'=>$base['venue'],'valid_binding'=>'1'],$now,$stale);
+    if($withHistory && $r['price']!==null){
+        // Reuse the bounded facts already validated by select(), on the winning route.
+        $berlin=new \DateTimeZone('Europe/Berlin');
+        $start=timestamp($r['market_at'])->setTimezone($berlin)->setTime(0,0)
+            ->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s.u');
+        $byTime=[];
+        foreach($facts as $fact){
+            $time=$fact['market_at'];
+            if($time<$start || (isset($byTime[$time]) && $byTime[$time]['observed_at']>=$fact['observed_at']))continue;
+            $byTime[$time]=$fact;
+        }
+        ksort($byTime,SORT_STRING);
+        $item['history']=[];
+        foreach($byTime as $time=>$fact){
+            if($fact['price']!==null)$item['history'][]=[timestamp($time)->getTimestamp(),$fact['price']];
+        }
+    }
     return $base+$item+['observation_id'=>$r['id'],'age_seconds'=>\Mosa2\QuoteSelection\age($r,$now)];
 }
 
@@ -48,7 +65,7 @@ function read(PDO $p,array $config,string $now,bool $preferCurrent=false,bool $i
         $items=[];
         foreach($published as $entry){
             $r=$entry['route'];$facts->execute([$r['asset_id'],$r['source_id'],$r['route_id']]);
-            $observation=latest($facts->fetchAll(PDO::FETCH_ASSOC),$r,$r['isin'],$now,$stale);
+            $observation=latest($facts->fetchAll(PDO::FETCH_ASSOC),$r,$r['isin'],$now,$stale,$includeRegistry);
             if(!$preferCurrent){$items[]=$observation;continue;}
             $current=$entry['item']+['isin'=>$r['isin']]+sourceDetails($r['source_key']);
             $items[]=($observation['market_at']??'')>=($current['market_at']??'')?$observation:$current;
