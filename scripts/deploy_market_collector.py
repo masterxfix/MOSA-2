@@ -23,6 +23,7 @@ EXTRAS = (
     "scripts/market_collector/twelve_data.php",
     "scripts/market_collector/eodhd.php",
     "docs/database/migrations/0007_network_smart_home_core.sql",
+    "docs/database/migrations/0008_market_originals.sql",
     "scripts/market_collector/gettex_delayed.py",
     "scripts/market_collector/mosa_tick.php",
     "scripts/market_collector/mifir_files.py",

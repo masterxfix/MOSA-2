@@ -432,7 +432,7 @@ function main(): void {
                 'runtime_path'=>'/opt/plesk/php/8.4/bin:/usr/bin:/bin','private_root'=>$periodic.'/work',
                 'db_host'=>'127.0.0.1','db_port'=>3307,'allow_duplicate'=>true,
                 // Schema 7 adds independently verified network tables; market writer stays schema 6.
-                'state_contract'=>['schema_version'=>6,'allow_current'=>true,'additive_schema_7'=>true],
+                'state_contract'=>['schema_version'=>6,'allow_current'=>true,'additive_schema_7'=>true,'allow_market_details'=>true],
             ];
             $items=[];$unavailable=[];$requests=[];
             foreach ($due as $isin=>$asset) {
