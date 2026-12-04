@@ -338,7 +338,7 @@
     if(core.length<5 || core===entry.isin)return full;
     return core+variant;
   }
-  const headings=["Wertpapier","Typ","Kurs","Währung / Einheit","Quelle / Handelsplatz","Marktzeit","Abgerufen","Datenalter","ISIN","Status"];
+  const headings=["Wertpapier","Typ","Kurs","Währung / Einheit","Quelle / Handelsplatz","Marktzeit","Kursverlauf","Datenalter","ISIN","Status"];
   const sortButtons = [...root.querySelectorAll("[data-isin-sort]")];
   const sortCollator = new Intl.Collator("de-DE", {numeric:true, sensitivity:"base"});
   let sortColumn = null;
@@ -347,7 +347,11 @@
     switch (sortColumn) {
       case 2: return quote ? Number(quote.price) : null;
       case 5: return quote?.market_at ?? null;
-      case 6: return quote?.captured_at ?? null;
+      case 6: {
+        const points = quote?.history;
+        return points?.length >= 2 && Number(points[0][1]) > 0
+          ? Number(points[points.length - 1][1]) / Number(points[0][1]) - 1 : null;
+      }
       case 7: return quote?.market_at ?? null;
       default: return values[sortColumn] === "—" ? null : values[sortColumn];
     }
@@ -355,7 +359,7 @@
   function compareSortValues(a, b) {
     if (a === null) return b === null ? 0 : 1;
     if (b === null) return -1;
-    if (sortColumn === 2) return sortDirection * (a - b);
+    if (sortColumn === 2 || sortColumn === 6) return sortDirection * (a - b);
     if (sortColumn >= 5 && sortColumn <= 7)
       return sortDirection * (sortColumn === 7 ? compareTimestamp(b, a) : compareTimestamp(a, b));
     return sortDirection * sortCollator.compare(a, b);
@@ -418,6 +422,44 @@
     cell.setAttribute("aria-label", value);
     cell.replaceChildren(amount);
   }
+  function paintHistory(cell, points) {
+    const signature = JSON.stringify(points || []);
+    if (cell.dataset.history === signature) return;
+    cell.dataset.history = signature;
+    if (!points || points.length < 2) {
+      cell.textContent = "—";
+      cell.title = "Zu wenige gespeicherte Kurse";
+      return;
+    }
+    const prices = points.map(point => Number(point[1]));
+    const low = Math.min(...prices), high = Math.max(...prices);
+    const first = points[0][0], last = points[points.length - 1][0];
+    const coords = points.map(([time], i) => [
+      last === first ? 2 + 60 * i / (points.length - 1) : 2 + 60 * (time - first) / (last - first),
+      high === low ? 12 : 22 - 20 * (prices[i] - low) / (high - low)
+    ]);
+    const element = name => document.createElementNS("http://www.w3.org/2000/svg", name);
+    const svg = element("svg");
+    svg.setAttribute("width", "64");
+    svg.setAttribute("height", "24");
+    svg.setAttribute("viewBox", "0 0 64 24");
+    const line = element("polyline");
+    line.setAttribute("points", coords.map(pair => pair.map(value => value.toFixed(2)).join(",")).join(" "));
+    line.setAttribute("fill", "none");
+    line.setAttribute("stroke", "currentColor");
+    line.setAttribute("stroke-width", "1.25");
+    const dot = element("circle");
+    dot.setAttribute("cx", "62");
+    dot.setAttribute("cy", coords[coords.length - 1][1]);
+    dot.setAttribute("r", "1.8");
+    dot.setAttribute("fill", prices.at(-1) > prices[0] ? "#52d397" : prices.at(-1) < prices[0] ? "#ff858d" : "currentColor");
+    cell.title = points.length + " gespeicherte Kurse · " + date(new Date(first * 1000).toISOString())
+      + " – " + date(new Date(last * 1000).toISOString()) + " · " + fmtPrice(prices[0]) + " → " + fmtPrice(prices.at(-1));
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", cell.title);
+    svg.append(line, dot);
+    cell.replaceChildren(svg);
+  }
   function reconcileRows(tbody, rows, fullNames) {
     const actions=tbody.dataset.isinActions!==undefined;
     const existing=new Map(Array.from(tbody.children,row=>[row.dataset.isinRow,row]));
@@ -452,6 +494,7 @@
         else if (i === 1 && tbody.dataset.isinTypeBadges !== undefined)
           paintInstrumentType(cell, value);
         else if (i === 2) paintPrice(cell, value, marketView && storedQuotes.get(values[8])?.direction);
+        else if (i === 6 && marketView) paintHistory(cell, storedQuotes.get(values[8])?.history);
         else if (cell.textContent !== value) cell.textContent = value;
       });
       if(key!=="empty"){
