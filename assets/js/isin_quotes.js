@@ -169,7 +169,7 @@
     if (entries.length) localStorage.setItem(KEY, JSON.stringify(entries));
     else localStorage.removeItem(KEY);
   } catch { /* Browser storage is optional. */ }};
-  const priceFormat=new Intl.NumberFormat("de-DE",{minimumFractionDigits:4,maximumFractionDigits:10});
+  const priceFormat=new Intl.NumberFormat("de-DE",{minimumFractionDigits:2,maximumFractionDigits:10});
   const dateFormat=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",dateStyle:"short",timeStyle:"medium"});
   const clockFormat=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",timeStyle:"medium"});
   const berlinDay=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Berlin",year:"numeric",month:"2-digit",day:"2-digit"});
@@ -383,6 +383,30 @@
     catch { /* Sorting remains available without storage. */ }
     paint();
   }, listeners);
+  const displayUnit = unit => unit === "EUR" ? "€" : unit;
+  function paintPrice(cell, value) {
+    if (cell.dataset.priceLabel === value) return;
+    cell.dataset.priceLabel = value;
+    if (value === "—") {
+      cell.textContent = value;
+      cell.setAttribute("aria-label", value);
+      return;
+    }
+    const split = value.indexOf(" ");
+    const [whole, fraction] = value.slice(0, split).split(",");
+    const amount = document.createElement("span");
+    amount.className = "market-amount";
+    amount.setAttribute("aria-hidden", "true");
+    const integer = document.createElement("span");
+    integer.textContent = whole;
+    const decimals = document.createElement("sup");
+    decimals.textContent = fraction;
+    const unit = document.createElement("small");
+    unit.textContent = value.slice(split + 1);
+    amount.append(integer, decimals, unit);
+    cell.setAttribute("aria-label", value);
+    cell.replaceChildren(amount);
+  }
   function reconcileRows(tbody, rows, fullNames) {
     const actions=tbody.dataset.isinActions!==undefined;
     const existing=new Map(Array.from(tbody.children,row=>[row.dataset.isinRow,row]));
@@ -416,6 +440,7 @@
           paintInstrument(cell, value, logoUrls(values[8], values[1], logoClientId));
         else if (i === 1 && tbody.dataset.isinTypeBadges !== undefined)
           paintInstrumentType(cell, value);
+        else if (i === 2) paintPrice(cell, value);
         else if (cell.textContent !== value) cell.textContent = value;
       });
       if(key!=="empty"){
@@ -509,8 +534,8 @@
     if(marketView && quote.provider!=="stored" && storedStatus!=="loading")
       status+=storedStatus==="ok"?" · Kein neuer gespeicherter Kurs":" · Hintergrundabruf fehlgeschlagen";
     return [key,stale?"stale":"stored",[
-      shortName(entry),typeLabel(entry),fmtPrice(quote.price)+" "+(quote.unit||quote.currency),
-      (quote.unit && quote.unit!==quote.currency?quote.currency+" / "+quote.unit:quote.currency)+" · "+quote.quote_type,
+      shortName(entry),typeLabel(entry),fmtPrice(quote.price)+" "+displayUnit(quote.unit||quote.currency),
+      (quote.unit && quote.unit!==quote.currency?displayUnit(quote.currency)+" / "+displayUnit(quote.unit):displayUnit(quote.currency))+" · "+quote.quote_type,
       quote.source,date(quote.market_at),date(quote.captured_at),age(quote),entry.isin,(stale?"Veraltet · ":"")+status
     ]];
   }
