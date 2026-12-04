@@ -207,7 +207,7 @@
     const {refresh_failed_at, ...retained}=previous;
     return {...retained, unchanged:true};
   }
-  const tabActive=()=>!document.hidden && document.hasFocus();
+  const tabVisible=()=>!document.hidden;
   // One lightweight display clock. It reads the scheduler's exact monotonic
   // deadline; it never starts an additional network request.
   function showCountdown() {
@@ -215,7 +215,7 @@
     let label;
     if(storedStopped)label="Automatische Aktualisierung angehalten";
     else if(storedRead)label="Daten werden aktualisiert …";
-    else if(!tabActive())label="Automatische Aktualisierung pausiert (Tab inaktiv)";
+    else if(!tabVisible())label="Automatische Aktualisierung pausiert (Tab inaktiv)";
     else if(busy)label="Automatische Aktualisierung pausiert";
     else if(nextStoredAt===null)label="Automatische Aktualisierung startet …";
     else {
@@ -229,14 +229,14 @@
     if(countdownTimer!==null){clearTimeout(countdownTimer);countdownTimer=null;}
     if(scope.signal.aborted || !marketView || !countdownLabel)return;
     showCountdown();
-    if(!storedStopped && tabActive() && !busy){
+    if(!storedStopped && tabVisible() && !busy){
       countdownTimer=setTimeout(()=>{countdownTimer=null;tickCountdown();},1000);
     }
   }
   function scheduleStoredRead() {
     if(storedTimer!==null){clearTimeout(storedTimer);storedTimer=null;}
     if(scope.signal.aborted || !marketView || !storedRoot)return;
-    const active=tabActive();
+    const active=tabVisible();
     if(storedRoot.dataset.isinTabActive!==String(active))storedRoot.dataset.isinTabActive=String(active);
     tickCountdown();
     if(storedStopped || !active || busy || storedRead)return;
@@ -247,7 +247,7 @@
   }
   function loadStoredQuotes() {
     if(scope.signal.aborted || !storedRoot || storedRead || storedStopped || busy
-      || (marketView && (document.hidden || (nextStoredAt!==null && !tabActive()))))return;
+      || (marketView && !tabVisible()))return;
     const firstRead=nextStoredAt===null;
     nextStoredAt=performance.now()+READ_INTERVAL;
     // MOSA's chart pattern: one same-origin read at a time, separate from provider lookups.
@@ -893,8 +893,7 @@
   for(const button of root.querySelectorAll("[data-isin-db-clear]")) button.addEventListener("click",clearDatabaseMarketData,listeners);
   if(marketView){
     document.addEventListener("visibilitychange",scheduleStoredRead,listeners);
-    window.addEventListener("focus",scheduleStoredRead,listeners);
-    window.addEventListener("blur",scheduleStoredRead,listeners);
+    window.addEventListener("pageshow",scheduleStoredRead,listeners);
     window.addEventListener("storage",event=>{
       if(busy || (event.key!==KEY && event.key!==null))return;
       entries=restore();paint();scheduleStoredRead();

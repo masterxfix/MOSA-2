@@ -85,7 +85,7 @@ function harness({market=true,entries=initial,lifecycle=false,actions=false,dbRe
     mount(){return sandbox.MosaIsinLookup.mount(root);},
     get writes(){return writes;},get maxActive(){return maxActive;},get registryAttempts(){return registryAttempts;},
     hide(value){document.hidden=value;events.visibilitychange();},
-    focus(value){focused=value;windowEvents[value?"focus":"blur"]();},
+    focus(value){focused=value;windowEvents[value?"focus":"blur"]?.();},
     update(value){items=value;},setRegistered(value){registered=value;},status(value){http=value;},
     hold(){hold=true;},release(){hold=false;release();}};
 }
@@ -198,13 +198,14 @@ function harness({market=true,entries=initial,lifecycle=false,actions=false,dbRe
   assert.equal(m.maxActive,1);
   assert.equal(stableRows[0].cells[9].textContent,'Gespeichert');
 
-  m.focus(false);await m.advance(30000);
-  assert.equal(m.calls.length,7,'A visible but unfocused tab makes no new requests');
-  assert.equal(m.root.dataset.isinTabActive,'false');
+  m.focus(false);m.update([{...stored[0],price:'12.00'},stored[1]]);await m.advance(30000);
+  assert.equal(stableRows[0].cells[2].getAttribute('aria-label'),'12,00 €');
+  assert.equal(m.calls.length,8,'A visible monitor continues polling without keyboard focus');
+  assert.equal(m.root.dataset.isinTabActive,'true');
   m.status(403);m.focus(true);await m.advance(0);await m.advance(30000);
   assert.equal(m.countdown.textContent,'Automatische Aktualisierung angehalten',
     'Authorization denial must stop the countdown');
-  assert.equal(m.calls.length,8,'An overdue read resumes on focus and stops on authorization failure');
+  assert.equal(m.calls.length,9,'The next scheduled read stops on authorization failure');
 
   const home=harness({market:false});await flush();await home.advance(45000);
   assert.deepEqual(home.calls.map(call=>call.url),['api/market.php?view=best']);
