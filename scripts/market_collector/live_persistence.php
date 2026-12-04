@@ -50,8 +50,16 @@ function snapshot(PDO $p,array $contract=[]): array {
         check(($contract['schema_version']??null)===6,'schema_extension_contract');
         $extra=\Mosa2\CollectorSchema5\additiveNetworkTables7();
     }
+    $actualTables=\Mosa2\Phase2\tables($p);
+    $withDetails=$extra!==[] && ($contract['allow_market_details']??false)===true
+        && in_array('m2_market_trades',$actualTables,true);
+    if($withDetails){
+        same(hash_file('sha256',dirname(__DIR__,2).'/docs/database/migrations/0008_market_originals.sql'),
+            \Mosa2\CollectorSchema5\DIGEST8,'market_detail_artifact');
+        $extra=array_merge($extra,\Mosa2\CollectorSchema5\MARKET_DETAILS);
+    }
     $expectedTables=array_merge($tables,$extra);sort($expectedTables);
-    same(\Mosa2\Phase2\tables($p),$expectedTables,'table_set');$out=[];
+    same($actualTables,$expectedTables,'table_set');$out=[];
     if(isset($contract['scheduled_fact'])){
         same($contract['schema_version'],6,'scheduled_schema');
         $out=scheduledFactState($p,$contract['scheduled_fact']);
@@ -68,11 +76,15 @@ function snapshot(PDO $p,array $contract=[]): array {
     if($extra!==[]){
         $versions[]='7';$digests[]=\Mosa2\CollectorSchema5\DIGEST7_NETWORK;
     }
+    if($withDetails){
+        $versions[]='8';$digests[]=\Mosa2\CollectorSchema5\DIGEST8;
+        same($out['m2_schema_migrations'][7]['migration_key']??null,'0008_market_originals','market_detail_migration');
+    }
     same(array_column($out['m2_schema_migrations'],'version'),$versions,'ledger_versions');
     foreach($out['m2_schema_migrations'] as $i=>$row)same(strtolower($row['checksum']),$digests[$i],'ledger_checksum');
     if(($contract['schema_version']??3)>=5){
         if($contract['schema_version']===6){
-            if($extra!==[])\Mosa2\CollectorSchema5\ledger7Network($out['m2_schema_migrations']);
+            if($extra!==[])\Mosa2\CollectorSchema5\ledger7Network(array_slice($out['m2_schema_migrations'],0,7));
             else \Mosa2\CollectorSchema5\ledger6($out['m2_schema_migrations']);
             require_once __DIR__.'/schema6.php';
             \Mosa2\CollectorSchema6\database($p,$extra);
