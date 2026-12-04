@@ -9,8 +9,8 @@ QUERY = release.DB + """
 $asset=$db->query("SELECT asset_id FROM m2_asset_identifiers WHERE identifier_type='isin' AND normalized_value='NO0010081235' AND scope_key='' AND valid_to IS NULL")->fetchColumn();
 if(!$asset)exit(4);
 $out=[];
-foreach(['trades'=>['venue,market_at,currency,price,quantity,trade_ref','market_at DESC,submicro_ns DESC,id DESC'],
-'quote_levels'=>['venue,market_at,currency,side,level_no,price,quantity,is_empty','market_at DESC,submicro_ns DESC,id DESC'],
+foreach(['trades'=>['venue,market_at,currency,price,quantity,trade_ref','market_at DESC,submicro_ns DESC,m.id DESC'],
+'quote_levels'=>['venue,market_at,currency,side,level_no,price,quantity,is_empty','market_at DESC,submicro_ns DESC,m.id DESC'],
 'listings'=>['exchange_code,ticker,listing_figi,composite_figi,share_class_figi','exchange_code,listing_figi']] as $table=>[$fields,$order]){
   $q=$db->prepare("SELECT s.source_key,$fields FROM m2_market_$table m JOIN m2_sources s ON s.id=m.source_id WHERE m.asset_id=? ORDER BY $order LIMIT 1000");
   $q->execute([$asset]);$out[$table]=$q->fetchAll(PDO::FETCH_NUM);

@@ -2,7 +2,7 @@ name: Verify NEL archived market originals
 on:
   push:
     branches: [codex/m2-nel-import]
-    # Test sample update
+    # Independent readback
     paths: ['.github/workflows/m2-nel-import.yml']
 permissions: {contents: read}
 concurrency:
