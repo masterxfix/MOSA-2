@@ -6,8 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="MOSA 2: zentrale Übersicht für Smart-Home-Geräte, Räume, Szenen und Netzwerkkomponenten. Steuerung erst nach gesicherter Anbindung.">
   <meta name="color-scheme" content="dark">
+  <script src="assets/js/display_mode.js?v=1"></script>
   <title>MOSA 2 · Home</title>
-  <link rel="stylesheet" href="assets/css/main.css?v=market-price-fade-2">
+  <link rel="stylesheet" href="assets/css/main.css?v=display-1">
   <script src="assets/js/codex_status.js?v=20261110" defer></script>
   <script src="assets/js/nova_status.js?v=nova-status-1" defer></script>
   <script src="assets/js/reader_status.js?v=reader-status-2" defer></script>
@@ -58,6 +59,13 @@
       <a href="ai.html" data-page="ai" data-project-label="Codex und Nova" data-description="Layoutvorschau für Aufträge, Aktivitäten und Prüfergebnisse von Codex und Nova in M2.">AI</a>
       <a href="home.html" data-page="home" data-project-label="Smart Home und Netzwerk" data-description="MOSA 2: zentrale Übersicht für Smart-Home-Geräte, Räume, Szenen und Netzwerkkomponenten. Steuerung erst nach gesicherter Anbindung." aria-current="page">Home</a>
       <a href="anbieter-labor.html">Anbieter-Datenlabor</a>
+      <label class="display-choice">Darstellung
+        <select data-display-mode>
+          <option value="graphite">Graphit</option>
+          <option value="warm">Abendwarm</option>
+          <option value="night">Nachtblau</option>
+        </select>
+      </label>
     </nav>
   </header>
   <main id="inhalt" class="wrap">
