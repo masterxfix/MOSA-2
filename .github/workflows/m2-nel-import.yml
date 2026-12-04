@@ -18,7 +18,7 @@ jobs:
         with: {persist-credentials: false, fetch-depth: 0}
       - run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
       - run: php tests/test_schema7_additive_market.php && php -l scripts/market_collector/live_persistence.php
-      - name: Check archived NEL originals
+      - name: Publish verified NEL database snapshot
         env:
           MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
           MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
@@ -26,5 +26,5 @@ jobs:
           MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
           MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
           MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
-        run: python3 -B scripts/check_nel_import.py
+        run: python3 -B scripts/nel_sample_report.py
 
