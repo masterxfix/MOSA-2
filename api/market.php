@@ -24,6 +24,12 @@ try{
     };
     if($view==="registered"){
         require_once __DIR__."/market_day_volume.php";
+        require_once __DIR__."/market_source_engine.php";
+        foreach($result["registered"] as $i=>$asset){
+            if($asset["asset_class"]!=="equity" || preg_match("/\\b(?:ADR|GDR|ADS|depositary|depository|Hinterlegungsschein)\\b/iu",$asset["name"]))continue;
+            $country=fixlabMosaMarketIdentityCountryCode($asset["isin"]);
+            if($country!==null)$result["registered"][$i]["isin_country"]=$country;
+        }
         $folder=dirname(__DIR__,2)."/private/mosa2-collector/periodic/state/market-evidence";
         $result["volumes"]=\Mosa2\DayVolume\registered($pdo,$folder,new DateTimeImmutable($now,new DateTimeZone("UTC")));
     }
