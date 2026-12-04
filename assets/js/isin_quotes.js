@@ -308,7 +308,7 @@
         for(const asset of result.registered || []) {
           if(!asset || !valid(asset.isin) || typeof asset.name!=="string" || !asset.name.trim())continue;
           const instrument_type=({equity:"stock",etf:"etf",fund:"fund",other:"other"})[asset.asset_class] || "unknown";
-          registeredAssets.set(asset.isin,{isin:asset.isin,name:asset.name,instrument_type,quotes:[],isin_country:asset.isin_country,reference_venue:asset.reference_venue,volume:result.volumes?.[asset.isin]});
+          registeredAssets.set(asset.isin,{isin:asset.isin,name:asset.name,instrument_type,quotes:[],isin_country:asset.isin_country,reference_venue:asset.reference_venue,listingHints:result.listing_hints?.[asset.isin],volume:result.volumes?.[asset.isin]});
         }
         storedQuotes.clear();
         for(const [isin,quote] of fresh)storedQuotes.set(isin,quote);
@@ -580,11 +580,36 @@
             link.textContent=venue.name;
             link.title=venue.mic+" · Beleg zum Listing öffnen";
             cell.replaceChildren(link);
+            delete cell.dataset.hints;
             cell.dataset.source=venue.source;
           }
         }else{
           delete cell.dataset.source;
-          cell.textContent=values[1]==="Aktie"?"Offen":"—";
+          const hints=registeredAssets.get(values[8])?.listingHints || [];
+          if(values[1]==="Aktie" && hints.length){
+            const key=JSON.stringify(hints);
+            if(cell.dataset.hints!==key){
+              const details=document.createElement("details");
+              const summary=document.createElement("summary");
+              summary.textContent="Offen · "+hints.length+" Listinghinweis"+(hints.length===1?"":"e");
+              details.append(summary);
+              for(const hint of hints){
+                const line=document.createElement("div"), link=document.createElement("a");
+                link.href="https://www.openfigi.com/id/"+encodeURIComponent(hint.figi);
+                link.target="_blank";
+                link.rel="noopener noreferrer";
+                link.textContent=hint.name;
+                link.title="OpenFIGI · "+hint.figi;
+                line.append(link);
+                details.append(line);
+              }
+              cell.replaceChildren(details);
+              cell.dataset.hints=key;
+            }
+          }else{
+            delete cell.dataset.hints;
+            cell.textContent=values[1]==="Aktie"?"Offen":"—";
+          }
         }
       }
       if(showVolume && key!=="empty"){
@@ -630,6 +655,17 @@
       if(sortColumn!==null)rows.sort((a,b)=>compareSortValues(a[5],b[5]));
       if(!rows.length)rows.push(["empty",null,["Noch keine ISIN eingegeben."]]);
       reconcileRows(tbody,rows,fullNames);
+    }
+    const coverage=root.querySelector("[data-volume-coverage]");
+    if(coverage){
+      coverage.hidden=storedStatus!=="ok";
+      if(!coverage.hidden){
+        const stocks=[...registeredAssets.values()].filter(asset=>asset.instrument_type==="stock");
+        const reviewed=stocks.filter(asset=>asset.reference_venue);
+        const covered=reviewed.filter(asset=>asset.volume?.mic===asset.reference_venue.mic);
+        coverage.textContent="Referenzplatz belegt: "+reviewed.length+" von "+stocks.length+
+          " Aktien · Tagesvolumen von diesem Platz verfügbar: "+covered.length+" von "+reviewed.length;
+      }
     }
     const count=marketView?visibleIsins.size:entries.length;
     const summary=count+" ISIN"+(count===1?"":"s")+

@@ -17,7 +17,7 @@ function pieces(array $doc,string $isin,DateTimeImmutable $day):?array {
     try{$local=(new DateTimeImmutable($stamp))->setTimezone($day->getTimezone());}
     catch(\Exception){return null;}
     if($local->format('Y-m-d')!==$day->format('Y-m-d'))return null;
-    return ['pieces'=>$qty,'market_at'=>$stamp];
+    return ['mic'=>'XFRA','pieces'=>$qty,'market_at'=>$stamp];
 }
 
 function registered(PDO $db,string $folder,DateTimeImmutable $now):array {
