@@ -158,11 +158,6 @@
           ". Das Rohdokument wird aus Sicherheitsgründen nicht veröffentlicht."));
       output.append(box);
     }
-    for (const [name, reason] of [["Twelve Data", "Kostenlose Abdeckung für M2 ungeklärt."], ["EODHD", "Das kostenlose Kontingent wurde für den M2-Betrieb als zu klein eingestuft."]]) {
-      const box = element("section", "provider-lab-provider");
-      box.append(element("h2", null, name), element("p", "context-note", reason + " In M2 deaktiviert. Kein Abruf und keine Kursspeicherung."));
-      output.append(box);
-    }
     status.textContent = "Abfrage abgeschlossen.";
 
   }
