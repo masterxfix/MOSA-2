@@ -2,10 +2,11 @@
 import gzip
 import hashlib
 import json
-from decimal import Decimal
+import time
 from pathlib import Path
 
 import market_release_check as release
+from nel_sample_rows import batches
 
 ISIN = "NO0010081235"
 SOURCES = ("euronext_delayed", "nasdaq_nordic_delayed", "deutsche_boerse_delayed", "openfigi")
@@ -40,7 +41,12 @@ def samples(transport, binary, sftp):
                 continue
             if provider == "nasdaq_nordic_delayed" and "Side" not in row:
                 continue
-            print(provider, len(rows), str(row)[:1800], flush=True)
+            if provider == "deutsche_boerse_delayed" and not any(
+                level["price"] and float(level["price"]) > 0 for record in rows
+                for levels in record.get("side", {}).values() for level in levels
+            ):
+                continue
+            print(provider, len(rows), flush=True)
             found[provider] = (file, rows)
             break
         if provider not in found:
@@ -51,10 +57,35 @@ def samples(transport, binary, sftp):
 def main():
     with release.ssh.ssh_client(release.testsite.configuration(), {}, release.paramiko) as transport:
         binary, _ = release.remote.capability(transport)
+        baseline = release.php(transport, binary, release.PROGRESS)
         with release.paramiko.SFTPClient.from_transport(transport) as sftp:
             found = samples(transport, binary, sftp)
         if len(found) != len(SOURCES):
             raise RuntimeError("incomplete sample")
+        data = batches(found)
+        write = Path("scripts/nel_sample_write.php").read_text().split("<?php", 1)[1]
+        read = release.DB + Path("scripts/nel_sample_read.php").read_text().split("<?php", 1)[1]
+        asset = data["trades"][0]["asset_id"]
+        before = release.php(transport, binary, read, asset=asset)
+        for attempt in range(2):
+            result = release.php(transport, binary, write, batches=data)
+            print("RESULT import", attempt+1, result, flush=True)
+            if attempt and result["new"]:
+                raise RuntimeError("replay changed database")
+        after = release.php(transport, binary, read, asset=asset)
+        print("RESULT readback", json.dumps(after), flush=True)
+        for key in data:
+            if after[key] != len(data[key]) or before[key] > after[key]:
+                raise RuntimeError("sample count " + key)
+        if not after["same_time"] or not after["oslo"] or after["fx"] != before["fx"]:
+            raise RuntimeError("sample integrity")
+        for _ in range(110):
+            current = release.php(transport, binary, release.PROGRESS)
+            if baseline and all(int(current.get(k,0)) > int(v) for k,v in baseline.items()):
+                print("RESULT automatic",len(baseline),flush=True)
+                return
+            time.sleep(10)
+        raise RuntimeError("automatic observations pending")
 
 
 if __name__ == "__main__":
