@@ -270,7 +270,15 @@
           const utc=value=>typeof value==="string"?value.replace(" ","T"):"";
           const source=item.venue?.toLowerCase().startsWith(item.source?.toLowerCase())?item.venue:item.source+" · "+item.venue;
           const quote={...item,source,provider:"stored",captured_at:utc(item.observed_at),market_at:utc(item.market_at)};
-          if(validQuote(quote,item.isin))fresh.set(item.isin,quote);
+          if (!validQuote(quote,item.isin)) continue;
+          const previous = storedQuotes.get(item.isin);
+          quote.direction = "neutral";
+          if (previous && previous.currency === quote.currency
+              && (previous.unit || previous.currency) === (quote.unit || quote.currency)
+              && fmtPrice(previous.price) !== fmtPrice(quote.price)) {
+            quote.direction = Number(quote.price) > Number(previous.price) ? "up" : "down";
+          }
+          fresh.set(item.isin,quote);
         }
         registeredAssets.clear();
         for(const asset of result.registered || []) {
@@ -411,6 +419,14 @@
         else if (cell.textContent !== value) cell.textContent = value;
       });
       if(key!=="empty"){
+        if (marketView) {
+          const direction = storedQuotes.get(values[8])?.direction || "neutral";
+          const priceCell = row.cells[2];
+          if (priceCell.dataset.direction !== direction) {
+            priceCell.dataset.direction = direction;
+            priceCell.title = direction === "up" ? "Kurs gestiegen" : direction === "down" ? "Kurs gefallen" : "";
+          }
+        }
         const original=fullNames.get(values[8])||"";
         const tooltip=original && original!==values[0]?original:"";
         if(row.cells[0].title!==tooltip)row.cells[0].title=tooltip;
