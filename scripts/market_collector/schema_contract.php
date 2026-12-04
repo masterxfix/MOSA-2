@@ -5,6 +5,8 @@ use function Mosa2\Phase2\{check,same};
 const DIGEST='2521552c548370806bc311798f12be39f16b102733aeb74ac9c01337e7e46333';
 const DIGEST6='55457063c72d20498a097d273b5465d34cfd8aba5b2c7c229a9673bfc0c4a60c';
 const DIGEST7_NETWORK='2ee91ab2b4b2c490e651990f5b5ce4f34ffd84a4afba5e6c0455740ba7944da7';
+const DIGEST8='b2014cae1721a5b55ae55bcdb130f14ed3f21b4efe025e72815f1bcc06e0175c';
+const MARKET_DETAILS=['m2_market_trades','m2_market_quote_levels','m2_market_listings','m2_market_fx_rates'];
 const FUNDAMENTALS=['m2_provider_fetches','m2_fundamental_metrics','m2_fundamental_units','m2_fundamental_observations','m2_fundamental_current'];
 const TABLES=['m2_collector_state','m2_collector_cycles','m2_collector_days','m2_collector_requests'];
 /** No schema discovery: configuration is explicit and type-strict. */

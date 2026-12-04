@@ -1,0 +1,27 @@
+name: Qualify market detail storage
+on:
+  push:
+    branches: [codex/m2-market-detail-schema]
+permissions: {contents: read}
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MYSQL_DATABASE: detail_test
+        ports: ['127.0.0.1:3307:3306']
+        options: >-
+          --health-cmd="mysqladmin ping --silent" --health-interval=5s --health-timeout=3s --health-retries=25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Apply exact migrations on disposable MySQL and exercise indexed history
+        run: |
+          set -euo pipefail
+          db=(mysql --protocol=tcp -h127.0.0.1 -P3307 -uroot detail_test)
+          for f in docs/database/migrations/000{1..8}_*.sql; do "${db[@]}" < "$f"; done
+          "${db[@]}" < tests/market_details_growth.sql | tee "$RUNNER_TEMP/detail-plan"
+          grep 'Index lookup\|Index range scan' "$RUNNER_TEMP/detail-plan" | grep ix_trade_history
