@@ -348,16 +348,31 @@
       return sortDirection * (sortColumn === 7 ? compareTimestamp(b, a) : compareTimestamp(a, b));
     return sortDirection * sortCollator.compare(a, b);
   }
+  function updateSortHeaders() {
+    for (const headerButton of sortButtons) {
+      const heading = headerButton.parentNode;
+      if (Number(headerButton.dataset.isinSort) === sortColumn)
+        heading.setAttribute("aria-sort", sortDirection === 1 ? "ascending" : "descending");
+      else heading.removeAttribute("aria-sort");
+    }
+  }
+  const sortKey = "m2-market-table-sort";
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(sortKey));
+    if (saved && sortButtons.some(button => Number(button.dataset.isinSort) === saved.column)
+        && [1, -1].includes(saved.direction)) {
+      sortColumn = saved.column;
+      sortDirection = saved.direction;
+      updateSortHeaders();
+    }
+  } catch { /* Session storage may be unavailable. */ }
   for (const button of sortButtons) button.addEventListener("click", () => {
     const column = Number(button.dataset.isinSort);
     sortDirection = sortColumn === column ? -sortDirection : 1;
     sortColumn = column;
-    for (const headerButton of sortButtons) {
-      const heading = headerButton.parentNode;
-      if (headerButton === button)
-        heading.setAttribute("aria-sort", sortDirection === 1 ? "ascending" : "descending");
-      else heading.removeAttribute("aria-sort");
-    }
+    updateSortHeaders();
+    try { sessionStorage.setItem(sortKey, JSON.stringify({column, direction: sortDirection})); }
+    catch { /* Sorting remains available without storage. */ }
     paint();
   }, listeners);
   function reconcileRows(tbody, rows, fullNames) {

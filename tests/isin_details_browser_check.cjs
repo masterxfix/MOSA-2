@@ -1,7 +1,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 for(const file of ['marktdaten.html','index.html']){
   const html=fs.readFileSync(__dirname+'/../'+file,'utf8');
-  assert.ok(html.includes('assets/js/isin_quotes.js?v=market-table-sort-1'),file+' uses the current ISIN script cache version');
+  assert.ok(html.includes('assets/js/isin_quotes.js?v=market-table-sort-2'),file+' uses the current ISIN script cache version');
   assert.ok(!html.includes('data-isin-details-toggle'),file+' no longer has the details control');
 }
 
