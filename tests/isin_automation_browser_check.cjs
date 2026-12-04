@@ -116,6 +116,7 @@ function harness({market=true,entries=initial,lifecycle=false,actions=false,dbRe
   const chart=harness({initialItems:[{...stored[0],history:[[1794139080,"9"],[1794139140,"10"]]}]});
   await flush();
   const graphic=chart.table.children[0].cells[6].firstElementChild;
+  assert.match(graphic.getAttribute("aria-label"), /9,00 → 10,00$/);
   assert.equal(graphic.children[0].getAttribute("points"),"2.00,22.00 62.00,2.00");
   assert.equal(graphic.children[1].getAttribute("fill"),"#52d397");
   const m=harness();await flush();
