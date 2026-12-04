@@ -44,6 +44,35 @@
   --gain: #8ab6a5;
   --loss: #cea1ab;
 }
+:root[data-display="wallstreet"] {
+  color-scheme: light;
+  --bg: #fffdf7;
+  --surface: #eeedfd;
+  --text: #140b59;
+  --muted: #564f70;
+  --line: #c7c3d6;
+  --accent: #382e83;
+  --positive: #266442;
+  --gain: #21643f;
+  --loss: #9f3543;
+  --gold: #ffd11a;
+}
+[data-display="wallstreet"] :is(.primary-link, .isin-form-row button, .brand-symbol) {
+  color: var(--text);
+  background: var(--gold);
+  border-color: var(--gold);
+}
+[data-display="wallstreet"] .market-type-badge {
+  --badge-text: var(--text);
+  --badge-bg: var(--surface);
+  --badge-border: var(--line);
+  --badge-icon: var(--accent);
+}
+[data-display="wallstreet"] .ai-codex { --agent-color: #365b7a; }
+[data-display="wallstreet"] .ai-nova { --agent-color: var(--accent); }
+[data-display="wallstreet"] .ai-symbols button { color: var(--accent); }
+[data-display="wallstreet"] .ai-symbols :is([data-state="ready"], [data-state="running"]) { color: var(--gain); }
+[data-display="wallstreet"] .ai-symbols [data-state="error"] { color: var(--loss); }
 .display-choice {
   display: inline-flex;
   align-items: center;
