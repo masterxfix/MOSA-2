@@ -1,11 +1,13 @@
 :root {
   color-scheme: dark;
-  --bg: #10151c;
-  --surface: #181f28;
-  --text: #edf1f5;
-  --muted: #aeb9c7;
-  --line: #303b49;
-  --accent: #a5c9d9;
+  --bg: #202327;
+  --surface: #292d31;
+  --text: #d3d5d5;
+  --muted: #afb3b5;
+  --line: #45494d;
+  --accent: #a7bfc6;
+  --gain: #8bc4a1;
+  --loss: #dcaaa4;
   --positive: #add0bf;
   --warning: var(--accent);
   --display: Inter, "Segoe UI", system-ui, sans-serif;
@@ -20,6 +22,46 @@
   color: var(--text);
   scroll-padding-top: calc(var(--site-header-height) + 8px);
 }
+:root[data-display="warm"] {
+  --bg: #292622;
+  --surface: #332f29;
+  --text: #d9cdb9;
+  --muted: #b7ac9a;
+  --line: #51493f;
+  --accent: #c9b18f;
+  --positive: #adbea1;
+  --gain: #a7c398;
+  --loss: #d9a392;
+}
+:root[data-display="night"] {
+  --bg: #151d28;
+  --surface: #202b38;
+  --text: #bac6d3;
+  --muted: #9daab9;
+  --line: #394857;
+  --accent: #9cb4c9;
+  --positive: #99b9aa;
+  --gain: #8ab6a5;
+  --loss: #cea1ab;
+}
+.display-choice {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: .55rem;
+  margin-inline-start: auto;
+  color: var(--muted);
+}
+.display-choice select {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: .4rem;
+  padding: .2rem .4rem;
+  cursor: pointer;
+}
+.display-choice select:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 * { box-sizing: border-box; }
 body { margin: 0; }
 a { color: inherit; }
@@ -300,9 +342,9 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
   }
   .market-price:hover .market-price-pulse { visibility: hidden; }
 }
-.market-price[data-direction="up"] { color: #71dfa2; }
-.market-price[data-direction="down"] { color: #ff9393; }
-.market-price[data-direction="neutral"] { color: #fff; }
+.market-price[data-direction="up"] { color: var(--gain); }
+.market-price[data-direction="down"] { color: var(--loss); }
+.market-price[data-direction="neutral"] { color: var(--text); }
 .market-placeholder { height: 180px; color: var(--muted); }
 .market-table tr[data-status="stale"] td:is(:last-child:not(.isin-row-action), .isin-quote-status) { color: var(--warning); font-weight: 600; }
 .market-table tr[data-status="missing"] td:is(:last-child:not(.isin-row-action), .isin-quote-status) { color: var(--muted); }

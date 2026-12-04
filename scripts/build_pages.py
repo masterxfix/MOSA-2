@@ -59,8 +59,9 @@ def render(filename):
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="{escape(description)}">
   <meta name="color-scheme" content="dark">
+  <script src="assets/js/display_mode.js?v=1"></script>
   <title>MOSA 2 · {escape(title)}</title>
-  <link rel="stylesheet" href="assets/css/main.css?v=market-price-fade-2">
+  <link rel="stylesheet" href="assets/css/main.css?v=display-1">
 {scripts}
 </head>
 <body{stored} class="{key}-page" data-site-shell>
@@ -79,6 +80,13 @@ def render(filename):
     </div>
     <nav class="site-nav wrap" aria-label="Seitennavigation" data-site-nav>
 {nav}
+      <label class="display-choice">Darstellung
+        <select data-display-mode>
+          <option value="graphite">Graphit</option>
+          <option value="warm">Abendwarm</option>
+          <option value="night">Nachtblau</option>
+        </select>
+      </label>
     </nav>
   </header>
 {fragment}
