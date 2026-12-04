@@ -262,6 +262,19 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 .market-amount { display: inline-grid; grid-template-columns: auto auto; column-gap: .12em; align-items: center; vertical-align: middle; line-height: 1; }
 .market-amount > span { grid-row: span 2; font-size: 1.15em; font-weight: 650; }
 .market-amount > sup, .market-amount > small { grid-column: 2; font-size: .73em; line-height: 1.05; text-align: right; }
+@media (any-hover: hover) {
+  .observation-table .market-price:hover .market-amount {
+    position: relative;
+    z-index: 1;
+    width: max-content;
+    transform: scale(2);
+    transform-origin: left center;
+    background: var(--surface);
+    border-radius: 2px;
+    box-shadow: 0 0 0 3px var(--surface), 0 0 0 3.5px var(--line);
+    pointer-events: none;
+  }
+}
 .market-price[data-direction="up"] { color: #71dfa2; }
 .market-price[data-direction="down"] { color: #ff9393; }
 .market-price[data-direction="neutral"] { color: #fff; }
