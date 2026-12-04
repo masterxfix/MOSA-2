@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const key = "m2-display-mode";
-  const modes = ["graphite", "warm", "night"];
+  const modes = ["graphite", "warm", "night", "wallstreet"];
   function apply(value) {
     const mode = modes.includes(value) ? value : "graphite";
     document.documentElement.dataset.display = mode;
