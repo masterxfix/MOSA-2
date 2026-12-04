@@ -454,7 +454,7 @@
     dot.setAttribute("r", "1.8");
     dot.setAttribute("fill", prices.at(-1) > prices[0] ? "#52d397" : prices.at(-1) < prices[0] ? "#ff858d" : "currentColor");
     cell.title = points.length + " gespeicherte Kurse · " + date(new Date(first * 1000).toISOString())
-      + " – " + date(new Date(last * 1000).toISOString()) + " · " + fmtPrice(prices[0]) + " → " + fmtPrice(prices.at(-1));
+      + " – " + date(new Date(last * 1000).toISOString()) + " · " + fmtPrice(points[0][1]) + " → " + fmtPrice(points.at(-1)[1]);
     svg.setAttribute("role", "img");
     svg.setAttribute("aria-label", cell.title);
     svg.append(line, dot);
