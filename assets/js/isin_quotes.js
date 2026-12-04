@@ -274,9 +274,13 @@
           const previous = storedQuotes.get(item.isin);
           quote.direction = "neutral";
           if (previous && previous.currency === quote.currency
-              && (previous.unit || previous.currency) === (quote.unit || quote.currency)
-              && fmtPrice(previous.price) !== fmtPrice(quote.price)) {
-            quote.direction = Number(quote.price) > Number(previous.price) ? "up" : "down";
+              && (previous.unit || previous.currency) === (quote.unit || quote.currency)) {
+            if (fmtPrice(previous.price) !== fmtPrice(quote.price)) {
+              quote.direction = Number(quote.price) > Number(previous.price) ? "up" : "down";
+            } else if (previous.market_at === quote.market_at && previous.captured_at === quote.captured_at
+                && previous.source === quote.source && previous.quote_type === quote.quote_type) {
+              quote.direction = previous.direction;
+            }
           }
           fresh.set(item.isin,quote);
         }

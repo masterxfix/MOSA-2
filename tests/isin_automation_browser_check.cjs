@@ -104,6 +104,11 @@ function harness({market=true,entries=initial,lifecycle=false,actions=false,dbRe
   pulse.events.animationend();
   assert.equal(amount.children.length, 3);
   await movement.advance(30000);
+  assert.deepEqual(prices(), ["up", "down"], "Reading the same observations preserves both directions");
+  assert.equal(amount.children.length, 3, "Duplicate reads do not replay the lens");
+  movement.update(stored.map((item, index) => ({...item, price: index ? "19.00" : "11.00",
+    market_at: "2026-11-08 12:00:00.000000Z", observed_at: "2026-11-08 12:00:01.000000Z"})));
+  await movement.advance(30000);
   assert.deepEqual(prices(), ["neutral", "neutral"]);
   movement.update([{...stored[0],currency:"USD",price:"12.00"}, stored[1]]);
   await movement.advance(30000);
