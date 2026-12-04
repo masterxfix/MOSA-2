@@ -22,5 +22,10 @@ try{
         'registered' => \Mosa2\ObservationRead\read($pdo,$config,$now,true,true),
         default => $reader($pdo,$config,$now),
     };
+    if($view==="registered"){
+        require_once __DIR__."/market_day_volume.php";
+        $folder=dirname(__DIR__,2)."/private/mosa2-collector/periodic/state/market-evidence";
+        $result["volumes"]=\Mosa2\DayVolume\registered($pdo,$folder,new DateTimeImmutable($now,new DateTimeZone("UTC")));
+    }
     $pdo=null;echo json_encode($result,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
 }catch(Throwable $error){http_response_code(503);echo '{"status":"error","message":"Marktdaten sind gerade nicht verfügbar."}';}
