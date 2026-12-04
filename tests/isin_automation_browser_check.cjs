@@ -28,7 +28,7 @@ function harness({market=true,entries=initial,lifecycle=false,actions=false,dbRe
     '[data-isin-stored-quotes]':root,'[data-isin-market-view]':marketNode,
     '[data-isin-next-check]':market?countdown:null,
     '[data-site-shell]':lifecycle?root:null
-  }[selector]??null),createElement:tag=>new E(tag),addEventListener:(name,fn)=>{events[name]=fn;}};
+  }[selector]??null),createElementNS:(_,tag)=>new E(tag),createElement:tag=>new E(tag),addEventListener:(name,fn)=>{events[name]=fn;}};
   class TestDate extends Date {constructor(...args){super(...(args.length?args:[TestDate.now()]));} static now(){return clock+ms;}}
   const setTimeout=(fn,delay)=>{timers.set(++timerId,{at:ms+delay,fn});return timerId;};
   const clearTimeout=id=>timers.delete(id);
@@ -113,12 +113,17 @@ function harness({market=true,entries=initial,lifecycle=false,actions=false,dbRe
   movement.update([{...stored[0],currency:"USD",price:"12.00"}, stored[1]]);
   await movement.advance(30000);
   assert.deepEqual(prices(), ["neutral", "up"]);
+  const chart=harness({initialItems:[{...stored[0],history:[[1794139080,"9"],[1794139140,"10"]]}]});
+  await flush();
+  const graphic=chart.table.children[0].cells[6].firstElementChild;
+  assert.equal(graphic.children[0].getAttribute("points"),"2.00,22.00 62.00,2.00");
+  assert.equal(graphic.children[1].getAttribute("fill"),"#52d397");
   const m=harness();await flush();
   assert.equal(m.root.dataset.dataSuccess,'true');
   // Compare Berlin calendar days, not the rounded "Datenalter" field.
   const today=m.table.children[0];
   assert.match(today.cells[5].textContent,/^12:59:00 Uhr$/,'Todays market time is clock only');
-  assert.match(today.cells[6].textContent,/^12:59:10 Uhr$/,'Todays retrieval time is clock only');
+  assert.equal(today.cells[6].textContent,"—");
   const midnight=harness({
     clock:Date.parse('2026-11-08T23:00:05Z'),
     entries:[],
@@ -131,8 +136,7 @@ function harness({market=true,entries=initial,lifecycle=false,actions=false,dbRe
   const acrossMidnight=midnight.table.children[0];
   assert.equal(acrossMidnight.cells[5].textContent,'08.11.26, 23:59:59 Uhr',
     'Yesterday market time must retain date despite age 0 min after midnight');
-  assert.equal(acrossMidnight.cells[6].textContent,'00:00:04 Uhr',
-    'Todays retrieval time omits date although market time is yesterday');
+  assert.equal(acrossMidnight.cells[6].textContent,"—");
   assert.equal(acrossMidnight.cells[7].textContent,'0 Min.',
     'Midnight boundary is independent of rounded data age');
   const older=harness({clock:Date.parse('2026-11-12T14:55:00Z'),entries:[],
@@ -143,8 +147,7 @@ function harness({market=true,entries=initial,lifecycle=false,actions=false,dbRe
   await flush();
   assert.equal(older.table.children[0].cells[5].textContent,'11.11.26, 13:30:04 Uhr',
     'Previous day market timestamp retains full date');
-  assert.equal(older.table.children[0].cells[6].textContent,'11.11.26, 13:30:08 Uhr',
-    'Previous day captured timestamp retains full date');
+  assert.equal(older.table.children[0].cells[6].textContent,"—");
 
   assert.deepEqual(m.calls.map(call=>call.at),[0]);
   assert.equal(m.table.children.length,2);

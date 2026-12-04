@@ -75,6 +75,14 @@ class ObservationConnection extends PDO {
     public function inTransaction():bool{return $this->active;}
     public function rollBack():bool{$this->active=false;$this->events[]='ROLLBACK';return true;}
 }
+if($argv[2]==='history'){
+    $isin=array_key_first(SCOPE);
+    $rows=[fact('9005','2025-12-31 22:59:59.000000','2025-12-31 23:00:00.000000'),
+        fact('9004','2025-12-31 23:00:00.000000','2025-12-31 23:00:01.000000','1.0000000000'),
+        fact(),fact('9001','2026-01-01 00:00:00.000000','2026-01-01 00:00:02.000000','3.0000000000')];
+    $item=\Mosa2\ObservationRead\latest($rows,routeRow($isin)+['display_name'=>'Test'],$isin,NOW,1800,true);
+    echo json_encode($item['history']);exit;
+}
 $db=new ObservationConnection($argv[2]);
 try{$result=\Mosa2\ObservationRead\read($db,['stale_seconds'=>1800],NOW);}catch(Throwable){$result=['status'=>'error'];}
 $match=true;foreach(array_keys(SCOPE) as $isin){

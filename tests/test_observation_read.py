@@ -15,6 +15,10 @@ class ObservationReadTests(unittest.TestCase):
         self.assertEqual(p.stderr,"")
         return json.loads(p.stdout)
 
+    def test_history_orders_latest_revision_per_market_time_within_berlin_day(self):
+        points=self.run_case("history")
+        self.assertEqual(points, [[1767222000, "1.0000000000"], [1767225600, "2.0000000000"]])
+
     def test_missing_fixture_family_cannot_pass_silently(self):
         source=(ROOT/'tests/fixtures/observation_read.php').read_text(encoding='utf-8')
         field="'family'=>'frankfurt_snapshot',"
