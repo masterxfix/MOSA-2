@@ -135,6 +135,7 @@
   }
   const storedQuotes = new Map();
   const registeredAssets = new Map();
+  const volumeFormat = new Intl.NumberFormat("de-DE", {maximumFractionDigits:8});
   const storedRoot=root===document ? document.querySelector("[data-isin-stored-quotes]") : root;
   const marketView=root.querySelector("[data-isin-market-view]");
   const dbRegistry=marketView?.dataset.marketRegistry!==undefined;
@@ -288,7 +289,7 @@
         for(const asset of result.registered || []) {
           if(!asset || !valid(asset.isin) || typeof asset.name!=="string" || !asset.name.trim())continue;
           const instrument_type=({equity:"stock",etf:"etf",fund:"fund",other:"other"})[asset.asset_class] || "unknown";
-          registeredAssets.set(asset.isin,{isin:asset.isin,name:asset.name,instrument_type,quotes:[]});
+          registeredAssets.set(asset.isin,{isin:asset.isin,name:asset.name,instrument_type,quotes:[],volume:result.volumes?.[asset.isin]});
         }
         storedQuotes.clear();
         for(const [isin,quote] of fresh)storedQuotes.set(isin,quote);
@@ -462,6 +463,7 @@
   }
   function reconcileRows(tbody, rows, fullNames) {
     const actions=tbody.dataset.isinActions!==undefined;
+    const showVolume=tbody.dataset.isinVolume!==undefined;
     const existing=new Map(Array.from(tbody.children,row=>[row.dataset.isinRow,row]));
     let next=tbody.firstElementChild;
     for(const [key,status,values,removeIsin,dbIsin] of rows){
@@ -474,9 +476,14 @@
         for(let i=0;i<values.length;i++){
           const cell=document.createElement("td");
           cell.dataset.label=key==="empty"?"ISIN":headings[i];
-          if(key==="empty")cell.colSpan=actions?11:10;
+          if(key==="empty")cell.colSpan=(actions||showVolume)?11:10;
           if(i===2)cell.className="market-price";
-          if(actions && i===headings.length-1)cell.className="isin-quote-status";
+          if((actions||showVolume) && i===headings.length-1)cell.className="isin-quote-status";
+          row.append(cell);
+        }
+        if(showVolume && key!=="empty"){
+          const cell=document.createElement("td");
+          cell.dataset.label="Volumen · Frankfurt";
           row.append(cell);
         }
         if(actions && key!=="empty"){
@@ -534,6 +541,12 @@
           remote.setAttribute("aria-label",dbIsin+" und alle zugehörigen Daten aus der Testdatenbank löschen");
           cell.append(remote);
         }
+      }
+      if(showVolume && key!=="empty"){
+        const cell=row.cells[values.length];
+        const volume=storedStatus==="ok" ? registeredAssets.get(values[8])?.volume : null;
+        cell.textContent=volume ? volumeFormat.format(volume.pieces)+" Stk." : "—";
+        cell.title=volume ? "Tagesvolumen Frankfurt (XFRA) · Stand "+date(volume.market_at) : "Kein bestätigtes Frankfurter Tagesvolumen";
       }
       if(row===next)next=next.nextElementSibling;
       else tbody.insertBefore(row,next);

@@ -1,7 +1,7 @@
-name: Check M2 volume coverage
+name: Deploy M2 daily trading volume
 on:
   push:
-    branches: [codex/m2-volume]
+    branches: [main]
     paths: ['.github/workflows/m2-volume.yml']
 permissions: {contents: read}
 concurrency:
@@ -9,15 +9,15 @@ concurrency:
   cancel-in-progress: false
 jobs:
   activate:
-    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1
+    if: github.repository == 'masterxfix/MOSA-2' && github.event.head_commit.message == 'Display cumulative Frankfurt day volume in M2 market list'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false, fetch-depth: 0}
       - run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
-      - run: php tests/test_schema7_additive_market.php && php -l scripts/market_collector/live_persistence.php
-      - name: Inspect registered trading-volume evidence
+      - run: php tests/test_market_day_volume.php && php -l api/market.php && node --check assets/js/isin_quotes.js
+      - name: Deploy and read back the market volume column
         env:
           MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
           MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
@@ -25,4 +25,4 @@ jobs:
           MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
           MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
           MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
-        run: python3 -B scripts/market_volume_check.py
+        run: python3 -B scripts/market_volume_deploy.py
