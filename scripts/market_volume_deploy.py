@@ -12,7 +12,12 @@ if sys.argv[1:] == ["stock-origin"]:
 if sys.argv[1:] == ["reference-venues"]:
     baseline = "a5854e27634ae5dbbe002b9356a45f48550bcb72"
     names = ["api/market_reference_venues.php","api/market.php","assets/js/isin_quotes.js","assets/main-market.html","marktdaten.html"]
+if sys.argv[1:] == ["venue-coverage"]:
+    baseline = "4fb78f30ac5010560f717437a1fdf3c62d1c1bbe"
+    names = ["api/market_listing_hints.php","api/market_day_volume.php","api/market.php","assets/js/isin_quotes.js","assets/main-market.html","marktdaten.html"]
 new_files = {"api/market_day_volume.php","api/market_reference_venues.php"}
+if sys.argv[1:] == ["venue-coverage"]:
+    new_files = {"api/market_listing_hints.php"}
 files = [(name,Path(name).read_bytes()) for name in names]
 with release.ssh.ssh_client(release.testsite.configuration(),{},release.paramiko) as transport:
     with release.paramiko.SFTPClient.from_transport(transport) as sftp:
@@ -32,3 +37,13 @@ with release.ssh.ssh_client(release.testsite.configuration(),{},release.paramiko
             with sftp.open(root+"/"+name,"rb") as stream:
                 if stream.read()!=data:
                     raise RuntimeError("readback: "+name)
+
+    if sys.argv[1:] == ["venue-coverage"]:
+        binary,_=release.remote.capability(transport)
+        probe=release.DB + """
+            require $mosa_input["helper"];
+            $out=\Mosa2\ListingHints\lookup($db,$mosa_input["folder"],["NO0010081235"]);
+            echo json_encode(array_column($out["NO0010081235"]??[],"name"));
+        """
+        hints=release.php(transport,binary,probe,helper=root+"/api/market_listing_hints.php",folder=release.releases.PERIODIC+"/state/market-evidence")
+        print("Read-only NEL archive lookup:",hints,flush=True)

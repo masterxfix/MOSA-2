@@ -26,14 +26,18 @@ try{
         require_once __DIR__."/market_day_volume.php";
         require_once __DIR__."/market_source_engine.php";
         $venues=require __DIR__."/market_reference_venues.php";
+        $unreviewed=[];
         foreach($result["registered"] as $i=>$asset){
             if($asset["asset_class"]==="equity" && isset($venues[$asset["isin"]]))
                 $result["registered"][$i]["reference_venue"]=$venues[$asset["isin"]];
+            elseif($asset["asset_class"]==="equity")$unreviewed[]=$asset["isin"];
             if($asset["asset_class"]!=="equity" || preg_match("/\\b(?:ADR|GDR|ADS|depositary|depository|Hinterlegungsschein)\\b/iu",$asset["name"]))continue;
             $country=fixlabMosaMarketIdentityCountryCode($asset["isin"]);
             if($country!==null)$result["registered"][$i]["isin_country"]=$country;
         }
         $folder=dirname(__DIR__,2)."/private/mosa2-collector/periodic/state/market-evidence";
+        require_once __DIR__."/market_listing_hints.php";
+        $result["listing_hints"]=\Mosa2\ListingHints\lookup($pdo,$folder,$unreviewed);
         $result["volumes"]=\Mosa2\DayVolume\registered($pdo,$folder,new DateTimeImmutable($now,new DateTimeZone("UTC")));
     }
     $pdo=null;echo json_encode($result,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
