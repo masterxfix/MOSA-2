@@ -259,6 +259,9 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 .market-type-badge svg { display: block; flex: none; width: 11px; height: 11px; color: var(--badge-icon); }
 .market-table td:nth-child(4), .market-table td:nth-child(5) { color: var(--muted); font-size: .74rem; }
 .market-price { font-variant-numeric: tabular-nums; white-space: nowrap !important; font-size: 1.1rem; letter-spacing: -.025em; }
+.market-price[data-direction="up"] { color: #71dfa2; }
+.market-price[data-direction="down"] { color: #ff9393; }
+.market-price[data-direction="neutral"] { color: #fff; }
 .market-placeholder { height: 180px; color: var(--muted); }
 .market-table tr[data-status="stale"] td:is(:last-child:not(.isin-row-action), .isin-quote-status) { color: var(--warning); font-weight: 600; }
 .market-table tr[data-status="missing"] td:is(:last-child:not(.isin-row-action), .isin-quote-status) { color: var(--muted); }
