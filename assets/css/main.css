@@ -359,6 +359,8 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
   20%, 65% { opacity: 1; }
 }
 @media (any-hover: hover) {
+  .market-table tbody tr { transition: background-color 140ms ease; }
+  .market-table tbody tr:hover { background: var(--surface); }
   .observation-table .market-price:hover > .market-amount {
     z-index: 1;
     width: max-content;
