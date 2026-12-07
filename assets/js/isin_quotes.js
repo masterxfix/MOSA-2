@@ -166,6 +166,7 @@
   let storedStatus="loading", storedRead=null, nextStoredAt=null, storedTimer=null, storedStopped=false, readCount=0;
   let countdownTimer=null;
   let cancelRead = null;
+  let openDetail=null;
   function restore() {
     try {
       const saved = JSON.parse(localStorage.getItem(KEY) || "[]");
@@ -308,7 +309,7 @@
         for(const asset of result.registered || []) {
           if(!asset || !valid(asset.isin) || typeof asset.name!=="string" || !asset.name.trim())continue;
           const instrument_type=({equity:"stock",etf:"etf",fund:"fund",other:"other"})[asset.asset_class] || "unknown";
-          registeredAssets.set(asset.isin,{isin:asset.isin,name:asset.name,instrument_type,quotes:[],isin_country:asset.isin_country,reference_venue:asset.reference_venue,listingHints:result.listing_hints?.[asset.isin],dailyVolume:result.daily_volumes?.[asset.isin]});
+          registeredAssets.set(asset.isin,{isin:asset.isin,name:asset.name,instrument_type,quotes:[],isin_country:asset.isin_country,reference_venue:asset.reference_venue,listingHints:result.listing_hints?.[asset.isin]});
         }
         storedQuotes.clear();
         for(const [isin,quote] of fresh)storedQuotes.set(isin,quote);
@@ -480,12 +481,91 @@
     svg.append(line, dot);
     cell.replaceChildren(svg);
   }
+  function animateDetail(detail,expand) {
+    detail.animation?.cancel();
+    if(window.matchMedia("(prefers-reduced-motion: reduce)").matches){
+      if(!expand)detail.row.remove();
+      return;
+    }
+    const frames=[{gridTemplateRows:"0fr",opacity:0},{gridTemplateRows:"1fr",opacity:1}];
+    detail.animation=detail.panel.animate(expand?frames:frames.reverse(),{duration:180,easing:"ease",fill:expand?"none":"forwards"});
+    if(!expand)detail.animation.finished.then(()=>detail.row.remove(),()=>detail.row.remove());
+  }
+  function closeDetail() {
+    if(!openDetail)return;
+    const detail=openDetail;
+    openDetail=null;
+    detail.request.abort();
+    const button=detail.owner.querySelector("[data-isin-details-toggle]");
+    button?.setAttribute("aria-expanded","false");
+    button?.removeAttribute("aria-controls");
+    detail.panel.removeAttribute("id");
+    animateDetail(detail,false);
+  }
+  function detailFact(container,label,value) {
+    const item=document.createElement("div");
+    const term=document.createElement("dt"), data=document.createElement("dd");
+    term.textContent=label;
+    data.textContent=value;
+    item.append(term,data);
+    container.append(item);
+    return data;
+  }
+  async function toggleDetail(owner) {
+    const isin=owner.dataset.detailIsin;
+    if(openDetail?.isin===isin){closeDetail();return;}
+    closeDetail();
+    const row=document.createElement("tr"),cell=document.createElement("td");
+    const panel=document.createElement("div"), inner=document.createElement("div"), facts=document.createElement("dl");
+    row.className="market-detail-row";
+    row.dataset.isinDetailRow="";
+    cell.colSpan=owner.cells.length;
+    panel.className="market-detail-panel";
+    panel.id="market-detail-"+isin;
+    inner.className="market-detail-inner";
+    facts.className="market-detail-facts";
+    panel.append(inner);
+    inner.append(facts);
+    cell.append(panel);
+    row.append(cell);
+    const volume=detailFact(facts,"Tagesvolumen","Wird geladen …");
+    volume.setAttribute("role","status");
+    const quote=storedQuotes.get(isin);
+    const bid=fmtPrice(quote?.bid),ask=fmtPrice(quote?.ask);
+    if(bid!=="—"&&ask!=="—")detailFact(facts,"Geld / Brief",bid+" / "+ask+" "+(quote.currency||""));
+    if(quote?.captured_at)detailFact(facts,"Kurs erfasst",date(quote.captured_at));
+    const request=new AbortController();
+    const detail={isin,owner,row,panel,request};
+    openDetail=detail;
+    const button=owner.querySelector("[data-isin-details-toggle]");
+    button?.setAttribute("aria-expanded","true");
+    button?.setAttribute("aria-controls",panel.id);
+    owner.after(row);
+    animateDetail(detail,true);
+    try {
+      const response=await fetch("api/market.php?view=detail&isin="+encodeURIComponent(isin),{
+        credentials:"same-origin",cache:"no-store",signal:AbortSignal.any([request.signal,AbortSignal.timeout(6000)]),
+        headers:{Accept:"application/json"}
+      });
+      if(!response.ok)throw Error("MARKET_DETAIL");
+      const data=await response.json();
+      if(data.status!=="ok"||data.isin!==isin)throw Error("MARKET_DETAIL");
+      if(openDetail!==detail)return;
+      const total=data.daily_volume;
+      volume.textContent=total?volumeFormat.format(total.pieces)+" Stk.":"Keine Meldung für heute";
+      if(total?.partial)volume.append(" · Teilstand");
+    }catch{
+      if(openDetail===detail)volume.textContent="Abruf fehlgeschlagen";
+    }
+  }
   function reconcileRows(tbody, rows, fullNames) {
     const actions=tbody.dataset.isinActions!==undefined;
     const showReference=tbody.dataset.isinReference!==undefined;
-    const showVolume=tbody.dataset.isinVolume!==undefined;
-    const existing=new Map(Array.from(tbody.children,row=>[row.dataset.isinRow,row]));
+    const showDetails=tbody.dataset.isinDetails!==undefined;
+    const existing=new Map(Array.from(tbody.children).filter(row=>row.dataset.isinDetailRow===undefined).map(row=>[row.dataset.isinRow,row]));
     let next=tbody.firstElementChild;
+    const skipDetails=node=>{while(node&&node.dataset.isinDetailRow!==undefined)node=node.nextElementSibling;return node;};
+    next=skipDetails(next);
     for(const [key,status,values,removeIsin,dbIsin] of rows){
       let row=existing.get(key);
       existing.delete(key);
@@ -496,19 +576,14 @@
         for(let i=0;i<values.length;i++){
           const cell=document.createElement("td");
           cell.dataset.label=key==="empty"?"ISIN":headings[i];
-          if(key==="empty")cell.colSpan=headings.length+Number(actions)+Number(showReference)+Number(showVolume);
+          if(key==="empty")cell.colSpan=headings.length+Number(actions)+Number(showReference);
           if(i===2)cell.className="market-price";
-          if((actions||showVolume) && i===headings.length-1)cell.className="isin-quote-status";
+          if((actions||showDetails) && i===headings.length-1)cell.className="isin-quote-status";
           row.append(cell);
         }
         if(showReference && key!=="empty"){
           const cell=document.createElement("td");
           cell.dataset.label="Referenzhandelsplatz";
-          row.append(cell);
-        }
-        if(showVolume && key!=="empty"){
-          const cell=document.createElement("td");
-          cell.dataset.label="Tagesvolumen";
           row.append(cell);
         }
         if(actions && key!=="empty"){
@@ -612,17 +687,33 @@
           }
         }
       }
-      if(showVolume && key!=="empty"){
-        const cell=row.cells[values.length+Number(showReference)];
-        const asset=storedStatus==="ok" ? registeredAssets.get(values[8]) : null;
-        const total=asset?.dailyVolume;
-        cell.textContent=total ? volumeFormat.format(total.pieces)+" Stk." : "—";
-        cell.title=total ? total.session_date+" · "+(total.partial?"Erfasste Tagessumme mit Teilmeldungen":"Erfasste Tagessumme") : "Kein bestätigtes Volumen";
+      if(showDetails && key!=="empty" && dbIsin){
+        row.dataset.detailIsin=dbIsin;
+        const cell=row.cells[0];
+        let button=cell.querySelector("[data-isin-details-toggle]");
+        if(!button){
+          button=document.createElement("button");
+          button.type="button";
+          button.className="market-detail-toggle";
+          button.dataset.isinDetailsToggle="";
+          cell.append(button);
+        }
+        button.setAttribute("aria-label","Details zu "+values[0]);
+        button.setAttribute("aria-expanded",String(openDetail?.isin===dbIsin));
+        if(openDetail?.isin===dbIsin)button.setAttribute("aria-controls",openDetail.panel.id);
+        else button.removeAttribute("aria-controls");
+      }else if(showDetails && row.dataset.detailIsin){
+        delete row.dataset.detailIsin;
+        row.cells[0].querySelector("[data-isin-details-toggle]")?.remove();
       }
-      if(row===next)next=next.nextElementSibling;
+      if(row===next)next=skipDetails(next.nextElementSibling);
       else tbody.insertBefore(row,next);
     }
     for(const row of existing.values())row.remove();
+    if(showDetails && openDetail){
+      if(openDetail.owner.parentElement!==tbody||!openDetail.owner.dataset.detailIsin)closeDetail();
+      else if(openDetail.owner.nextElementSibling!==openDetail.row)openDetail.owner.after(openDetail.row);
+    }
   }
   function syncDeleteButtons() {
     for (const selector of ["[data-isin-remove]", "[data-isin-db-delete]"]) {
@@ -973,6 +1064,9 @@
     if(button) removeEntry(button.dataset.isinRemove);
     const remote=event.target.closest("[data-isin-db-delete]");
     if(remote)deleteFromDatabase(remote.dataset.isinDbDelete);
+    const owner=event.target.closest("tr[data-detail-isin]");
+    if(owner&&(event.target.closest("[data-isin-details-toggle]")||
+        !event.target.closest("button,a,summary,input,select,textarea,details")))toggleDetail(owner);
   },listeners);
   for(const button of root.querySelectorAll("[data-isin-db-clear]")) button.addEventListener("click",clearDatabaseMarketData,listeners);
   if(marketView){
@@ -989,6 +1083,7 @@
   const ready=loadStoredQuotes();
   return {ready,dispose(){
     scope.abort();
+    openDetail?.request.abort();
     if(storedTimer!==null)clearTimeout(storedTimer);
     if(countdownTimer!==null)clearTimeout(countdownTimer);
     cancelRead?.();
