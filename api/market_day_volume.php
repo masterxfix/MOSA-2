@@ -25,14 +25,14 @@ function pieces(array $doc,string $isin,DateTimeImmutable $day,?DateTimeImmutabl
         'observed_at'=>$observedAt?->format('Y-m-d\TH:i:s.uP')];
 }
 
-function registered(PDO $db,string $folder,DateTimeImmutable $now):array {
+function snapshot(PDO $db,string $folder,DateTimeImmutable $now,string $assetId):array {
     $today=$now->setTimezone(new DateTimeZone('Europe/Berlin'))->setTime(0,0);
     $utc=new DateTimeZone('UTC');
     // Read up to eight distinct recent snapshots per ISIN, allowing a bad latest payload.
     $q=$db->prepare("WITH snapshots AS (
         SELECT f.asset_id,f.source_id,f.file_id,MAX(f.observed_at) AS observed_at,MAX(f.id) AS last_id
         FROM m2_provider_fetches f JOIN m2_sources s ON s.id=f.source_id
-        WHERE s.source_key='provider:boerse_frankfurt_api' AND f.observed_at BETWEEN ? AND ?
+        WHERE f.asset_id=? AND s.source_key='provider:boerse_frankfurt_api' AND f.observed_at BETWEEN ? AND ?
           AND f.parser_key='market_response_boerse_frankfurt_trade' AND f.http_status BETWEEN 200 AND 299
         GROUP BY f.asset_id,f.source_id,f.file_id
     ), ranked AS (
@@ -44,7 +44,7 @@ function registered(PDO $db,string $folder,DateTimeImmutable $now):array {
           AND i.is_primary=1 AND i.scope_key='' AND i.valid_to IS NULL
         WHERE d.storage_backend='dogado_private_market_ndjson_gzip_v1' AND d.byte_size BETWEEN 1 AND 65536
     ) SELECT isin,storage_key,sha,observed_at FROM ranked WHERE position_in_asset<=8 ORDER BY isin,position_in_asset");
-    $q->execute([$today->setTimezone($utc)->format('Y-m-d H:i:s'),$now->setTimezone($utc)->format('Y-m-d H:i:s.u')]);
+    $q->execute([$assetId,$today->setTimezone($utc)->format('Y-m-d H:i:s'),$now->setTimezone($utc)->format('Y-m-d H:i:s.u')]);
     $result=[];
     foreach($q as $file){
         if(isset($result[$file['isin']]))continue;
@@ -119,24 +119,22 @@ function totals(array $byIsin,string $day):array {
     return $result;
 }
 
-function reported(PDO $db,string $folder,DateTimeImmutable $now,array $isins):array {
-    if($isins===[])return [];
+function reported(PDO $db,string $folder,DateTimeImmutable $now,string $assetId):array {
     $utc=new DateTimeZone('UTC');
     $today=$now->setTimezone(new DateTimeZone('Europe/Berlin'))->setTime(0,0);
-    $bindings=implode(',',array_fill(0,count($isins),'?'));
     $q=$db->prepare("SELECT i.normalized_value AS isin,SUBSTRING(s.source_key,10) AS provider,
         f.parser_key,f.observed_at,d.storage_key,LOWER(HEX(d.sha256)) AS sha
         FROM m2_provider_fetches f JOIN m2_sources s ON s.id=f.source_id
         JOIN m2_files d ON d.id=f.file_id AND d.entity_id=f.asset_id AND d.source_id=f.source_id
         JOIN m2_asset_identifiers i ON i.asset_id=f.asset_id AND i.identifier_type='isin'
           AND i.is_primary=1 AND i.scope_key='' AND i.valid_to IS NULL
-        WHERE s.source_key IN ('provider:euronext_delayed','provider:deutsche_boerse_delayed')
-          AND f.observed_at BETWEEN ? AND ? AND f.http_status=200 AND i.normalized_value IN ($bindings)
+        WHERE f.asset_id=? AND s.source_key IN ('provider:euronext_delayed','provider:deutsche_boerse_delayed')
+          AND f.observed_at BETWEEN ? AND ? AND f.http_status=200
           AND (f.parser_key REGEXP '^mifir_(OSL|AMS|BRU|PAR|MIL)-(EQUITIES|ETFS_FUNDS)-'
                OR f.parser_key REGEXP '^mifir_(DGAT|DETR)-posttrade-')
           AND d.storage_backend='dogado_private_market_ndjson_gzip_v1' AND d.byte_size BETWEEN 1 AND 65536
         ORDER BY f.observed_at DESC,f.id DESC LIMIT 1200");
-    $q->execute([$today->setTimezone($utc)->format('Y-m-d H:i:s'),$now->setTimezone($utc)->format('Y-m-d H:i:s.u'),...$isins]);
+    $q->execute([$assetId,$today->setTimezone($utc)->format('Y-m-d H:i:s'),$now->setTimezone($utc)->format('Y-m-d H:i:s.u')]);
     $groups=[];
     foreach($q as $file){
         $sha=$file['sha'];
@@ -171,4 +169,20 @@ function reported(PDO $db,string $folder,DateTimeImmutable $now,array $isins):ar
             'market_at'=>$marketAt,'observed_at'=>$group['observed_at'],'trade_count'=>$count];
     }
     return $result;
+}
+
+function detail(PDO $db,string $folder,DateTimeImmutable $now,string $isin):?array {
+    $q=$db->prepare("SELECT i.asset_id FROM m2_asset_identifiers i
+        JOIN m2_assets a ON a.entity_id=i.asset_id AND a.status='active'
+        JOIN m2_entities e ON e.id=i.asset_id AND e.entity_type='asset' AND e.status='active'
+        WHERE i.normalized_value=? AND i.identifier_type='isin' AND i.is_primary=1 AND i.scope_key=''
+          AND (i.valid_from IS NULL OR i.valid_from<=UTC_TIMESTAMP(6)) AND i.valid_to IS NULL LIMIT 2");
+    $q->execute([$isin]);
+    $ids=$q->fetchAll(PDO::FETCH_COLUMN);
+    if(count($ids)!==1)return null;
+    $assetId=(string)$ids[0];
+    $venues=reported($db,$folder,$now,$assetId);
+    foreach(snapshot($db,$folder,$now,$assetId) as $key=>$volume)$venues[$key][$volume['mic']]=$volume;
+    $day=$now->setTimezone(new DateTimeZone('Europe/Berlin'))->format('Y-m-d');
+    return ['status'=>'ok','isin'=>$isin,'daily_volume'=>totals($venues,$day)[$isin]??null];
 }
