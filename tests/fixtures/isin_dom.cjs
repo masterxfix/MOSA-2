@@ -44,6 +44,7 @@ class E {
   }
   addEventListener(event,fn){this.events[event]=fn;}
   setAttribute(name,value){this.attributes[name]=String(value);}
+  hasAttribute(name){return this.getAttribute(name)!==null;}
   getAttribute(name){return this.attributes[name]??null;}
   querySelector(selector){return this.map?.[selector]??null;}
 }
