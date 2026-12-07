@@ -302,15 +302,9 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 .market-table td:first-child { font-weight: 550; font-size: .95rem; min-width: 150px; }
 .observation-table tr[data-detail-isin] { cursor: pointer; }
 .market-detail-toggle {
-  display: inline-grid; place-items: center; vertical-align: middle;
-  padding: 0; width: 1.5rem; height: 1.5rem; margin-inline-start: .2rem;
-  background: transparent; color: var(--muted); border: 0; cursor: pointer;
+  padding: 0; background: transparent; color: inherit; border: 0;
+  font: inherit; text-align: inherit; cursor: pointer;
 }
-.market-detail-toggle::before {
-  content: ""; width: .38rem; height: .38rem; border: solid currentColor;
-  border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
-}
-.market-detail-toggle[aria-expanded="true"]::before { transform: rotate(225deg); }
 .observation-table .market-detail-row > td:first-child {
   padding: 0; margin: 0; font: inherit; white-space: normal;
 }

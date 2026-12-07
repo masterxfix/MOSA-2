@@ -696,6 +696,7 @@
           button.type="button";
           button.className="market-detail-toggle";
           button.dataset.isinDetailsToggle="";
+          button.append(...cell.childNodes);
           cell.append(button);
         }
         button.setAttribute("aria-label","Details zu "+values[0]);
@@ -704,7 +705,8 @@
         else button.removeAttribute("aria-controls");
       }else if(showDetails && row.dataset.detailIsin){
         delete row.dataset.detailIsin;
-        row.cells[0].querySelector("[data-isin-details-toggle]")?.remove();
+        const button=row.cells[0].querySelector("[data-isin-details-toggle]");
+        if(button)button.replaceWith(...button.childNodes);
       }
       if(row===next)next=skipDetails(next.nextElementSibling);
       else tbody.insertBefore(row,next);
