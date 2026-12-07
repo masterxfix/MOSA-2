@@ -616,7 +616,9 @@
         const cell=row.cells[values.length+Number(showReference)];
         const volume=storedStatus==="ok" ? registeredAssets.get(values[8])?.volume : null;
         cell.textContent=volume ? volumeFormat.format(volume.pieces)+" Stk." : "—";
-        cell.title=volume ? "Tagesvolumen Frankfurt (XFRA) · Stand "+date(volume.market_at) : "Kein bestätigtes Frankfurter Tagesvolumen";
+        cell.title=volume ? "Frankfurt (XFRA) · kumulierte Stücke am "+volume.session_date+
+          " · letzter Handel "+date(volume.market_at)+" · erfasst "+date(volume.observed_at) :
+          "Kein bestätigtes Tagesvolumen für Frankfurt (XFRA)";
       }
       if(row===next)next=next.nextElementSibling;
       else tbody.insertBefore(row,next);
@@ -660,11 +662,14 @@
     if(coverage){
       coverage.hidden=storedStatus!=="ok";
       if(!coverage.hidden){
-        const stocks=[...registeredAssets.values()].filter(asset=>asset.instrument_type==="stock");
+        const assets=[...registeredAssets.values()];
+        const frankfurt=assets.filter(asset=>asset.volume?.mic==="XFRA");
+        const stocks=assets.filter(asset=>asset.instrument_type==="stock");
         const reviewed=stocks.filter(asset=>asset.reference_venue);
         const covered=reviewed.filter(asset=>asset.volume?.mic===asset.reference_venue.mic);
-        coverage.textContent="Referenzplatz belegt: "+reviewed.length+" von "+stocks.length+
-          " Aktien · Tagesvolumen von diesem Platz verfügbar: "+covered.length+" von "+reviewed.length;
+        coverage.textContent="Frankfurt-Tagesvolumen (XFRA): "+frankfurt.length+" von "+assets.length+
+          " Objekten · Referenzplatz belegt: "+reviewed.length+" von "+stocks.length+
+          " Aktien · Volumen am Referenzplatz verfügbar: "+covered.length+" von "+reviewed.length;
       }
     }
     const count=marketView?visibleIsins.size:entries.length;
