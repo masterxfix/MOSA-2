@@ -199,16 +199,28 @@ function detail(PDO $db,string $folder,DateTimeImmutable $now,string $isin):?arr
     if(count($ids)!==1)return null;
     $assetId=(string)$ids[0];
     $day=$now->setTimezone(new DateTimeZone('Europe/Berlin'))->format('Y-m-d');
-    $query=$db->prepare('SELECT venue, pieces, basis, coverage FROM m2_market_session_volumes WHERE asset_id=? AND session_date=?');
-    $query->execute([$assetId,$day]);
-    $venues=[];
+    $query=$db->prepare('SELECT venue,pieces,basis,coverage,session_date FROM m2_market_session_volumes
+        WHERE asset_id=? AND (session_date=? OR session_date=(
+            SELECT MAX(session_date) FROM m2_market_session_volumes WHERE asset_id=? AND session_date<?))
+        ORDER BY session_date DESC,venue');
+    $query->execute([$assetId,$day,$assetId,$day]);
+    $sessions=[];
     foreach ($query as $row) {
+        $date=$row['session_date'];
         $mic=$row['venue'];
-        $venues[$isin][$mic]=['mic'=>$mic,'pieces'=>(int)$row['pieces'],'unit'=>'pieces','session_date'=>$day,
+        $sessions[$date][$mic]=['mic'=>$mic,'pieces'=>(int)$row['pieces'],'unit'=>'pieces','session_date'=>$date,
             'kind'=>$row['basis']==='session_snapshot'?'cumulative_session_snapshot':'archived_trades_sum',
             'coverage'=>$row['coverage']];
     }
-    return ['status'=>'ok','isin'=>$isin,'daily_volume'=>totals($venues,$day)[$isin]??null];
+    $history=[];
+    foreach ($sessions as $date=>$venues) {
+        $total=totals([$isin=>$venues],$date)[$isin]??null;
+        if ($total===null) continue;
+        $total['venues']=array_column($venues,'pieces','mic');
+        $total['closed']=$date<$day || !$total['partial'];
+        $history[$date]=$total;
+    }
+    return ['status'=>'ok','isin'=>$isin,'daily_volume'=>$history[$day]??null,'sessions'=>array_values($history)];
 }
 
 function persistSession(PDO $db,string $folder,DateTimeImmutable $now,string $assetId,string $isin):void {

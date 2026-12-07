@@ -551,9 +551,26 @@
       const data=await response.json();
       if(data.status!=="ok"||data.isin!==isin)throw Error("MARKET_DETAIL");
       if(openDetail!==detail)return;
-      const total=data.daily_volume;
-      volume.textContent=total?volumeFormat.format(total.pieces)+" Stk.":"Keine Meldung für heute";
-      if(total?.partial)volume.append(" · Teilstand");
+      const names={XFRA:"Frankfurt",XOSL:"Oslo",XPAR:"Paris",XAMS:"Amsterdam",XBRU:"Brüssel",
+        XMIL:"Mailand",XGAT:"Tradegate",TGAT:"Tradegate",XETR:"Xetra",XETA:"Xetra",XHKG:"Hongkong"};
+      volume.textContent="";
+      const sessions=data.sessions??[];
+      if(!sessions.length){volume.textContent="⚪ —";volume.title="Keine Volumendaten";}
+      for(const session of sessions){
+        const line=document.createElement("div"),status=document.createElement("span");
+        status.textContent=session.closed?"🟢":"🟡";
+        status.title=session.closed?"Handelstag beendet · Daten vorhanden":"Laufender Tag · Daten vorhanden";
+        if(session.partial)status.title+=" · Teilabdeckung";
+        status.setAttribute("role","img");
+        status.setAttribute("aria-label",status.title);
+        line.append(status," "+session.session_date.split("-").reverse().join(".")+" · "+volumeFormat.format(session.pieces)+" Stk.");
+        const places=document.createElement("small");
+        places.style.display="block";
+        places.textContent=Object.entries(session.venues).map(([mic,pieces])=>
+          (names[mic]??mic)+" ("+mic+") "+volumeFormat.format(pieces)).join(" · ");
+        line.append(places);
+        volume.append(line);
+      }
     }catch{
       if(openDetail===detail)volume.textContent="Abruf fehlgeschlagen";
     }
