@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   activate:
-    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'Verify M2 Hong Kong session volumes'
+    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'Read back HKEX volumes for registered M2 listings'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -19,7 +19,6 @@ jobs:
       - run: php tests/test_market_day_volume.php && php tests/test_schema7_additive_market.php && php -l scripts/market_collector/live_persistence.php
       - name: Activate private collector, migrate and verify automatic writes
         env:
-          DATACEDAR_API_KEY: ${{ secrets.DATACEDAR_API_KEY }}
           MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
           MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
           MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
@@ -31,16 +30,9 @@ jobs:
           import os
           import market_release_check as r
           sha=os.environ["GITHUB_SHA"]
-          previous="9542f2ca01e0f1b6aebcd98f479079f5f8d29c98"
           with r.ssh.ssh_client(r.testsite.configuration(),{},r.paramiko) as transport:
-              with r.paramiko.SFTPClient.from_transport(transport) as sftp:
-                  key=os.environ["DATACEDAR_API_KEY"].encode()
-                  if not key: raise ValueError("Missing DataCedar key")
-                  r.releases.write(sftp,r.releases.PERIODIC+"/state/datacedar.key",key)
-                  r.releases.install(sftp,sha)
-              r.activate(transport,sha,r.releases.PERIODIC+"/releases/"+sha,previous)
-          PY
               binary,_=r.remote.capability(transport)
               rows=r.php(transport,binary,r.DB+"echo json_encode($db->query(\"SELECT asset_id,session_date,pieces FROM m2_market_session_volumes WHERE venue='XHKG' ORDER BY session_date DESC,asset_id LIMIT 10\")->fetchAll());")
               if len(rows)<2: raise RuntimeError("HKEX volumes missing")
               print("Stored XHKG rows",rows)
+          PY
