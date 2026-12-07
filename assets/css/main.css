@@ -477,7 +477,7 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
   .observation-table thead { display: block; position: static; clip-path: none; width: auto; height: auto; overflow: visible; }
   .observation-table thead tr { display: flex; flex-wrap: wrap; gap: 8px 14px; padding: 0 0 12px; }
   .observation-table thead th { padding: 0; border: 0; }
-  .observation-table thead th:last-child { display: none; }
+  .observation-table thead th:last-child:not(:has(button)) { display: none; }
   .market-table, .market-table tbody, .market-table tr, .market-table td { display: block; width: 100%; }
   .market-table tr { padding: 22px 0; border-bottom: 1px solid var(--line); }
   .market-table td, .observation-table td { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: 12px; padding: 6px 0; border: 0; overflow-wrap: anywhere; font-size: .78rem; }
