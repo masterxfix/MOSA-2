@@ -98,6 +98,27 @@ function includeExecution(array &$trades,array $item):void {
     elseif($trades[$id]!==$item)$trades[$id]=null;
 }
 
+/** One comparable observation per ISIN and session, with the contributing venues retained. */
+function totals(array $byIsin,string $day):array {
+    $result=[];
+    foreach($byIsin as $isin=>$venues){
+        $sum=0;$parts=[];$partial=false;
+        foreach($venues as $mic=>$volume){
+            $pieces=$volume['pieces']??null;
+            if(($volume['mic']??null)!==$mic||($volume['unit']??null)!=='pieces'
+                ||($volume['session_date']??null)!==$day||!is_int($pieces)||$pieces<0)continue;
+            $sum+=$pieces;
+            $parts[$mic]=$volume['kind'];
+            $partial=$partial||($volume['coverage']??null)==='partial';
+        }
+        if($parts===[]||$sum>9007199254740991)continue;
+        ksort($parts);
+        $result[$isin]=['pieces'=>$sum,'unit'=>'pieces','session_date'=>$day,
+            'scope'=>'observed_venues','partial'=>$partial,'venue_basis'=>$parts];
+    }
+    return $result;
+}
+
 function reported(PDO $db,string $folder,DateTimeImmutable $now,array $isins):array {
     if($isins===[])return [];
     $utc=new DateTimeZone('UTC');
