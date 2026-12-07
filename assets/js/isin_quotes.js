@@ -519,7 +519,7 @@
     const panel=document.createElement("div"), inner=document.createElement("div"), facts=document.createElement("dl");
     row.className="market-detail-row";
     row.dataset.isinDetailRow="";
-    cell.colSpan=owner.cells.length;
+    cell.colSpan=Array.from(owner.cells).filter(cell=>!cell.hidden).length;
     panel.className="market-detail-panel";
     panel.id="market-detail-"+isin;
     inner.className="market-detail-inner";
@@ -593,7 +593,9 @@
         for(let i=0;i<values.length;i++){
           const cell=document.createElement("td");
           cell.dataset.label=key==="empty"?"ISIN":headings[i];
-          if(key==="empty")cell.colSpan=headings.length+Number(actions)+Number(showReference);
+          const hideMarketTime=tbody.hasAttribute("data-hide-market-time");
+          if(hideMarketTime && i===5)cell.hidden=true;
+          if(key==="empty")cell.colSpan=headings.length+Number(actions)+Number(showReference)-Number(hideMarketTime);
           if(i===2)cell.className="market-price";
           if((actions||showDetails) && i===headings.length-1)cell.className="isin-quote-status";
           row.append(cell);
