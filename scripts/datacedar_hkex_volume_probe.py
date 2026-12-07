@@ -27,7 +27,7 @@ def normalize(payload, sid):
         raise ValueError("Missing daily records")
     days = {}
     for row in payload["data"]:
-        if row.get("sid") != sid or row.get("adjustment") != "raw" or str(row.get("timeframe")).lower() not in ("1d", "1day"):
+        if row.get("sid", sid) != sid or row.get("adjustment") != "raw" or str(row.get("timeframe")).lower() not in ("1d", "1day"):
             raise ValueError("Unexpected symbol, adjustment or timeframe")
         volume, stamp = row.get("volume"), row.get("ts_ms")
         if not isinstance(volume, str) or not re.fullmatch(r"[0-9]{1,16}", volume):
@@ -52,9 +52,6 @@ def request_daily(sid, key):
         if len(data) > 131072:
             raise ValueError("Response exceeds probe size")
         payload = json.loads(data)
-        meta = payload.get("meta") or {}
-        sample = next(iter(payload.get("data") or []), {})
-        print("DIAG", sid, {k:meta.get(k) for k in ("sid","exchange","currency")}, {k:sample.get(k) for k in ("sid","adjustment","timeframe","volume","ts_ms")}, list(sample))
         return normalize(payload, sid)
 
 
