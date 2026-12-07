@@ -1,0 +1,16 @@
+name: Test HKEX daily volumes
+on:
+  push:
+    branches: [codex/hkex-volume-probe]
+permissions: {contents: read}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - run: python3 -m unittest discover -s tests -p test_datacedar_hkex_volume_probe.py
+      - run: python3 scripts/datacedar_hkex_volume_probe.py
+        env:
+          DATACEDAR_API_KEY: ${{ secrets.DATACEDAR_API_KEY }}
