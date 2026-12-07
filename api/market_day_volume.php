@@ -231,7 +231,7 @@ function persistSession(PDO $db,string $folder,DateTimeImmutable $now,string $as
         $venues=reported($db,$folder,$now,$assetId)[$isin]??[];
         $snapshot=snapshot($db,$folder,$now,$assetId)[$isin]??null;
         if ($snapshot!==null) $venues[$snapshot['mic']]=$snapshot;
-        $delete=$db->prepare('DELETE FROM m2_market_session_volumes WHERE asset_id=? AND session_date=?');
+        $delete=$db->prepare('DELETE FROM m2_market_session_volumes WHERE asset_id=? AND session_date=? AND source_id IN (SELECT id FROM m2_sources WHERE source_key IN (\'provider:euronext_delayed\',\'provider:deutsche_boerse_delayed\',\'provider:boerse_frankfurt_api\'))');
         $delete->execute([$assetId,$day]);
         $insert=$db->prepare("INSERT INTO m2_market_session_volumes
             (asset_id,venue,session_date,source_id,pieces,basis,coverage,market_at,observed_at)
