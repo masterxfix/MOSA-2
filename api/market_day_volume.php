@@ -62,3 +62,92 @@ function registered(PDO $db,string $folder,DateTimeImmutable $now):array {
     }
     return $result;
 }
+
+/** Qualify archived executions; cumulative venue snapshots use a separate path. */
+function execution(array $row,string $isin,string $source,string $parser,DateTimeImmutable $observed):?array {
+    if($source==='euronext_delayed'&&preg_match('/^mifir_(OSL|AMS|BRU|PAR|MIL)-(?:EQUITIES|ETFS_FUNDS)-/D',$parser,$m)){
+        $allowed=['OSL'=>'XOSL','AMS'=>'XAMS','BRU'=>'XBRU','PAR'=>'XPAR','MIL'=>'XMIL'];
+        $mic=$row['Venue']??null;
+        if($mic!==$allowed[$m[1]]||($row['MifidInstrumentID']??null)!==$isin)return null;
+        [$id,$quantity,$time]=[$row['TradeUniqueIdentifier']??null,$row['MifidQuantity']??null,$row['TradingDateTime']??null];
+        $flag=$row['MmtModificationIndicator']??null;
+        $notation=$row['MifidQuantityNotation']??'UNIT';
+    }elseif($source==='deutsche_boerse_delayed'&&preg_match('/^mifir_(DGAT|DETR)-posttrade-/D',$parser,$m)){
+        $allowed=['DGAT'=>['XGAT','TGAT'],'DETR'=>['XETR','XETA']];
+        $mic=$row['venueOfExecution']??null;
+        if(!in_array($mic,$allowed[$m[1]],true)||($row['instrumentIdentificationCode']??null)!==$isin)return null;
+        [$id,$quantity,$time]=[$row['transactionIdentificationCode']??null,$row['quantity']??null,$row['tradingDateAndTime']??null];
+        $flag=trim((string)($row['flags']??''));
+        $notation=$row['quantityNotation']??'UNIT';
+    }else return null;
+    if(!is_string($id)||$id===''||strlen($id)>128||!is_string($time)
+        ||!preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z$/D',$time))return null;
+    $instant=new DateTimeImmutable($time);
+    if(DateTimeImmutable::getLastErrors()!==false||$instant>$observed)return null;
+    $cancel=preg_match('/\b(?:CANC|AMND)\b/i',(string)$flag)===1;
+    if(!$cancel&&(!in_array($flag,['','-','ALGO'],true)||$notation!=='UNIT'
+        ||!is_scalar($quantity)||!preg_match('/^\d{1,15}(?:\.0+)?$/D',(string)$quantity)||(int)$quantity<=0))return null;
+    $marketAt=$instant->format('Y-m-d\TH:i:s.uP');
+    $day=$instant->setTimezone(new DateTimeZone('Europe/Berlin'))->format('Y-m-d');
+    return ['mic'=>$mic,'id'=>$id,'pieces'=>$cancel?null:(int)$quantity,'market_at'=>$marketAt,'session_date'=>$day];
+}
+
+function includeExecution(array &$trades,array $item):void {
+    $id=$item['id'];
+    if(!array_key_exists($id,$trades))$trades[$id]=$item;
+    elseif($trades[$id]!==$item)$trades[$id]=null;
+}
+
+function reported(PDO $db,string $folder,DateTimeImmutable $now,array $isins):array {
+    if($isins===[])return [];
+    $utc=new DateTimeZone('UTC');
+    $today=$now->setTimezone(new DateTimeZone('Europe/Berlin'))->setTime(0,0);
+    $bindings=implode(',',array_fill(0,count($isins),'?'));
+    $q=$db->prepare("SELECT i.normalized_value AS isin,SUBSTRING(s.source_key,10) AS provider,
+        f.parser_key,f.observed_at,d.storage_key,LOWER(HEX(d.sha256)) AS sha
+        FROM m2_provider_fetches f JOIN m2_sources s ON s.id=f.source_id
+        JOIN m2_files d ON d.id=f.file_id AND d.entity_id=f.asset_id AND d.source_id=f.source_id
+        JOIN m2_asset_identifiers i ON i.asset_id=f.asset_id AND i.identifier_type='isin'
+          AND i.is_primary=1 AND i.scope_key='' AND i.valid_to IS NULL
+        WHERE s.source_key IN ('provider:euronext_delayed','provider:deutsche_boerse_delayed')
+          AND f.observed_at BETWEEN ? AND ? AND f.http_status=200 AND i.normalized_value IN ($bindings)
+          AND (f.parser_key REGEXP '^mifir_(OSL|AMS|BRU|PAR|MIL)-(EQUITIES|ETFS_FUNDS)-'
+               OR f.parser_key REGEXP '^mifir_(DGAT|DETR)-posttrade-')
+          AND d.storage_backend='dogado_private_market_ndjson_gzip_v1' AND d.byte_size BETWEEN 1 AND 65536
+        ORDER BY f.observed_at DESC,f.id DESC LIMIT 1200");
+    $q->execute([$today->setTimezone($utc)->format('Y-m-d H:i:s'),$now->setTimezone($utc)->format('Y-m-d H:i:s.u'),...$isins]);
+    $groups=[];
+    foreach($q as $file){
+        $sha=$file['sha'];
+        $key=substr($sha,0,2).'/'.$sha.'.ndjson.gz';
+        if($key!==$file['storage_key'])continue;
+        $wire=@file_get_contents($folder.'/'.$key,false,null,0,65537);
+        if($wire===false||hash('sha256',$wire)!==$sha)continue;
+        $body=@gzdecode($wire,262144);
+        if($body===false)continue;
+        $observed=new DateTimeImmutable($file['observed_at'],$utc);
+        foreach(explode("\n",$body) as $line){
+            $row=json_decode($line,true,32);
+            if(!is_array($row))continue;
+            $item=execution($row,$file['isin'],$file['provider'],$file['parser_key'],$observed);
+            if($item===null||$item['session_date']!==$today->format('Y-m-d'))continue;
+            $group=&$groups[$file['isin']][$item['mic']];
+            if($group===null)$group=['source'=>$file['provider'],'observed_at'=>$observed->format('Y-m-d\TH:i:s.uP'),'trades'=>[]];
+            includeExecution($group['trades'],$item);
+            unset($group);
+        }
+    }
+    $result=[];
+    foreach($groups as $isin=>$venues)foreach($venues as $mic=>$group){
+        $quantity=0;$marketAt=null;$count=0;
+        foreach($group['trades'] as $trade){
+            if(($trade['pieces']??null)===null)continue;
+            $quantity+=$trade['pieces'];$marketAt=max($marketAt,$trade['market_at']);$count++;
+        }
+        if($count===0||$quantity>9007199254740991)continue;
+        $result[$isin][$mic]=['mic'=>$mic,'pieces'=>$quantity,'unit'=>'pieces','kind'=>'archived_trades_sum',
+            'coverage'=>'partial','session_date'=>$today->format('Y-m-d'),'source'=>$group['source'],
+            'market_at'=>$marketAt,'observed_at'=>$group['observed_at'],'trade_count'=>$count];
+    }
+    return $result;
+}
