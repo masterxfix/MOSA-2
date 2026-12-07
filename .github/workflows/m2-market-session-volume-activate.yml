@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   activate:
-    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'Restore M2 quote writes with session volumes'
+    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'Import HKEX daily volumes in the central M2 collector'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -19,6 +19,7 @@ jobs:
       - run: php tests/test_market_day_volume.php && php tests/test_schema7_additive_market.php && php -l scripts/market_collector/live_persistence.php
       - name: Activate private collector, migrate and verify automatic writes
         env:
+          DATACEDAR_API_KEY: ${{ secrets.DATACEDAR_API_KEY }}
           MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
           MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
           MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
@@ -30,9 +31,12 @@ jobs:
           import os
           import market_release_check as r
           sha=os.environ["GITHUB_SHA"]
-          previous="022d587b21715783748fae59ce3359b7e0bad346"
+          previous="13644d4a45c2a9f4fbad7afb2fe13eebc3989f13"
           with r.ssh.ssh_client(r.testsite.configuration(),{},r.paramiko) as transport:
               with r.paramiko.SFTPClient.from_transport(transport) as sftp:
+                  key=os.environ["DATACEDAR_API_KEY"].encode()
+                  if not key: raise ValueError("Missing DataCedar key")
+                  r.releases.write(sftp,r.releases.PERIODIC+"/state/datacedar.key",key)
                   r.releases.install(sftp,sha)
               r.activate(transport,sha,r.releases.PERIODIC+"/releases/"+sha,previous)
           PY

@@ -388,6 +388,52 @@ function scheduledAssets(array $registered,string $cursorFile,callable $clock): 
     }
 }
 
+/** Import published daily volumes once per Hong Kong evening under the scheduler lock. */
+function dailyVolumes(PDO $db,string $periodic,string $python,array $registered):void {
+    $symbols=array_intersect_key(['CNE100000296'=>'hkex:1211','CNE100006CQ4'=>'hkex:9880'],$registered);
+    $now=new \DateTimeImmutable('now',new \DateTimeZone('Asia/Hong_Kong'));
+    if (!$symbols || (int)$now->format('H')<18 || (int)$now->format('N')>5) return;
+    $marker=$periodic.'/state/datacedar-daily';
+    $token=$now->format('Y-m-d').':'.implode(',',array_keys($symbols));
+    if(is_file($marker) && (file_get_contents($marker)===$token || filemtime($marker)>time()-1800))return;
+    if(file_put_contents($marker,'pending',LOCK_EX)===false)throw new \RuntimeException('volume_checkpoint');
+    $secret=$periodic.'/state/datacedar.key';
+    check(realpath($secret)===$secret && (fileperms($secret)&0777)===0600,'volume_credential');
+    $process=proc_open([$python,dirname(__DIR__).'/datacedar_hkex_volume_probe.py',...array_values($symbols)],
+        [['file','/dev/null','r'],['pipe','w'],['file','/dev/null','a']],$pipes,null,
+        ['DATACEDAR_API_KEY'=>trim(file_get_contents($secret))]);
+    check(is_resource($process),'volume_process');
+    $data=stream_get_contents($pipes[1]);fclose($pipes[1]);
+    check(proc_close($process)===0,'volume_provider');
+    $result=json_decode($data,true,32,JSON_THROW_ON_ERROR);
+    check($result['mic']==='XHKG' && $result['unit']==='pieces','volume_units');
+    $db->beginTransaction();
+    try {
+        $db->exec("INSERT INTO m2_sources (source_key,source_type,display_name,base_url,enabled,created_at,updated_at)
+            VALUES ('provider:datacedar','market_data','DataCedar','https://api.datacedar.com',1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
+            ON DUPLICATE KEY UPDATE source_key=source_key");
+        $source=$db->query("SELECT id FROM m2_sources WHERE source_key='provider:datacedar' AND enabled=1 AND source_type='market_data'")->fetchColumn();
+        check($source!==false,'volume_source');
+        $save=$db->prepare("INSERT INTO m2_market_session_volumes
+            (asset_id,venue,session_date,source_id,pieces,basis,coverage,market_at,observed_at)
+            VALUES (?,'XHKG',?,?,?,'session_snapshot','partial',?,UTC_TIMESTAMP(6))
+            ON DUPLICATE KEY UPDATE pieces=VALUES(pieces),source_id=VALUES(source_id),observed_at=UTC_TIMESTAMP(6)");
+        $latest=true;
+        foreach($symbols as $isin=>$symbol){
+            $rows=$result['rows'][$symbol]??[];
+            check(count($rows)>0,'volume_rows');
+            foreach($rows as $day=>$pieces){
+                check(preg_match('/^\d{4}-\d{2}-\d{2}$/D',$day)===1 && $day<=$now->format('Y-m-d') && is_int($pieces) && $pieces>=0,'volume_bar');
+                // Daily bars are dated at the session boundary, not the last execution.
+                $save->execute([$registered[$isin]['id'],$day,$source,$pieces,$day.' 00:00:00']);
+            }
+            $latest=$latest && isset($rows[$now->format('Y-m-d')]);
+        }
+        $db->commit();
+        if($latest)file_put_contents($marker,$token,LOCK_EX);
+    }finally{if($db->inTransaction())$db->rollBack();}
+}
+
 function main(): void {
     if (PHP_SAPI!=='cli'||realpath($_SERVER['SCRIPT_FILENAME']??'')!==__FILE__) exit(1);
     ini_set('display_errors','0');
@@ -494,6 +540,8 @@ function main(): void {
                     $items[$isin]['volume_status']='volume_storage_failed';
                 }
             }
+            try{dailyVolumes($db,$periodic,$config['python'],$registered);}
+            catch(Throwable $error){$feedStatus['datacedar']=['status'=>'volume_import_failed'];}
             $health=$periodic.'/state/market-file-health.json';
             $stage=tempnam($periodic.'/state','.file-health-');
             if(is_string($stage)){
