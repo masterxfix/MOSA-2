@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   activate:
-    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'Hide market timestamp in M2 overview'
+    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'Group expanded M2 volume details'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -25,7 +25,7 @@ jobs:
           MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
           MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
           MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
-          MOSA_TEST_SFTP_FILES: '["assets/js/isin_quotes.js","marktdaten.html"]'
+          MOSA_TEST_SFTP_FILES: '["assets/css/main.css","assets/js/isin_quotes.js","marktdaten.html"]'
         run: |
           python3 scripts/deploy_test_sftp.py backup
           python3 scripts/deploy_test_sftp.py deploy

@@ -558,17 +558,31 @@
       if(!sessions.length){volume.textContent="⚪ —";volume.title="Keine Volumendaten";}
       for(const session of sessions){
         const line=document.createElement("div"),status=document.createElement("span");
-        status.textContent=session.closed?"🟢":"🟡";
+        line.className="volume-session";
+        status.className="volume-dot"+(session.closed?" is-closed":"");
         status.title=session.closed?"Handelstag beendet · Daten vorhanden":"Laufender Tag · Daten vorhanden";
         if(session.partial)status.title+=" · Teilabdeckung";
         status.setAttribute("role","img");
         status.setAttribute("aria-label",status.title);
-        line.append(status," "+session.session_date.split("-").reverse().join(".")+" · "+volumeFormat.format(session.pieces)+" Stk.");
-        const places=document.createElement("small");
-        places.style.display="block";
-        places.textContent=Object.entries(session.venues).map(([mic,pieces])=>
-          (names[mic]??mic)+" ("+mic+") "+volumeFormat.format(pieces)).join(" · ");
-        line.append(places);
+        const summary=document.createElement("div"),day=document.createElement("small"),sum=document.createElement("strong");
+        day.append(status," "+session.session_date.split("-").reverse().join("."));
+        sum.textContent=volumeFormat.format(session.pieces)+" Stk.";
+        summary.append(day,sum);
+        const places=document.createElement("div");
+        places.className="volume-venues";
+        for(const [mic,pieces] of Object.entries(session.venues).sort((a,b)=>b[1]-a[1])){
+          const venue=document.createElement("div"),label=document.createElement("span"),code=document.createElement("small");
+          const amount=document.createElement("strong"),track=document.createElement("div"),fill=document.createElement("i");
+          label.textContent=names[mic]??mic;
+          if(names[mic]){code.textContent=mic;label.append(" ",code);}
+          amount.textContent=volumeFormat.format(pieces);
+          track.className="volume-track";
+          fill.style.width=(session.pieces?100*pieces/session.pieces:0)+"%";
+          track.append(fill);
+          venue.append(label,amount,track);
+          places.append(venue);
+        }
+        line.append(summary,places);
         volume.append(line);
       }
     }catch{
