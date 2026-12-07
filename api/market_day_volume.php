@@ -50,11 +50,11 @@ function snapshot(PDO $db,string $folder,DateTimeImmutable $now,string $assetId)
         if(isset($result[$file['isin']]))continue;
         $sha=$file['sha'];
         $key=substr($sha,0,2).'/'.$sha.'.ndjson.gz';
-        if($key!==$file['storage_key'])continue;
+        if($key!==$file['storage_key'])throw new \RuntimeException('volume_archive_path');
         $wire=@file_get_contents($folder.'/'.$key,false,null,0,65537);
-        if($wire===false||hash('sha256',$wire)!==$sha)continue;
+        if($wire===false||hash('sha256',$wire)!==$sha)throw new \RuntimeException('volume_archive_read');
         $json=@gzdecode($wire,262144);
-        if($json===false)continue;
+        if($json===false)throw new \RuntimeException('volume_archive_decode');
         $doc=json_decode($json,true);
         $observedAt=new DateTimeImmutable($file['observed_at'],$utc);
         $volume=is_array($doc)?pieces($doc,$file['isin'],$today,$observedAt):null;
@@ -63,23 +63,34 @@ function snapshot(PDO $db,string $folder,DateTimeImmutable $now,string $assetId)
     return $result;
 }
 
-/** Qualify archived executions; cumulative venue snapshots use a separate path. */
+const EXECUTION_FORMATS = [
+    'euronext_delayed' => [
+        'pattern' => '^mifir_(OSL|AMS|BRU|PAR|MIL)-(EQUITIES|ETFS_FUNDS)-',
+        'venues' => ['OSL'=>['XOSL'], 'AMS'=>['XAMS'], 'BRU'=>['XBRU'], 'PAR'=>['XPAR'], 'MIL'=>['XMIL']],
+        'mic'=>'Venue', 'isin'=>'MifidInstrumentID', 'id'=>'TradeUniqueIdentifier',
+        'quantity'=>'MifidQuantity', 'time'=>'TradingDateTime', 'flag'=>'MmtModificationIndicator',
+        'notation'=>'MifidQuantityNotation', 'trim_flag'=>false,
+    ],
+    'deutsche_boerse_delayed' => [
+        'pattern' => '^mifir_(DGAT|DETR)-posttrade-',
+        'venues' => ['DGAT'=>['XGAT','TGAT'], 'DETR'=>['XETR','XETA']],
+        'mic'=>'venueOfExecution', 'isin'=>'instrumentIdentificationCode', 'id'=>'transactionIdentificationCode',
+        'quantity'=>'quantity', 'time'=>'tradingDateAndTime', 'flag'=>'flags',
+        'notation'=>'quantityNotation', 'trim_flag'=>true,
+    ],
+];
+
 function execution(array $row,string $isin,string $source,string $parser,DateTimeImmutable $observed):?array {
-    if($source==='euronext_delayed'&&preg_match('/^mifir_(OSL|AMS|BRU|PAR|MIL)-(?:EQUITIES|ETFS_FUNDS)-/D',$parser,$m)){
-        $allowed=['OSL'=>'XOSL','AMS'=>'XAMS','BRU'=>'XBRU','PAR'=>'XPAR','MIL'=>'XMIL'];
-        $mic=$row['Venue']??null;
-        if($mic!==$allowed[$m[1]]||($row['MifidInstrumentID']??null)!==$isin)return null;
-        [$id,$quantity,$time]=[$row['TradeUniqueIdentifier']??null,$row['MifidQuantity']??null,$row['TradingDateTime']??null];
-        $flag=$row['MmtModificationIndicator']??null;
-        $notation=$row['MifidQuantityNotation']??'UNIT';
-    }elseif($source==='deutsche_boerse_delayed'&&preg_match('/^mifir_(DGAT|DETR)-posttrade-/D',$parser,$m)){
-        $allowed=['DGAT'=>['XGAT','TGAT'],'DETR'=>['XETR','XETA']];
-        $mic=$row['venueOfExecution']??null;
-        if(!in_array($mic,$allowed[$m[1]],true)||($row['instrumentIdentificationCode']??null)!==$isin)return null;
-        [$id,$quantity,$time]=[$row['transactionIdentificationCode']??null,$row['quantity']??null,$row['tradingDateAndTime']??null];
-        $flag=trim((string)($row['flags']??''));
-        $notation=$row['quantityNotation']??'UNIT';
-    }else return null;
+    $format = EXECUTION_FORMATS[$source] ?? null;
+    if (!$format || !preg_match('/'.$format['pattern'].'/D', $parser, $match)) return null;
+    $mic = $row[$format['mic']] ?? null;
+    if (($row[$format['isin']] ?? null) !== $isin || !in_array($mic, $format['venues'][$match[1]], true)) return null;
+    $id = $row[$format['id']] ?? null;
+    $quantity = $row[$format['quantity']] ?? null;
+    $time = $row[$format['time']] ?? null;
+    $flag = $row[$format['flag']] ?? null;
+    if ($format['trim_flag']) $flag = trim((string)$flag);
+    $notation = $row[$format['notation']] ?? 'UNIT';
     if(!is_string($id)||$id===''||strlen($id)>128||!is_string($time)
         ||!preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z$/D',$time))return null;
     $instant=new DateTimeImmutable($time);
@@ -122,28 +133,34 @@ function totals(array $byIsin,string $day):array {
 function reported(PDO $db,string $folder,DateTimeImmutable $now,string $assetId):array {
     $utc=new DateTimeZone('UTC');
     $today=$now->setTimezone(new DateTimeZone('Europe/Berlin'))->setTime(0,0);
+    $conditions = [];
+    $parameters = [$assetId];
+    foreach (EXECUTION_FORMATS as $source => $format) {
+        $conditions[] = '(s.source_key = ? AND f.parser_key REGEXP ?)';
+        $parameters[] = 'provider:'.$source;
+        $parameters[] = $format['pattern'];
+    }
+    $sourceFilter = implode(' OR ', $conditions);
     $q=$db->prepare("SELECT i.normalized_value AS isin,SUBSTRING(s.source_key,10) AS provider,
         f.parser_key,f.observed_at,d.storage_key,LOWER(HEX(d.sha256)) AS sha
         FROM m2_provider_fetches f JOIN m2_sources s ON s.id=f.source_id
         JOIN m2_files d ON d.id=f.file_id AND d.entity_id=f.asset_id AND d.source_id=f.source_id
         JOIN m2_asset_identifiers i ON i.asset_id=f.asset_id AND i.identifier_type='isin'
           AND i.is_primary=1 AND i.scope_key='' AND i.valid_to IS NULL
-        WHERE f.asset_id=? AND s.source_key IN ('provider:euronext_delayed','provider:deutsche_boerse_delayed')
+        WHERE f.asset_id=? AND ($sourceFilter)
           AND f.observed_at BETWEEN ? AND ? AND f.http_status=200
-          AND (f.parser_key REGEXP '^mifir_(OSL|AMS|BRU|PAR|MIL)-(EQUITIES|ETFS_FUNDS)-'
-               OR f.parser_key REGEXP '^mifir_(DGAT|DETR)-posttrade-')
           AND d.storage_backend='dogado_private_market_ndjson_gzip_v1' AND d.byte_size BETWEEN 1 AND 65536
-        ORDER BY f.observed_at DESC,f.id DESC LIMIT 1200");
-    $q->execute([$assetId,$today->setTimezone($utc)->format('Y-m-d H:i:s'),$now->setTimezone($utc)->format('Y-m-d H:i:s.u')]);
+        ORDER BY f.observed_at DESC,f.id DESC");
+    $q->execute([...$parameters,$today->setTimezone($utc)->format('Y-m-d H:i:s'),$now->setTimezone($utc)->format('Y-m-d H:i:s.u')]);
     $groups=[];
     foreach($q as $file){
         $sha=$file['sha'];
         $key=substr($sha,0,2).'/'.$sha.'.ndjson.gz';
-        if($key!==$file['storage_key'])continue;
+        if($key!==$file['storage_key'])throw new \RuntimeException('volume_archive_path');
         $wire=@file_get_contents($folder.'/'.$key,false,null,0,65537);
-        if($wire===false||hash('sha256',$wire)!==$sha)continue;
+        if($wire===false||hash('sha256',$wire)!==$sha)throw new \RuntimeException('volume_archive_read');
         $body=@gzdecode($wire,262144);
-        if($body===false)continue;
+        if($body===false)throw new \RuntimeException('volume_archive_decode');
         $observed=new DateTimeImmutable($file['observed_at'],$utc);
         foreach(explode("\n",$body) as $line){
             $row=json_decode($line,true,32);
@@ -181,8 +198,41 @@ function detail(PDO $db,string $folder,DateTimeImmutable $now,string $isin):?arr
     $ids=$q->fetchAll(PDO::FETCH_COLUMN);
     if(count($ids)!==1)return null;
     $assetId=(string)$ids[0];
-    $venues=reported($db,$folder,$now,$assetId);
-    foreach(snapshot($db,$folder,$now,$assetId) as $key=>$volume)$venues[$key][$volume['mic']]=$volume;
     $day=$now->setTimezone(new DateTimeZone('Europe/Berlin'))->format('Y-m-d');
+    $query=$db->prepare('SELECT venue, pieces, basis, coverage FROM m2_market_session_volumes WHERE asset_id=? AND session_date=?');
+    $query->execute([$assetId,$day]);
+    $venues=[];
+    foreach ($query as $row) {
+        $mic=$row['venue'];
+        $venues[$isin][$mic]=['mic'=>$mic,'pieces'=>(int)$row['pieces'],'unit'=>'pieces','session_date'=>$day,
+            'kind'=>$row['basis']==='session_snapshot'?'cumulative_session_snapshot':'archived_trades_sum',
+            'coverage'=>$row['coverage']];
+    }
     return ['status'=>'ok','isin'=>$isin,'daily_volume'=>totals($venues,$day)[$isin]??null];
+}
+
+function persistSession(PDO $db,string $folder,DateTimeImmutable $now,string $assetId,string $isin):void {
+    $day=$now->setTimezone(new DateTimeZone('Europe/Berlin'))->format('Y-m-d');
+    $utc=new DateTimeZone('UTC');
+    $db->beginTransaction();
+    try {
+        $venues=reported($db,$folder,$now,$assetId)[$isin]??[];
+        $snapshot=snapshot($db,$folder,$now,$assetId)[$isin]??null;
+        if ($snapshot!==null) $venues[$snapshot['mic']]=$snapshot;
+        $delete=$db->prepare('DELETE FROM m2_market_session_volumes WHERE asset_id=? AND session_date=?');
+        $delete->execute([$assetId,$day]);
+        $insert=$db->prepare("INSERT INTO m2_market_session_volumes
+            (asset_id,venue,session_date,source_id,pieces,basis,coverage,market_at,observed_at)
+            VALUES (?,?,?,(SELECT id FROM m2_sources WHERE source_key=?),?,?,?,?,?)");
+        foreach ($venues as $mic=>$volume) {
+            $market=(new DateTimeImmutable($volume['market_at']))->setTimezone($utc);
+            $observed=(new DateTimeImmutable($volume['observed_at']))->setTimezone($utc);
+            $insert->execute([$assetId,$mic,$day,'provider:'.$volume['source'],$volume['pieces'],
+                $volume['kind']==='cumulative_session_snapshot'?'session_snapshot':'executions',
+                'partial',$market->format('Y-m-d H:i:s.u'),$observed->format('Y-m-d H:i:s.u')]);
+        }
+        $db->commit();
+    } finally {
+        if ($db->inTransaction()) $db->rollBack();
+    }
 }

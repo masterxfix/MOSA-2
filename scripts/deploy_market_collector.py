@@ -18,6 +18,8 @@ PERIODIC = shared.TEST_ROOT.rsplit("/", 1)[0] + "/private/mosa2-collector/period
 EXTRAS = (
     "api/market_source_engine.php",
     "api/market_sources.php",
+    "api/market_day_volume.php",
+    "docs/database/migrations/0009_market_session_volumes.sql",
     "api/isin_quote.php",
     "api/market_core/native_currency_units.json",
     "scripts/market_collector/twelve_data.php",

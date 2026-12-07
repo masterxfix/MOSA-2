@@ -58,6 +58,13 @@ function snapshot(PDO $p,array $contract=[]): array {
             \Mosa2\CollectorSchema5\DIGEST8,'market_detail_artifact');
         $extra=array_merge($extra,\Mosa2\CollectorSchema5\MARKET_DETAILS);
     }
+    $withVolumes = $withDetails && ($contract['allow_session_volumes'] ?? false) === true
+        && in_array('m2_market_session_volumes', $actualTables, true);
+    if ($withVolumes) {
+        $volumeDigest = '0fd2901a29172debce01ae84e3c500ec6af0e469fe31c9f7ac4d41217bf6b6eb';
+        same(hash_file('sha256', dirname(__DIR__,2).'/docs/database/migrations/0009_market_session_volumes.sql'), $volumeDigest, 'volume_schema_artifact');
+        $extra[] = 'm2_market_session_volumes';
+    }
     $expectedTables=array_merge($tables,$extra);sort($expectedTables);
     same($actualTables,$expectedTables,'table_set');$out=[];
     if(isset($contract['scheduled_fact'])){
@@ -79,6 +86,11 @@ function snapshot(PDO $p,array $contract=[]): array {
     if($withDetails){
         $versions[]='8';$digests[]=\Mosa2\CollectorSchema5\DIGEST8;
         same($out['m2_schema_migrations'][7]['migration_key']??null,'0008_market_originals','market_detail_migration');
+    }
+    if ($withVolumes) {
+        $versions[] = '9';
+        $digests[] = $volumeDigest;
+        same($out['m2_schema_migrations'][8]['migration_key'] ?? null, '0009_market_session_volumes', 'volume_migration');
     }
     same(array_column($out['m2_schema_migrations'],'version'),$versions,'ledger_versions');
     foreach($out['m2_schema_migrations'] as $i=>$row)same(strtolower($row['checksum']),$digests[$i],'ledger_checksum');

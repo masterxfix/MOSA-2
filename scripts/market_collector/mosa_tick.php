@@ -432,7 +432,7 @@ function main(): void {
                 'runtime_path'=>'/opt/plesk/php/8.4/bin:/usr/bin:/bin','private_root'=>$periodic.'/work',
                 'db_host'=>'127.0.0.1','db_port'=>3307,'allow_duplicate'=>true,
                 // Schema 7 adds independently verified network tables; market writer stays schema 6.
-                'state_contract'=>['schema_version'=>6,'allow_current'=>true,'additive_schema_7'=>true,'allow_market_details'=>true],
+                'state_contract'=>['schema_version'=>6,'allow_current'=>true,'additive_schema_7'=>true,'allow_market_details'=>true,'allow_session_volumes'=>true],
             ];
             $items=[];$unavailable=[];$requests=[];
             foreach ($due as $isin=>$asset) {
@@ -483,6 +483,16 @@ function main(): void {
             if(isset($registry['openfigi'])){
                 try{$feedStatus['openfigi']=\Mosa2\MarketFiles\identifiers($db,$periodic.'/state/market-evidence',$registry['openfigi']['id']);}
                 catch(Throwable $e){$feedStatus['openfigi']=['status'=>'mapping_failed'];}
+            }
+            require_once dirname(__DIR__,2).'/api/market_day_volume.php';
+            foreach (array_keys($items) as $isin) {
+                try {
+                    \Mosa2\DayVolume\persistSession($db,$periodic.'/state/market-evidence',
+                        new \DateTimeImmutable('now'),(string)$registered[$isin]['id'],$isin);
+                    $items[$isin]['volume_status']='stored';
+                } catch (Throwable $error) {
+                    $items[$isin]['volume_status']='volume_storage_failed';
+                }
             }
             $health=$periodic.'/state/market-file-health.json';
             $stage=tempnam($periodic.'/state','.file-health-');
