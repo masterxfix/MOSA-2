@@ -4,6 +4,7 @@ import json
 import os
 import re
 import sys
+import time
 from datetime import datetime, timezone, timedelta
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
@@ -65,7 +66,11 @@ def main():
             request_daily(SYMBOLS[0], None)
             print("Unexpected unauthenticated data response; inspect before use.", file=sys.stderr)
             return 1
-        rows = {sid: request_daily(sid, key) for sid in SYMBOLS}
+        rows = {}
+        for sid in SYMBOLS:
+            if rows:
+                time.sleep(1.2)
+            rows[sid] = request_daily(sid, key)
     except HTTPError as exc:
         if not key and exc.code == 401:
             print("PASS: documented endpoint requires authentication (HTTP 401).")
