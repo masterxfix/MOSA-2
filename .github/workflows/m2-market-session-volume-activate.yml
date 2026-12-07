@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   activate:
-    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'Verify M2 stored volumes and publish detail reader'
+    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'Restore M2 quote writes with session volumes'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -25,4 +25,14 @@ jobs:
           MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
           MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
           MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
-        run: python3 -B scripts/market_session_volume_readback.py
+        run: |
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import os
+          import market_release_check as r
+          sha=os.environ["GITHUB_SHA"]
+          previous="022d587b21715783748fae59ce3359b7e0bad346"
+          with r.ssh.ssh_client(r.testsite.configuration(),{},r.paramiko) as transport:
+              with r.paramiko.SFTPClient.from_transport(transport) as sftp:
+                  r.releases.install(sftp,sha)
+              r.activate(transport,sha,r.releases.PERIODIC+"/releases/"+sha,previous)
+          PY

@@ -116,7 +116,7 @@ function structure(PDO $p,array $schema,?string $diagnosticsPath=null,array $all
     $all=$names;
     foreach($allowedAdditiveTables as $name){
         check(is_string($name)&&(preg_match('/^m2_network_[a-z_]+$/D',$name)===1
-            || in_array($name,['m2_market_trades','m2_market_quote_levels','m2_market_listings','m2_market_fx_rates'],true))
+            || in_array($name,['m2_market_trades','m2_market_quote_levels','m2_market_listings','m2_market_fx_rates','m2_market_session_volumes'],true))
             &&!in_array($name,$all,true),'unit_additive_scope');
         $all[]=$name;
     }
