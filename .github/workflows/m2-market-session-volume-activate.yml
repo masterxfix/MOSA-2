@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   activate:
-    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'Import HKEX daily volumes in the central M2 collector'
+    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'Verify M2 Hong Kong session volumes'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -31,7 +31,7 @@ jobs:
           import os
           import market_release_check as r
           sha=os.environ["GITHUB_SHA"]
-          previous="13644d4a45c2a9f4fbad7afb2fe13eebc3989f13"
+          previous="9542f2ca01e0f1b6aebcd98f479079f5f8d29c98"
           with r.ssh.ssh_client(r.testsite.configuration(),{},r.paramiko) as transport:
               with r.paramiko.SFTPClient.from_transport(transport) as sftp:
                   key=os.environ["DATACEDAR_API_KEY"].encode()
@@ -40,3 +40,7 @@ jobs:
                   r.releases.install(sftp,sha)
               r.activate(transport,sha,r.releases.PERIODIC+"/releases/"+sha,previous)
           PY
+              binary,_=r.remote.capability(transport)
+              rows=r.php(transport,binary,r.DB+"echo json_encode($db->query(\"SELECT asset_id,session_date,pieces FROM m2_market_session_volumes WHERE venue='XHKG' ORDER BY session_date DESC,asset_id LIMIT 10\")->fetchAll());")
+              if len(rows)<2: raise RuntimeError("HKEX volumes missing")
+              print("Stored XHKG rows",rows)

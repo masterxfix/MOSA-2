@@ -392,9 +392,11 @@ function scheduledAssets(array $registered,string $cursorFile,callable $clock): 
 function dailyVolumes(PDO $db,string $periodic,string $python,array $registered):void {
     $symbols=array_intersect_key(['CNE100000296'=>'hkex:1211','CNE100006CQ4'=>'hkex:9880'],$registered);
     $now=new \DateTimeImmutable('now',new \DateTimeZone('Asia/Hong_Kong'));
-    if (!$symbols || (int)$now->format('H')<18 || (int)$now->format('N')>5) return;
+    if (!$symbols) return;
+    $session=(int)$now->format('H')<18?$now->modify('-1 day'):$now;
+    while ((int)$session->format('N')>5) $session=$session->modify('-1 day');
     $marker=$periodic.'/state/datacedar-daily';
-    $token=$now->format('Y-m-d').':'.implode(',',array_keys($symbols));
+    $token=$session->format('Y-m-d').':'.implode(',',array_keys($symbols));
     if(is_file($marker) && (file_get_contents($marker)===$token || filemtime($marker)>time()-1800))return;
     if(file_put_contents($marker,'pending',LOCK_EX)===false)throw new \RuntimeException('volume_checkpoint');
     $secret=$periodic.'/state/datacedar.key';
@@ -423,11 +425,11 @@ function dailyVolumes(PDO $db,string $periodic,string $python,array $registered)
             $rows=$result['rows'][$symbol]??[];
             check(count($rows)>0,'volume_rows');
             foreach($rows as $day=>$pieces){
-                check(preg_match('/^\d{4}-\d{2}-\d{2}$/D',$day)===1 && $day<=$now->format('Y-m-d') && is_int($pieces) && $pieces>=0,'volume_bar');
+                check(preg_match('/^\d{4}-\d{2}-\d{2}$/D',$day)===1 && $day<=$session->format('Y-m-d') && is_int($pieces) && $pieces>=0,'volume_bar');
                 // Daily bars are dated at the session boundary, not the last execution.
                 $save->execute([$registered[$isin]['id'],$day,$source,$pieces,$day.' 00:00:00']);
             }
-            $latest=$latest && isset($rows[$now->format('Y-m-d')]);
+            $latest=$latest && isset($rows[$session->format('Y-m-d')]);
         }
         $db->commit();
         if($latest)file_put_contents($marker,$token,LOCK_EX);
