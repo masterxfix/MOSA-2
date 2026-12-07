@@ -51,7 +51,11 @@ def request_daily(sid, key):
         data = res.read(131073)
         if len(data) > 131072:
             raise ValueError("Response exceeds probe size")
-        return normalize(json.loads(data), sid)
+        payload = json.loads(data)
+        meta = payload.get("meta") or {}
+        sample = next(iter(payload.get("data") or []), {})
+        print("DIAG", sid, {k:meta.get(k) for k in ("sid","exchange","currency")}, {k:sample.get(k) for k in ("sid","adjustment","timeframe","volume","ts_ms")}, list(sample))
+        return normalize(payload, sid)
 
 
 def main():
@@ -72,7 +76,7 @@ def main():
         print(f"DataCedar HTTP {exc.code}", file=sys.stderr)
         return 1
     except (ValueError, KeyError, TypeError, URLError, TimeoutError) as exc:
-        print(f"Probe failed: {type(exc).__name__}", file=sys.stderr)
+        print(f"Probe failed: {exc}", file=sys.stderr)
         return 1
     print(json.dumps({"mic": "XHKG", "unit": "pieces", "rows": rows}, indent=2))
     return 0
