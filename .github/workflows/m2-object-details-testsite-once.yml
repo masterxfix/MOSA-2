@@ -17,21 +17,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
-      MOSA_TEST_SFTP_FILES: '["api/market.php","api/market_day_volume.php","assets/js/isin_quotes.js","assets/css/main.css","ai.html","home.html","index.html","marktdaten.html","api/read_model.php","api/current_read.php","api/observations_read.php","api/qualified_scope.php","api/market_core/selection.php","api/market_core/values.php","api/market_core/primitives.php","api/market_core/units.json"]'
+      MOSA_TEST_SFTP_FILES: '["assets/js/isin_quotes.js","assets/css/main.css","ai.html","home.html","index.html","marktdaten.html"]'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with: {ref: ee210c32d87ff9c328e149a47a605b5b005621b0, persist-credentials: false}
-      - uses: shivammathur/setup-php@bf6b4fbd49ca58e4608c9c89fba0b8d90bd2a39f
-        with: {php-version: '8.4', extensions: pdo_mysql, coverage: none, tools: none}
+        with: {ref: 874821fee6bf384b8e6716df94a9dcbeeaa77f73, persist-credentials: false}
       - name: Validate market package before upload
-        env: {PYTHONPATH: '.:tests'}
         run: |
           python3 scripts/deploy_sftp.py validate
           python3 -m unittest discover -s tests -p 'test_deploy*.py'
-          python3 -B -m unittest test_current_web test_market_current test_observation_read test_quote_selection test_market_view test_phase3c
-          php -l api/market.php
-          php -l api/market_day_volume.php
-          php tests/test_market_day_volume.php
+          python3 scripts/build_pages.py --check
           node tests/isin_automation_browser_check.cjs
           python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
       - name: Backup explicit web files
