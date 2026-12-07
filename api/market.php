@@ -38,7 +38,10 @@ try{
         $folder=dirname(__DIR__,2)."/private/mosa2-collector/periodic/state/market-evidence";
         require_once __DIR__."/market_listing_hints.php";
         $result["listing_hints"]=\Mosa2\ListingHints\lookup($pdo,$folder,$unreviewed);
-        $result["volumes"]=\Mosa2\DayVolume\registered($pdo,$folder,new DateTimeImmutable($now,new DateTimeZone("UTC")));
+        $time=new DateTimeImmutable($now,new DateTimeZone("UTC"));
+        $result["volumes"]=\Mosa2\DayVolume\registered($pdo,$folder,$time);
+        $result["venue_volumes"]=\Mosa2\DayVolume\reported($pdo,$folder,$time,array_column($result["registered"],"isin"));
+        foreach($result["volumes"] as $isin=>$volume)$result["venue_volumes"][$isin][$volume["mic"]]=$volume;
     }
     $pdo=null;echo json_encode($result,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
 }catch(Throwable $error){http_response_code(503);echo '{"status":"error","message":"Marktdaten sind gerade nicht verfügbar."}';}

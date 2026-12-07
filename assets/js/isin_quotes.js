@@ -308,7 +308,7 @@
         for(const asset of result.registered || []) {
           if(!asset || !valid(asset.isin) || typeof asset.name!=="string" || !asset.name.trim())continue;
           const instrument_type=({equity:"stock",etf:"etf",fund:"fund",other:"other"})[asset.asset_class] || "unknown";
-          registeredAssets.set(asset.isin,{isin:asset.isin,name:asset.name,instrument_type,quotes:[],isin_country:asset.isin_country,reference_venue:asset.reference_venue,listingHints:result.listing_hints?.[asset.isin],volume:result.volumes?.[asset.isin]});
+          registeredAssets.set(asset.isin,{isin:asset.isin,name:asset.name,instrument_type,quotes:[],isin_country:asset.isin_country,reference_venue:asset.reference_venue,listingHints:result.listing_hints?.[asset.isin],volume:result.volumes?.[asset.isin],venueVolumes:result.venue_volumes?.[asset.isin]});
         }
         storedQuotes.clear();
         for(const [isin,quote] of fresh)storedQuotes.set(isin,quote);
@@ -508,7 +508,7 @@
         }
         if(showVolume && key!=="empty"){
           const cell=document.createElement("td");
-          cell.dataset.label="Volumen · Frankfurt";
+          cell.dataset.label="Volumen je Handelsplatz";
           row.append(cell);
         }
         if(actions && key!=="empty"){
@@ -614,11 +614,16 @@
       }
       if(showVolume && key!=="empty"){
         const cell=row.cells[values.length+Number(showReference)];
-        const volume=storedStatus==="ok" ? registeredAssets.get(values[8])?.volume : null;
-        cell.textContent=volume ? volumeFormat.format(volume.pieces)+" Stk." : "—";
-        cell.title=volume ? "Frankfurt (XFRA) · kumulierte Stücke am "+volume.session_date+
-          " · letzter Handel "+date(volume.market_at)+" · erfasst "+date(volume.observed_at) :
-          "Kein bestätigtes Tagesvolumen für Frankfurt (XFRA)";
+        const asset=storedStatus==="ok" ? registeredAssets.get(values[8]) : null;
+        const reference=asset?.reference_venue?.mic;
+        const volumes=Object.values(asset?.venueVolumes || (asset?.volume ? {XFRA:asset.volume} : {}));
+        volumes.sort((a,b)=>Number(b.mic===reference)-Number(a.mic===reference)||a.mic.localeCompare(b.mic));
+        const labels=volumes.map(v=>v.mic+": "+volumeFormat.format(v.pieces)+" Stk."+ (v.coverage==="partial"?" (Teilm.)":""));
+        if(reference&&!volumes.some(v=>v.mic===reference))labels.unshift(reference+": —");
+        cell.textContent=labels.join("\n")||"—";
+        cell.title=volumes.map(v=>v.mic+" · "+v.session_date+" · "+
+          (v.coverage==="partial"?"Teilmengen aus archivierten Einzelabschlüssen":"Kumulierter Tagesstand")+
+          " · letzter Handel "+date(v.market_at)+" · erfasst "+date(v.observed_at)).join("\n");
       }
       if(row===next)next=next.nextElementSibling;
       else tbody.insertBefore(row,next);
@@ -666,10 +671,10 @@
         const frankfurt=assets.filter(asset=>asset.volume?.mic==="XFRA");
         const stocks=assets.filter(asset=>asset.instrument_type==="stock");
         const reviewed=stocks.filter(asset=>asset.reference_venue);
-        const covered=reviewed.filter(asset=>asset.volume?.mic===asset.reference_venue.mic);
+        const covered=reviewed.filter(asset=>asset.venueVolumes?.[asset.reference_venue.mic]);
         coverage.textContent="Frankfurt-Tagesvolumen (XFRA): "+frankfurt.length+" von "+assets.length+
           " Objekten · Referenzplatz belegt: "+reviewed.length+" von "+stocks.length+
-          " Aktien · Volumen am Referenzplatz verfügbar: "+covered.length+" von "+reviewed.length;
+          " Aktien · Stückdaten am Referenzplatz: "+covered.length+" von "+reviewed.length;
       }
     }
     const count=marketView?visibleIsins.size:entries.length;
