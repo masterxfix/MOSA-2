@@ -20,7 +20,7 @@ jobs:
       MOSA_TEST_SFTP_FILES: '["api/market.php","api/market_day_volume.php","assets/js/isin_quotes.js","assets/css/main.css","ai.html","home.html","index.html","marktdaten.html","api/read_model.php","api/current_read.php","api/observations_read.php","api/qualified_scope.php","api/market_core/selection.php","api/market_core/values.php","api/market_core/primitives.php","api/market_core/units.json"]'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with: {ref: 7dd665a038fe11fac4f2b71076342c44b382fcf6, persist-credentials: false}
+        with: {ref: ee210c32d87ff9c328e149a47a605b5b005621b0, persist-credentials: false}
       - uses: shivammathur/setup-php@bf6b4fbd49ca58e4608c9c89fba0b8d90bd2a39f
         with: {php-version: '8.4', extensions: pdo_mysql, coverage: none, tools: none}
       - name: Validate market package before upload
