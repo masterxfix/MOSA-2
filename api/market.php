@@ -42,6 +42,7 @@ try{
         $result["volumes"]=\Mosa2\DayVolume\registered($pdo,$folder,$time);
         $result["venue_volumes"]=\Mosa2\DayVolume\reported($pdo,$folder,$time,array_column($result["registered"],"isin"));
         foreach($result["volumes"] as $isin=>$volume)$result["venue_volumes"][$isin][$volume["mic"]]=$volume;
+        $result["daily_volumes"]=\Mosa2\DayVolume\totals($result["venue_volumes"],$time->setTimezone(new DateTimeZone("Europe/Berlin"))->format("Y-m-d"));
     }
     $pdo=null;echo json_encode($result,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
 }catch(Throwable $error){http_response_code(503);echo '{"status":"error","message":"Marktdaten sind gerade nicht verfügbar."}';}

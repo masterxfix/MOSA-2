@@ -40,4 +40,18 @@ $reports=[];
 checkVolume(count($reports)===1&&$reports['example-1']['pieces']===150);
 \Mosa2\DayVolume\includeExecution($reports,$execution(['MmtModificationIndicator'=>'CANC']+$trade));
 checkVolume($reports['example-1']===null);
+$base=['unit'=>'pieces','session_date'=>'2026-07-02','kind'=>'archived_trades_sum','coverage'=>'partial'];
+$total=\Mosa2\DayVolume\totals([
+    $isin=>[
+        'XOSL'=>['mic'=>'XOSL','pieces'=>150]+$base,
+        'XGAT'=>['mic'=>'XGAT','pieces'=>100]+$base,
+        'XFRA'=>['mic'=>'XFRA','pieces'=>0,'kind'=>'cumulative_session_snapshot']+$base,
+        'XETR'=>['mic'=>'XETR','pieces'=>500,'session_date'=>'2026-07-01']+$base,
+    ],
+    'zero'=>['XFRA'=>['mic'=>'XFRA','pieces'=>0]+$base],
+    'missing'=>[],
+],'2026-07-02');
+checkVolume($total[$isin]['pieces']===250&&$total[$isin]['partial']
+    &&array_keys($total[$isin]['venue_basis'])===['XFRA','XGAT','XOSL']);
+checkVolume($total['zero']['pieces']===0&&!isset($total['missing']));
 echo "PASS day, zero, cumulative snapshot, identity and missing quantity\n";
