@@ -72,3 +72,18 @@ foreach ([0=>'low',79=>'low',80=>'normal',120=>'normal',121=>'high'] as $qty=>$l
 }
 checkVolume($intervals(true,['2026-12-07 07:04:00'=>100,'2026-12-07 07:15:00'=>125],[],125,true)===[32=>100,33=>25]);
 echo "PASS reference mean, thresholds and opening snapshot for rating\n";
+
+$pressure='Mosa2\DayVolume\pressureLevel';
+foreach ([20=>'sell_strong',40=>'sell',50=>'balanced',60=>'buy',80=>'buy_strong'] as $buy=>$expected) {
+    checkVolume($pressure(['buy'=>$buy,'sell'=>100-$buy,'count'=>5],200)['level']===$expected);
+}
+checkVolume($pressure(['buy'=>100,'sell'=>0,'count'=>4],100)===null);
+checkVolume($pressure(['buy'=>100,'sell'=>0,'count'=>10],201)===null);
+$top=['updateDateAndTime'=>'2026-12-08T08:07:01.123456789Z','price'=>5,'quantity'=>2];
+$book=['instrumentIdentificationCode'=>$isin,'venue'=>'XGAT','priceNotation'=>'MONE','priceCurrency'=>'EUR',
+    'side'=>['BUYI'=>[$top],'SELL'=>[['price'=>6]+$top]]];
+checkVolume(\Mosa2\DayVolume\bookObservation($book,$isin,'XGAT')['bid']===5.0);
+checkVolume(\Mosa2\DayVolume\bookObservation($book,$isin,'XETR')===null);
+$book['side']['SELL'][0]['updateDateAndTime']='2026-12-08T08:07:02Z';
+checkVolume(\Mosa2\DayVolume\bookObservation($book,$isin,'XGAT')===null);
+echo "PASS five pressure bands, coverage, venue and book time\n";
