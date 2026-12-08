@@ -160,6 +160,7 @@
   const dbRegistry=marketView?.dataset.marketRegistry!==undefined;
   const confirmDialog=root.querySelector("[data-isin-db-confirm]");
   const countdownLabel=root.querySelector("[data-isin-next-check]");
+  const observationCount=root.querySelector("[data-observation-count]");
   let pendingDelete=null;
   const READ_INTERVAL=30000;
   const STORED_URL=marketView?"api/market.php?view=registered":"api/market.php?view=best";
@@ -1001,7 +1002,12 @@
     if(scope.signal.aborted)return;
     const ownIsins=new Set(entries.map(entry=>entry.isin));
     const visibleIsins=new Set([...ownIsins,...registeredAssets.keys(),...storedQuotes.keys()]);
-    const number=root.querySelector("[data-isin-count]");if(number) number.firstChild.textContent=String(marketView?visibleIsins.size:entries.length).padStart(2,"0");
+    const count=marketView?visibleIsins.size:entries.length;
+    const number=root.querySelector("[data-isin-count]");if(number) number.firstChild.textContent=String(count).padStart(2,"0");
+    if(observationCount){
+      const label=count || storedStatus==="ok" ? String(count) : storedStatus==="loading" ? "…" : "—";
+      if(observationCount.textContent!==label)observationCount.textContent=label;
+    }
     for (const tbody of root.querySelectorAll("[data-isin-table]")) {
       const rows=[];
       const displayed=[...entries.map(entry=>{
@@ -1026,7 +1032,6 @@
       if(!rows.length)rows.push(["empty",null,["Noch keine ISIN eingegeben."]]);
       reconcileRows(tbody,rows,fullNames);
     }
-    const count=marketView?visibleIsins.size:entries.length;
     const summary=count+" ISIN"+(count===1?"":"s")+
       (storedStatus==="loading"?" · Gespeicherte Kurse werden geladen":storedStatus==="error"
         ?" · Gespeicherte Kurse derzeit nicht verfügbar":" · Abgefragte und gespeicherte Kurse");
