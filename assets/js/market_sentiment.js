@@ -11,12 +11,16 @@
     const value = panel.querySelector("[data-sentiment-value]");
     const status = panel.querySelector("[data-sentiment-time]");
     const meter = panel.querySelector("[data-sentiment-meter]");
+    const bands = meter.querySelectorAll("[data-sentiment-band]");
     const marker = meter.querySelector("i");
     const controller = new AbortController();
     let pending = false;
     let last = null;
 
     function display(readFailed) {
+      for (const band of bands) {
+        band.toggleAttribute("data-active", band.dataset.sentimentBand === last?.rating);
+      }
       if (!last) {
         marker.hidden = true;
         meter.removeAttribute("role");

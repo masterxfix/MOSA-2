@@ -8,13 +8,13 @@
   <meta name="color-scheme" content="dark">
   <script src="assets/js/display_mode.js?v=2"></script>
   <title>MOSA 2 · Marktdaten</title>
-  <link rel="stylesheet" href="assets/css/main.css?v=doku-1">
+  <link rel="stylesheet" href="assets/css/main.css?v=sentiment-bands-1">
   <script src="assets/js/codex_status.js?v=20261110" defer></script>
   <script src="assets/js/nova_status.js?v=nova-status-1" defer></script>
   <script src="assets/js/reader_status.js?v=reader-status-2" defer></script>
   <script src="assets/js/nova_chat.js?v=m2-chat-1" defer></script>
   <script src="assets/js/market.js?v=page-shell-1" defer></script>
-  <script src="assets/js/market_sentiment.js?v=1" defer></script>
+  <script src="assets/js/market_sentiment.js?v=2" defer></script>
   <script src="assets/js/isin_quotes.js?v=market-venue-2" defer></script>
   <script src="assets/js/navigation.js?v=market-sentiment-1" defer></script>
 </head>
@@ -89,7 +89,11 @@
             <strong data-sentiment-value>—</strong>
           </div>
           <div class="sentiment-meter" data-sentiment-meter aria-label="Fear &amp; Greed Index" aria-valuemin="0" aria-valuemax="100">
-            <span title="Extreme Fear · 0 bis unter 25"></span><span title="Fear · 25 bis unter 45"></span><span title="Neutral · 45 bis unter 56"></span><span title="Greed · 56 bis unter 76"></span><span title="Extreme Greed · 76 bis 100"></span>
+            <span data-sentiment-band="Extreme Fear" title="Extreme Fear · 0 bis unter 25"></span>
+            <span data-sentiment-band="Fear" title="Fear · 25 bis unter 45"></span>
+            <span data-sentiment-band="Neutral" title="Neutral · 45 bis unter 56"></span>
+            <span data-sentiment-band="Greed" title="Greed · 56 bis unter 76"></span>
+            <span data-sentiment-band="Extreme Greed" title="Extreme Greed · 76 bis 100"></span>
             <i aria-hidden="true" hidden></i>
           </div>
           <div class="sentiment-scale" aria-hidden="true"><span>0 · Extreme Fear</span><span>50 · Neutral</span><span>Extreme Greed · 100</span></div>
