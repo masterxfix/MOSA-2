@@ -392,9 +392,18 @@
   const sortCollator = new Intl.Collator("de-DE", {numeric:true, sensitivity:"base"});
   let sortColumn = null;
   let sortDirection = 1;
-  // Twemoji graphics © Twitter, Inc. and contributors. https://github.com/twitter/twemoji
-  // CC BY 4.0, https://creativecommons.org/licenses/by/4.0/ . Original SVG artwork.
-  const trendIcons = {Bullisch: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzNiAzNiI+PHBhdGggZmlsbD0iI0MxNjk0RiIgZD0iTTMzLjkxMiAxNC4zN0MzMy41ODggMTIuNjAyIDMxLjk3NiAxMSAzMCAxMUg5Yy0xIDAtNS4zMjUuMDM1LTYgMkwuNjkxIDE5LjMwNUMuMDE2IDIxLjI3IDEgMjQuMDg3IDMuMDI3IDI0LjA4N2MxLjE1IDAgMi41OTYtLjAyOCAzLjk5OC0uMDUyQzEwLjAxNiAyOC4wNDYgMTIuODk4IDM2IDE0IDM2Yy44NDkgMCAxLjU3Mi0zLjQxNCAxLjg2Mi02aDExLjI1Yy4yMzQgMi41MjguODQzIDYgMS44ODggNiAuOTU0IDAgMi45NzctNC4zMDEgNC4xMzYtMTAuOTE3LjQzMS0xLjkwMS43MjYtNC40MTguODI0LTcuNjQ3LjAyNC4xNzIuMDQuMzU2LjA0LjU2NHY5YzAgLjU1My40NDcgMSAxIDFzMS0uNDQ3IDEtMXYtOWMwLTEuODA3LS43NDktMy4wNTMtMi4wODgtMy42M3oiLz48cGF0aCBmaWxsPSIjQ0NENkREIiBkPSJNMTAgMTJjLTIgMi00Ljc5MS0xLTctMS0yLjIwOSAwLTMtLjQzNC0zLS45NjkgMC0uNTM1IDEuNzkxLS45NjkgNC0uOTY5UzEyIDEwIDEwIDEyeiIvPjxjaXJjbGUgZmlsbD0iIzI5MkYzMyIgY3g9IjYiIGN5PSIxNiIgcj0iMSIvPjwvc3ZnPg==', Bärisch: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzNiAzNiI+PGNpcmNsZSBmaWxsPSIjQzE2OTRGIiBjeD0iNyIgY3k9IjYiIHI9IjYiLz48Y2lyY2xlIGZpbGw9IiNDMTY5NEYiIGN4PSIyOSIgY3k9IjYiIHI9IjYiLz48Y2lyY2xlIGZpbGw9IiNFNkFBQUEiIGN4PSI3IiBjeT0iNiIgcj0iNCIvPjxjaXJjbGUgZmlsbD0iI0U2QUFBQSIgY3g9IjI5IiBjeT0iNiIgcj0iNCIvPjxwYXRoIGZpbGw9IiNDMTY5NEYiIGQ9Ik0zNSAyMlMzMy42OTIgMCAxOCAwIDEgMjIgMSAyMmMwIDUuODcyIDQuNDk5IDEwLjMyMyAxMi4yMTYgMTEuNjFDMTQuMzExIDM1LjA2IDE2LjA0NCAzNiAxOCAzNnMzLjY4OC0uOTQgNC43ODQtMi4zOUMzMC41MDEgMzIuMzIzIDM1IDI3Ljg3MiAzNSAyMnoiLz48Y2lyY2xlIGZpbGw9IiNERDJFNDQiIGN4PSIxOCIgY3k9IjMwIiByPSI0Ii8+PHBhdGggZmlsbD0iI0Q5OUU4MiIgZD0iTTE4IDIwUzcgMjMuNjg3IDcgMjdzMi42ODcgNiA2IDZjMi4wODggMCAzLjkyNS0xLjA2NyA1LTIuNjg1QzE5LjA3NCAzMS45MzMgMjAuOTEyIDMzIDIzIDMzYzMuMzEzIDAgNi0yLjY4NyA2LTZzLTExLTctMTEtN3oiLz48cGF0aCBmaWxsPSIjMjcyQjJCIiBkPSJNMTEgMTdzMC0yIDItMiAyIDIgMiAydjJzMCAyLTIgMi0yLTItMi0ydi0yem0xMCAwczAtMiAyLTIgMiAyIDIgMnYyczAgMi0yIDItMi0yLTItMnYtMnptLTcuODc1IDhjLTEuNjI0IDEgMy4yNSA0IDQuODc1IDRzNi40OTktMyA0Ljg3NC00LTguMTI0LTEtOS43NDkgMHoiLz48L3N2Zz4='};
+  // Original M2 side profiles, drawn on the same baseline for the trend column.
+  function silhouette(color, outline) {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 40"><path fill="' +
+      color + '" d="' + outline + '"/></svg>';
+    return "data:image/svg+xml," + encodeURIComponent(svg);
+  }
+  const trendIcons = {
+    Bullisch: silhouette("#80c3ac",
+      "M3 25Q6 24 6 18Q6 12 13 12L25 11Q29 10 34 6Q39 2 44 6L50 12L54 13Q60 12 62 6Q63 14 56 17L59 21L58 24L52 25L47 21Q46 25 41 26L45 31L49 34L49 36L44 36L36 29L33 24Q28 26 21 24L19 28L22 34L22 36L18 36L14 29L15 25L11 28L8 36L3 36L6 25L8 20L9 15Q7 16 8 20Q8 26 3 28Z"),
+    Bärisch: silhouette("#d49c91",
+      "M2 23L6 19L8 14Q8 10 11 10L14 11Q19 8 23 5Q28 2 35 6Q39 8 45 8Q53 8 57 13Q60 16 60 22L62 30L61 36L53 36Q52 34 56 32L49 26L46 23L47 31L44 36L37 36Q36 34 40 32L40 25Q32 26 28 21L26 30L23 36L15 36Q14 34 19 32L19 26L18 22Q14 22 11 25L6 27L3 26Z")
+  };
   function courseTrend(quote) {
     const points = quote?.history;
     if (!Array.isArray(points) || points.length < 2) return null;
@@ -411,7 +420,7 @@
     if (trendIcons[label]) {
       const icon = document.createElement("img");
       icon.src = trendIcons[label];
-      icon.width = 26;
+      icon.width = 38;
       icon.height = 26;
       icon.alt = label;
       cell.replaceChildren(icon);
