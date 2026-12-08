@@ -651,3 +651,24 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 
 .volume-market-name { display:inline-flex; align-items:center; gap:.35rem; }
 .volume-market-name :is(img,canvas) { width:16px; height:16px; object-fit:contain; }
+
+.market-focus { min-width:0; align-self:center; font-variant-numeric:tabular-nums; }
+.market-focus .eyebrow { margin-bottom:.55rem; }
+.market-focus h1 { font-size:clamp(1.7rem,3vw,3rem); line-height:1.08; letter-spacing:-.04em; margin:0 0 1.05rem; overflow-wrap:anywhere; }
+.focus-bar,.focus-legend,.focus-stats,.focus-axis { display:flex; }
+.focus-bar { height:6px; background:var(--line); gap:2px; margin:.8rem 0; overflow:hidden; }
+.focus-legend,.focus-stats { gap:.7rem 2rem; flex-wrap:wrap; }
+.focus-legend span { display:inline-flex; align-items:center; gap:.3rem; font-size:.86rem; }
+.focus-legend i { width:.5rem; height:.5rem; border-radius:50%; }
+.focus-high { background:#ffad4d; }
+.focus-normal { background:var(--accent); }
+.focus-low { background:#989fa5; }
+.focus-unknown { background:var(--line); }
+.focus-note,.focus-axis,.focus-metric small { color:var(--muted); font-size:.75rem; }
+.focus-note { margin:.75rem 0 0; }
+.focus-metric small,.focus-metric strong { display:block; }
+.focus-metric strong { font-size:clamp(.95rem,1.4vw,1.3rem); font-weight:550; }
+.market-focus svg { display:block; width:100%; height:64px; margin-top:.75rem; color:var(--accent); border-bottom:1px solid var(--line); }
+.market-focus svg path { stroke:currentColor; stroke-width:1.6; fill:none; }
+.market-focus svg .focus-area { fill:currentColor; opacity:.11; stroke:none; }
+.focus-axis { justify-content:space-between; margin-top:.2rem; }

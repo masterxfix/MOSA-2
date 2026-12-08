@@ -8,13 +8,13 @@
   <meta name="color-scheme" content="dark">
   <script src="assets/js/display_mode.js?v=2"></script>
   <title>MOSA 2 · Marktdaten &amp; Messungen</title>
-  <link rel="stylesheet" href="assets/css/main.css?v=venue-icons-2">
+  <link rel="stylesheet" href="assets/css/main.css?v=market-focus-1">
   <script src="assets/js/codex_status.js?v=20261110" defer></script>
   <script src="assets/js/nova_status.js?v=nova-status-1" defer></script>
   <script src="assets/js/reader_status.js?v=reader-status-2" defer></script>
   <script src="assets/js/nova_chat.js?v=m2-chat-1" defer></script>
   <script src="assets/js/market.js?v=page-shell-1" defer></script>
-  <script src="assets/js/isin_quotes.js?v=detail-motion-1" defer></script>
+  <script src="assets/js/isin_quotes.js?v=market-focus-1" defer></script>
   <script src="assets/js/navigation.js?v=navigation-fragments-3" defer></script>
 </head>
 <body data-isin-stored-quotes class="market-page" data-site-shell>
@@ -71,9 +71,11 @@
   </header>
   <main id="inhalt" class="wrap">
     <section class="hero home-hero market-hero" aria-labelledby="markt-titel">
-      <div class="hero-copy">
-        <p class="eyebrow">Der gespeicherte Marktstand · MOSA 2</p>
-        <h1 id="markt-titel">Marktdaten.<br><em>Mit Herkunft.</em></h1>
+      <div class="market-focus" data-market-focus>
+        <p class="eyebrow" data-focus-caption>Handelsvolumen · Übersicht</p>
+        <h1 id="markt-titel">Volumen im Vergleich</h1>
+        <div data-focus-body></div>
+        <p class="focus-note" data-focus-note>Öffne eine Wertpapierzeile für den Kursverlauf.</p>
       </div>
       <aside class="hero-aside" aria-label="Im Blick">
         <p class="eyebrow">Im Blick</p>
