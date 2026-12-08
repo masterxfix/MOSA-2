@@ -20,6 +20,10 @@ foreach (indicatorDefinitions() as $key=>$name) $payload['indicators'][$key] = [
 $fetch = static fn()=>['ok'=>true,'payload'=>$payload];
 try {
     expect(snapshot($file,$now->getTimestamp())['status'] === 'unavailable');
+    $legacy = \Mosa2\FearGreed\emptyStore();
+    $legacy['last_attempt_at'] = $now->format('c');
+    $legacy['last_error_code'] = 'source_unreachable';
+    expect(\Mosa2\FearGreed\writeStore($dir,$legacy));
     expect(collect($dir,$fetch,$now)['outcome'] === 'stored');
     expect(collect($dir,static function(){ throw new LogicException(); },$now->modify('+59 minutes'))['outcome'] === 'skipped_fresh');
     $point = snapshot($file,$now->getTimestamp());

@@ -129,6 +129,10 @@ function emptyStore():array
 
 function validateStore(mixed $store):bool
 {
+    if (is_array($store) && array_key_exists('transport_version', $store)) {
+        if ($store['transport_version'] !== 1) return false;
+        unset($store['transport_version']);
+    }
     if(!is_array($store)||array_keys($store)!==['contract_version','last_attempt_at','last_success_at','last_error_code','current','history']||$store['contract_version']!==STORE_VERSION)return false;
     foreach(['last_attempt_at','last_success_at']as$key)if($store[$key]!==null&&!validateIsoTime($store[$key]))return false;
     if($store['last_error_code']!==null&&!in_array($store['last_error_code'],['transport_unavailable','source_unreachable','source_http_error','response_too_large','response_invalid','store_write_failed'],true))return false;
@@ -170,7 +174,7 @@ function transport():array
 {
     if(!function_exists('curl_init'))return streamTransport();
     $body='';$tooLarge=false;$handle=curl_init(SOURCE_URL);
-    $options=[CURLOPT_RETURNTRANSFER=>false,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_CONNECTTIMEOUT=>2,CURLOPT_TIMEOUT=>5,CURLOPT_ENCODING=>'',CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,CURLOPT_HTTPHEADER=>['Accept: application/json','User-Agent: M2-Market-Sentiment/1.0'],CURLOPT_WRITEFUNCTION=>static function($unused,string$chunk)use(&$body,&$tooLarge):int{$length=strlen($chunk);if(strlen($body)+$length>MAX_RESPONSE_BYTES){$tooLarge=true;return 0;}$body.=$chunk;return$length;}];
+    $options=[CURLOPT_RETURNTRANSFER=>false,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_CONNECTTIMEOUT=>5,CURLOPT_TIMEOUT=>15,CURLOPT_ENCODING=>'',CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,CURLOPT_HTTPHEADER=>['Accept: application/json','User-Agent: M2-Market-Sentiment/1.0'],CURLOPT_WRITEFUNCTION=>static function($unused,string$chunk)use(&$body,&$tooLarge):int{$length=strlen($chunk);if(strlen($body)+$length>MAX_RESPONSE_BYTES){$tooLarge=true;return 0;}$body.=$chunk;return$length;}];
     if(defined('CURLOPT_PROTOCOLS'))$options[CURLOPT_PROTOCOLS]=CURLPROTO_HTTPS;
     curl_setopt_array($handle,$options);$executed=curl_exec($handle);$status=(int)curl_getinfo($handle,CURLINFO_HTTP_CODE);$contentType=(string)curl_getinfo($handle,CURLINFO_CONTENT_TYPE);$errno=curl_errno($handle);curl_close($handle);
     if($tooLarge)return['ok'=>false,'payload'=>null,'error_code'=>'response_too_large'];
@@ -184,7 +188,7 @@ function transport():array
 function streamTransport():array
 {
     if(!filter_var(ini_get('allow_url_fopen'),FILTER_VALIDATE_BOOL)||!in_array('https',stream_get_wrappers(),true))return['ok'=>false,'payload'=>null,'error_code'=>'transport_unavailable'];
-    $context=stream_context_create(['http'=>['method'=>'GET','header'=>"Accept: application/json\r\nUser-Agent: M2-Market-Sentiment/1.0\r\nConnection: close\r\n",'timeout'=>5,'follow_location'=>0,'max_redirects'=>0,'ignore_errors'=>true,'protocol_version'=>1.1],'ssl'=>['verify_peer'=>true,'verify_peer_name'=>true]]);
+    $context=stream_context_create(['http'=>['method'=>'GET','header'=>"Accept: application/json\r\nUser-Agent: M2-Market-Sentiment/1.0\r\nConnection: close\r\n",'timeout'=>15,'follow_location'=>0,'max_redirects'=>0,'ignore_errors'=>true,'protocol_version'=>1.1],'ssl'=>['verify_peer'=>true,'verify_peer_name'=>true]]);
     $stream=@fopen(SOURCE_URL,'rb',false,$context);if($stream===false)return['ok'=>false,'payload'=>null,'error_code'=>'source_unreachable'];
     $body=stream_get_contents($stream,MAX_RESPONSE_BYTES+1);$metadata=stream_get_meta_data($stream);fclose($stream);
     if(!is_string($body))return['ok'=>false,'payload'=>null,'error_code'=>'source_unreachable'];
@@ -206,9 +210,14 @@ function collect(string $root,?callable $transport=null,?DateTimeImmutable $now=
     $lock=@fopen($lockPath,'c');if(!is_resource($lock)||!flock($lock,LOCK_EX|LOCK_NB)){if(is_resource($lock))fclose($lock);return array_replace($base,['outcome'=>'skipped_locked','safe'=>true,'ok'=>true,'exit_code'=>0]);}
     try{
         $store=readStore($root);if(!validateStore($store))return array_replace($base,['error_code'=>'store_write_failed']);
-        if($store['last_attempt_at']!==null){$last=new DateTimeImmutable($store['last_attempt_at']);$age=$now->getTimestamp()-$last->getTimestamp();if($age<FETCH_INTERVAL_SECONDS)return array_replace($base,['ok'=>true,'safe'=>true,'exit_code'=>0,'outcome'=>'skipped_fresh','error_code'=>null]);}
+        // The first release failed before making an HTTP request. Preserve its diagnostic
+        // until the corrected transport has recorded its first real attempt.
+        $neverRequested = !isset($store['transport_version']) && $store['current'] === null
+            && $store['last_error_code'] === 'source_unreachable';
+        if(!$neverRequested && $store['last_attempt_at']!==null){$last=new DateTimeImmutable($store['last_attempt_at']);$age=$now->getTimestamp()-$last->getTimestamp();if($age<FETCH_INTERVAL_SECONDS)return array_replace($base,['ok'=>true,'safe'=>true,'exit_code'=>0,'outcome'=>'skipped_fresh','error_code'=>null]);}
         $base['external_fetch_executed']=true;$base['external_request_count']=1;
-        try{$response=($transport??'transport')();}catch(Throwable){$response=['ok'=>false,'payload'=>null,'error_code'=>'source_unreachable'];}
+        try{$response=$transport === null ? transport() : $transport();}catch(Throwable){$response=['ok'=>false,'payload'=>null,'error_code'=>'source_unreachable'];}
+        $store['transport_version']=1;
         $store['last_attempt_at']=$now->format(DateTimeInterface::ATOM);
         if(($response['ok']??false)===true){
             $parsed=parse($response['payload']??null,$now);
