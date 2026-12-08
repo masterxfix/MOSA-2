@@ -89,7 +89,7 @@ class ObservationReadTests(unittest.TestCase):
         api=(ROOT/"api/market.php").read_text()
         source=(ROOT/"api/observations_read.php").read_text()
         self.assertIn("dirname(__DIR__,2).'/mosa2-market-read-private/access.php'",api)
-        self.assertIn("['current','observations','best','registered','detail']",api)
+        self.assertIn("['current','observations','best','registered','detail','volume_rating']",api)
         self.assertIn("DayVolume\\detail($pdo,$folder",api)
         self.assertNotIn('["daily_volumes"]',api)
         self.assertNotIn("$_GET",source)
