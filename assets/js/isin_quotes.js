@@ -541,8 +541,10 @@
     if(!isin)for(const code of registeredAssets.keys()){
       counts[ratings.get(code)?.rating?.level??"unknown"]++;
     }
-    const name=registeredAssets.get(isin)?.name||quote?.name||isin;
-    const signature=JSON.stringify([isin,name,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,rating,counts]);
+    const asset=registeredAssets.get(isin);
+    const name=asset?.name||quote?.name||isin;
+    const logos=asset?logoUrls(isin,typeLabel(asset),logoClientId):[];
+    const signature=JSON.stringify([isin,name,logos,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,rating,counts]);
     if(signature===focusSignature)return;
     focusSignature=signature;
     const node=(tag,cls,text)=>{
@@ -553,7 +555,13 @@
     };
     const body=focus.querySelector("[data-focus-body]");
     const note=focus.querySelector("[data-focus-note]");
-    focus.querySelector("h1").textContent=isin?name:"Volumen im Vergleich";
+    const heading=focus.querySelector("h1");
+    if(isin){
+      paintInstrument(heading,name,logos);
+    }else{
+      delete heading.dataset.instrumentLogo;
+      heading.textContent="Volumen im Vergleich";
+    }
     focus.querySelector("[data-focus-caption]").textContent=isin?"Kursverlauf · "+isin:"Handelsvolumen · Übersicht";
     body.replaceChildren();
     if(!isin){
