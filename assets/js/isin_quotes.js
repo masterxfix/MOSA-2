@@ -386,7 +386,7 @@
     if(core.length<5 || core===entry.isin)return full;
     return core+variant;
   }
-  const headings=["Wertpapier","Typ","Kurs","Währung / Einheit","Quelle / Handelsplatz","Marktzeit","Kursverlauf","Datenalter","ISIN","Status"];
+  const headings=["Wertpapier","Typ","Kurs",marketView?"Geld / Brief":"Währung / Einheit","Quelle / Handelsplatz","Marktzeit","Kursverlauf","Datenalter","ISIN","Status"];
   const sortButtons = [...root.querySelectorAll("[data-isin-sort]")];
   const sortCollator = new Intl.Collator("de-DE", {numeric:true, sensitivity:"base"});
   let sortColumn = null;
@@ -452,13 +452,13 @@
     const sides = [];
     if (hasBid) sides.push("Geld " + bid);
     if (hasAsk) sides.push("Brief " + ask);
-    const firstLine = fallback.split(" · ")[0] + " · " + sides.join(" / ");
+    const firstLine = (unit === "€" ? "" : fallback.split(" · ")[0] + " · ") + sides.join(" / ");
     if (!hasBid || !hasAsk || Number(quote.ask) < Number(quote.bid)) return firstLine;
     const spread = Number(quote.ask) - Number(quote.bid);
     const mid = (Number(quote.ask) + Number(quote.bid)) / 2;
     const percent = spread / mid * 100;
     const relative = percent > 0 && percent < 0.005 ? "< 0,01" : spreadPercentFormat.format(percent);
-    return firstLine + "\nSpread " + priceFormat.format(spread) + " " + unit + " · " + relative + " %";
+    return firstLine + "\nSpread " + priceFormat.format(spread) + (unit === "€" ? "" : " " + unit) + " · " + relative + " %";
   }
   function paintPrice(cell, value, direction) {
     if (cell.dataset.priceLabel === value) return;
@@ -1038,12 +1038,14 @@
   }
   function quoteRow(key,entry,quote) {
     const stale=old(quote);
+    const unit=displayUnit(quote.unit||quote.currency);
+    const denomination=quote.unit && quote.unit!==quote.currency ? displayUnit(quote.currency)+" / "+unit : unit;
     let status=quote.provider==="stored"?"Gespeichert":quote.unchanged?"Unverändert":"Kurs abgerufen";
     if(marketView && quote.provider!=="stored" && storedStatus!=="loading")
       status+=storedStatus==="ok"?" · Kein neuer gespeicherter Kurs":" · Hintergrundabruf fehlgeschlagen";
     return [key,stale?"stale":"stored",[
-      shortName(entry),typeLabel(entry),fmtPrice(quote.price)+" "+displayUnit(quote.unit||quote.currency),
-      (quote.unit && quote.unit!==quote.currency?displayUnit(quote.currency)+" / "+displayUnit(quote.unit):displayUnit(quote.currency))+" · "+quote.quote_type,
+      shortName(entry),typeLabel(entry),fmtPrice(quote.price)+" "+unit,
+      marketView && denomination==="€" ? quote.quote_type : denomination+" · "+quote.quote_type,
       quote.source,date(quote.market_at),date(quote.captured_at),age(quote),entry.isin,(stale?"Veraltet · ":"")+status
     ]];
   }
