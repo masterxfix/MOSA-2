@@ -5,28 +5,35 @@ use PDO;
 use function Mosa2\Phase2\check;
 use function Mosa2\Fundamentals\{insert,query,digest};
 
-function exchangeRates(PDO $db,PDO $reader,array $feed): int {
-    $url='https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml';
-    $raw=$feed['xml'];$archive=$feed['archive'];$hash=hash('sha256',$raw);
-    check(strlen($raw)<=65536 && !str_contains(strtoupper($raw),'<!DOCTYPE') && $archive['durable']===true && $archive['sha256']===$hash && $archive['bytes']===strlen($raw),'fx_evidence');
+function parseExchangeRates(string $raw,string $today): array {
+    check(strlen($raw)<=65536 && !str_contains(strtoupper($raw),'<!DOCTYPE'),'fx_xml_input');
     $xml=simplexml_load_string($raw,\SimpleXMLElement::class,LIBXML_NONET);
     check($xml!==false,'fx_xml');
     $xml->registerXPathNamespace('gesmes','http://www.gesmes.org/xml/2002-08-01');
     $xml->registerXPathNamespace('e','http://www.ecb.int/vocabulary/2002-08-01/eurofxref');
     $sets=$xml->xpath('/gesmes:Envelope/e:Cube/e:Cube[@time]');
     check(count($sets)===1,'fx_set');
-    $day=(string)$sets[0]['time'];
+    $day=(string)$sets[0]->attributes()['time'];
     $date=\DateTimeImmutable::createFromFormat('!Y-m-d',$day,new \DateTimeZone('UTC'));
-    $now=gmdate('Y-m-d H:i:s');
-    check($date && $date->format('Y-m-d')===$day && $day<=substr($now,0,10),'fx_date');
-    $stamp=$day.' 16:00:00'; // Post-publication cutoff; never use the rate for earlier trades.
+    check($date && $date->format('Y-m-d')===$day && $day<=$today,'fx_date');
     $rates=[];
     foreach($sets[0]->children('http://www.ecb.int/vocabulary/2002-08-01/eurofxref') as $node){
-        $ccy=(string)$node['currency'];$rate=(string)$node['rate'];
+        $attributes=$node->attributes();
+        $ccy=(string)$attributes['currency'];$rate=(string)$attributes['rate'];
         check(preg_match('/^[A-Z]{3}$/D',$ccy) && $ccy!=='EUR' && !isset($rates[$ccy]) && preg_match('/^\d{1,8}(\.\d{1,10})?$/D',$rate) && (float)$rate>0,'fx_value');
         $rates[$ccy]=$rate;
     }
     check(count($rates)>0 && count($rates)<=64,'fx_bound');
+    return [$day,$rates];
+}
+
+function exchangeRates(PDO $db,PDO $reader,array $feed): int {
+    $url='https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml';
+    $raw=$feed['xml'];$archive=$feed['archive'];$hash=hash('sha256',$raw);
+    check($archive['durable']===true && $archive['sha256']===$hash && $archive['bytes']===strlen($raw),'fx_evidence');
+    $now=gmdate('Y-m-d H:i:s');
+    [$day,$rates]=parseExchangeRates($raw,substr($now,0,10));
+    $stamp=$day.' 16:00:00'; // Post-publication cutoff; never use the rate for earlier trades.
     $db->beginTransaction();
     try{
         $src=query($db,'SELECT id FROM m2_sources WHERE source_key=?',['ecb_euro_reference']);
