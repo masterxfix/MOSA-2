@@ -564,6 +564,9 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 .isin-form { width: 100%; max-width: 500px; min-width: 0; }
 .isin-form-row { display: flex; gap: 10px; }
 .isin-form-row input { min-width: 0; flex: 1; padding: 12px 14px; font: inherit; font-size: .88rem; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 2px; }
+.market-page .isin-form-row { justify-content: flex-end; }
+.market-page .isin-form-row input { flex: 0 1 13.36rem; }
+.market-page .isin-form-row :is(input, button) { height: 2.62rem; padding-block: 0; }
 .isin-form-row input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .isin-form-row button { padding: 12px 20px; color: var(--bg); background: var(--accent); border: 1px solid var(--accent); border-radius: 2px; font-weight: 600; cursor: pointer; }
 .isin-form-row button:disabled { opacity: .6; cursor: wait; }
