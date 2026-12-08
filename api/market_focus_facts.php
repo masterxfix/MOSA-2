@@ -31,14 +31,16 @@ function facts(PDO $db,string $assetId): array {
             'market_at'=>$r['market_at'].'Z','currency'=>$currency,'source'=>'EZB','url'=>$r['base_url']];
     }
     $position=$db->prepare("SELECT metadata_json, occurred_at FROM m2_events
-        WHERE entity_id=? AND event_type='position_average_purchase' AND occurred_at<=UTC_TIMESTAMP(6)
+        WHERE entity_id=? AND event_type=? AND occurred_at<=UTC_TIMESTAMP(6)
         ORDER BY occurred_at DESC,id DESC LIMIT 1");
-    $position->execute([$assetId]);
-    if ($row=$position->fetch(PDO::FETCH_ASSOC)) {
-        $snapshot=json_decode($row['metadata_json'],true,16,JSON_THROW_ON_ERROR);
-        if (isset($snapshot['value'],$snapshot['currency'])) {
-            $facts['position_average_purchase']=['value'=>$snapshot['value'],'currency'=>$snapshot['currency'],
-                'date'=>substr($row['occurred_at'],0,10),'source'=>'Eigene Position'];
+    foreach (['position_average_purchase','position_total_invested'] as $type) {
+        $position->execute([$assetId,$type]);
+        if ($row=$position->fetch(PDO::FETCH_ASSOC)) {
+            $snapshot=json_decode($row['metadata_json'],true,16,JSON_THROW_ON_ERROR);
+            if (isset($snapshot['value'],$snapshot['currency'])) {
+                $facts[$type]=['value'=>$snapshot['value'],'currency'=>$snapshot['currency'],
+                    'date'=>substr($row['occurred_at'],0,10),'source'=>'Eigene Position'];
+            }
         }
     }
     return $facts;
