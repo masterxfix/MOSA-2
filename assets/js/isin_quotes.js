@@ -579,8 +579,12 @@
       const data=await response.json();
       if(data.status!=="ok"||data.isin!==isin)throw Error("MARKET_DETAIL");
       if(openDetail!==detail)return;
-      const names={XFRA:"Frankfurt",XOSL:"Oslo",XPAR:"Paris",XAMS:"Amsterdam",XBRU:"Brüssel",
-        XMIL:"Mailand",XGAT:"Tradegate",TGAT:"Tradegate",XETR:"Xetra",XETA:"Xetra",XHKG:"Hongkong"};
+      const venues={
+        XFRA:["Frankfurt","frankfurt.ico"], XOSL:["Oslo","euronext.ico"], XPAR:["Paris","euronext.ico"],
+        XAMS:["Amsterdam","euronext.ico"], XBRU:["Brüssel","euronext.ico"], XMIL:["Mailand","euronext.ico"],
+        XGAT:["Tradegate","tradegate.png"], TGAT:["Tradegate","tradegate.png"],
+        XETR:["Xetra","xetra.ico"], XETA:["Xetra","xetra.ico"], XHKG:["Hongkong","hkex.png"]
+      };
       volume.textContent="";
       const sessions=data.sessions??[];
       if(!sessions.length){volume.textContent="⚪ —";volume.title="Keine Volumendaten";}
@@ -608,7 +612,18 @@
         frame.append(legend);
         for(const mic of new Set(days.flatMap(day=>Object.keys(day?.venues??{})))){
           const venue=el("div","volume-market");
-          venue.append(el("span","",names[mic]??mic));
+          const [name,icon]=venues[mic]??[mic];
+          const label=el("span","volume-market-name",name);
+          if(icon){
+            const image=document.createElement("img");
+            image.alt="";
+            image.width=16;
+            image.height=16;
+            image.addEventListener("error",()=>image.remove(),{once:true});
+            image.src="assets/venues/"+icon;
+            label.append(image);
+          }
+          venue.append(label);
           const svg=tag=>document.createElementNS("http://www.w3.org/2000/svg",tag);
           const chart=svg("svg");
           chart.setAttribute("preserveAspectRatio","none");
