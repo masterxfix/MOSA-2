@@ -39,7 +39,7 @@ check(!acceptsText(" \t\r\n\u{00a0}"), 'Whitespace only rejected');
 check(!acceptsText("Text\x00"), 'Invalid control character rejected');
 check(!acceptsText("\xff"), 'Invalid UTF-8 rejected');
 check(navigationLabels(file_get_contents(__DIR__.'/../index.html')) ===
-    ['Projektüberblick', 'Marktdaten & Messungen', 'AI', 'Home'], 'Use the generated M2 navigation');
+    ['Projektüberblick', 'Marktdaten', 'AI', 'Home'], 'Use the generated M2 navigation');
 $now = 1000;
 $data = ['seen' => 0, 'chats' => []];
 $request = ['id' => str_repeat('a', 32), 'text' => 'Wie funktioniert ein Test?'];
