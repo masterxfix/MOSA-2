@@ -29,6 +29,7 @@ EXTRAS = (
     "docs/database/migrations/0008_market_originals.sql",
     "scripts/market_collector/gettex_delayed.py",
     "scripts/market_collector/mosa_tick.php",
+    "scripts/market_collector/fear_greed.php",
     "scripts/market_collector/mifir_files.py",
     "scripts/market_collector/euronext_files.py",
     "scripts/market_collector/nordic_files.py",
