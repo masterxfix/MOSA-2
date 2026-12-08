@@ -34,6 +34,17 @@ $item=$execution($trade);
 checkVolume($item['mic']==='XOSL'&&$item['pieces']===150&&$item['session_date']==='2026-07-02');
 checkVolume($execution(['Venue'=>'XPAR']+$trade)===null);
 checkVolume($execution(['MifidQuantityNotation'=>'NOML']+$trade)===null);
+$regulated=['instrumentIdentificationCode'=>$isin,'venueOfExecution'=>'XGRM',
+    'transactionIdentificationCode'=>'trade-1','quantity'=>'7','quantityNotation'=>'UNIT',
+    'tradingDateAndTime'=>'2026-07-01T22:00:00Z','flags'=>'ALGO'];
+$parseGerman=static fn(array $row,string $feed)=>\Mosa2\DayVolume\execution($row,$isin,
+    'deutsche_boerse_delayed','mifir_'.$feed.'-posttrade-2026-07-01T22_15',$observed);
+foreach (['XGRM','XGAT','TGAT'] as $mic) {
+    $matched=$parseGerman(['venueOfExecution'=>$mic]+$regulated,'DGAT');
+    checkVolume($matched['mic']===$mic && $matched['pieces']===7);
+}
+checkVolume($parseGerman($regulated,'DETR')===null);
+checkVolume($parseGerman(['venueOfExecution'=>'XFRA']+$regulated,'DGAT')===null);
 $reports=[];
 \Mosa2\DayVolume\includeExecution($reports,$item);
 \Mosa2\DayVolume\includeExecution($reports,$item);
