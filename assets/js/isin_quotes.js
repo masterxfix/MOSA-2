@@ -510,13 +510,15 @@
     cell.replaceChildren(svg);
   }
   function animateDetail(detail,expand) {
+    const openFraction=detail.animation?.effect.getComputedTiming().progress??1;
     detail.animation?.cancel();
     if(window.matchMedia("(prefers-reduced-motion: reduce)").matches){
       if(!expand)detail.row.remove();
       return;
     }
-    const frames=[{gridTemplateRows:"0fr",opacity:0},{gridTemplateRows:"1fr",opacity:1}];
-    detail.animation=detail.panel.animate(expand?frames:frames.reverse(),{duration:180,easing:"ease",fill:expand?"none":"forwards"});
+    const fraction=expand?1:openFraction;
+    const frames=[{gridTemplateRows:"0fr",opacity:0},{gridTemplateRows:fraction+"fr",opacity:fraction}];
+    detail.animation=detail.panel.animate(expand?frames:frames.reverse(),{duration:expand?1000:180*fraction,easing:"ease-in-out",fill:expand?"none":"forwards"});
     if(!expand)detail.animation.finished.then(()=>detail.row.remove(),()=>detail.row.remove());
   }
   function closeDetail() {
