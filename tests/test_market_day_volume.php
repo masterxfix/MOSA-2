@@ -55,3 +55,12 @@ checkVolume($total[$isin]['pieces']===250&&$total[$isin]['partial']
     &&array_keys($total[$isin]['venue_basis'])===['XFRA','XGAT','XOSL']);
 checkVolume($total['zero']['pieces']===0&&!isset($total['missing']));
 echo "PASS day, zero, cumulative snapshot, identity and missing quantity\n";
+
+$intervals='Mosa2\DayVolume\intervalQuantities';
+checkVolume($intervals(true,['2026-12-07 07:04:00'=>100,'2026-12-07 07:15:00'=>125],[],125)===[33=>25]);
+checkVolume($intervals(true,['2026-12-07 07:04:00'=>100],[],100)===[]);
+checkVolume($intervals(true,['2026-12-07 07:04:00'=>100,'2026-12-07 07:15:00'=>90],[],90)===null);
+$batch=[['market_at'=>'2026-12-07T07:02:00Z','pieces'=>40],null,['market_at'=>'2026-12-07T07:14:59Z','pieces'=>10]];
+checkVolume($intervals(false,[],$batch,50)===[32=>50]);
+checkVolume($intervals(false,[],$batch,60)===null);
+echo "PASS aligned Berlin intervals, snapshot baseline, corrections and volume reconciliation\n";

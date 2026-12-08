@@ -635,3 +635,12 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 .ai-card details p { margin: 6px 0 0; color: var(--muted); }
 @media (max-width: 800px) { .ai-agents, .ai-lower { grid-template-columns: 1fr; } }
 @media (max-width: 460px) { .ai-card dl { grid-template-columns: 1fr; gap: 0; } .ai-card dd + dt { margin-top: 8px; } .ai-log li { grid-template-columns: 3.5em 1fr; } .ai-log li span { grid-column: 2; } }
+
+.volume-comparison { display:flex; flex-wrap:wrap; align-items:stretch; gap:.7rem 1rem; }
+.volume-days { display:grid; align-content:center; gap:.7rem; min-width:8rem; }
+.volume-days strong,.volume-market small { display:block; font-variant-numeric:tabular-nums; }
+.volume-market { flex:1 1 11rem; min-width:0; border-left:1px solid var(--line); padding-left:.85rem; }
+.volume-now { color:#82cebe; fill:#82cebe; }
+.volume-before { color:#a0b7d6; fill:#a0b7d6; }
+.volume-market svg { width:100%; height:58px; display:block; background:linear-gradient(to bottom,transparent calc(50% - .5px),var(--muted) 50%,transparent calc(50% + .5px)); }
+.volume-hours { display:flex; justify-content:space-between; color:var(--muted); font-size:.62rem; }
