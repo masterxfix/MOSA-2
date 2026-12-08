@@ -80,6 +80,11 @@ function catalog():array {
             'requests'=>[],'scheduled'=>true,'status'=>'active',
             'data_role'=>'instrument_identifiers',
         ],
+        'nasdaq_us_monthly'=>[
+            'name'=>'Nasdaq US · Monatsvolumen','venue'=>'XNAS',
+            'url'=>'https://www.nasdaqtrader.com/trader.aspx?ID=marketsharedaily',
+            'requests'=>[],'scheduled'=>true,'status'=>'active','data_role'=>'monthly_matched_volume',
+        ],
     ];
 }
 /** Single-provider aliases derive from the same scheduled-source catalog. */

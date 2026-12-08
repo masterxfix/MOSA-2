@@ -441,6 +441,12 @@ function detail(PDO $db,string $folder,DateTimeImmutable $now,string $isin):?arr
     } catch (\Throwable) {
         $result['fundamentals']=null;
     }
+    try {
+        require_once __DIR__.'/nasdaq_monthly.php';
+        $result['nasdaq_monthly']=\Mosa2\NasdaqMonthly\detail($db,$folder,$isin);
+    } catch (\Throwable) {
+        $result['nasdaq_monthly']=null;
+    }
     return $result;
 }
 

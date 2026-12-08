@@ -26,7 +26,7 @@ function venues(array $doc,string $isin):array {
     return array_values($result);
 }
 
-function lookup(PDO $db,string $folder,array $isins):array {
+function lookup(PDO $db,string $folder,array $isins,?callable $project=null):array {
     if(!$isins)return [];
     $marks=implode(',',array_fill(0,count($isins),'?'));
     $q=$db->prepare("SELECT i.normalized_value isin,f.id,d.storage_key,LOWER(HEX(d.sha256)) sha
@@ -51,7 +51,7 @@ function lookup(PDO $db,string $folder,array $isins):array {
         if($wire===false||hash('sha256',$wire)!==$file['sha'])continue;
         $json=@gzdecode($wire,2097152);
         $doc=$json===false?null:json_decode($json,true);
-        if(is_array($doc))$out[$isin]=venues($doc,$isin);
+        if(is_array($doc))$out[$isin]=$project===null?venues($doc,$isin):$project($doc,$isin);
     }
     return $out;
 }
