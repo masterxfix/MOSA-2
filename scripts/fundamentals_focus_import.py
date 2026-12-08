@@ -26,10 +26,17 @@ def main():
         raise ValueError('reviewed_commit')
     import paramiko
     with shared.access.ssh_client(shared.access.configuration(env),{},paramiko) as transport:
-        if env.get('POSITION_ISIN') or env.get('POSITION_AVERAGE_EUR'):
+        position_values = {key: value for key, value in (
+            ('position_average_purchase', env.get('POSITION_AVERAGE_EUR')),
+            ('position_total_invested', env.get('POSITION_TOTAL_EUR')),
+        ) if value}
+        if env.get('POSITION_ISIN') or position_values:
+            if len(position_values) != 1 or not env.get('POSITION_ISIN'):
+                raise ValueError('Specify one position value and its ISIN')
+            kind, value = next(iter(position_values.items()))
             with shared.access.tunnel(transport,{}) as port:
                 payload=dict(password=env['MOSA_TEST_DB_PASSWORD'],port=port,
-                             isin=env['POSITION_ISIN'],value=env['POSITION_AVERAGE_EUR'])
+                             isin=env['POSITION_ISIN'],type=kind,value=value)
                 subprocess.run(['php',str(ROOT/'scripts/position_opening.php')],text=True,
                                input=json.dumps(payload),check=True,timeout=60)
             return

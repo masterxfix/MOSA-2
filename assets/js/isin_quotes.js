@@ -612,6 +612,11 @@
     }
     const purchase = facts.position_average_purchase;
     tile("Ø Kaufpreis", purchase ? money(purchase.value,purchase.currency) : null, purchase);
+    const invested = facts.position_total_invested;
+    if (invested) {
+      const total = Number(invested.value).toLocaleString("de-DE", {style:"currency", currency:invested.currency});
+      tile("Gesamteinsatz",total,invested);
+    }
     factsPanel.append(grid);
   }
   let focusSignature="";
