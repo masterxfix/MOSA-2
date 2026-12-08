@@ -17,6 +17,7 @@ function harness({market=true,entries=initial,lifecycle=false,actions=false,dbRe
   const table=new E('tbody'),root=new E('body'),summary=new E('span'),countdown=new E('span');
   if(actions)table.dataset.isinActions='';
   const marketNode=market?new E('section'):null;
+  const observationCount=new E('span');
   if(dbRegistry && marketNode)marketNode.dataset.marketRegistry='';
   const error=new E('p');error.hidden=true;
   form.parentElement={querySelector:selector=>selector==='[data-isin-error]'?error:null};
@@ -27,6 +28,7 @@ function harness({market=true,entries=initial,lifecycle=false,actions=false,dbRe
   }[selector]??[]),querySelector:selector=>({
     '[data-isin-stored-quotes]':root,'[data-isin-market-view]':marketNode,
     '[data-isin-next-check]':market?countdown:null,
+    '[data-observation-count]':market?observationCount:null,
     '[data-site-shell]':lifecycle?root:null
   }[selector]??null),createElementNS:(_,tag)=>new E(tag),createElement:tag=>new E(tag),addEventListener:(name,fn)=>{events[name]=fn;}};
   class TestDate extends Date {constructor(...args){super(...(args.length?args:[TestDate.now()]));} static now(){return clock+ms;}}
@@ -81,7 +83,7 @@ function harness({market=true,entries=initial,lifecycle=false,actions=false,dbRe
   vm.runInNewContext(script,sandbox);
   root.querySelector=document.querySelector;
   root.querySelectorAll=document.querySelectorAll;
-  return {table,input,form,refresh,root,summary,countdown,calls,error,storage,advance,
+  return {table,input,form,refresh,root,summary,countdown,observationCount,calls,error,storage,advance,
     mount(){return sandbox.MosaIsinLookup.mount(root);},
     get writes(){return writes;},get maxActive(){return maxActive;},get registryAttempts(){return registryAttempts;},
     hide(value){document.hidden=value;events.visibilitychange();},
@@ -91,6 +93,13 @@ function harness({market=true,entries=initial,lifecycle=false,actions=false,dbRe
 }
 
 (async()=>{
+  const counts=harness({entries:[],registered:[{isin:a,name:'Alpha'}]});
+  await flush();
+  assert.equal(counts.observationCount.textContent,'2','Count each visible ISIN once across registry and quotes');
+  counts.update([]);await counts.advance(30000);
+  assert.equal(counts.observationCount.textContent,'1','Registered rows count even without a quote');
+  counts.setRegistered([]);await counts.advance(30000);
+  assert.equal(counts.observationCount.textContent,'0');
   const movement = harness();
   await flush();
   const prices = () => movement.table.children.map(row => row.cells[2].dataset.direction);
