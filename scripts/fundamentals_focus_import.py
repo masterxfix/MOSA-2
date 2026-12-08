@@ -53,7 +53,7 @@ def main():
         with shared.access.tunnel(transport,{}) as port:
             result=subprocess.run(['php',str(ROOT/'scripts/fundamentals/focus_apply.php')],text=True,
                                   input=json.dumps(dict(password=env['MOSA_TEST_DB_PASSWORD'],port=port,**payload)),
-                                  capture_output=True,timeout=240)
+                                  capture_output=True,timeout=540)
             if result.returncode:
                 raise RuntimeError(result.stderr[:100])
             print('Independent database readback:',json.loads(result.stdout))

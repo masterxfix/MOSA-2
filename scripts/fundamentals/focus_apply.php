@@ -6,6 +6,33 @@ use function Mosa2\Fundamentals\{query,persist,readback,beginIndependentReadback
 require_once __DIR__.'/core.php';
 require_once __DIR__.'/focus_fx.php';
 
+/** Reconcile the exact archived input and its projections on the independent connection. */
+function alreadyStored(\PDO $reader,string $assetId,array $plan): bool {
+    $sources=query($reader,'SELECT id FROM m2_sources WHERE source_key=?',[$plan['source']['source_key']]);
+    if(!$sources)return false;
+    $meta=$plan['metadata'];$source=(string)$sources[0]['id'];
+    $key=\Mosa2\Fundamentals\digest(['fundamental-curated-import-v1',$source,$meta['url'],$meta['sha256'],$meta['observed_at']]);
+    $existing=query($reader,'SELECT f.id,fi.storage_key,LOWER(HEX(fi.sha256)) AS evidence FROM m2_provider_fetches f
+        JOIN m2_files fi ON fi.id=f.file_id WHERE f.fetch_key=? AND f.asset_id=? AND f.source_id=?',[$key,$assetId,$source]);
+    if(!$existing)return false;
+    check(count($existing)===1 && $existing[0]['evidence']===$plan['archive']['sha256']
+        && $existing[0]['storage_key']===$plan['archive']['storage_key'],'review_evidence_conflict');
+    $rows=query($reader,'SELECT o.metric_key,o.as_of_at,o.value_decimal,o.unit_key,o.field_path,o.id,
+        c.as_of_at AS current_at,c.observation_id FROM m2_fundamental_observations o
+        JOIN m2_fundamental_current c ON c.asset_id=o.asset_id AND c.metric_key=o.metric_key AND c.period_type=o.period_type
+        WHERE o.fetch_id=? AND o.asset_id=? AND o.source_id=?',[$existing[0]['id'],$assetId,$source]);
+    check(count($rows)===count($plan['observations']),'review_fact_count');
+    $byPoint=[];
+    foreach($rows as $r)$byPoint[$r['metric_key'].':'.$r['as_of_at']]=$r;
+    foreach($plan['observations'] as $fact){
+        $r=$byPoint[$fact['metric_key'].':'.$fact['as_of_at']]??null;
+        check($r!==null && $r['unit_key']===$fact['unit_key'] && $r['field_path']===$fact['field_path']
+            && \Mosa2\Fundamentals\decimal($r['value_decimal'])===\Mosa2\Fundamentals\decimal($fact['value_decimal'])
+            && ($r['current_at']>$r['as_of_at'] || (string)$r['observation_id']===(string)$r['id']),'review_fact_conflict');
+    }
+    return true;
+}
+
 function run(array $input): array {
     $plans=$input['plans'];
     check((count($plans)>0 || isset($input['fx'])) && count($plans)<=100,'review_bound');
@@ -28,6 +55,10 @@ function run(array $input): array {
             AND a.status='active' AND e.entity_type='asset' AND e.status='active' LIMIT 2",[$isin]);
         if(!$assets){$summary[$isin]='unregistered';continue;}
         check(count($assets)===1 && $assets[0]['asset_class']===$entry['class'],'asset_binding');
+        if(alreadyStored($reader,(string)$assets[0]['entity_id'],$plan)){
+            $summary[$isin]=($summary[$isin]??0)+count($plan['observations']);
+            continue;
+        }
         $db->beginTransaction();
         try{
             $receipt=persist($db,$plan,(string)$assets[0]['entity_id'],false);
