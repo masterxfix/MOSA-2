@@ -441,6 +441,25 @@
     paint();
   }, listeners);
   const displayUnit = unit => unit === "EUR" ? "€" : unit;
+  const spreadPercentFormat = new Intl.NumberFormat("de-DE",{maximumFractionDigits:2});
+  function quoteTerms(quote, fallback) {
+    if (!quote) return fallback;
+    const bid = fmtPrice(quote.bid), ask = fmtPrice(quote.ask);
+    const hasBid = bid !== "—" && Number(quote.bid) > 0;
+    const hasAsk = ask !== "—" && Number(quote.ask) > 0;
+    if (!hasBid && !hasAsk) return fallback;
+    const unit = displayUnit(quote.unit || quote.currency);
+    const sides = [];
+    if (hasBid) sides.push("Geld " + bid);
+    if (hasAsk) sides.push("Brief " + ask);
+    const firstLine = fallback.split(" · ")[0] + " · " + sides.join(" / ");
+    if (!hasBid || !hasAsk || Number(quote.ask) < Number(quote.bid)) return firstLine;
+    const spread = Number(quote.ask) - Number(quote.bid);
+    const mid = (Number(quote.ask) + Number(quote.bid)) / 2;
+    const percent = spread / mid * 100;
+    const relative = percent > 0 && percent < 0.005 ? "< 0,01" : spreadPercentFormat.format(percent);
+    return firstLine + "\nSpread " + priceFormat.format(spread) + " " + unit + " · " + relative + " %";
+  }
   function paintPrice(cell, value, direction) {
     if (cell.dataset.priceLabel === value) return;
     const showLens = cell.dataset.priceLabel && (direction === "up" || direction === "down");
@@ -678,7 +697,7 @@
     volume.setAttribute("role","status");
     const quote=storedQuotes.get(isin);
     const bid=fmtPrice(quote?.bid),ask=fmtPrice(quote?.ask);
-    if(bid!=="—"&&ask!=="—")detailFact(facts,"Geld / Brief",bid+" / "+ask+" "+(quote.currency||""));
+    if(bid!=="—"&&ask!=="—")detailFact(facts,"Geld / Brief",bid+" / "+ask+" "+displayUnit(quote.unit||quote.currency));
     if(quote?.captured_at)detailFact(facts,"Kurs erfasst",date(quote.captured_at));
     const request=new AbortController();
     const detail={isin,owner,row,panel,request};
@@ -798,7 +817,7 @@
     let next=tbody.firstElementChild;
     const skipDetails=node=>{while(node&&node.dataset.isinDetailRow!==undefined)node=node.nextElementSibling;return node;};
     next=skipDetails(next);
-    for(const [key,status,values,removeIsin,dbIsin] of rows){
+    for(const [key,status,values,removeIsin,dbIsin,,quote] of rows){
       let row=existing.get(key);
       existing.delete(key);
       if(!row){
@@ -836,6 +855,11 @@
         else if (i === 1 && tbody.dataset.isinTypeBadges !== undefined)
           paintInstrumentType(cell, value);
         else if (i === 2) paintPrice(cell, value, marketView && storedQuotes.get(values[8])?.direction);
+        else if (i === 3 && marketView) {
+          const terms = quoteTerms(quote, value);
+          if (cell.textContent !== terms) cell.textContent = terms;
+          cell.title = terms === value ? "" : value;
+        }
         else if (i === 6 && marketView) paintHistory(cell, storedQuotes.get(values[8])?.history);
         else if (i===10 && tbody.dataset.volumeRating!==undefined){
           const item=ratings.get(values[8]),rating=item?.rating;
@@ -995,6 +1019,7 @@
         if(ownIsins.has(entry.isin))row[3]=entry.isin;
         if(dbRegistry && registeredAssets.has(entry.isin))row[4]=entry.isin;
         if(sortColumn!==null)row[5]=sortValue(row[2],latest);
+        row[6]=latest;
         rows.push(row);
       }
       if(sortColumn!==null)rows.sort((a,b)=>compareSortValues(a[5],b[5]));

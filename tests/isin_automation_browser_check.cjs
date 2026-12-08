@@ -119,6 +119,13 @@ function harness({market=true,entries=initial,lifecycle=false,actions=false,dbRe
   assert.match(graphic.getAttribute("aria-label"), /9,00 → 10,00$/);
   assert.equal(graphic.children[0].getAttribute("points"),"2.00,22.00 62.00,2.00");
   assert.equal(graphic.children[1].getAttribute("fill"),"#52d397");
+  const book=harness({initialItems:[{...stored[0],bid:"9.9",ask:"10.1"}, {...stored[1],bid:null,ask:"20.01"}]});
+  await flush();
+  const terms=()=>book.table.children.map(row=>row.cells[3].textContent);
+  assert.deepEqual(terms(),["€ · Geld 9,90 / Brief 10,10\nSpread 0,20 € · 2 %","€ · Brief 20,01"]);
+  book.update([{...stored[0],currency:"GBP",unit:"GBX",bid:"10",ask:"10"},stored[1]]);
+  await book.advance(30000);
+  assert.deepEqual(terms(),["GBP / GBX · Geld 10,00 / Brief 10,00\nSpread 0,00 GBX · 0 %","€ · Mid"]);
   const m=harness();await flush();
   assert.equal(m.root.dataset.dataSuccess,'true');
   // Compare Berlin calendar days, not the rounded "Datenalter" field.
