@@ -539,6 +539,32 @@
     container.append(item);
     return data;
   }
+  // These official favicons have a flat backing colour. HKEX already supplies an alpha channel.
+  const venueBackings={
+    "euronext.ico":[255,255,255], "xetra.ico":[255,255,255],
+    "frankfurt.ico":[1,0,154], "tradegate.png":[0,158,227]
+  };
+  function showVenueMark(image,backing){
+    const canvas=document.createElement("canvas");
+    canvas.width=image.naturalWidth;
+    canvas.height=image.naturalHeight;
+    canvas.setAttribute("aria-hidden","true");
+    const ctx=canvas.getContext("2d");
+    if(!ctx)return;
+    ctx.drawImage(image,0,0);
+    const pixels=ctx.getImageData(0,0,canvas.width,canvas.height);
+    const data=pixels.data;
+    for(let i=0;i<data.length;i+=4){
+      if(!data[i+3])continue;
+      const distance=Math.max(...backing.map((bg,c)=>Math.abs(data[i+c]-bg)));
+      // Suppress compression noise, then unmix the backing colour at antialiased edges.
+      const alpha=Math.min(1,Math.max(0,(distance-26)/128));
+      if(alpha>0)for(let c=0;c<3;c++)data[i+c]=backing[c]+(data[i+c]-backing[c])/alpha;
+      data[i+3]=Math.round(data[i+3]*alpha);
+    }
+    ctx.putImageData(pixels,0,0);
+    image.replaceWith(canvas);
+  }
   async function toggleDetail(owner) {
     const isin=owner.dataset.detailIsin;
     if(openDetail?.isin===isin){closeDetail();return;}
@@ -620,6 +646,7 @@
             image.width=16;
             image.height=16;
             image.addEventListener("error",()=>image.remove(),{once:true});
+            if(venueBackings[icon])image.addEventListener("load",()=>showVenueMark(image,venueBackings[icon]),{once:true});
             image.src="assets/venues/"+icon;
             label.append(image);
           }
