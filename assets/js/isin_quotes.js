@@ -951,6 +951,43 @@
       }
     }
   }
+  const rankAnimations = new Map();
+  function cancelRankAnimations() {
+    for (const animation of rankAnimations.values()) animation.cancel();
+    rankAnimations.clear();
+  }
+
+  function animateRanks(tbody, before) {
+    // Read every final position before starting transforms on the live rows.
+    const top = tbody.getBoundingClientRect().top;
+    const moves = [];
+    for (const [row, previous] of before) {
+      if (row.parentElement !== tbody) continue;
+      const delta = previous - (row.getBoundingClientRect().top - top);
+      if (Math.abs(delta) >= 1) moves.push([row, delta]);
+    }
+    for (const [owner, delta] of moves) {
+      const falling = delta < 0;
+      const layer = falling ? "0" : "2";
+      const frames = [
+        {transform: `translateY(${delta}px) scaleX(1)`, filter: "brightness(1)", zIndex: layer},
+        {transform: `translateY(${delta / 2}px) scaleX(${falling ? .988 : 1})`,
+          filter: falling ? "brightness(.90)" : "brightness(1)", zIndex: layer},
+        {transform: "translateY(0) scaleX(1)", filter: "brightness(1)", zIndex: layer}
+      ];
+      // The detail panel keeps its own expand/collapse animation inside this row.
+      const group = openDetail?.owner === owner ? [owner, openDetail.row] : [owner];
+      for (const row of group) {
+        const animation = row.animate(frames, {duration: 1000, easing: "cubic-bezier(.42,0,.24,1)"});
+        rankAnimations.set(row, animation);
+        const forget = () => {
+          if (rankAnimations.get(row) === animation) rankAnimations.delete(row);
+        };
+        animation.finished.then(forget, forget);
+      }
+    }
+  }
+
   function reconcileRows(tbody, rows, fullNames) {
     const actions=tbody.dataset.isinActions!==undefined;
     const showReference=tbody.dataset.isinReference!==undefined;
@@ -1170,9 +1207,23 @@
         row[6]=latest;
         rows.push(row);
       }
-      if(sortColumn!==null)rows.sort((a,b)=>compareSortValues(a[5],b[5]));
+      let before;
+      if (sortColumn !== null) {
+        const previous = Array.from(tbody.children).filter(row => row.dataset.isinRow && row.dataset.isinRow !== "empty");
+        const ranks = new Map(previous.map((row, index) => [row.dataset.isinRow, index]));
+        rows.sort((a, b) => compareSortValues(a[5], b[5]) ||
+          (ranks.get(a[0]) ?? previous.length) - (ranks.get(b[0]) ?? previous.length));
+        if (marketView && previous.length && typeof tbody.animate === "function" &&
+            !document.hidden && !window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
+            rows.some((row, index) => ranks.has(row[0]) && ranks.get(row[0]) !== index)) {
+          const top = tbody.getBoundingClientRect().top;
+          before = new Map(previous.map(row => [row, row.getBoundingClientRect().top - top]));
+          cancelRankAnimations();
+        }
+      }
       if(!rows.length)rows.push(["empty",null,["Noch keine ISIN eingegeben."]]);
       reconcileRows(tbody,rows,fullNames);
+      if (before) animateRanks(tbody, before);
     }
     const summary=count+" ISIN"+(count===1?"":"s")+
       (storedStatus==="loading"?" · Gespeicherte Kurse werden geladen":storedStatus==="error"
@@ -1511,6 +1562,7 @@
   const ready=loadStoredQuotes();
   return {ready,dispose(){
     scope.abort();
+    cancelRankAnimations();
     openDetail?.request.abort();
     if(storedTimer!==null)clearTimeout(storedTimer);
     if(countdownTimer!==null)clearTimeout(countdownTimer);
