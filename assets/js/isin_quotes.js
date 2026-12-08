@@ -410,7 +410,7 @@
     const arrow = document.createElement("span");
     arrow.setAttribute("aria-hidden", "true");
     arrow.textContent = ["↘", "→", "↗"][trend + 1];
-    cell.append(" ", arrow);
+    cell.append(arrow);
   }
   function sortValue(values, quote) {
     switch (sortColumn) {
