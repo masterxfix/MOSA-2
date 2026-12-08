@@ -10,8 +10,8 @@ $n=0;
 $all=catalog();$active=scheduled();
 sameValue(['lang_schwarz','tradegate_bsx','boerse_frankfurt_api','twelve_data','eodhd',
     'euronext_delayed','nasdaq_nordic_delayed','london_stock_exchange_delayed',
-    'deutsche_boerse_delayed','gettex_delayed','openfigi','nasdaq_us_monthly'],array_keys($all),'one source catalog including inactive research candidates');$n++;
-sameValue(['lang_schwarz','tradegate_bsx','boerse_frankfurt_api','euronext_delayed','nasdaq_nordic_delayed','london_stock_exchange_delayed','deutsche_boerse_delayed','openfigi','nasdaq_us_monthly'],array_keys($active),'scheduled sources');$n++;
+    'deutsche_boerse_delayed','gettex_delayed','openfigi','nasdaq_us_monthly','datacedar'],array_keys($all),'one source catalog including inactive research candidates');$n++;
+sameValue(['lang_schwarz','tradegate_bsx','boerse_frankfurt_api','euronext_delayed','nasdaq_nordic_delayed','london_stock_exchange_delayed','deutsche_boerse_delayed','openfigi','nasdaq_us_monthly','datacedar'],array_keys($active),'scheduled sources');$n++;
 sameValue(array_keys($active),array_keys(\Mosa2\MarketSources\scheduled(true)),'Twelve Data excluded even with former authorization flag');$n++;
 sameValue(array_keys($active),array_keys(\Mosa2\MarketSources\scheduled(false,true)),'EODHD excluded even with former authorization flag');$n++;
 sameValue(array_keys($active),array_keys(\Mosa2\MarketSources\scheduled(true,true)),'both exclusions persist with both flags');$n++;

@@ -85,6 +85,10 @@ function catalog():array {
             'url'=>'https://www.nasdaqtrader.com/trader.aspx?ID=marketsharedaily',
             'requests'=>[],'scheduled'=>true,'status'=>'active','data_role'=>'monthly_matched_volume',
         ],
+        'datacedar'=>[
+            'name'=>'DataCedar','venue'=>'XHKG','url'=>'https://api.datacedar.com',
+            'requests'=>[],'scheduled'=>true,'status'=>'active','data_role'=>'daily_session_volume',
+        ],
     ];
 }
 /** Single-provider aliases derive from the same scheduled-source catalog. */

@@ -1,10 +1,21 @@
 import unittest
 from datetime import datetime
+from unittest.mock import patch
 
-from scripts.datacedar_hkex_volume_probe import SYMBOLS, normalize
+from scripts.datacedar_hkex_volume_probe import main, normalize
+
+SYMBOLS = ("hkex:1211", "hkex:9880", "hkex:700")
 
 
 class HkexProbeTests(unittest.TestCase):
+    def test_registered_symbol_is_not_restricted_to_the_first_two_stocks(self):
+        with patch.dict("os.environ", {"DATACEDAR_API_KEY": "test"}), \
+             patch("sys.argv", ["probe", "hkex:700"]), \
+             patch("scripts.datacedar_hkex_volume_probe.request_daily", return_value={"2026-12-07": 0}) as fetch, \
+             patch("builtins.print"):
+            self.assertEqual(main(), 0)
+            fetch.assert_called_once_with("hkex:700", "test")
+
     def test_native_share_count_and_hong_kong_date(self):
         for sid in SYMBOLS:
             stamp = int(datetime.fromisoformat("2026-12-07T00:00:00+08:00").timestamp() * 1000)
