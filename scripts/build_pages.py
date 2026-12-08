@@ -12,6 +12,8 @@ PAGES = {
     "ai.html": ("ai", "AI", "Codex und Nova", "Layoutvorschau für Aufträge, Aktivitäten und Prüfergebnisse von Codex und Nova in M2."),
     "home.html": ("home", "Home", "Smart Home und Netzwerk",
                   "MOSA 2: zentrale Übersicht für Smart-Home-Geräte, Räume, Szenen und Netzwerkkomponenten. Steuerung erst nach gesicherter Anbindung."),
+    "doku.html": ("doku", "Doku", "Technische Dokumentation",
+                  "Technischer Datenfluss in M2 vom Handelsplatz über Collector und Speicher bis zur Marktdatenanzeige."),
 }
 
 
@@ -61,7 +63,7 @@ def render(filename):
   <meta name="color-scheme" content="dark">
   <script src="assets/js/display_mode.js?v=2"></script>
   <title>MOSA 2 · {escape(title)}</title>
-  <link rel="stylesheet" href="assets/css/main.css?v=market-watch-2">
+  <link rel="stylesheet" href="assets/css/main.css?v=doku-1">
 {scripts}
 </head>
 <body{stored} class="{key}-page" data-site-shell>
