@@ -68,8 +68,8 @@
       `${path}/fallback/404/type/${variant}?c=${encodeURIComponent(clientId)}`);
   }
   const countryNames = new Intl.DisplayNames(["de"], {type:"region"});
-  function paintInstrument(cell, name, urls, country) {
-    const key = JSON.stringify([name, urls, country]);
+  function paintInstrument(cell, name, urls, country, watching=false) {
+    const key = JSON.stringify([name, urls, country, watching]);
     if (cell.dataset.instrumentLogo === key) return;
     cell.dataset.instrumentLogo = key;
     const label = document.createElement("span");
@@ -83,6 +83,14 @@
     title.textContent = name;
     tile.append(initial);
     label.append(tile, title);
+    if(watching){
+      const eye=document.createElement("span");
+      eye.className="market-watch-eye";
+      eye.title="Unter Beobachtung";
+      eye.setAttribute("role","img");
+      eye.setAttribute("aria-label",eye.title);
+      label.append(eye);
+    }
     if (country && /^[A-Z]{2}$/.test(country)) {
       const flag = document.createElement("img");
       const description = "Herkunftsland laut ISIN: " + countryNames.of(country);
@@ -336,7 +344,7 @@
         for(const asset of result.registered || []) {
           if(!asset || !valid(asset.isin) || typeof asset.name!=="string" || !asset.name.trim())continue;
           const instrument_type=({equity:"stock",etf:"etf",fund:"fund",other:"other"})[asset.asset_class] || "unknown";
-          registeredAssets.set(asset.isin,{isin:asset.isin,name:asset.name,instrument_type,quotes:[],isin_country:asset.isin_country,reference_venue:asset.reference_venue,listingHints:result.listing_hints?.[asset.isin]});
+          registeredAssets.set(asset.isin,{isin:asset.isin,name:asset.name,instrument_type,quotes:[],tracking:asset.tracking,isin_country:asset.isin_country,reference_venue:asset.reference_venue,listingHints:result.listing_hints?.[asset.isin]});
         }
         storedQuotes.clear();
         for(const [isin,quote] of fresh)storedQuotes.set(isin,quote);
@@ -802,6 +810,27 @@
     ctx.putImageData(pixels,0,0);
     image.replaceWith(canvas);
   }
+  function paintTracking(detail) {
+    if(!detail.actions)return;
+    const state=registeredAssets.get(detail.isin)?.tracking || "unset";
+    if(detail.actions.dataset.tracking===state)return;
+    detail.actions.dataset.tracking=state;
+    detail.actions.replaceChildren();
+    const button=(action,label)=>{
+      const control=document.createElement("button");
+      control.type="button";
+      control.dataset.trackingAction=action;
+      control.textContent=label;
+      control.disabled=busy;
+      detail.actions.append(control);
+      return control;
+    };
+    if(state==="unset")button("watch","Beobachten");
+    const depot=button(state==="portfolio"?"watch":"portfolio","Im Depot");
+    depot.setAttribute("aria-pressed",String(state==="portfolio"));
+    depot.title=state==="portfolio"?"Wieder als beobachtet markieren":"Als Depotposition markieren";
+    button("archive","Beobachtung beenden").title="Erfassung stoppen und bisherige Daten aufbewahren";
+  }
   async function toggleDetail(owner) {
     const isin=owner.dataset.detailIsin;
     if(openDetail?.isin===isin){closeDetail();return;}
@@ -827,6 +856,14 @@
     if(quote?.captured_at)detailFact(facts,"Kurs erfasst",date(quote.captured_at));
     const request=new AbortController();
     const detail={isin,owner,row,panel,request};
+    if(dbRegistry){
+      detail.actions=document.createElement("div");
+      detail.actions.className="market-tracking-actions";
+      detail.actions.setAttribute("role","group");
+      detail.actions.setAttribute("aria-label","Beobachtung verwalten");
+      inner.append(detail.actions);
+      paintTracking(detail);
+    }
     openDetail=detail;
     paintFocus();
     const button=owner.querySelector("[data-isin-details-toggle]");
@@ -1049,7 +1086,8 @@
         const cell = row.cells[i];
         if (i === 0 && key !== "empty" && tbody.dataset.isinLogos !== undefined)
           paintInstrument(cell, value, logoUrls(values[8], values[1], logoClientId),
-            values[1]==="Aktie" ? registeredAssets.get(values[8])?.isin_country : null);
+            values[1]==="Aktie" ? registeredAssets.get(values[8])?.isin_country : null,
+            dbRegistry && registeredAssets.get(values[8])?.tracking==="watch");
         else if (i === 1 && tbody.dataset.isinTypeBadges !== undefined)
           paintInstrumentType(cell, value);
         else if (i === 2) paintPrice(cell, value, marketView && storedQuotes.get(values[8])?.direction);
@@ -1172,7 +1210,7 @@
           button.append(...cell.childNodes);
           cell.append(button);
         }
-        button.setAttribute("aria-label","Details zu "+values[0]);
+        button.setAttribute("aria-label","Details zu "+values[0]+(registeredAssets.get(dbIsin)?.tracking==="watch"?" · Unter Beobachtung":""));
         button.setAttribute("aria-expanded",String(openDetail?.isin===dbIsin));
         if(openDetail?.isin===dbIsin)button.setAttribute("aria-controls",openDetail.panel.id);
         else button.removeAttribute("aria-controls");
@@ -1187,11 +1225,14 @@
     for(const row of existing.values())row.remove();
     if(showDetails && openDetail){
       if(openDetail.owner.parentElement!==tbody||!openDetail.owner.dataset.detailIsin)closeDetail();
-      else if(openDetail.owner.nextElementSibling!==openDetail.row)openDetail.owner.after(openDetail.row);
+      else {
+        if(openDetail.owner.nextElementSibling!==openDetail.row)openDetail.owner.after(openDetail.row);
+        paintTracking(openDetail);
+      }
     }
   }
   function syncDeleteButtons() {
-    for (const selector of ["[data-isin-remove]", "[data-isin-db-delete]"]) {
+    for (const selector of ["[data-isin-remove]", "[data-isin-db-delete]", "[data-tracking-action]"]) {
       for (const button of root.querySelectorAll(selector)) button.disabled = busy;
     }
     for (const button of root.querySelectorAll("[data-isin-db-clear]")) button.disabled = busy || storedStatus!=="ok";
@@ -1200,7 +1241,7 @@
     if(scope.signal.aborted)return;
     const ownIsins=new Set(entries.map(entry=>entry.isin));
     const visibleIsins=new Set([...ownIsins,...registeredAssets.keys(),...storedQuotes.keys()]);
-    const count=marketView?visibleIsins.size:entries.length;
+    const count=dbRegistry?registeredAssets.size:marketView?visibleIsins.size:entries.length;
     const number=root.querySelector("[data-isin-count]");if(number) number.firstChild.textContent=String(count).padStart(2,"0");
     if(observationCount){
       const label=count || storedStatus==="ok" ? String(count) : storedStatus==="loading" ? "…" : "—";
@@ -1208,7 +1249,7 @@
     }
     for (const tbody of root.querySelectorAll("[data-isin-table]")) {
       const rows=[];
-      const displayed=[...entries.map(entry=>{
+      const displayed=dbRegistry?[...registeredAssets.values()]:[...entries.map(entry=>{
         const registered=registeredAssets.get(entry.isin);
         return registered?{...entry,name:registered.name,instrument_type:registered.instrument_type}:entry;
       }),...[...registeredAssets.values()].filter(asset=>!ownIsins.has(asset.isin)),...[...storedQuotes.values()]
@@ -1309,9 +1350,11 @@
         body:JSON.stringify({action,isin:code,csrf:token.csrf})
       });
       const result=await response.json();
-      if(response.status===409 && result.code==="COLLECTOR_BUSY" && action==="register"){
+      if(response.status===409 && result.code==="COLLECTOR_BUSY" && ["register","watch","portfolio","archive"].includes(action)){
         const left=maxRetryMs-(performance.now()-started);
-        if(left<=0)throw Error("Der Kurs-Collector ist weiterhin beschäftigt. Die ISIN wurde nicht registriert. Bitte erneut versuchen.");
+        if(left<=0)throw Error(action==="register"
+          ?"Der Kurs-Collector ist weiterhin beschäftigt. Die ISIN wurde nicht registriert. Bitte erneut versuchen."
+          :"Der Kurs-Collector ist weiterhin beschäftigt. Die Änderung wurde nicht gespeichert.");
         onBusy?.();
         await waitForCollector(Math.min(3000,left));
         continue;
@@ -1341,11 +1384,12 @@
     let result;
     try{
       if(storedRead)await storedRead;
-      result=await registryCall(action,code,()=>showError(form,
-        "Der Kurs-Collector arbeitet gerade. Die ISIN ist noch nicht registriert; M2 versucht es automatisch erneut …"));
-      const expected=action==="register"?["registered","existing"]:["deleted","absent"];
+      result=await registryCall(action,code,()=>showError(form,"Der Kurs-Collector arbeitet gerade. M2 versucht es automatisch erneut …"));
+      const expected=action==="register"?["registered","existing","reactivated"]:
+        ["watch","portfolio","archive"].includes(action)?[action]:["deleted","absent"];
       if(!expected.includes(result.status)||(action!=="purge_all"&&result.isin!==code))
         throw Error("Ungültige Datenbankbestätigung.");
+      if(action==="archive" || action==="purge")ratings.delete(code);
       if(action==="purge"){
         entries=entries.filter(entry=>entry.isin!==code);
         save();
@@ -1360,7 +1404,8 @@
     await reloadDatabase();
     showError(form);
     if(result.readback!=="passed" || storedStatus!=="ok"
-        || (action==="purge"&&(registeredAssets.has(code)||storedQuotes.has(code)))
+        || (["purge","archive"].includes(action)&&(registeredAssets.has(code)||storedQuotes.has(code)))
+        || (["watch","portfolio"].includes(action)&&registeredAssets.get(code)?.tracking!==action)
         || (action==="register"&&!registeredAssets.has(code))
         || (action==="purge_all"&&storedQuotes.size!==0))
       showError(form,"Änderung ausgeführt, aber die unabhängige Datenbankprüfung ist noch offen.");
@@ -1396,7 +1441,7 @@
     confirmDatabaseDelete("purge_all","ALLE TEST-MARKTDATEN");
   }
   function showError(form,message="") {
-    const error=form.parentElement.querySelector("[data-isin-error]");
+    const error=root.querySelector("[data-isin-error]") || form.parentElement.querySelector("[data-isin-error]");
     if(!error)return;
     error.hidden=!message;
     error.textContent=message;
@@ -1558,6 +1603,11 @@
   for(const form of forms) form.addEventListener("submit",event=>{event.preventDefault();submit(form);},listeners);
   for(const button of root.querySelectorAll("[data-isin-refresh]"))button.addEventListener("click",refreshAll,listeners);
   for(const table of root.querySelectorAll("[data-isin-table]")) table.addEventListener("click",event=>{
+    const tracking=event.target.closest("[data-tracking-action]");
+    if(tracking && openDetail?.actions?.contains(tracking)){
+      changeRegistry(forms[0],tracking.dataset.trackingAction,openDetail.isin);
+      return;
+    }
     const button=event.target.closest("[data-isin-remove]");
     if(button) removeEntry(button.dataset.isinRemove);
     const remote=event.target.closest("[data-isin-db-delete]");

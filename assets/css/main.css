@@ -318,6 +318,15 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 }
 .market-detail-panel { display: grid; grid-template-rows: 1fr; background: var(--surface); }
 .market-detail-inner { min-height: 0; overflow: hidden; }
+.market-watch-eye {
+  display: inline-block; flex: none; width: 15px; height: 15px; background: var(--muted);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Cpath d='M2 12s3.7-6.5 10-6.5S22 12 22 12s-3.7 6.5-10 6.5S2 12 2 12Z'/%3E%3Ccircle cx='12' cy='12' r='2.6'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+.market-tracking-actions { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: .75rem; padding: 0 1.2rem .65rem; }
+.market-tracking-actions button { background: transparent; border: 0; color: var(--muted); font: inherit; font-size: .75rem; padding: .25rem .4rem; cursor: pointer; }
+.market-tracking-actions button:hover, .market-tracking-actions button:focus-visible,
+.market-tracking-actions button[aria-pressed="true"] { color: var(--text); text-decoration: underline; }
+.market-tracking-actions button:disabled { opacity: .6; cursor: wait; }
 .observation-table tr:has(.market-detail-toggle[aria-expanded="true"]) > td {
   background: var(--surface); border-bottom-color: transparent;
 }
