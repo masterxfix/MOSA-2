@@ -266,6 +266,32 @@
       loadStoredQuotes();
     },nextStoredAt===null?0:Math.max(0,nextStoredAt-performance.now()));
   }
+  const volumeLevels={low:"Niedrig",normal:"Normal",high:"Erhöht"};
+  const ratings=new Map();
+  let assessingVolume=false;
+  async function refreshVolumeRatings(){
+    if(assessingVolume || !root.querySelector("[data-volume-rating]") || !tabVisible())return;
+    assessingVolume=true;
+    try{
+      for(const isin of registeredAssets.keys()){
+        if(scope.signal.aborted || !tabVisible())break;
+        const period=Math.floor(Date.now()/900000);
+        if(ratings.get(isin)?.period===period)continue;
+        try{
+          const response=await fetch("api/market.php?view=volume_rating&isin="+encodeURIComponent(isin),{
+            credentials:"same-origin",cache:"no-store",signal:AbortSignal.any([scope.signal,AbortSignal.timeout(8000)])});
+          if(!response.ok)throw Error("volume_rating");
+          const data=await response.json();
+          if(data.status!=="ok" || data.isin!==isin)throw Error("volume_rating");
+          ratings.set(isin,{period,rating:data.rating});
+        }catch{
+          if(scope.signal.aborted)break;
+          ratings.set(isin,{period,error:true});
+        }
+        paint();
+      }
+    }finally{assessingVolume=false;}
+  }
   function loadStoredQuotes() {
     if(scope.signal.aborted || !storedRoot || storedRead || storedStopped || busy
       || (marketView && !tabVisible()))return;
@@ -329,6 +355,7 @@
         }
         paint();
         scheduleStoredRead();
+        if(storedStatus==="ok")void refreshVolumeRatings();
         if(firstRead)requestAnimationFrame(()=>requestAnimationFrame(()=>{
           if(scope.signal.aborted)return;
           storedRoot.dataset.dataReadyMs=String(Math.round(performance.now()));
@@ -366,6 +393,7 @@
   let sortDirection = 1;
   function sortValue(values, quote) {
     switch (sortColumn) {
+      case 10: return ({Niedrig:0,Normal:1,Erhöht:2})[values[10]]??null;
       case 2: return quote ? Number(quote.price) : null;
       case 5: return quote?.market_at ?? null;
       case 6: {
@@ -380,7 +408,7 @@
   function compareSortValues(a, b) {
     if (a === null) return b === null ? 0 : 1;
     if (b === null) return -1;
-    if (sortColumn === 2 || sortColumn === 6) return sortDirection * (a - b);
+    if (sortColumn === 2 || sortColumn === 6 || sortColumn === 10) return sortDirection * (a - b);
     if (sortColumn >= 5 && sortColumn <= 7)
       return sortDirection * (sortColumn === 7 ? compareTimestamp(b, a) : compareTimestamp(a, b));
     return sortDirection * sortCollator.compare(a, b);
@@ -644,10 +672,10 @@
         if(key==="empty")row.className="market-placeholder";
         for(let i=0;i<values.length;i++){
           const cell=document.createElement("td");
-          cell.dataset.label=key==="empty"?"ISIN":headings[i];
+          cell.dataset.label=key==="empty"?"ISIN":(headings[i]??"Handelsvolumen");
           const hideMarketTime=tbody.hasAttribute("data-hide-market-time");
           if(hideMarketTime && i===5)cell.hidden=true;
-          if(key==="empty")cell.colSpan=headings.length+Number(actions)+Number(showReference)-Number(hideMarketTime);
+          if(key==="empty")cell.colSpan=headings.length+Number(tbody.dataset.volumeRating!==undefined)+Number(actions)+Number(showReference)-Number(hideMarketTime);
           if(i===2)cell.className="market-price";
           if((actions||showDetails) && i===headings.length-1)cell.className="isin-quote-status";
           row.append(cell);
@@ -674,6 +702,15 @@
           paintInstrumentType(cell, value);
         else if (i === 2) paintPrice(cell, value, marketView && storedQuotes.get(values[8])?.direction);
         else if (i === 6 && marketView) paintHistory(cell, storedQuotes.get(values[8])?.history);
+        else if (i===10 && tbody.dataset.volumeRating!==undefined){
+          const item=ratings.get(values[8]),rating=item?.rating;
+          const hint=rating ? rating.percent+" % des Durchschnitts · "+rating.days+" Vergleichstag(e) bis "+rating.until+
+            " Uhr · "+rating.venues.join(", ")+" · Normal: 80–120 %" :
+            item?.error?"Volumenvergleich derzeit nicht verfügbar":item?"Keine vergleichbaren Volumendaten":"Volumenvergleich wird geladen";
+          if(cell.textContent!==value)cell.textContent=value;
+          cell.dataset.volumeLevel=rating?.level??"unknown";
+          cell.title=hint;
+        }
         else if (cell.textContent !== value) cell.textContent = value;
       });
       if(key!=="empty"){
@@ -812,6 +849,7 @@
         const main=entry.isin+":main";
         const latest=(marketView?storedQuotes.get(entry.isin):null) || best(entry);
         const row=latest?quoteRow(main,entry,latest):missingRow(main,entry);
+        if(tbody.dataset.volumeRating!==undefined)row[2].push(volumeLevels[ratings.get(entry.isin)?.rating?.level]??"—");
         if(ownIsins.has(entry.isin))row[3]=entry.isin;
         if(dbRegistry && registeredAssets.has(entry.isin))row[4]=entry.isin;
         if(sortColumn!==null)row[5]=sortValue(row[2],latest);

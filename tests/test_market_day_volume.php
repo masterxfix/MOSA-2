@@ -64,3 +64,11 @@ $batch=[['market_at'=>'2026-12-07T07:02:00Z','pieces'=>40],null,['market_at'=>'2
 checkVolume($intervals(false,[],$batch,50)===[32=>50]);
 checkVolume($intervals(false,[],$batch,60)===null);
 echo "PASS aligned Berlin intervals, snapshot baseline, corrections and volume reconciliation\n";
+
+$rate='Mosa2\DayVolume\volumeRating';
+checkVolume($rate(10,[])===null && $rate(10,[0])===null);
+foreach ([0=>'low',79=>'low',80=>'normal',120=>'normal',121=>'high'] as $qty=>$level) {
+    checkVolume($rate($qty,[50,150])['level']===$level);
+}
+checkVolume($intervals(true,['2026-12-07 07:04:00'=>100,'2026-12-07 07:15:00'=>125],[],125,true)===[32=>100,33=>25]);
+echo "PASS reference mean, thresholds and opening snapshot for rating\n";

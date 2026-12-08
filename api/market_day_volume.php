@@ -189,7 +189,7 @@ function reported(PDO $db,string $folder,DateTimeImmutable $now,string $assetId)
 }
 
 /** Fifteen-minute Berlin clock intervals from the archived reports used by this venue. */
-function intervals(PDO $db,string $folder,string $asset,string $isin,array $row):?array {
+function intervals(PDO $db,string $folder,string $asset,string $isin,array $row,bool $includeOpeningSnapshot=false):?array {
     if ($row['pieces'] == 0) return [];
     $snapshot=$row['basis']==='session_snapshot';
     $source=$row['provider'];
@@ -228,10 +228,10 @@ function intervals(PDO $db,string $folder,string $asset,string $isin,array $row)
             $samples[$stamp]=$item['pieces'];
         }
     }
-    return intervalQuantities($snapshot,$samples,$trades,(int)$row['pieces']);
+    return intervalQuantities($snapshot,$samples,$trades,(int)$row['pieces'],$includeOpeningSnapshot);
 }
 
-function intervalQuantities(bool $snapshot,array $samples,array $trades,int $total):?array {
+function intervalQuantities(bool $snapshot,array $samples,array $trades,int $total,bool $includeOpeningSnapshot=false):?array {
     $zone=new DateTimeZone('Europe/Berlin');
     $utc=new DateTimeZone('UTC');
     $bins=[];
@@ -246,6 +246,7 @@ function intervalQuantities(bool $snapshot,array $samples,array $trades,int $tot
         $previous=null;
         foreach ($samples as $stamp=>$qty) {
             if ($previous!==null && $qty<$previous) return null;
+            if ($previous===null && $includeOpeningSnapshot) $add($stamp,$qty);
             if ($previous!==null && $qty>$previous) $add($stamp,$qty-$previous);
             $previous=$qty;
         }
@@ -254,6 +255,72 @@ function intervalQuantities(bool $snapshot,array $samples,array $trades,int $tot
         if (array_sum($bins)!==$total) return null;
     }
     return $bins;
+}
+
+function volumeRating(int $current,array $history):?array {
+    if (!$history || array_sum($history)<=0) return null;
+    $mean=array_sum($history)/count($history);
+    $ratio=$current/$mean;
+    return ['level'=>$ratio<0.8?'low':($ratio>1.2?'high':'normal'),'days'=>count($history),
+        'current'=>$current,'mean'=>round($mean),'percent'=>(int)round($ratio*100)];
+}
+
+function rating(PDO $db,string $folder,DateTimeImmutable $now,string $isin):?array {
+    $berlin=new DateTimeZone('Europe/Berlin');
+    $local=$now->setTimezone($berlin);
+    $today=$local->format('Y-m-d');
+    $sql="SELECT v.*,SUBSTRING(s.source_key,10) AS provider FROM m2_asset_identifiers i
+        JOIN m2_market_session_volumes v ON v.asset_id=i.asset_id JOIN m2_sources s ON s.id=v.source_id
+        WHERE i.identifier_type='isin' AND i.normalized_value=? AND i.is_primary=1 AND i.scope_key=''
+          AND i.valid_to IS NULL AND v.session_date BETWEEN ? AND ? ORDER BY v.session_date DESC";
+    $q=$db->prepare($sql);
+    $q->execute([$isin,$local->modify('-30 days')->format('Y-m-d'),$today]);
+    $sessions=[];
+    foreach ($q as $row) {
+        if (!isset(EXECUTION_FORMATS[$row['provider']]) && $row['provider']!=='boerse_frankfurt_api') continue;
+        $sessions[$row['session_date']][$row['venue']]=$row;
+    }
+    $venues=$sessions[$today]??[];
+    if (!$venues) return null;
+    $utc=new DateTimeZone('UTC');
+    $cutoff=$local;
+    foreach ($venues as $row) {
+        $seen=(new DateTimeImmutable($row['observed_at'],$utc))->setTimezone($berlin);
+        if ($seen<$cutoff) $cutoff=$seen;
+    }
+    if ($cutoff->format('Y-m-d')!==$today) return null;
+    $slot=(int)$cutoff->format('G')*4+intdiv((int)$cutoff->format('i'),15);
+    $totals=[];
+    foreach ($sessions as $date=>$rows) {
+        if (count($totals)>=11) break;
+        $sum=0;
+        foreach ($venues as $venue=>$basis) {
+            $r=$rows[$venue]??null;
+            if (!$r || $r['source_id']!=$basis['source_id'] || $r['basis']!==$basis['basis']) continue 2;
+            $end=(new DateTimeImmutable($r['observed_at'],$utc))->setTimezone($berlin);
+            if ($end->format('Y-m-d')===$date && (int)$end->format('G')*4+intdiv((int)$end->format('i'),15)<$slot) continue 2;
+            $key='m2-volume-profile-v1:'.$isin.':'.$venue.':'.$date.':'.$r['observed_at'].':'.$r['pieces'];
+            $cached=false;
+            $bins=function_exists('apcu_fetch')?apcu_fetch($key,$cached):null;
+            if (!$cached) {
+                $bins=intervals($db,$folder,(string)$r['asset_id'],$isin,$r,true);
+                if (function_exists('apcu_store') && $bins!==null) apcu_store($key,$bins,$date===$today?900:86400);
+            }
+            if ($bins===null) continue 2;
+            $early=array_filter($bins,static fn($k)=>$k<$slot,ARRAY_FILTER_USE_KEY);
+            if (!$early && (int)$r['pieces']>0) continue 2;
+            $sum+=array_sum($early);
+        }
+        $totals[$date]=$sum;
+    }
+    if (!isset($totals[$today])) return null;
+    $current=$totals[$today];unset($totals[$today]);
+    $rating=volumeRating($current,$totals);
+    if ($rating!==null) {
+        $rating['until']=sprintf('%02d:%02d',intdiv($slot,4),($slot%4)*15);
+        $rating['venues']=array_keys($venues);
+    }
+    return $rating;
 }
 
 function detail(PDO $db,string $folder,DateTimeImmutable $now,string $isin):?array {
