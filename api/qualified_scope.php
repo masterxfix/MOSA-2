@@ -4,6 +4,10 @@ namespace Mosa2\ObservationRead;
 use RuntimeException;
 require_once __DIR__.'/market_core/selection.php';
 const FIELDS=\Mosa2\QuoteSelection\FIELDS;
+/** Latest explicit user decision for asset alias a. Older assets may have none. */
+const TRACKING_SQL = "(SELECT ev.metadata_json->>'$.state' FROM m2_events ev
+    WHERE ev.entity_id=a.entity_id AND ev.event_type='market_tracking'
+    ORDER BY ev.occurred_at DESC,ev.id DESC LIMIT 1)";
 function checked(bool $ok): void {if(!$ok)throw new RuntimeException('observation_binding');}
 function strings(array $row): array {foreach($row as &$v)if($v!==null)$v=(string)$v;return $row;}
 function canonical(array $value): string {
@@ -74,7 +78,8 @@ function publishedSql(bool $after=false): string {
         LEFT JOIN m2_sources s ON s.id=c.source_id
         LEFT JOIN m2_asset_source_routes r ON r.id=c.route_id AND r.asset_id=c.asset_id AND r.source_id=c.source_id
         LEFT JOIN m2_units u ON u.unit_key=r.quote_unit_key AND u.unit_version=r.quote_unit_version AND u.unit_contract_version=r.unit_contract_version
-        ".($after?"WHERE c.asset_id > ?":"")." ORDER BY c.asset_id LIMIT 11";
+        WHERE NOT (a.status <=> 'archived' AND e.status <=> 'archived')
+        ".($after?"AND c.asset_id > ?":"")." ORDER BY c.asset_id LIMIT 11";
 }
 function readTransaction(\PDO $p,callable $reader): mixed {
     $p->exec('SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ');

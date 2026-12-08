@@ -6,6 +6,7 @@ use PDO;
 use RuntimeException;
 
 require_once __DIR__.'/market_source_engine.php';
+require_once __DIR__.'/qualified_scope.php';
 
 /** Test-database only. HTTP/session/credentials are owned by the endpoint, not this module. */
 function isin(string $input): string {
@@ -118,7 +119,8 @@ function connection(string $kind, string $root): PDO {
 }
 
 function identity(PDO $db, string $code, bool $lock = false): ?array {
-    $query=$db->prepare("SELECT a.entity_id,a.display_name,a.status,e.status AS entity_status,i.valid_to,i.is_primary
+    $query=$db->prepare("SELECT a.entity_id,a.display_name,a.status,e.status AS entity_status,i.valid_to,i.is_primary,"
+        .\Mosa2\ObservationRead\TRACKING_SQL." AS tracking
         FROM m2_asset_identifiers i JOIN m2_assets a ON a.entity_id=i.asset_id
         JOIN m2_entities e ON e.id=a.entity_id
         WHERE i.identifier_type='isin' AND i.normalized_value=? AND i.scope_key=''".($lock?' FOR UPDATE':''));
@@ -127,18 +129,36 @@ function identity(PDO $db, string $code, bool $lock = false): ?array {
 }
 
 function register(PDO $db, string $code): array {
+    return changeTracking($db,$code,'register');
+}
+
+function changeTracking(PDO $db,string $code,string $action):array {
+    if (!in_array($action,['register','watch','portfolio','archive'],true)) throw new RuntimeException('INVALID_ACTION');
     $code=isin($code);
     $locks=[];
     try {
         foreach (lockNames($code) as $lock) { claim($db,$lock); $locks[]=$lock; }
         $db->beginTransaction();
         $asset=identity($db,$code,true);
+        $tracking=$asset['tracking']??null;
         if ($asset) {
-            if ($asset['status']!=='active' || $asset['entity_status']!=='active'
-                || $asset['valid_to']!==null || (int)$asset['is_primary']!==1)
+            if ($asset['valid_to']!==null || (int)$asset['is_primary']!==1)
                 throw new RuntimeException('INACTIVE_IDENTITY');
-            $status='existing';
+            $id=$asset['entity_id'];
+            $archived=$asset['status']==='archived' && $asset['entity_status']==='archived' && $tracking==='archive';
+            $active=$asset['status']==='active' && $asset['entity_status']==='active';
+            if (!$active && !($archived && in_array($action,['archive','register'],true)))
+                throw new RuntimeException('INACTIVE_IDENTITY');
+            if (($active && $action==='archive') || ($archived && $action==='register')) {
+                $lifecycle=$action==='archive'?'archived':'active';
+                $db->prepare('UPDATE m2_assets SET status=?,updated_at=UTC_TIMESTAMP(6) WHERE entity_id=?')->execute([$lifecycle,$id]);
+                $db->prepare('UPDATE m2_entities SET status=?,updated_at=UTC_TIMESTAMP(6) WHERE id=?')->execute([$lifecycle,$id]);
+            }
+            $status=$action==='register'?($archived?'reactivated':'existing'):$action;
+            if ($action!=='register') $tracking=$action;
+            elseif ($archived) $tracking='watch';
         } else {
+            if ($action!=='register') throw new RuntimeException('NOT_REGISTERED');
             // The ISIN is a valid identity even before a source supplies a display name.
             $q=$db->prepare("INSERT INTO m2_entities (entity_type,canonical_name,status,created_at,updated_at)
                 VALUES ('asset',?,'active',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
@@ -152,9 +172,16 @@ function register(PDO $db, string $code): array {
                 VALUES (?,'isin',?,?,'',1,UTC_TIMESTAMP(6))");
             $q->execute([$id,$code,$code]);
             $status='registered';
+            $tracking='watch';
+        }
+        if ($tracking!==($asset['tracking']??null)) {
+            $q=$db->prepare("INSERT INTO m2_events
+                (event_type,entity_id,occurred_at,observed_at,created_at,metadata_json)
+                VALUES ('market_tracking',?,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),JSON_OBJECT('state',?))");
+            $q->execute([$id,$tracking]);
         }
         $db->commit();
-        return ['status'=>$status,'isin'=>$code];
+        return ['status'=>$status,'isin'=>$code,'tracking'=>$tracking];
     } finally {
         if ($db->inTransaction()) $db->rollBack();
         foreach (array_reverse($locks) as $lock) release($db,$lock);
@@ -210,7 +237,11 @@ function verify(PDO $db, string $action, string $code, array $result, ?array $as
             return true;
         }
         $asset=identity($db,$code);
-        if ($action==='register') return $asset!==null && $asset['status']==='active' && $asset['entity_status']==='active';
+        if (in_array($action,['register','watch','portfolio','archive'],true)) {
+            $lifecycle=$action==='archive'?'archived':'active';
+            return $asset!==null && $asset['status']===$lifecycle && $asset['entity_status']===$lifecycle
+                && $asset['tracking']===($result['tracking']??null);
+        }
         if ($asset!==null) return false;
         if (!isset($result['asset_id'])) return true;
         foreach (['m2_entities'=>'id','m2_assets'=>'entity_id','m2_asset_identifiers'=>'asset_id',

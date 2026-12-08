@@ -75,6 +75,17 @@ jobs:
         env:
           PYTHONPATH: .:tests
         run: python3 -B -m unittest -v test_current_web test_market_current test_observation_read test_quote_selection test_market_view test_phase3c
+      - name: Check tracking and preserved history in isolated MySQL
+        if: inputs.operation == 'deploy' && contains(fromJSON(inputs.files_json), 'api/market_registry_model.php')
+        env:
+          MYSQL_PWD: root
+        run: |
+          sudo systemctl start mysql
+          mysql -h127.0.0.1 -uroot -e 'CREATE DATABASE m2_tracking_test'
+          for migration in docs/database/migrations/000{1,2,3}_*.sql; do
+            mysql -h127.0.0.1 -uroot m2_tracking_test < "$migration"
+          done
+          php tests/test_market_tracking_mysql.php
       - name: Confirm manual quote and disabled background routes before upload
         run: |
           php -l api/codex_status_ingest.php

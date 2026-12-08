@@ -46,7 +46,8 @@ function latest(array $rows,array $route,string $isin,string $now,int $stale,boo
 }
 
 function registeredAssets(PDO $p): array {
-    return $p->query("SELECT /*+ MAX_EXECUTION_TIME(1500) */ i.normalized_value AS isin, a.display_name AS name, a.asset_class
+    return $p->query("SELECT /*+ MAX_EXECUTION_TIME(1500) */ i.normalized_value AS isin, a.display_name AS name, a.asset_class,"
+        .TRACKING_SQL." AS tracking
         FROM m2_asset_identifiers i
         JOIN m2_assets a ON a.entity_id=i.asset_id AND a.status='active'
         JOIN m2_entities e ON e.id=a.entity_id AND e.entity_type='asset' AND e.status='active'

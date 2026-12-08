@@ -42,7 +42,7 @@ try {
     if(!is_string($raw)||strlen($raw)>2048)answer(413,['status'=>'error','code'=>'REQUEST_TOO_LARGE']);
     $input=json_decode($raw,true,8,JSON_THROW_ON_ERROR);
     if(!is_array($input)||array_keys($input)!==['action','isin','csrf']
-        ||!in_array($input['action']??null,['register','purge','purge_all'],true)
+        ||!in_array($input['action']??null,['register','watch','portfolio','archive','purge','purge_all'],true)
         ||!is_string($input['isin']??null)||!is_string($input['csrf']??null)
         ||!hash_equals($csrf,$input['csrf']))answer(403,['status'=>'error','code'=>'INVALID_ACTION']);
     $action=$input['action'];
@@ -53,6 +53,7 @@ try {
     $db=\Mosa2\MarketRegistry\connection('write',$root);
     $result=match($action){
         'register'=>\Mosa2\MarketRegistry\register($db,$code),
+        'watch','portfolio','archive'=>\Mosa2\MarketRegistry\changeTracking($db,$code,$action),
         'purge'=>\Mosa2\MarketRegistry\purge($db,$code),
         'purge_all'=>\Mosa2\MarketRegistry\purgeMarketData($db),
     };
@@ -67,7 +68,7 @@ try {
     $reason=$error->getMessage();
     $code=match($reason){
         'INVALID_ISIN'=>422,
-        'COLLECTOR_BUSY','COLLECTOR_NOT_IDLE','ASSET_HAS_PENDING_WORK','INACTIVE_IDENTITY'=>409,
+        'COLLECTOR_BUSY','COLLECTOR_NOT_IDLE','ASSET_HAS_PENDING_WORK','INACTIVE_IDENTITY','NOT_REGISTERED'=>409,
         default=>503,
     };
     answer($code,['status'=>'error','code'=>$code===503?'REGISTRY_UNAVAILABLE':$reason]);
