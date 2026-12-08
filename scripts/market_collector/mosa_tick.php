@@ -16,6 +16,7 @@ require_once __DIR__.'/mifir_evidence.php';
 require_once __DIR__.'/response_evidence.php';
 require_once __DIR__.'/openfigi.php';
 require_once __DIR__.'/fear_greed.php';
+require_once __DIR__.'/nasdaq_monthly.php';
 require_once __DIR__.'/../market_current/refresh.php';
 
 require_once dirname(__DIR__,2).'/api/market_source_engine.php';
@@ -551,6 +552,15 @@ function main(): void {
                 $feedStatus['fear_greed'] = ['status' => $sentiment['outcome']];
             } catch (Throwable) {
                 $feedStatus['fear_greed'] = ['status' => 'unavailable'];
+            }
+            if (isset($registry['nasdaq_us_monthly'])) {
+                try {
+                    $feedStatus['nasdaq_monthly'] = ['status'=>\Mosa2\NasdaqMonthly\collect($periodic.'/state')];
+                } catch (Throwable $e) {
+                    $reason = $e->getMessage();
+                    $feedStatus['nasdaq_monthly'] = ['status'=>'monthly_report_failed',
+                        'reason'=>preg_match('/^nasdaq_[a-z0-9_]+$/D', $reason) ? $reason : 'unavailable'];
+                }
             }
             $health=$periodic.'/state/market-file-health.json';
             $stage=tempnam($periodic.'/state','.file-health-');

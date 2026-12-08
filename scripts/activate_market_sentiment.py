@@ -2,6 +2,7 @@
 import os
 import re
 import subprocess
+import sys
 import time
 
 import market_release_check as release
@@ -28,6 +29,31 @@ def verify_index(transport, binary, baseline):
     raise RuntimeError('Index / automatic quote readback still missing')
 
 
+def verify_nasdaq(transport, binary, baseline):
+    deadline = time.monotonic() + 300
+    path = release.releases.PERIODIC
+    while time.monotonic() < deadline:
+        rows = release.php(transport, binary, release.DB + r"""
+            require $mosa_input['module'];
+            $isins=$db->query("SELECT i.normalized_value FROM m2_asset_identifiers i JOIN m2_assets a ON a.entity_id=i.asset_id
+                WHERE i.identifier_type='isin' AND i.is_primary=1 AND i.valid_to IS NULL AND a.status='active'")->fetchAll(PDO::FETCH_COLUMN);
+            $found=[];
+            foreach($isins as $isin) {
+                $r=\Mosa2\NasdaqMonthly\detail($db,$mosa_input['evidence'],$isin);
+                if($r!==null)$found[$isin]=$r;
+            }
+            $db->rollBack();echo json_encode((object)$found);
+        """, module=path+'/releases/'+os.environ['GITHUB_SHA']+'/api/nasdaq_monthly.php',
+                           evidence=path+'/state/market-evidence')
+        if rows:
+            current = release.php(transport, binary, release.PROGRESS)
+            if any(int(current.get(k, 0)) > int(v) for k, v in baseline.items()):
+                print('Nasdaq monthly readback', rows, flush=True)
+                return
+        time.sleep(8)
+    raise RuntimeError('No verified Nasdaq monthly instrument and new automatic quote')
+
+
 def main():
     sha = os.environ['GITHUB_SHA']
     if (sha != os.environ['M2_EXPECTED_COMMIT'] or os.environ['GITHUB_REF'] != 'refs/heads/main'
@@ -40,7 +66,8 @@ def main():
         if len(pins) != 1:
             raise ValueError('Expected exactly one M2 collector')
         subprocess.run(['git', 'merge-base', '--is-ancestor', pins[0], sha], check=True)
-        release.activate(transport, sha, release.releases.PERIODIC + '/releases/' + sha, pins[0], verify_index)
+        release.activate(transport, sha, release.releases.PERIODIC + '/releases/' + sha, pins[0],
+                         verify_nasdaq if sys.argv[1:] == ['nasdaq'] else verify_index)
 
 
 if __name__ == '__main__':

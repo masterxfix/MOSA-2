@@ -3,7 +3,7 @@ declare(strict_types=1);
 require dirname(__DIR__).'/api/market_sources.php';
 use function Mosa2\MarketSources\{catalog,scheduled,providerOf,allowed};
 $active=['lang_schwarz','tradegate_bsx','boerse_frankfurt_api','euronext_delayed',
-    'nasdaq_nordic_delayed','london_stock_exchange_delayed','deutsche_boerse_delayed','openfigi'];
+    'nasdaq_nordic_delayed','london_stock_exchange_delayed','deutsche_boerse_delayed','openfigi','nasdaq_us_monthly'];
 foreach([[false,false],[true,false],[false,true],[true,true]] as [$a,$b]){
     if(array_keys(scheduled($a,$b))!==$active)throw new RuntimeException('Excluded provider activated by old auth flag');
 }

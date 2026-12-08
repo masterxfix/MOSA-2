@@ -5,7 +5,7 @@ on:
     inputs:
       mode:
         type: choice
-        options: [install, install-index]
+        options: [install, install-index, install-nasdaq]
         required: true
       expected_commit:
         type: string
@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   collector:
-    if: (inputs.mode == 'install' || inputs.mode == 'install-index') && github.repository == 'masterxfix/MOSA-2' && github.ref == 'refs/heads/main'
+    if: (inputs.mode == 'install' || inputs.mode == 'install-index' || inputs.mode == 'install-nasdaq') && github.repository == 'masterxfix/MOSA-2' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 14
     steps:
@@ -30,6 +30,7 @@ jobs:
         run: |
           python3 -m py_compile scripts/deploy_market_collector.py scripts/market_collector/live_bridge.py
           php tests/test_market_sentiment.php
+          php tests/test_nasdaq_monthly.php
           php -l scripts/market_collector/mosa_tick.php
           php -d zend.assertions=1 tests/test_market_batch_scope.php
           python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
@@ -45,3 +46,4 @@ jobs:
         run: |
           python3 -B scripts/deploy_market_collector.py install
           if [ "${{ inputs.mode }}" = install-index ]; then python3 -B scripts/activate_market_sentiment.py; fi
+          if [ "${{ inputs.mode }}" = install-nasdaq ]; then python3 -B scripts/activate_market_sentiment.py nasdaq; fi

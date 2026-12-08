@@ -845,6 +845,18 @@
       if(openDetail!==detail)return;
       detail.fundamentals=data.fundamentals??null;
       paintFocusFacts(detail,storedQuotes.get(isin));
+      const monthly=data.nasdaq_monthly;
+      if (monthly?.mic==="XNAS" && monthly.basis==="matched" && Number.isFinite(monthly.pieces) &&
+          /^20\d{2}(0[1-9]|1[0-2])$/.test(monthly.month)) {
+        const period=monthly.month.slice(4)+"/"+monthly.month.slice(0,4);
+        const item=detailFact(facts,"Nasdaq · "+period,volumeFormat.format(monthly.pieces)+" Stk.");
+        const link=el("a","quiet-label","Monatsvolumen ↗");
+        link.href=monthly.source;
+        link.target="_blank";
+        link.rel="noopener noreferrer";
+        link.title="Auf Nasdaq ausgeführte Stücke · Copyright © 2021, The Nasdaq, Inc. All rights reserved. Persönliche, nichtkommerzielle Nutzung.";
+        item.append(document.createElement("br"),link);
+      }
       const venues={
         XFRA:["Frankfurt","frankfurt.ico"], XOSL:["Oslo","euronext.ico"], XPAR:["Paris","euronext.ico"],
         XAMS:["Amsterdam","euronext.ico"], XBRU:["Brüssel","euronext.ico"], XMIL:["Mailand","euronext.ico"],
