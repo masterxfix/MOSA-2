@@ -387,15 +387,41 @@
     if(core.length<5 || core===entry.isin)return full;
     return core+variant;
   }
-  const headings=["Wertpapier","Typ","Kurs",marketView?"Geld / Brief":"Währung / Einheit","Quelle / Handelsplatz","Marktzeit","Kursverlauf","Datenalter","ISIN","Status"];
+  const headings=["Wertpapier","Typ","Kurs",marketView?"Geld / Brief":"Währung / Einheit",marketView?"Kurstrend":"Quelle / Handelsplatz","Marktzeit","Kursverlauf","Datenalter","ISIN","Status"];
   const sortButtons = [...root.querySelectorAll("[data-isin-sort]")];
   const sortCollator = new Intl.Collator("de-DE", {numeric:true, sensitivity:"base"});
   let sortColumn = null;
   let sortDirection = 1;
+  // Twemoji graphics © Twitter, Inc. and contributors. https://github.com/twitter/twemoji
+  // CC BY 4.0, https://creativecommons.org/licenses/by/4.0/ . Original SVG artwork.
+  const trendIcons = {Bullisch: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzNiAzNiI+PHBhdGggZmlsbD0iI0MxNjk0RiIgZD0iTTMzLjkxMiAxNC4zN0MzMy41ODggMTIuNjAyIDMxLjk3NiAxMSAzMCAxMUg5Yy0xIDAtNS4zMjUuMDM1LTYgMkwuNjkxIDE5LjMwNUMuMDE2IDIxLjI3IDEgMjQuMDg3IDMuMDI3IDI0LjA4N2MxLjE1IDAgMi41OTYtLjAyOCAzLjk5OC0uMDUyQzEwLjAxNiAyOC4wNDYgMTIuODk4IDM2IDE0IDM2Yy44NDkgMCAxLjU3Mi0zLjQxNCAxLjg2Mi02aDExLjI1Yy4yMzQgMi41MjguODQzIDYgMS44ODggNiAuOTU0IDAgMi45NzctNC4zMDEgNC4xMzYtMTAuOTE3LjQzMS0xLjkwMS43MjYtNC40MTguODI0LTcuNjQ3LjAyNC4xNzIuMDQuMzU2LjA0LjU2NHY5YzAgLjU1My40NDcgMSAxIDFzMS0uNDQ3IDEtMXYtOWMwLTEuODA3LS43NDktMy4wNTMtMi4wODgtMy42M3oiLz48cGF0aCBmaWxsPSIjQ0NENkREIiBkPSJNMTAgMTJjLTIgMi00Ljc5MS0xLTctMS0yLjIwOSAwLTMtLjQzNC0zLS45NjkgMC0uNTM1IDEuNzkxLS45NjkgNC0uOTY5UzEyIDEwIDEwIDEyeiIvPjxjaXJjbGUgZmlsbD0iIzI5MkYzMyIgY3g9IjYiIGN5PSIxNiIgcj0iMSIvPjwvc3ZnPg==', Bärisch: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzNiAzNiI+PGNpcmNsZSBmaWxsPSIjQzE2OTRGIiBjeD0iNyIgY3k9IjYiIHI9IjYiLz48Y2lyY2xlIGZpbGw9IiNDMTY5NEYiIGN4PSIyOSIgY3k9IjYiIHI9IjYiLz48Y2lyY2xlIGZpbGw9IiNFNkFBQUEiIGN4PSI3IiBjeT0iNiIgcj0iNCIvPjxjaXJjbGUgZmlsbD0iI0U2QUFBQSIgY3g9IjI5IiBjeT0iNiIgcj0iNCIvPjxwYXRoIGZpbGw9IiNDMTY5NEYiIGQ9Ik0zNSAyMlMzMy42OTIgMCAxOCAwIDEgMjIgMSAyMmMwIDUuODcyIDQuNDk5IDEwLjMyMyAxMi4yMTYgMTEuNjFDMTQuMzExIDM1LjA2IDE2LjA0NCAzNiAxOCAzNnMzLjY4OC0uOTQgNC43ODQtMi4zOUMzMC41MDEgMzIuMzIzIDM1IDI3Ljg3MiAzNSAyMnoiLz48Y2lyY2xlIGZpbGw9IiNERDJFNDQiIGN4PSIxOCIgY3k9IjMwIiByPSI0Ii8+PHBhdGggZmlsbD0iI0Q5OUU4MiIgZD0iTTE4IDIwUzcgMjMuNjg3IDcgMjdzMi42ODcgNiA2IDZjMi4wODggMCAzLjkyNS0xLjA2NyA1LTIuNjg1QzE5LjA3NCAzMS45MzMgMjAuOTEyIDMzIDIzIDMzYzMuMzEzIDAgNi0yLjY4NyA2LTZzLTExLTctMTEtN3oiLz48cGF0aCBmaWxsPSIjMjcyQjJCIiBkPSJNMTEgMTdzMC0yIDItMiAyIDIgMiAydjJzMCAyLTIgMi0yLTItMi0ydi0yem0xMCAwczAtMiAyLTIgMiAyIDIgMnYyczAgMi0yIDItMi0yLTItMnYtMnptLTcuODc1IDhjLTEuNjI0IDEgMy4yNSA0IDQuODc1IDRzNi40OTktMyA0Ljg3NC00LTguMTI0LTEtOS43NDkgMHoiLz48L3N2Zz4='};
+  function courseTrend(quote) {
+    const points = quote?.history;
+    if (!Array.isArray(points) || points.length < 2) return null;
+    const first = Number(points[0][1]), last = Number(points[points.length - 1][1]);
+    return first > 0 && last > 0 ? Math.sign(last - first) : null;
+  }
+  function paintTrend(cell, quote) {
+    const trend = courseTrend(quote);
+    const label = trend === null ? "Zu wenige Kursdaten" : ["Bärisch","Neutral","Bullisch"][trend + 1];
+    if (cell.dataset.trend === label) return;
+    cell.dataset.trend = label;
+    cell.title = "Angezeigter Kursverlauf · " + label;
+    cell.setAttribute("aria-label", cell.title);
+    if (trendIcons[label]) {
+      const icon = document.createElement("img");
+      icon.src = trendIcons[label];
+      icon.width = 26;
+      icon.height = 26;
+      icon.alt = label;
+      cell.replaceChildren(icon);
+    } else cell.textContent = trend === null ? "—" : "→";
+  }
   function sortValue(values, quote) {
     switch (sortColumn) {
       case 10: return ({Niedrig:0,Normal:1,Erhöht:2})[values[10]]??null;
       case 2: return quote ? Number(quote.price) : null;
+      case 4: return marketView ? courseTrend(quote) : values[4];
       case 5: return quote?.market_at ?? null;
       case 6: {
         const points = quote?.history;
@@ -409,7 +435,7 @@
   function compareSortValues(a, b) {
     if (a === null) return b === null ? 0 : 1;
     if (b === null) return -1;
-    if (sortColumn === 2 || sortColumn === 6 || sortColumn === 10) return sortDirection * (a - b);
+    if ((marketView && sortColumn === 4) || sortColumn === 2 || sortColumn === 6 || sortColumn === 10) return sortDirection * (a - b);
     if (sortColumn >= 5 && sortColumn <= 7)
       return sortDirection * (sortColumn === 7 ? compareTimestamp(b, a) : compareTimestamp(a, b));
     return sortDirection * sortCollator.compare(a, b);
@@ -964,6 +990,7 @@
           if (cell.textContent !== terms) cell.textContent = terms;
           cell.title = terms === value ? "" : value;
         }
+        else if (i === 4 && marketView) paintTrend(cell, quote);
         else if (i === 6 && marketView) paintHistory(cell, storedQuotes.get(values[8])?.history);
         else if (i===10 && tbody.dataset.volumeRating!==undefined){
           const item=ratings.get(values[8]),rating=item?.rating;
