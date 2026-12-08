@@ -728,6 +728,7 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 .sentiment-heading strong { color:var(--text); font-variant-numeric:tabular-nums; }
 .sentiment-meter { display:grid; grid-template-columns:25fr 20fr 11fr 20fr 24fr; position:relative; margin:.6rem 0 .35rem; height:.5rem; }
 .sentiment-meter span { border-inline-end:1px solid var(--bg); background:#d35252; }
+.sentiment-meter [data-sentiment-band]:not([data-active]) { filter:brightness(.5); }
 .sentiment-meter span:first-child { border-radius:1rem 0 0 1rem; }
 .sentiment-meter span:nth-child(2) { background:#e48c50; }
 .sentiment-meter span:nth-child(3) { background:#dfba56; }
