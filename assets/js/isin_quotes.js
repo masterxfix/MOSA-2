@@ -858,6 +858,15 @@
           if(text!=null)item.textContent=text;
           return item;
         };
+        function appendChange(amount, current, previous) {
+          if (!Number.isFinite(current) || !Number.isFinite(previous) || previous <= 0) return;
+          const percent = 100 * (current - previous) / previous;
+          const formatted = percent.toLocaleString("de-DE", {maximumFractionDigits: 2, signDisplay: "exceptZero"});
+          const change = el("span", "volume-change", formatted + " %");
+          change.dataset.direction = current > previous ? "up" : current < previous ? "down" : "flat";
+          change.title = "Gegenüber dem angezeigten Tagesvolumen am " + days[1].session_date.split("-").reverse().join(".");
+          amount.append(change);
+        }
         const frame=el("div","volume-comparison"),legend=el("div","volume-days");
         for(const [side,day] of days.entries()){
           const label=el("div",side?"volume-before":"volume-now");
@@ -866,8 +875,14 @@
             dot.title=day.closed?"Handelstag beendet":"Laufender Handelstag";
             label.append(dot," ");
           }
-          label.append(el("small","",(side?"↓ ":"↑ ")+(day?.session_date.split("-").reverse().join(".")??"—")),
-            el("strong","",day?volumeFormat.format(day.pieces)+" Stk.":"—"));
+          const amount=el("strong","",day?volumeFormat.format(day.pieces)+" Stk.":"—");
+          if (!side && today && days[1]) {
+            const venuesToday = Object.keys(today.venues);
+            const sameVenues = venuesToday.length === Object.keys(days[1].venues).length &&
+              venuesToday.every(mic => Object.hasOwn(days[1].venues, mic));
+            if (sameVenues) appendChange(amount, today.pieces, days[1].pieces);
+          }
+          label.append(el("small","",(side?"↓ ":"↑ ")+(day?.session_date.split("-").reverse().join(".")??"—")),amount);
           legend.append(label);
         }
         frame.append(legend);
@@ -901,6 +916,7 @@
           for(const [side,bins] of series.entries()){
             const value=days[side]?.venues?.[mic];
             const amount=el("small",side?"volume-before":"volume-now",value==null?"—":volumeFormat.format(value));
+            if (!side) appendChange(amount, value, days[1]?.venues?.[mic]);
             if(value>0 && !Object.keys(bins??{}).length)amount.append(" · nur Tagesstand");
             if(side && slots.length)venue.append(chart);
             venue.append(amount);
