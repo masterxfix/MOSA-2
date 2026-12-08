@@ -641,6 +641,9 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 
 .volume-comparison { display:flex; flex-wrap:wrap; align-items:stretch; gap:.7rem 1rem; }
 .volume-days { display:grid; align-content:center; gap:.7rem; min-width:8rem; }
+.volume-change { margin-inline-start:.5em; white-space:nowrap; color:var(--muted); }
+.volume-change[data-direction="up"] { color:var(--gain); }
+.volume-change[data-direction="down"] { color:var(--loss); }
 .volume-days strong,.volume-market small { display:block; font-variant-numeric:tabular-nums; }
 .volume-market { flex:1 1 11rem; min-width:0; border-left:1px solid var(--line); padding-left:.85rem; }
 .volume-now { color:#ffad4d; fill:currentColor; }
