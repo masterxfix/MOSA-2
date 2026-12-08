@@ -850,7 +850,9 @@
           /^20\d{2}(0[1-9]|1[0-2])$/.test(monthly.month)) {
         const period=monthly.month.slice(4)+"/"+monthly.month.slice(0,4);
         const item=detailFact(facts,"Nasdaq · "+period,volumeFormat.format(monthly.pieces)+" Stk.");
-        const link=el("a","quiet-label","Monatsvolumen ↗");
+        const link=document.createElement("a");
+        link.className="quiet-label";
+        link.textContent="Monatsvolumen ↗";
         link.href=monthly.source;
         link.target="_blank";
         link.rel="noopener noreferrer";
