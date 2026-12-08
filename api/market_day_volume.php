@@ -188,6 +188,74 @@ function reported(PDO $db,string $folder,DateTimeImmutable $now,string $assetId)
     return $result;
 }
 
+/** Fifteen-minute Berlin clock intervals from the archived reports used by this venue. */
+function intervals(PDO $db,string $folder,string $asset,string $isin,array $row):?array {
+    if ($row['pieces'] == 0) return [];
+    $snapshot=$row['basis']==='session_snapshot';
+    $source=$row['provider'];
+    if ($snapshot && $source!=='boerse_frankfurt_api') return null;
+    if (!$snapshot && !isset(EXECUTION_FORMATS[$source])) return null;
+    $zone=new DateTimeZone('Europe/Berlin');
+    $utc=new DateTimeZone('UTC');
+    $start=new DateTimeImmutable($row['session_date'],$zone);
+    $filter=$snapshot ? 'f.parser_key=?' : 'f.parser_key REGEXP ?';
+    $parser=$snapshot ? 'market_response_boerse_frankfurt_trade' : EXECUTION_FORMATS[$source]['pattern'];
+    $q=$db->prepare("SELECT f.parser_key,d.storage_key,LOWER(HEX(d.sha256)) AS sha,MAX(f.observed_at) AS seen
+        FROM m2_provider_fetches f JOIN m2_files d ON d.id=f.file_id AND d.entity_id=f.asset_id AND d.source_id=f.source_id
+        WHERE f.asset_id=? AND f.source_id=? AND $filter AND f.http_status=200
+        AND f.observed_at BETWEEN ? AND ? AND d.storage_backend='dogado_private_market_ndjson_gzip_v1'
+        AND d.byte_size BETWEEN 1 AND 65536 GROUP BY f.parser_key,d.storage_key,d.sha256 LIMIT 513");
+    $q->execute([$asset,$row['source_id'],$parser,$start->setTimezone($utc)->format('Y-m-d H:i:s'),$row['observed_at']]);
+    $files=$q->fetchAll(PDO::FETCH_ASSOC);
+    if (count($files)>512) return null;
+    $samples=[];$trades=[];
+    foreach ($files as $file) {
+        $key=substr($file['sha'],0,2).'/'.$file['sha'].'.ndjson.gz';
+        if ($key!==$file['storage_key']) return null;
+        $wire=@file_get_contents($folder.'/'.$key,false,null,0,65537);
+        if ($wire===false || hash('sha256',$wire)!==$file['sha']) return null;
+        $body=@gzdecode($wire,262144);
+        if ($body===false) return null;
+        $seen=new DateTimeImmutable($file['seen'],$utc);
+        foreach (explode("\n",$body) as $line) {
+            $doc=json_decode($line,true);
+            if (!is_array($doc)) continue;
+            $item=$snapshot ? pieces($doc,$isin,$start,$seen) : execution($doc,$isin,$source,$file['parser_key'],$seen);
+            if (!$item || $item['mic']!==$row['venue'] || $item['session_date']!==$row['session_date']) continue;
+            if (!$snapshot) {includeExecution($trades,$item);continue;}
+            $stamp=(new DateTimeImmutable($item['market_at']))->setTimezone($utc)->format('Y-m-d H:i:s.u');
+            if (isset($samples[$stamp]) && $samples[$stamp]!==$item['pieces']) return null;
+            $samples[$stamp]=$item['pieces'];
+        }
+    }
+    return intervalQuantities($snapshot,$samples,$trades,(int)$row['pieces']);
+}
+
+function intervalQuantities(bool $snapshot,array $samples,array $trades,int $total):?array {
+    $zone=new DateTimeZone('Europe/Berlin');
+    $utc=new DateTimeZone('UTC');
+    $bins=[];
+    $add=static function(string $stamp,int $qty) use (&$bins,$zone,$utc):void {
+        $t=(new DateTimeImmutable($stamp,$utc))->setTimezone($zone);
+        $slot=4*(int)$t->format('G')+intdiv((int)$t->format('i'),15);
+        $bins[$slot]=($bins[$slot]??0)+$qty;
+    };
+    if ($snapshot) {
+        ksort($samples);
+        if (!$samples || end($samples)!==$total) return null;
+        $previous=null;
+        foreach ($samples as $stamp=>$qty) {
+            if ($previous!==null && $qty<$previous) return null;
+            if ($previous!==null && $qty>$previous) $add($stamp,$qty-$previous);
+            $previous=$qty;
+        }
+    } else {
+        foreach ($trades as $trade) if (isset($trade['pieces'])) $add($trade['market_at'],$trade['pieces']);
+        if (array_sum($bins)!==$total) return null;
+    }
+    return $bins;
+}
+
 function detail(PDO $db,string $folder,DateTimeImmutable $now,string $isin):?array {
     $q=$db->prepare("SELECT i.asset_id FROM m2_asset_identifiers i
         JOIN m2_assets a ON a.entity_id=i.asset_id AND a.status='active'
@@ -199,15 +267,16 @@ function detail(PDO $db,string $folder,DateTimeImmutable $now,string $isin):?arr
     if(count($ids)!==1)return null;
     $assetId=(string)$ids[0];
     $day=$now->setTimezone(new DateTimeZone('Europe/Berlin'))->format('Y-m-d');
-    $query=$db->prepare('SELECT venue,pieces,basis,coverage,session_date FROM m2_market_session_volumes
+    $query=$db->prepare('SELECT venue,pieces,basis,coverage,session_date,v.observed_at,v.source_id,SUBSTRING(s.source_key,10) AS provider FROM m2_market_session_volumes v JOIN m2_sources s ON s.id=v.source_id
         WHERE asset_id=? AND (session_date=? OR session_date=(
             SELECT MAX(session_date) FROM m2_market_session_volumes WHERE asset_id=? AND session_date<?))
         ORDER BY session_date DESC,venue');
     $query->execute([$assetId,$day,$assetId,$day]);
-    $sessions=[];
+    $sessions=[]; $profiles=[];
     foreach ($query as $row) {
         $date=$row['session_date'];
         $mic=$row['venue'];
+        $profiles[$date][$mic]=intervals($db,$folder,$assetId,$isin,$row);
         $sessions[$date][$mic]=['mic'=>$mic,'pieces'=>(int)$row['pieces'],'unit'=>'pieces','session_date'=>$date,
             'kind'=>$row['basis']==='session_snapshot'?'cumulative_session_snapshot':'archived_trades_sum',
             'coverage'=>$row['coverage']];
@@ -217,6 +286,7 @@ function detail(PDO $db,string $folder,DateTimeImmutable $now,string $isin):?arr
         $total=totals([$isin=>$venues],$date)[$isin]??null;
         if ($total===null) continue;
         $total['venues']=array_column($venues,'pieces','mic');
+        $total['intervals']=$profiles[$date];
         $total['closed']=$date<$day || !$total['partial'];
         $history[$date]=$total;
     }

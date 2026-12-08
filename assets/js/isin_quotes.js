@@ -556,34 +556,61 @@
       volume.textContent="";
       const sessions=data.sessions??[];
       if(!sessions.length){volume.textContent="⚪ —";volume.title="Keine Volumendaten";}
-      for(const session of sessions){
-        const line=document.createElement("div"),status=document.createElement("span");
-        line.className="volume-session";
-        status.className="volume-dot"+(session.closed?" is-closed":"");
-        status.title=session.closed?"Handelstag beendet · Daten vorhanden":"Laufender Tag · Daten vorhanden";
-        if(session.partial)status.title+=" · Teilabdeckung";
-        status.setAttribute("role","img");
-        status.setAttribute("aria-label",status.title);
-        const summary=document.createElement("div"),day=document.createElement("small"),sum=document.createElement("strong");
-        day.append(status," "+session.session_date.split("-").reverse().join("."));
-        sum.textContent=volumeFormat.format(session.pieces)+" Stk.";
-        summary.append(day,sum);
-        const places=document.createElement("div");
-        places.className="volume-venues";
-        for(const [mic,pieces] of Object.entries(session.venues).sort((a,b)=>b[1]-a[1])){
-          const venue=document.createElement("div"),label=document.createElement("span"),code=document.createElement("small");
-          const amount=document.createElement("strong"),track=document.createElement("div"),fill=document.createElement("i");
-          label.textContent=names[mic]??mic;
-          if(names[mic]){code.textContent=mic;label.append(" ",code);}
-          amount.textContent=volumeFormat.format(pieces);
-          track.className="volume-track";
-          fill.style.width=(session.pieces?100*pieces/session.pieces:0)+"%";
-          track.append(fill);
-          venue.append(label,amount,track);
-          places.append(venue);
+      if(sessions.length){
+        const today=data.daily_volume;
+        const days=[today,sessions.find(day=>day.session_date!==today?.session_date)];
+        const el=(tag,cls,text)=>{
+          const item=document.createElement(tag);
+          item.className=cls;
+          if(text!=null)item.textContent=text;
+          return item;
+        };
+        const frame=el("div","volume-comparison"),legend=el("div","volume-days");
+        for(const [side,day] of days.entries()){
+          const label=el("div",side?"volume-before":"volume-now");
+          if(day){
+            const dot=el("span","volume-dot"+(day.closed?" is-closed":""));
+            dot.title=day.closed?"Handelstag beendet":"Laufender Handelstag";
+            label.append(dot," ");
+          }
+          label.append(el("small","",(side?"↓ ":"↑ ")+(day?.session_date.split("-").reverse().join(".")??"—")),
+            el("strong","",day?volumeFormat.format(day.pieces)+" Stk.":"—"));
+          legend.append(label);
         }
-        line.append(summary,places);
-        volume.append(line);
+        frame.append(legend);
+        for(const mic of new Set(days.flatMap(day=>Object.keys(day?.venues??{})))){
+          const venue=el("div","volume-market");
+          venue.append(el("span","",names[mic]??mic));
+          const svg=tag=>document.createElementNS("http://www.w3.org/2000/svg",tag);
+          const chart=svg("svg");
+          chart.setAttribute("viewBox","0 0 288 66");
+          chart.setAttribute("preserveAspectRatio","none");
+          chart.setAttribute("role","img");
+          chart.setAttribute("aria-label","Gemeldetes Volumen je Viertelstunde, Berliner Zeit. Heute oben, Vortag unten.");
+          const series=days.map(day=>day?.intervals?.[mic]);
+          const peak=Math.max(1,...series.flatMap(bins=>Object.values(bins??{})));
+          for(const [side,bins] of series.entries()){
+            const value=days[side]?.venues?.[mic];
+            const amount=el("small",side?"volume-before":"volume-now",value==null?"—":volumeFormat.format(value));
+            if(value>0 && !Object.keys(bins??{}).length)amount.append(" · nur Tagesstand");
+            if(side)venue.append(chart);
+            venue.append(amount);
+            for(const [slot,qty] of Object.entries(bins??{})){
+              if(!qty)continue;
+              const bar=svg("rect"),title=svg("title"),minutes=Number(slot)*15;
+              title.textContent=days[side].session_date+" · "+String(Math.floor(minutes/60)).padStart(2,"0")+":"+String(minutes%60).padStart(2,"0")+" · "+volumeFormat.format(qty)+" Stk.";
+              const height=Math.max(1,31*qty/peak);
+              bar.setAttribute("x",slot*3);bar.setAttribute("width","2.6");
+              bar.setAttribute("y",side?33:33-height);bar.setAttribute("height",height);
+              bar.setAttribute("class",side?"volume-before":"volume-now");
+              bar.append(title);chart.append(bar);
+            }
+          }
+          const hours=el("div","volume-hours");
+          for(const h of ["00","06","12","18","24"])hours.append(el("span","",h));
+          venue.append(hours);frame.append(venue);
+        }
+        volume.append(frame);
       }
     }catch{
       if(openDetail===detail)volume.textContent="Abruf fehlgeschlagen";
