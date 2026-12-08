@@ -530,6 +530,68 @@
     cell.replaceChildren(svg);
   }
   const focus=root.querySelector("[data-market-focus]");
+  const factsPanel=root.querySelector("[data-focus-facts]");
+  const listCount=root.querySelector("[data-isin-count]");
+  function paintFocusFacts(detail,quote){
+    if(!factsPanel)return;
+    if(listCount)listCount.hidden=Boolean(detail);
+    factsPanel.replaceChildren();
+    if(!detail)return;
+    const facts=detail.fundamentals;
+    if(!facts){
+      factsPanel.textContent=facts===null?"Kennzahlen zurzeit nicht verfügbar.":"Kennzahlen werden geladen …";
+      return;
+    }
+    const grid=document.createElement("dl");
+    grid.className="focus-facts-grid";
+    const fmt=(n,d=2)=>Number(n).toLocaleString("de-DE",{maximumFractionDigits:d});
+    const money=(n,c)=>fmt(n,4)+" "+(c==="EUR"?"€":c);
+    const cap=(n,c)=>fmt(n/1e6)+" Mio. "+(c==="EUR"?"€":c);
+    const shortDate=d=>d.slice(0,10).split("-").reverse().join(".");
+    function tile(label,value,fact,extra=""){
+      const box=document.createElement("div"),term=document.createElement("dt"),val=document.createElement("dd");
+      term.textContent=label;val.textContent=value??"—";box.append(term,val);
+      if(fact){
+        const link=document.createElement(fact.url?.startsWith("https://")?"a":"small");
+        link.textContent=shortDate(fact.date);
+        link.title=[fact.source,extra].filter(Boolean).join(" · ");
+        if(link.tagName==="A"){link.href=fact.url;link.target="_blank";link.rel="noopener noreferrer";}
+        box.append(link);
+      }
+      grid.append(box);
+    }
+    if(facts.fund_accumulating){
+      tile("Ertragsverwendung",Number(facts.fund_accumulating.value)===1?"Thesaurierend":"Ausschüttend",facts.fund_accumulating);
+    }else if(typeLabel(registeredAssets.get(detail.isin)??{})==="ETF"){
+      factsPanel.textContent="Für diesen Fonds fehlen noch belegte Kennzahlen.";return;
+    }else{
+      const price=Number(quote?.price),currency=quote?.currency;
+      const quoteDay=quote?.market_at?.slice(0,10);
+      const shares=facts.shares_outstanding, equity=facts.parent_equity, fx=facts.fx;
+      const ageDays=f=>f&&quoteDay?(Date.parse(quoteDay)-Date.parse(f.date))/86400000:NaN;
+      const usable=f=>ageDays(f)>=0&&ageDays(f)<=366;
+      const currentCap=price>0&&currency&&usable(shares)?price*Number(shares.value):null;
+      const quoteNote=quoteDay?"M2-Kurs "+shortDate(quoteDay)+" · "+(quote?.source??""):"";
+      const published=facts.market_cap_reported;
+      tile("Marktkapitalisierung",currentCap!==null?cap(currentCap,currency):published?cap(published.value,published.currency):null,
+        currentCap!==null?shares:published,currentCap!==null?"Aktienzahl zum Belegdatum · "+quoteNote:"");
+      const fxFits=fx&&fx.currency===equity?.currency&&currency==="EUR"&&
+        Date.parse(fx.market_at.replace(" ","T"))<=Date.parse(quote?.market_at?.replace(" ","T"))&&ageDays(fx)<=7;
+      const rate=currency===equity?.currency?1:fxFits?Number(fx.value):null;
+      const book=currentCap!==null&&usable(equity)&&Number(equity.value)>0&&rate?currentCap*rate/Number(equity.value):null;
+      tile("KBV",book!==null?fmt(book):facts.price_to_book?fmt(facts.price_to_book.value):null,
+        book!==null?equity:facts.price_to_book,book!==null?[quoteNote,"Aktienzahl "+shortDate(shares.date),rate!==1?"EZB "+shortDate(fx.date)+" · "+fmt(rate,5):""].filter(Boolean).join(" · "):"");
+      const eps=[["eps_fy","Geschäftsjahr"],["eps_9m","9 Monate"],["eps_6m","6 Monate"],["eps_3m","Quartal"]]
+        .filter(([k])=>facts[k]).sort(([a],[b])=>facts[b].date.localeCompare(facts[a].date))[0];
+      tile("Gewinn je Aktie"+(eps?" · "+eps[1]:""),eps?money(facts[eps[0]].value,facts[eps[0]].currency):null,eps&&facts[eps[0]]);
+      const trailing=facts.dividend_yield_ttm,annual=facts.dividend_fy;
+      const annualYield=annual&&price>0&&currency===annual.currency&&ageDays(annual)>=0&&ageDays(annual)<=550;
+      tile(trailing?"Dividendenrendite · 12M":annualYield?"Div.-Rendite · GJ "+annual.date.slice(0,4):"Dividendenrendite",
+        trailing?fmt(trailing.value)+" %":annualYield?fmt(100*Number(annual.value)/price)+" %":null,trailing??(annualYield?annual:null),annualYield?quoteNote:"");
+    }
+    if(!facts.fund_accumulating||facts.beta_1y)tile("Beta · 1 Jahr",facts.beta_1y?fmt(facts.beta_1y.value):null,facts.beta_1y);
+    factsPanel.append(grid);
+  }
   let focusSignature="";
   const focusPercent=new Intl.NumberFormat("de-DE",{style:"percent",maximumFractionDigits:2,signDisplay:"exceptZero"});
   const axisClock=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",hour:"2-digit",minute:"2-digit"});
@@ -545,9 +607,10 @@
     const asset=registeredAssets.get(isin);
     const name=asset?.name||quote?.name||isin;
     const logos=asset?logoUrls(isin,typeLabel(asset),logoClientId):[];
-    const signature=JSON.stringify([isin,name,logos,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,rating,counts]);
+    const signature=JSON.stringify([isin,name,logos,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,rating,counts,openDetail?.fundamentals]);
     if(signature===focusSignature)return;
     focusSignature=signature;
+    paintFocusFacts(openDetail,quote);
     const node=(tag,cls,text)=>{
       const item=document.createElement(tag);
       item.className=cls;
@@ -753,6 +816,8 @@
       const data=await response.json();
       if(data.status!=="ok"||data.isin!==isin)throw Error("MARKET_DETAIL");
       if(openDetail!==detail)return;
+      detail.fundamentals=data.fundamentals??null;
+      paintFocusFacts(detail,storedQuotes.get(isin));
       const venues={
         XFRA:["Frankfurt","frankfurt.ico"], XOSL:["Oslo","euronext.ico"], XPAR:["Paris","euronext.ico"],
         XAMS:["Amsterdam","euronext.ico"], XBRU:["Brüssel","euronext.ico"], XMIL:["Mailand","euronext.ico"],
@@ -842,7 +907,10 @@
         volume.append(frame);
       }
     }catch{
-      if(openDetail===detail)volume.textContent="Abruf fehlgeschlagen";
+      if(openDetail===detail){
+        volume.textContent="Abruf fehlgeschlagen";
+        if(detail.fundamentals===undefined){detail.fundamentals=null;paintFocusFacts(detail,storedQuotes.get(isin));}
+      }
     }
   }
   function reconcileRows(tbody, rows, fullNames) {

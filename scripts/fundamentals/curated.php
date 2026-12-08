@@ -55,7 +55,7 @@ function curatedEvidence(array $plan,array $doc): void {
         foreach(['original_label','original_unit','section','column'] as $k)check(is_string($original[$k])&&strlen($original[$k])>0&&strlen($original[$k])<=255,'curated_reference');
         $unit=array_values(array_filter($plan['units'],fn($u)=>$u['unit_key']===$row['unit_key']));same(count($unit),1,'curated_unit');
         same($original['original_unit'],$unit[0]['display_name'],'curated_original_unit');
-        check($row['dimension_key']==='monetary'||($primary&&$row['dimension_key']==='share_count'&&$original['decimal_places']===0&&!str_starts_with($original['value'],'-')),'curated_dimension');
+        check($row['dimension_key']==='monetary'||($primary&&in_array($row['dimension_key'],['monetary_per_share','ratio'],true))||($primary&&$row['dimension_key']==='share_count'&&$original['decimal_places']===0&&!str_starts_with($original['value'],'-')),'curated_dimension');
         $expected=array_replace($original,['period_start'=>$row['period_start'],'period_end'=>$row['period_end'],'fiscal_year'=>$row['fiscal_year'],
             'normalized_value'=>$row['value_decimal'],'normalized_unit'=>$row['unit_key'],'validation_status'=>'qualified_curated']);
         if($primary){
@@ -63,6 +63,7 @@ function curatedEvidence(array $plan,array $doc): void {
             $expected+=array_intersect_key($row,array_flip(['period_type','fiscal_quarter','as_of_at']));
         }
         same(canonical($fact),canonical($expected),'curated_evidence_fact');
-        same($row['field_path'],'curated-evidence:facts/'.$i.';manifest:facts/'.$i,'curated_locator');
+        $link=($manifest['link_document']??false)===true?';url='.$manifest['primary_url']:'';
+        same($row['field_path'],'curated-evidence:facts/'.$i.';manifest:facts/'.$i.$link,'curated_locator');
     }
 }

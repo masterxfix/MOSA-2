@@ -1,0 +1,300 @@
+[
+  {
+    "isin": "NO0010081235",
+    "issuer": "NEL ASA",
+    "class": "equity",
+    "url": "https://mb.cision.com/Public/115/4408710/8116e8027381f514.pdf",
+    "reviewed_at": "2026-12-08 12:36:59.000000",
+    "facts": [
+      [
+        "eps_3m",
+        "2026-09-30",
+        "-0.08",
+        "NOK",
+        "Q3 2026, p. 12, Basic EPS in NOK"
+      ],
+      [
+        "parent_equity",
+        "2026-09-30",
+        "3441009000",
+        "NOK",
+        "p. 13, shareholders’ equity, NOK thousands × 1000"
+      ],
+      [
+        "dividend_yield_ttm",
+        "2026-09-30",
+        "0",
+        null,
+        "pp. 14–15, financing cash flows and equity reconciliation for FY 2025 and YTD 2026: no cash dividends throughout the trailing 12 months."
+      ]
+    ]
+  },
+  {
+    "isin": "NO0010081235",
+    "issuer": "NEL ASA",
+    "class": "equity",
+    "url": "https://nelhydrogen.com/investor-relations/",
+    "reviewed_at": "2026-12-08 12:36:59.000000",
+    "facts": [
+      [
+        "shares_outstanding",
+        "2026-10-02",
+        "1838457834",
+        null,
+        "20 largest shareholders, 2 October 2026, Euronext Securities: Total number of shares out."
+      ]
+    ]
+  },
+  {
+    "isin": "DE0005936124",
+    "issuer": "OHB SE",
+    "class": "equity",
+    "url": "https://www.ohb.de/wp-content/uploads/2026/11/OHB-SE_Q3_2026_E_safe.pdf",
+    "reviewed_at": "2026-12-08 12:36:59.000000",
+    "facts": [
+      [
+        "eps_3m",
+        "2026-09-30",
+        "0.69",
+        "EUR",
+        "p. 28, consolidated income statement, Q3 basic EPS"
+      ],
+      [
+        "market_cap_reported",
+        "2026-09-30",
+        "3707000000",
+        "EUR",
+        "p. 7, Market capitalization (Ultimo, Xetra), EUR million × 1000000"
+      ]
+    ]
+  },
+  {
+    "isin": "CNE100000296",
+    "issuer": "BYD Company",
+    "class": "equity",
+    "url": "https://www.bydglobal.com/material/__CN/group-official-website/file/en/investor-relations/financial-reports/2026-THIRD-QUARTERLY-REPORT.pdf",
+    "reviewed_at": "2026-12-08 12:36:59.000000",
+    "facts": [
+      [
+        "eps_3m",
+        "2026-09-30",
+        "1.10",
+        "CNY",
+        "p. 2, major accounting data, reporting quarter, basic EPS (RMB/share)"
+      ]
+    ]
+  },
+  {
+    "isin": "CA57778R1001",
+    "issuer": "MAX Power Mining",
+    "class": "equity",
+    "url": "https://www.maxpowermining.com/wp-content/uploads/2026/12/MAX_FS_Q3_2026_FINAL.pdf",
+    "reviewed_at": "2026-12-08 12:36:59.000000",
+    "facts": [
+      [
+        "eps_3m",
+        "2026-09-30",
+        "-0.11",
+        "CAD",
+        "p. 4, three months ended September 30, basic and diluted loss per share"
+      ]
+    ]
+  },
+  {
+    "isin": "DE0007030009",
+    "issuer": "Rheinmetall AG",
+    "class": "equity",
+    "url": "https://www.rheinmetall.com/Rheinmetall%20Group/Investor%20Relations/Ver%C3%B6ffentlichungen/2026/Q3/Rheinmetall-Quarterly-Statement-2026-Q3.pdf",
+    "reviewed_at": "2026-12-08 12:36:59.000000",
+    "facts": [
+      [
+        "eps_3m",
+        "2026-09-30",
+        "6.36",
+        "EUR",
+        "p. 3, Q3 2026, Basic earnings per share including discontinued operations"
+      ]
+    ]
+  },
+  {
+    "isin": "DE000FRE5EN2",
+    "issuer": "Fresenius SE & Co. KGaA",
+    "class": "equity",
+    "url": "https://www.fresenius.com/sites/default/files/2026-11/fre_de_q326_rslts_prsn.pdf",
+    "reviewed_at": "2026-12-08 12:36:59.000000",
+    "facts": [
+      [
+        "eps_3m",
+        "2026-09-30",
+        "0.66",
+        "EUR",
+        "p. 28, Q3/26 IFRS statement after special items, earnings per ordinary share"
+      ]
+    ]
+  },
+  {
+    "isin": "DE000FRE5EN2",
+    "issuer": "Fresenius SE & Co. KGaA",
+    "class": "equity",
+    "url": "https://www.fresenius.com/faq",
+    "reviewed_at": "2026-12-08 12:36:59.000000",
+    "facts": [
+      [
+        "dividend_fy",
+        "2025-12-31",
+        "1.05",
+        "EUR",
+        "FY 2025 gross dividend per share approved by the 2026 AGM."
+      ]
+    ]
+  },
+  {
+    "isin": "US46222L1089",
+    "issuer": "IonQ",
+    "class": "equity",
+    "url": "https://www.sec.gov/Archives/edgar/data/1824920/000119312526449829/ionq-20260930.htm",
+    "reviewed_at": "2026-12-08 12:36:59.000000",
+    "facts": [
+      [
+        "eps_3m",
+        "2026-09-30",
+        "1.42",
+        "USD",
+        "Note 19, three months ended September 30, 2026, basic net income per share"
+      ],
+      [
+        "shares_outstanding",
+        "2026-10-28",
+        "432462651",
+        null,
+        "Cover, common shares issued and outstanding as of October 28."
+      ]
+    ]
+  },
+  {
+    "isin": "US76655K1034",
+    "issuer": "Rigetti Computing",
+    "class": "equity",
+    "url": "https://www.sec.gov/Archives/edgar/data/1838359/000110465926125161/rgti-20260930x10q.htm",
+    "reviewed_at": "2026-12-08 12:36:59.000000",
+    "facts": [
+      [
+        "eps_3m",
+        "2026-09-30",
+        "-0.01",
+        "USD",
+        "Condensed statements of operations, net loss per share – basic, Q3 2026"
+      ],
+      [
+        "shares_outstanding",
+        "2026-11-06",
+        "342783018",
+        null,
+        "Cover, common stock issued and outstanding on November 6."
+      ],
+      [
+        "parent_equity",
+        "2026-09-30",
+        "541966000",
+        "USD",
+        "Condensed consolidated balance sheets, total stockholders’ equity, USD thousands × 1000."
+      ]
+    ]
+  },
+  {
+    "isin": "CNE100006CQ4",
+    "issuer": "UBTECH Robotics",
+    "class": "equity",
+    "url": "https://owebsite-cdn.ubtrobot.com/resources/file/2026/09/02/844614814105669.pdf",
+    "reviewed_at": "2026-12-08 12:36:59.000000",
+    "facts": [
+      [
+        "eps_6m",
+        "2026-06-30",
+        "-0.62",
+        "CNY",
+        "Note 8, six months ended June 30, Basic losses per share (RMB)"
+      ]
+    ]
+  },
+  {
+    "isin": "AU000000DRO2",
+    "issuer": "DroneShield",
+    "class": "equity",
+    "url": "https://static1.squarespace.com/static/660a32624c94dd36e509baf3/t/6a8e257270361c477d1fc5dc/1787700595439/20260826_DroneShield_Interim%2BReport.pdf",
+    "reviewed_at": "2026-12-08 12:36:59.000000",
+    "facts": [
+      [
+        "eps_6m",
+        "2026-06-30",
+        "-0.035",
+        "AUD",
+        "Note 6, six months ended June 30, Basic (loss)/earnings per share, AUD"
+      ]
+    ]
+  },
+  {
+    "isin": "GB00B0130H42",
+    "issuer": "ITM Power",
+    "class": "equity",
+    "url": "https://www.lse.co.uk/rns/ITM/preliminary-results-znn5zx1rujjli0z.html",
+    "reviewed_at": "2026-12-08 12:36:59.000000",
+    "facts": [
+      [
+        "eps_fy",
+        "2026-04-30",
+        "-0.040",
+        "GBP",
+        "FY ended 30 April 2026, Note 5, basic loss 4.0 pence ÷ 100 in GBP"
+      ]
+    ]
+  },
+  {
+    "isin": "DE000A0JBPG2",
+    "issuer": "PNE AG",
+    "class": "equity",
+    "url": "https://www.pnegroup.com/fileadmin/user_upload/Finanzberichte/2026/261111_PNE_Quartalsmitteilung_Q3_de_geschuetzt.pdf",
+    "reviewed_at": "2026-12-08 12:36:59.000000",
+    "facts": [
+      [
+        "eps_9m",
+        "2026-09-30",
+        "-0.34",
+        "EUR",
+        "p. 2, key figures PNE Group, unverwässertes Ergebnis je Aktie 1.1.–30.9.2026"
+      ]
+    ]
+  },
+  {
+    "isin": "IE000YYE6WK5",
+    "issuer": "VanEck",
+    "class": "etf",
+    "url": "https://www.vaneck.com/globalassets/home/ucits/documents/kids/kid_vaneck-defense-ucits-etf_en-ie.pdf",
+    "reviewed_at": "2026-12-08 12:36:59.000000",
+    "facts": [
+      [
+        "fund_accumulating",
+        "2026-03-27",
+        "1",
+        null,
+        "KID p. 1, ISIN IE000YYE6WK5, distribution policy: income accumulated."
+      ]
+    ]
+  },
+  {
+    "isin": "IE00BMYDM794",
+    "issuer": "Legal & General",
+    "class": "etf",
+    "url": "https://am.landg.com/asset/490deb/globalassets/lgim/_document-library/funds/reporting-funds/legal-general-ucits-etf-plc-ukrfs-report-to-investors-2025.pdf",
+    "reviewed_at": "2026-12-08 12:36:59.000000",
+    "facts": [
+      [
+        "fund_accumulating",
+        "2025-06-30",
+        "1",
+        null,
+        "L0218-0059, ISIN IE00BMYDM794, USD Accumulating ETF, reporting period end."
+      ]
+    ]
+  }
+]

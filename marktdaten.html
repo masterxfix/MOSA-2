@@ -8,14 +8,14 @@
   <meta name="color-scheme" content="dark">
   <script src="assets/js/display_mode.js?v=2"></script>
   <title>MOSA 2 · Marktdaten &amp; Messungen</title>
-  <link rel="stylesheet" href="assets/css/main.css?v=focus-axes-1">
+  <link rel="stylesheet" href="assets/css/main.css?v=focus-facts-1">
   <script src="assets/js/codex_status.js?v=20261110" defer></script>
   <script src="assets/js/nova_status.js?v=nova-status-1" defer></script>
   <script src="assets/js/reader_status.js?v=reader-status-2" defer></script>
   <script src="assets/js/nova_chat.js?v=m2-chat-1" defer></script>
   <script src="assets/js/market.js?v=page-shell-1" defer></script>
-  <script src="assets/js/isin_quotes.js?v=focus-axes-1" defer></script>
-  <script src="assets/js/navigation.js?v=navigation-fragments-3" defer></script>
+  <script src="assets/js/isin_quotes.js?v=focus-facts-1" defer></script>
+  <script src="assets/js/navigation.js?v=focus-facts-1" defer></script>
 </head>
 <body data-isin-stored-quotes class="market-page" data-site-shell>
   <a class="skip-link" href="#inhalt">Zum Inhalt</a>
@@ -77,11 +77,10 @@
         <div data-focus-body></div>
         <p class="focus-note" data-focus-note>Öffne eine Wertpapierzeile für den Kursverlauf.</p>
       </div>
-      <aside class="hero-aside" aria-label="Im Blick">
+      <aside class="hero-aside focus-aside" aria-label="Im Blick">
         <p class="eyebrow">Im Blick</p>
-        <p class="hero-number" data-isin-count>00<span>Eingegebene ISINs</span></p>
-        <p>Jeder Kurs mit Quelle und Zeitstempel.<br>Jeder Datenstand nachvollziehbar.</p>
-        <span class="quiet-label">ISIN mit OK in der Testdatenbank registrieren</span>
+        <p class="hero-number" data-isin-count>00<span>Beobachtete Wertpapiere</span></p>
+        <div data-focus-facts aria-live="polite"></div>
       </aside>
     </section>
 

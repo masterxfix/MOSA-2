@@ -76,6 +76,8 @@ def load(raw, imported_at, identity):
         dimension=metrics[key]['dimension_key']
         need(units[unit]['dimension_key']==dimension and
              ((dimension=='monetary' and units[unit]['monetary_currency_code'] is not None) or
+              (primary_review and dimension=='monetary_per_share' and units[unit]['monetary_currency_code'] is not None) or
+              (primary_review and dimension=='ratio' and units[unit]['monetary_currency_code'] is None) or
               (primary_review and dimension=='share_count' and units[unit]['monetary_currency_code'] is None and f['decimal_places']==0 and Decimal(value)>=0)),'CURATED_UNIT')
         p=periods[period]
         need(publish_current or p['period_type']=='snapshot','CURATED_PERIOD')
@@ -87,6 +89,9 @@ def load(raw, imported_at, identity):
             **({'as_of_at':None}|p),estimate_horizon=None,reported_at=None,observed_at=imported_at,value_type='decimal',
             dimension_key=dimension,value_text=None,value_date=None,field_path=f'curated-evidence:facts/{i};manifest:facts/{i}')
         observations.append(row)
+        if manifest.get('link_document') is True:
+            need(primary_review and len(manifest['primary_url'])<=400,'CURATED_SOURCE')
+            row['field_path']+=';url='+manifest['primary_url']
         facts.append(dict(f,**provenance,
                           normalized_value=row['value_decimal'],normalized_unit=unit,validation_status='qualified_curated'))
     need(set(metrics)=={r['metric_key'] for r in rows} and set(units)=={r['unit_key'] for r in rows},'CURATED_UNUSED_CATALOG')
