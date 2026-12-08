@@ -14,7 +14,7 @@ def verify_index(transport, binary, baseline):
         state = release.php(transport, binary, """
             $file=$mosa_input['path'];
             $s=is_file($file)?json_decode(file_get_contents($file),true):[];
-            echo json_encode(['error'=>$s['last_error_code']??null,'current'=>$s['current']??null]);
+            echo json_encode(['error'=>isset($s['transport_version'])?($s['last_error_code']??null):null,'current'=>$s['current']??null]);
         """, path=release.releases.PERIODIC + "/state/m2_fear_greed.json")
         if state['error']:
             raise RuntimeError('Index source: ' + state['error'])
