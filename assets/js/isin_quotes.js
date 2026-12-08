@@ -509,6 +509,95 @@
     svg.append(line, dot);
     cell.replaceChildren(svg);
   }
+  const focus=root.querySelector("[data-market-focus]");
+  let focusSignature="";
+  const focusPercent=new Intl.NumberFormat("de-DE",{style:"percent",maximumFractionDigits:2,signDisplay:"exceptZero"});
+  function paintFocus(){
+    if(!focus)return;
+    const isin=openDetail?.isin;
+    const quote=storedQuotes.get(isin);
+    const rating=ratings.get(isin)?.rating;
+    const counts={high:0,normal:0,low:0,unknown:0};
+    if(!isin)for(const code of registeredAssets.keys()){
+      counts[ratings.get(code)?.rating?.level??"unknown"]++;
+    }
+    const name=registeredAssets.get(isin)?.name||quote?.name||isin;
+    const signature=JSON.stringify([isin,name,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,rating,counts]);
+    if(signature===focusSignature)return;
+    focusSignature=signature;
+    const node=(tag,cls,text)=>{
+      const item=document.createElement(tag);
+      item.className=cls;
+      if(text!=null)item.textContent=text;
+      return item;
+    };
+    const body=focus.querySelector("[data-focus-body]");
+    const note=focus.querySelector("[data-focus-note]");
+    focus.querySelector("h1").textContent=isin?name:"Volumen im Vergleich";
+    focus.querySelector("[data-focus-caption]").textContent=isin?"Kursverlauf · "+isin:"Handelsvolumen · Übersicht";
+    body.replaceChildren();
+    if(!isin){
+      const bar=node("div","focus-bar"),legend=node("div","focus-legend");
+      for(const [key,label] of [["high","Erhöht"],["normal","Normal"],["low","Niedrig"],["unknown","Offen"]]){
+        const count=counts[key];
+        if(count){
+          const segment=node("i","focus-"+key);
+          segment.style.flexGrow=String(count);
+          bar.append(segment);
+        }
+        const item=node("span","");
+        item.append(node("i","focus-"+key),node("strong","",String(count))," "+label);
+        legend.append(item);
+      }
+      body.append(bar,legend);
+      note.textContent="Öffne eine Wertpapierzeile für den Kursverlauf.";
+      return;
+    }
+    const unit=quote?displayUnit(quote.unit||quote.currency):"";
+    const metric=(label,value)=>{
+      const pair=node("div","focus-metric");
+      pair.append(node("small","",label),node("strong","",value));
+      return pair;
+    };
+    const stats=node("div","focus-stats");
+    stats.append(metric("Letzter Kurs",quote?fmtPrice(quote.price)+" "+unit:"—"));
+    const points=Array.isArray(quote?.history)?quote.history.filter(([t,p])=>Number.isFinite(t)&&Number.isFinite(Number(p))&&Number(p)>0):[];
+    if(points.length>=2){
+      const prices=points.map(point=>Number(point[1]));
+      const low=Math.min(...prices),high=Math.max(...prices);
+      const start=points[0][0],end=points.at(-1)[0];
+      stats.append(metric("Im Zeitfenster",focusPercent.format((prices.at(-1)-prices[0])/prices[0])),
+        metric("Tief / Hoch",priceFormat.format(low)+" / "+priceFormat.format(high)+" "+unit));
+      const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+      svg.setAttribute("viewBox","0 0 640 64");
+      svg.setAttribute("preserveAspectRatio","none");
+      svg.setAttribute("role","img");
+      svg.setAttribute("aria-label","Verlauf aus "+points.length+" gespeicherten Kursen");
+      const coords=points.map(([t],i)=>{
+        const x=end>start?(t-start)/(end-start):i/(points.length-1);
+        const y=high>low?(high-prices[i])/(high-low):0.5;
+        return (2+636*x).toFixed(2)+" "+(4+56*y).toFixed(2);
+      });
+      const line=document.createElementNS(svg.namespaceURI,"path");
+      line.setAttribute("d","M"+coords.join(" L"));
+      line.setAttribute("vector-effect","non-scaling-stroke");
+      const area=line.cloneNode();
+      area.setAttribute("d",line.getAttribute("d")+" L638 64 H2 Z");
+      area.setAttribute("class","focus-area");
+      svg.append(area,line);
+      const axis=node("div","focus-axis");
+      for(const t of [start,end])axis.append(node("span","",date(new Date(t*1000).toISOString())));
+      body.append(stats,svg,axis);
+    }else{
+      body.append(stats,node("p","focus-note","Für den Verlauf fehlen weitere Kurse."));
+    }
+    if(rating){
+      const relative=metric("Volumen bis "+rating.until,rating.percent+" % des Ø");
+      relative.title="Vergleich mit "+rating.days+(rating.days===1?" Handelstag":" Handelstagen")+" bis zur gleichen Uhrzeit";
+      stats.append(relative);
+    }
+    note.textContent=quote?[quote.source,points.length+" gespeicherte Kurse"].join(" · "):"Kein gespeicherter Kurs";
+  }
   function animateDetail(detail,expand) {
     const openFraction=detail.animation?.effect.getComputedTiming().progress??1;
     detail.animation?.cancel();
@@ -525,6 +614,7 @@
     if(!openDetail)return;
     const detail=openDetail;
     openDetail=null;
+    paintFocus();
     detail.request.abort();
     const button=detail.owner.querySelector("[data-isin-details-toggle]");
     button?.setAttribute("aria-expanded","false");
@@ -593,6 +683,7 @@
     const request=new AbortController();
     const detail={isin,owner,row,panel,request};
     openDetail=detail;
+    paintFocus();
     const button=owner.querySelector("[data-isin-details-toggle]");
     button?.setAttribute("aria-expanded","true");
     button?.setAttribute("aria-controls",panel.id);
@@ -917,6 +1008,7 @@
     for(const label of root.querySelectorAll("[data-isin-summary]")){
       if(label.textContent!==summary)label.textContent=summary;
     }
+    paintFocus();
     syncDeleteButtons();
   }
   function quoteRow(key,entry,quote) {

@@ -1,8 +1,10 @@
   <main id="inhalt" class="wrap">
     <section class="hero home-hero market-hero" aria-labelledby="markt-titel">
-      <div class="hero-copy">
-        <p class="eyebrow">Der gespeicherte Marktstand · MOSA 2</p>
-        <h1 id="markt-titel">Marktdaten.<br><em>Mit Herkunft.</em></h1>
+      <div class="market-focus" data-market-focus>
+        <p class="eyebrow" data-focus-caption>Handelsvolumen · Übersicht</p>
+        <h1 id="markt-titel">Volumen im Vergleich</h1>
+        <div data-focus-body></div>
+        <p class="focus-note" data-focus-note>Öffne eine Wertpapierzeile für den Kursverlauf.</p>
       </div>
       <aside class="hero-aside" aria-label="Im Blick">
         <p class="eyebrow">Im Blick</p>
@@ -23,7 +25,7 @@
       <p class="context-note" data-isin-error role="status" hidden></p>
       <div class="observation-table-wrap" aria-busy="false" data-observation-region>
         <table class="market-table observation-table">
-          <caption class="visually-hidden">Von Ihnen abgefragte Wertpapiere mit Typ, Kursart, Quelle, Marktzeit und Kursverlauf</caption>
+          <caption class="visually-hidden">Von Ihnen abgefragte Wertpapiere mit Typ, Kursart, Quelle und Kursverlauf</caption>
           <thead>
             <tr>
               <th scope="col"><button type="button" data-isin-sort="0">Wertpapier<span aria-hidden="true"></span></button></th>
@@ -31,15 +33,15 @@
               <th scope="col"><button type="button" data-isin-sort="2">Kurs<span aria-hidden="true"></span></button></th>
               <th scope="col"><button type="button" data-isin-sort="3">Währung / Einheit<span aria-hidden="true"></span></button></th>
               <th scope="col"><button type="button" data-isin-sort="4">Quelle / Handelsplatz<span aria-hidden="true"></span></button></th>
-              <th scope="col"><button type="button" data-isin-sort="5">Marktzeitpunkt<span aria-hidden="true"></span></button></th>
+              <th scope="col" hidden><button type="button" data-isin-sort="5">Marktzeitpunkt<span aria-hidden="true"></span></button></th>
               <th scope="col"><button type="button" data-isin-sort="6" title="Nach prozentualer Änderung im dargestellten Zeitraum sortieren">Kursverlauf<span aria-hidden="true"></span></button></th>
               <th scope="col"><button type="button" data-isin-sort="7">Datenalter<span aria-hidden="true"></span></button></th>
               <th scope="col"><button type="button" data-isin-sort="8">ISIN<span aria-hidden="true"></span></button></th>
               <th scope="col"><button type="button" data-isin-sort="9">Datenstatus<span aria-hidden="true"></span></button></th>
-              <th scope="col" title="Für M2 ausgewählter, belegter Börsenplatz der Aktie">Referenzhandelsplatz</th>
+              <th scope="col"><button type="button" data-isin-sort="10" title="Handelsvolumen im Vergleich zu früheren Handelstagen bis zur gleichen Uhrzeit">Handelsvolumen<span aria-hidden="true"></span></button></th>
             </tr>
           </thead>
-          <tbody data-isin-table data-isin-details data-isin-reference data-isin-logos data-isin-type-badges><tr><td colspan="11">Noch keine ISIN eingegeben.</td></tr></tbody>
+          <tbody data-isin-table data-volume-rating data-hide-market-time data-isin-details data-isin-logos data-isin-type-badges><tr><td colspan="10">Noch keine ISIN eingegeben.</td></tr></tbody>
         </table>
       </div>
       <div class="isin-list-actions"><button type="button" class="isin-delete-all" data-isin-db-clear disabled>Alle Test-Marktdaten löschen</button></div>
