@@ -392,18 +392,6 @@
   const sortCollator = new Intl.Collator("de-DE", {numeric:true, sensitivity:"base"});
   let sortColumn = null;
   let sortDirection = 1;
-  // Original M2 side profiles, drawn on the same baseline for the trend column.
-  function silhouette(color, outline) {
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 40"><path fill="' +
-      color + '" d="' + outline + '"/></svg>';
-    return "data:image/svg+xml," + encodeURIComponent(svg);
-  }
-  const trendIcons = {
-    Bullisch: silhouette("#80c3ac",
-      "M3 25Q6 24 6 18Q6 12 13 12L25 11Q29 10 34 6Q39 2 44 6L50 12L54 13Q60 12 62 6Q63 14 56 17L59 21L58 24L52 25L47 21Q46 25 41 26L45 31L49 34L49 36L44 36L36 29L33 24Q28 26 21 24L19 28L22 34L22 36L18 36L14 29L15 25L11 28L8 36L3 36L6 25L8 20L9 15Q7 16 8 20Q8 26 3 28Z"),
-    Bärisch: silhouette("#d49c91",
-      "M2 23L6 19L8 14Q8 10 11 10L14 11Q19 8 23 5Q28 2 35 6Q39 8 45 8Q53 8 57 13Q60 16 60 22L62 30L61 36L53 36Q52 34 56 32L49 26L46 23L47 31L44 36L37 36Q36 34 40 32L40 25Q32 26 28 21L26 30L23 36L15 36Q14 34 19 32L19 26L18 22Q14 22 11 25L6 27L3 26Z")
-  };
   function courseTrend(quote) {
     const points = quote?.history;
     if (!Array.isArray(points) || points.length < 2) return null;
@@ -417,14 +405,12 @@
     cell.dataset.trend = label;
     cell.title = "Angezeigter Kursverlauf · " + label;
     cell.setAttribute("aria-label", cell.title);
-    if (trendIcons[label]) {
-      const icon = document.createElement("img");
-      icon.src = trendIcons[label];
-      icon.width = 38;
-      icon.height = 26;
-      icon.alt = label;
-      cell.replaceChildren(icon);
-    } else cell.textContent = trend === null ? "—" : "→";
+    cell.textContent = trend === null ? "—" : label;
+    if (trend === null) return;
+    const arrow = document.createElement("span");
+    arrow.setAttribute("aria-hidden", "true");
+    arrow.textContent = ["↘", "→", "↗"][trend + 1];
+    cell.append(" ", arrow);
   }
   function sortValue(values, quote) {
     switch (sortColumn) {

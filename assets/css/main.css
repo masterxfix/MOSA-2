@@ -645,6 +645,10 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 .volume-market svg { width:100%; height:58px; display:block; background:linear-gradient(to bottom,transparent calc(50% - .5px),var(--muted) 50%,transparent calc(50% + .5px)); }
 .volume-hours { display:flex; justify-content:space-between; color:var(--muted); font-size:.62rem; }
 
+.market-table td[data-trend] { white-space: nowrap; }
+.market-table td[data-trend] > span { color: var(--muted); font-weight: 600; }
+.market-table td[data-trend="Bullisch"] > span { color: var(--gain); }
+.market-table td[data-trend="Bärisch"] > span { color: var(--loss); }
 .market-table td[data-volume-level] { white-space:nowrap; }
 .market-table td[data-volume-level="high"] { color:#ffad4d; }
 .market-table td[data-volume-level="low"] { color:#aeb7c0; }
