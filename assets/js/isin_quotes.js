@@ -532,6 +532,7 @@
   const focus=root.querySelector("[data-market-focus]");
   let focusSignature="";
   const focusPercent=new Intl.NumberFormat("de-DE",{style:"percent",maximumFractionDigits:2,signDisplay:"exceptZero"});
+  const axisClock=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",hour:"2-digit",minute:"2-digit"});
   function paintFocus(){
     if(!focus)return;
     const isin=openDetail?.isin;
@@ -597,25 +598,51 @@
       stats.append(metric("Im Zeitfenster",focusPercent.format((prices.at(-1)-prices[0])/prices[0])),
         metric("Tief / Hoch",priceFormat.format(low)+" / "+priceFormat.format(high)+" "+unit));
       const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
-      svg.setAttribute("viewBox","0 0 640 64");
+      svg.setAttribute("viewBox","0 0 640 100");
       svg.setAttribute("preserveAspectRatio","none");
       svg.setAttribute("role","img");
-      svg.setAttribute("aria-label","Verlauf aus "+points.length+" gespeicherten Kursen");
+      svg.setAttribute("aria-label","Verlauf aus "+points.length+" gespeicherten Kursen · "+unit+" · Zeit in Berlin");
+      const chart=node("div","focus-chart");
+      const priceAxis=node("div","focus-price-axis");
+      // Tick labels sit at the centres of five equal rows, or in the middle for a flat price.
+      const levels=high===low?[0.5]:[0,0.25,0.5,0.75,1];
+      const plotY=fraction=>10+80*fraction;
+      const precision=high===low?null:Math.max(2,Math.min(12,1-Math.floor(Math.log10((high-low)/4))));
+      const tickPrice=precision===null?priceFormat:new Intl.NumberFormat("de-DE",{
+        minimumFractionDigits:precision,maximumFractionDigits:precision
+      });
+      for(const fraction of levels){
+        const price=high-(high-low)*fraction;
+        priceAxis.append(node("span","",tickPrice.format(price)));
+        const guide=document.createElementNS(svg.namespaceURI,"line");
+        guide.setAttribute("x1","0");guide.setAttribute("x2","640");
+        guide.setAttribute("y1",plotY(fraction));guide.setAttribute("y2",plotY(fraction));
+        guide.setAttribute("vector-effect","non-scaling-stroke");
+        svg.append(guide);
+      }
       const coords=points.map(([t],i)=>{
         const x=end>start?(t-start)/(end-start):i/(points.length-1);
         const y=high>low?(high-prices[i])/(high-low):0.5;
-        return (2+636*x).toFixed(2)+" "+(4+56*y).toFixed(2);
+        return (640*x).toFixed(2)+" "+plotY(y).toFixed(2);
       });
       const line=document.createElementNS(svg.namespaceURI,"path");
       line.setAttribute("d","M"+coords.join(" L"));
       line.setAttribute("vector-effect","non-scaling-stroke");
       const area=line.cloneNode();
-      area.setAttribute("d",line.getAttribute("d")+" L638 64 H2 Z");
+      area.setAttribute("d",line.getAttribute("d")+" L640 100 H0 Z");
       area.setAttribute("class","focus-area");
       svg.append(area,line);
       const axis=node("div","focus-axis");
-      for(const t of [start,end])axis.append(node("span","",date(new Date(t*1000).toISOString())));
-      body.append(stats,svg,axis);
+      const intervals=Math.min(4,Math.max(1,Math.floor((end-start)/60)));
+      const sameMinute=Math.floor(start/60)===Math.floor(end/60);
+      for(let i=0;i<=(sameMinute?0:intervals);i++){
+        const fraction=i/intervals;
+        const tick=node("span","",axisClock.format((start+(end-start)*fraction)*1000));
+        tick.style.left=(fraction*100)+"%";
+        axis.append(tick);
+      }
+      chart.append(svg,priceAxis,axis);
+      body.append(stats,chart);
     }else{
       body.append(stats,node("p","focus-note","Für den Verlauf fehlen weitere Kurse."));
     }
