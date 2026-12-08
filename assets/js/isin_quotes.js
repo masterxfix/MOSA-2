@@ -583,17 +583,21 @@
           venue.append(el("span","",names[mic]??mic));
           const svg=tag=>document.createElementNS("http://www.w3.org/2000/svg",tag);
           const chart=svg("svg");
-          chart.setAttribute("viewBox","0 0 288 66");
           chart.setAttribute("preserveAspectRatio","none");
           chart.setAttribute("role","img");
           chart.setAttribute("aria-label","Gemeldetes Volumen je Viertelstunde, Berliner Zeit. Heute oben, Vortag unten.");
           const series=days.map(day=>day?.intervals?.[mic]);
+          const slots=series.flatMap(bins=>Object.entries(bins??{})
+            .filter(([,quantity])=>quantity>0).map(([slot])=>Number(slot)));
+          const startHour=Math.floor(Math.min(...slots)/4);
+          const endHour=Math.floor(Math.max(...slots)/4)+1;
+          if(slots.length)chart.setAttribute("viewBox", [startHour*12,0,(endHour-startHour)*12,66].join(" "));
           const peak=Math.max(1,...series.flatMap(bins=>Object.values(bins??{})));
           for(const [side,bins] of series.entries()){
             const value=days[side]?.venues?.[mic];
             const amount=el("small",side?"volume-before":"volume-now",value==null?"—":volumeFormat.format(value));
             if(value>0 && !Object.keys(bins??{}).length)amount.append(" · nur Tagesstand");
-            if(side)venue.append(chart);
+            if(side && slots.length)venue.append(chart);
             venue.append(amount);
             for(const [slot,qty] of Object.entries(bins??{})){
               if(!qty)continue;
@@ -607,8 +611,15 @@
             }
           }
           const hours=el("div","volume-hours");
-          for(const h of ["00","06","12","18","24"])hours.append(el("span","",h));
-          venue.append(hours);frame.append(venue);
+          if(slots.length){
+            const ticks=endHour-startHour>=2?[startHour,(startHour+endHour)/2,endHour]:[startHour,endHour];
+            for(const h of ticks){
+              const label=String(Math.floor(h)).padStart(2,"0")+(Number.isInteger(h)?":00":":30");
+              hours.append(el("span","",label));
+            }
+            venue.append(hours);
+          }
+          frame.append(venue);
         }
         volume.append(frame);
       }
