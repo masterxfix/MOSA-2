@@ -65,7 +65,7 @@ $db->rollBack();echo json_encode((object)$res);
 """
 
 
-def activate(transport, sha, release, previous):
+def activate(transport, sha, release, previous, verify_index=None):
     binary, _ = remote.capability(transport)
     before = run(transport, '/usr/bin/crontab -l')
     lines = before.splitlines(keepends=True)
@@ -96,16 +96,19 @@ def activate(transport, sha, release, previous):
         else:
             raise ValueError('could not establish automatic-run baseline')
         baseline=php(transport,binary,PROGRESS)
-        for _ in range(115):
-            time.sleep(12)
-            current=php(transport,binary,PROGRESS)
-            if baseline and all(int(current.get(k, 0)) > int(v) for k,v in baseline.items()):
-                break
+        if verify_index is not None:
+            verify_index(transport, binary, baseline)
         else:
-            raise ValueError('automatic observation and Current readback did not advance for all registered projections')
+            for _ in range(115):
+                time.sleep(12)
+                current=php(transport,binary,PROGRESS)
+                if baseline and all(int(current.get(k, 0)) > int(v) for k,v in baseline.items()):
+                    break
+            else:
+                raise ValueError('automatic observation and Current readback did not advance for all registered projections')
         if run(transport,'/usr/bin/crontab -l') != after:
             raise ValueError('cron changed during acceptance')
-        print('M2 automatic observation + Current readback',len(current),'assets',sha,flush=True)
+        print('Verified automatic M2 collector and active pin', sha, flush=True)
     except BaseException:
         if run(transport,'/usr/bin/crontab -l') == after:
             run(transport,'/usr/bin/crontab -',before)

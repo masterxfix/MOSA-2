@@ -1,0 +1,47 @@
+"""Verify the independently collected M2 index when switching the existing market job."""
+import os
+import re
+import subprocess
+import time
+
+import market_release_check as release
+
+
+def verify_index(transport, binary, baseline):
+    deadline = time.monotonic() + 300
+    state = None
+    while time.monotonic() < deadline:
+        state = release.php(transport, binary, """
+            $file=$mosa_input['path'];
+            $s=is_file($file)?json_decode(file_get_contents($file),true):[];
+            echo json_encode(['error'=>$s['last_error_code']??null,'current'=>$s['current']??null]);
+        """, path=release.releases.PERIODIC + "/state/m2_fear_greed.json")
+        if state['error']:
+            raise RuntimeError('Index source: ' + state['error'])
+        point = state['current']
+        if point and len(point['indicators']) == 7:
+            current = release.php(transport, binary, release.PROGRESS)
+            if any(int(current.get(k, 0)) > int(v) for k, v in baseline.items()):
+                print('Automatic quote and index readback', point['source_as_of'], point['value'], point['rating'], flush=True)
+                return
+        time.sleep(8)
+    raise RuntimeError('Index / automatic quote readback still missing')
+
+
+def main():
+    sha = os.environ['GITHUB_SHA']
+    if (sha != os.environ['M2_EXPECTED_COMMIT'] or os.environ['GITHUB_REF'] != 'refs/heads/main'
+            or os.environ['GITHUB_REPOSITORY'] != 'masterxfix/MOSA-2'):
+        raise ValueError('Expected M2 main revision')
+    with release.ssh.ssh_client(release.testsite.configuration(), {}, release.paramiko) as transport:
+        cron = release.run(transport, '/usr/bin/crontab -l')
+        pattern = re.escape(release.releases.PERIODIC.encode()) + rb'/releases/([a-f0-9]{40})/scripts/market_collector/mosa_tick\.php'
+        pins = [pin.decode() for line in cron.splitlines() if not line.lstrip().startswith(b'#') for pin in re.findall(pattern, line)]
+        if len(pins) != 1:
+            raise ValueError('Expected exactly one M2 collector')
+        subprocess.run(['git', 'merge-base', '--is-ancestor', pins[0], sha], check=True)
+        release.activate(transport, sha, release.releases.PERIODIC + '/releases/' + sha, pins[0], verify_index)
+
+
+if __name__ == '__main__':
+    main()

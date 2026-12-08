@@ -38,7 +38,7 @@
     timing.textContent = "— ms";
     timing.setAttribute("aria-label", "Seitenladezeit wird gemessen");
     timing.removeAttribute("title");
-    const modules = current.dataset.page === "market" ? [window.MosaIsinLookup, window.MosaMarket] : [];
+    const modules = current.dataset.page === "market" ? [window.MosaIsinLookup, window.MosaMarket, window.MosaMarketSentiment] : [];
     const sessions = modules.filter(module => module?.mount).map(module => module.mount(main));
     dispose = () => sessions.forEach(session => session.dispose());
     Promise.allSettled([documentReady, ...sessions.map(session => session.ready)]).then(async () => {
@@ -91,7 +91,7 @@
     const started = performance.now();
     const timeout = setTimeout(() => controller.abort(), 5000);
     try {
-      const version = "footer-pin-1";
+      const version = "market-sentiment-1";
       const asset = new URL("assets/main-" + next.dataset.page + ".html?v=" + version, home.href);
       const response = await fetch(asset, {credentials: "same-origin", cache: "no-cache", signal: controller.signal});
       if (!response.ok || response.redirected) throw Error("Main unavailable");

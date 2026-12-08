@@ -15,6 +15,7 @@ require_once __DIR__.'/actions_acceptance.php';
 require_once __DIR__.'/mifir_evidence.php';
 require_once __DIR__.'/response_evidence.php';
 require_once __DIR__.'/openfigi.php';
+require_once __DIR__.'/fear_greed.php';
 require_once __DIR__.'/../market_current/refresh.php';
 
 require_once dirname(__DIR__,2).'/api/market_source_engine.php';
@@ -544,6 +545,13 @@ function main(): void {
             }
             try{dailyVolumes($db,$periodic,$config['python'],$registered);}
             catch(Throwable $error){$feedStatus['datacedar']=['status'=>'volume_import_failed'];}
+            // Once per hour for the entire market, after the quote and volume writes.
+            try {
+                $sentiment = \Mosa2\FearGreed\collect($periodic.'/state');
+                $feedStatus['fear_greed'] = ['status' => $sentiment['outcome']];
+            } catch (Throwable) {
+                $feedStatus['fear_greed'] = ['status' => 'unavailable'];
+            }
             $health=$periodic.'/state/market-file-health.json';
             $stage=tempnam($periodic.'/state','.file-health-');
             if(is_string($stage)){
