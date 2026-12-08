@@ -584,7 +584,7 @@
     if(facts.fund_accumulating){
       tile("Ertragsverwendung",Number(facts.fund_accumulating.value)===1?"Thesaurierend":"Ausschüttend",facts.fund_accumulating);
     }else if(typeLabel(registeredAssets.get(detail.isin)??{})==="ETF"){
-      factsPanel.textContent="Für diesen Fonds fehlen noch belegte Kennzahlen.";return;
+      tile("Ertragsverwendung",null);
     }else{
       const price=Number(quote?.price),currency=quote?.currency;
       const quoteDay=quote?.market_at?.slice(0,10);
@@ -610,7 +610,8 @@
       tile(trailing?"Dividendenrendite · 12M":annualYield?"Div.-Rendite · GJ "+annual.date.slice(0,4):"Dividendenrendite",
         trailing?fmt(trailing.value)+" %":annualYield?fmt(100*Number(annual.value)/price)+" %":null,trailing??(annualYield?annual:null),annualYield?quoteNote:"");
     }
-    if(!facts.fund_accumulating||facts.beta_1y)tile("Beta · 1 Jahr",facts.beta_1y?fmt(facts.beta_1y.value):null,facts.beta_1y);
+    const purchase = facts.position_average_purchase;
+    tile("Ø Kaufpreis", purchase ? money(purchase.value,purchase.currency) : null, purchase);
     factsPanel.append(grid);
   }
   let focusSignature="";

@@ -26,6 +26,13 @@ def main():
         raise ValueError('reviewed_commit')
     import paramiko
     with shared.access.ssh_client(shared.access.configuration(env),{},paramiko) as transport:
+        if env.get('POSITION_ISIN') or env.get('POSITION_AVERAGE_EUR'):
+            with shared.access.tunnel(transport,{}) as port:
+                payload=dict(password=env['MOSA_TEST_DB_PASSWORD'],port=port,
+                             isin=env['POSITION_ISIN'],value=env['POSITION_AVERAGE_EUR'])
+                subprocess.run(['php',str(ROOT/'scripts/position_opening.php')],text=True,
+                               input=json.dumps(payload),check=True,timeout=60)
+            return
         plans=[]
         for doc,(plan,evidence,stored) in ([] if '--fx-only' in sys.argv else docs):
             profile={'execution':'fundamentals-review-'+stored['sha256'][:32]}

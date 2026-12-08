@@ -6,6 +6,12 @@ on:
         description: Reviewed main commit
         required: true
         type: string
+      position_isin:
+        description: Optional registered ISIN for a one-time position opening value
+        type: string
+      position_average_eur:
+        description: Optional average purchase price in EUR per unit (decimal point)
+        type: string
   schedule:
     - cron: '20 16 * * 1-5'
 permissions: {contents: read}
@@ -34,6 +40,8 @@ jobs:
           php -l scripts/fundamentals/focus_fx.php
       - name: Archive evidence, save facts, independently read back
         env:
+          POSITION_ISIN: ${{ inputs.position_isin }}
+          POSITION_AVERAGE_EUR: ${{ inputs.position_average_eur }}
           EXPECTED_COMMIT: ${{ github.event_name == 'schedule' && github.sha || inputs.expected_commit }}
           MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
           MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
