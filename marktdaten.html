@@ -8,13 +8,13 @@
   <meta name="color-scheme" content="dark">
   <script src="assets/js/display_mode.js?v=2"></script>
   <title>MOSA 2 · Marktdaten &amp; Messungen</title>
-  <link rel="stylesheet" href="assets/css/main.css?v=volume-colors-2">
+  <link rel="stylesheet" href="assets/css/main.css?v=volume-rating-1">
   <script src="assets/js/codex_status.js?v=20261110" defer></script>
   <script src="assets/js/nova_status.js?v=nova-status-1" defer></script>
   <script src="assets/js/reader_status.js?v=reader-status-2" defer></script>
   <script src="assets/js/nova_chat.js?v=m2-chat-1" defer></script>
   <script src="assets/js/market.js?v=page-shell-1" defer></script>
-  <script src="assets/js/isin_quotes.js?v=volume-hours-2" defer></script>
+  <script src="assets/js/isin_quotes.js?v=volume-rating-1" defer></script>
   <script src="assets/js/navigation.js?v=navigation-fragments-3" defer></script>
 </head>
 <body data-isin-stored-quotes class="market-page" data-site-shell>
@@ -107,9 +107,10 @@
               <th scope="col"><button type="button" data-isin-sort="7">Datenalter<span aria-hidden="true"></span></button></th>
               <th scope="col"><button type="button" data-isin-sort="8">ISIN<span aria-hidden="true"></span></button></th>
               <th scope="col"><button type="button" data-isin-sort="9">Datenstatus<span aria-hidden="true"></span></button></th>
+              <th scope="col"><button type="button" data-isin-sort="10" title="Handelsvolumen im Vergleich zu früheren Handelstagen bis zur gleichen Uhrzeit">Handelsvolumen<span aria-hidden="true"></span></button></th>
             </tr>
           </thead>
-          <tbody data-isin-table data-hide-market-time data-isin-details data-isin-logos data-isin-type-badges><tr><td colspan="9">Noch keine ISIN eingegeben.</td></tr></tbody>
+          <tbody data-isin-table data-volume-rating data-hide-market-time data-isin-details data-isin-logos data-isin-type-badges><tr><td colspan="10">Noch keine ISIN eingegeben.</td></tr></tbody>
         </table>
       </div>
       <div class="isin-list-actions"><button type="button" class="isin-delete-all" data-isin-db-clear disabled>Alle Test-Marktdaten löschen</button></div>
