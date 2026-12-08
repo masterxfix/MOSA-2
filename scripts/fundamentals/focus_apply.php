@@ -76,6 +76,8 @@ if(realpath($_SERVER['SCRIPT_FILENAME']??'')===__FILE__){
     try{
         $input=json_decode(stream_get_contents(STDIN),true,64,JSON_THROW_ON_ERROR);
         if(($argv[1]??null)==='--check'){
+            $sample='<gesmes:Envelope xmlns:gesmes="http://www.gesmes.org/xml/2002-08-01" xmlns="http://www.ecb.int/vocabulary/2002-08-01/eurofxref"><Cube><Cube time="2026-12-07"><Cube currency="NOK" rate="11.48"/></Cube></Cube></gesmes:Envelope>';
+            check(parseExchangeRates($sample,'2026-12-08')===['2026-12-07',['NOK'=>'11.48']],'fx_namespace_regression');
             foreach($input as $plan){
                 $plan['archive']=['storage_key'=>'offline/evidence.json','durable'=>true]+$plan['stored_evidence'];
                 validate($plan);storedFile($plan);
