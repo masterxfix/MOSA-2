@@ -18,7 +18,8 @@ function present(array $row,string $now,int $staleSeconds): array {
     if($row['valid_binding']!=='1'||!is_string($row['price'])||!preg_match('/^-?[0-9]+\.[0-9]{10}$/D',$row['price']))throw new RuntimeException('market_binding');
     $age=\Mosa2\QuoteSelection\age($row,$now);
     return $base+['status'=>$age>$staleSeconds?'stale':'stored',
-        'price'=>$row['price'],'unit'=>$row['quote_unit_key'],'unit_version'=>$row['quote_unit_version'],
+        'price'=>$row['price'],'bid'=>$row['bid']??null,'ask'=>$row['ask']??null,
+        'unit'=>$row['quote_unit_key'],'unit_version'=>$row['quote_unit_version'],
         'currency'=>$row['currency'],'quantity_basis_unit'=>$row['quantity_basis_unit_key'],
         'quantity_basis_amount'=>$row['quantity_basis_amount'],'market_at'=>$row['market_at'].'Z','observed_at'=>$row['observed_at'].'Z'];
 }
