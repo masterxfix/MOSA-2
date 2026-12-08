@@ -681,3 +681,10 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 .focus-axis span { position:absolute; transform:translateX(-50%); }
 .focus-axis span:first-child { transform:none; }
 .focus-axis span:last-child:not(:only-child) { transform:translateX(-100%); }
+.focus-aside [hidden] { display:none; }
+.focus-aside [data-focus-facts] { grid-column:1 / -1; color:var(--muted); font-size:.8rem; }
+.focus-facts-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.8rem 1rem; margin:.8rem 0 0; font-variant-numeric:tabular-nums; }
+.focus-facts-grid > div { border-top:1px solid var(--line); padding-top:.35rem; min-width:0; }
+.focus-facts-grid dt { font-size:.73rem; }
+.focus-facts-grid dd { color:var(--text); margin:.15rem 0; font-size:clamp(.94rem,1.3vw,1.24rem); font-weight:550; }
+.focus-facts-grid a,.focus-facts-grid small { color:var(--muted); font-size:.68rem; }

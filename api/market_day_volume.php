@@ -434,7 +434,14 @@ function detail(PDO $db,string $folder,DateTimeImmutable $now,string $isin):?arr
         $total['closed']=$date<$day || !$total['partial'];
         $history[$date]=$total;
     }
-    return ['status'=>'ok','isin'=>$isin,'daily_volume'=>$history[$day]??null,'sessions'=>array_values($history)];
+    $result=['status'=>'ok','isin'=>$isin,'daily_volume'=>$history[$day]??null,'sessions'=>array_values($history)];
+    try {
+        require_once __DIR__.'/market_focus_facts.php';
+        $result['fundamentals']=\Mosa2\MarketFocus\facts($db,$assetId);
+    } catch (\Throwable) {
+        $result['fundamentals']=null;
+    }
+    return $result;
 }
 
 function persistSession(PDO $db,string $folder,DateTimeImmutable $now,string $assetId,string $isin):void {

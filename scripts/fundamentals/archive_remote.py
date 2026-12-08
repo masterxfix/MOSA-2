@@ -13,7 +13,9 @@ EXECUTIONS |= EVIDENCE_EXECUTIONS | CURATED_EXECUTIONS
 ROOT = BASE + '/private/mosa2-collector'
 
 def checked(data):
-    if data['execution'].startswith('fundamentals-history-'):
+    if data['execution'].startswith(('fundamentals-review-', 'fundamentals-ecb-')):
+        need(re.fullmatch('fundamentals-(review|ecb)-[a-f0-9]{32}', data['execution']) is not None, 'AUTHORIZATION')
+    elif data['execution'].startswith('fundamentals-history-'):
         need(re.fullmatch('fundamentals-history-[a-f0-9]{32}', data['execution']) is not None, 'AUTHORIZATION')
     else:
         need(data['execution'] in EXECUTIONS, 'AUTHORIZATION')
@@ -61,7 +63,8 @@ def operation(data):
     ONCE = data['execution']
     os.umask(0o077)
     action = data['action']
-    need(action in ('reserve','archive','verify'), 'ACTION')
+    review = ONCE.startswith(('fundamentals-review-','fundamentals-ecb-'))
+    need(action in (('archive','verify') if review else ('reserve','archive','verify')), 'ACTION')
     locks = checked_fd(os, ROOT+'/locks', base_identity=tuple(measured[BASE]))
     runs = checked_fd(os, ROOT+'/runs', base_identity=tuple(measured[BASE]))
     try:
@@ -71,13 +74,22 @@ def operation(data):
             os.mkdir(ONCE, 0o700, dir_fd=runs)
             os.fsync(runs)
             return dict(identity=measured, reserved=True)
-        need(read_file(locks, ONCE+'.consumed')==token, 'RESERVATION')
+        if review:
+            need(ONCE.rsplit('-',1)[1] == data['metadata']['sha256'][:32], 'HASH')
+            if action == 'archive':
+                try:
+                    os.mkdir(ONCE, 0o700, dir_fd=runs)
+                    os.fsync(runs)
+                except FileExistsError:
+                    pass
+        else:
+            need(read_file(locks, ONCE+'.consumed')==token, 'RESERVATION')
         fd = os.open(ONCE, os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW, dir_fd=runs)
         try:
             s=os.fstat(fd)
             need((s.st_uid,s.st_gid,stat.S_IMODE(s.st_mode))==(UID,GID,0o700), 'ARCHIVE_DIRECTORY')
             metadata = data['metadata']
-            curated = ONCE in CURATED_EXECUTIONS
+            curated = ONCE in CURATED_EXECUTIONS or ONCE.startswith('fundamentals-review-')
             derived = ONCE in EVIDENCE_EXECUTIONS or curated or (
                 ONCE.startswith('fundamentals-history-') and metadata.get('kind') == 'derived_evidence')
             need(metadata.get('kind') == ('curated_evidence' if curated else 'derived_evidence') if derived else metadata.get('kind') is None, 'STORAGE_KIND')
@@ -97,8 +109,11 @@ def operation(data):
                     else:
                         need(doc['kind']=='derived_evidence' and doc['format']=='mosa2-fundamental-evidence-v1' and doc['source_response']['retained'] is False, 'EVIDENCE_KIND')
                     need(1<=len(doc['facts'])<=256, 'EVIDENCE_FACTS')
-                create_file(fd,body_name,raw)
-                create_file(fd,meta_name,json.dumps(metadata,sort_keys=True,ensure_ascii=True).encode())
+                for name, content in ((body_name,raw),(meta_name,json.dumps(metadata,sort_keys=True,ensure_ascii=True).encode())):
+                    try:
+                        create_file(fd,name,content)
+                    except FileExistsError:
+                        need(review and read_file(fd,name)==content, 'ARCHIVE_CONFLICT')
             raw=read_file(fd,body_name)
             need(len(raw)==metadata['bytes'] and hashlib.sha256(raw).hexdigest()==metadata['sha256'], 'READBACK_HASH')
             need(json.loads(read_file(fd,meta_name))==metadata, 'READBACK_METADATA')

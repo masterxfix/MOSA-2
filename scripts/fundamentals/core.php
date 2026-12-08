@@ -292,12 +292,14 @@ function storedFile(array $plan): array {
     return ['storage_backend'=>$backend,'storage_key'=>$plan['archive']['storage_key'],'mime_type'=>$stored['content_type'],
         'byte_size'=>(string)$stored['bytes'],'sha256'=>hex2bin($stored['sha256']),'observed_at'=>$meta['observed_at']];
 }
-function persist(PDO $p,array $plan,string $assetId): array {
+function persist(PDO $p,array $plan,string $assetId,bool $globalCounts=true): array {
     $stored=storedFile($plan);
     if(isset($plan['history_scope']))historicalPlan($plan);
     elseif(($plan['publish_current']??true)!==true)
         check(($plan['stored_evidence']['kind']??null)==='curated_evidence'&&$plan['parser_version']==='2','projection_contract');
-    $v=validate($plan);$now=(new \DateTimeImmutable('now',new \DateTimeZone('UTC')))->format('Y-m-d H:i:s.u');check($now>=$plan['metadata']['observed_at'],'clock');$expected=[];$mutations=[];$beforeCounts=counts($p);$inserted=array_fill_keys(array_keys($beforeCounts),0);$updates=0;
+    $v=validate($plan);$now=(new \DateTimeImmutable('now',new \DateTimeZone('UTC')))->format('Y-m-d H:i:s.u');check($now>=$plan['metadata']['observed_at'],'clock');$expected=[];$mutations=[];
+    $tables=['m2_sources','m2_files',...\Mosa2\CollectorSchema5\FUNDAMENTALS];
+    $beforeCounts=$globalCounts?counts($p):[];$inserted=array_fill_keys($tables,0);$updates=0;
     $record=function(string $table,array $row,string $idColumn='id')use($p,&$expected,&$mutations,&$inserted):array{
         $inserted[$table]++;$id=insert($p,$table,$row);if($idColumn==='id')$row=['id'=>$id]+$row;$expected[]=[$table,$row];$mutations[]=[$table,$row,null];return $row;};
     $catalog=function(string $table,array $definition,array $keys,bool $updated=false)use($p,$record,&$expected,$now):array{
@@ -368,7 +370,7 @@ function readback(PDO $p,array $receipt,?array $baseline=null,int $limit=256): a
         same(count($rows),1,'readback_unique');equalRow($rows[0],$row);
         if($table==='m2_fundamental_observations')$facts[]=array_intersect_key($rows[0],array_flip(['id','source_id','fetch_id','metric_key','value_decimal','unit_key','period_type','fiscal_year','period_start','period_end','as_of_at','field_path']));
     }
-    same(counts($p),$receipt['counts'],'exact_row_deltas');
+    if($receipt['counts']!==[])same(counts($p),$receipt['counts'],'exact_row_deltas');
     if($baseline!==null)assertFundamentalDelta($p,$baseline,$receipt,$limit);
     return $facts;
 }
