@@ -10,12 +10,12 @@
   --loss: #dcaaa4;
   --positive: #add0bf;
   --warning: var(--accent);
-  --display: Inter, "Segoe UI", system-ui, sans-serif;
+  --display: Bahnschrift, "Segoe UI Variable", "Segoe UI", Arial, sans-serif;
   --space-section: clamp(48px, 7vw, 100px);
   --space-gutter: clamp(20px, 4vw, 64px);
   --width: 1700px;
   --site-header-height: 158px;
-  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  font-family: var(--display);
   font-size: 16px;
   line-height: 1.65;
   background: var(--bg);
@@ -99,7 +99,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 a, button { -webkit-tap-highlight-color: transparent; }
 h1, h2, h3, p { margin-top: 0; }
 h1, h2, h3 { text-wrap: balance; }
-h1 { font-weight: 450; font-size: clamp(3.2rem, 6.8vw, 6.2rem); line-height: 1.07; letter-spacing: -.065em; margin-bottom: 28px; }
+h1 { font-weight: 600; font-size: clamp(3.2rem, 6.8vw, 6.2rem); line-height: 1.07; letter-spacing: -.065em; margin-bottom: 28px; }
 h1 em { font-family: var(--display); font-style: normal; font-weight: 400; letter-spacing: -.055em; color: var(--accent); }
 h2 { font-size: clamp(1.65rem, 2.9vw, 2.65rem); font-weight: 450; line-height: 1.2; letter-spacing: -.045em; margin-bottom: 0; }
 h3 { font-size: 1rem; font-weight: 550; line-height: 1.5; }
@@ -610,7 +610,7 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 .ai-dashboard { padding-block: clamp(32px, 5vw, 72px); }
 .ai-intro, .ai-agent-title { display: flex; align-items: center; gap: 18px; }
 .ai-intro { justify-content: space-between; flex-wrap: wrap; margin-bottom: 30px; }
-.ai-kicker, .ai-preview, .ai-log time { font: 0.78rem/1.5 ui-monospace, monospace; }
+.ai-kicker, .ai-preview, .ai-log time { font: 0.78rem/1.5 var(--display); }
 .ai-kicker { color: var(--accent); letter-spacing: .16em; margin-bottom: 10px; }
 .ai-intro h1 { font-size: clamp(2.4rem, 5vw, 4.8rem); margin: 0; }
 .ai-preview { border: 1px dashed var(--line); padding: 6px 12px; color: var(--muted); margin: 0; }
@@ -621,7 +621,7 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 .ai-codex { --agent-color: #9bd5ed; }
 .ai-nova { --agent-color: #c4b8ff; }
 .ai-agents .ai-card { border-top: 2px solid var(--agent-color); background: linear-gradient(125deg, color-mix(in srgb, var(--agent-color) 7%, var(--surface)), var(--surface) 70%); }
-.ai-mark { display: grid; place-items: center; width: 52px; height: 52px; border: 1px solid currentColor; border-radius: 12px; color: var(--agent-color); font: 1.8rem/1 monospace; }
+.ai-mark { display: grid; place-items: center; width: 52px; height: 52px; border: 1px solid currentColor; border-radius: 12px; color: var(--agent-color); font: 1.8rem/1 var(--display); }
 .ai-agent-title p, .ai-sub { margin: 4px 0 0; color: var(--muted); }
 .ai-card dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 22px; border-top: 1px solid var(--line); padding-top: 16px; margin: 20px 0 0; }
 .ai-card dt, .ai-log time { color: var(--muted); }
