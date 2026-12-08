@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PAGES = {
     "index.html": ("overview", "Projektüberblick", "Finanzdaten mit Kontext",
                    "MOSA 2: persönliche, finanzorientierte Daten- und KI-Plattform. Projektziel, geprüfte Ergebnisse und nächste Entwicklungsschritte."),
-    "marktdaten.html": ("market", "Marktdaten & Messungen", "Gespeicherte Marktdaten",
+    "marktdaten.html": ("market", "Marktdaten", "Gespeicherte Marktdaten",
                         "MOSA 2: persönliche, finanzorientierte Daten- und KI-Plattform. Gespeicherte Marktdaten, Datenstatus und Messungen der Testumgebung."),
     "ai.html": ("ai", "AI", "Codex und Nova", "Layoutvorschau für Aufträge, Aktivitäten und Prüfergebnisse von Codex und Nova in M2."),
     "home.html": ("home", "Home", "Smart Home und Netzwerk",
