@@ -899,7 +899,7 @@
       const venues={
         XFRA:["Frankfurt","frankfurt.ico"], XOSL:["Oslo","euronext.ico"], XPAR:["Paris","euronext.ico"],
         XAMS:["Amsterdam","euronext.ico"], XBRU:["Brüssel","euronext.ico"], XMIL:["Mailand","euronext.ico"],
-        XGAT:["Tradegate","tradegate.png"], TGAT:["Tradegate","tradegate.png"],
+        XGAT:["Tradegate","tradegate.png"], XGRM:["Tradegate","tradegate.png"], TGAT:["Tradegate","tradegate.png"],
         XETR:["Xetra","xetra.ico"], XETA:["Xetra","xetra.ico"], XHKG:["Hongkong","hkex.png"]
       };
       volume.textContent="";

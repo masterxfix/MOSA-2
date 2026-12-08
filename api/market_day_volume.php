@@ -73,7 +73,7 @@ const EXECUTION_FORMATS = [
     ],
     'deutsche_boerse_delayed' => [
         'pattern' => '^mifir_(DGAT|DETR)-posttrade-',
-        'venues' => ['DGAT'=>['XGAT','TGAT'], 'DETR'=>['XETR','XETA']],
+        'venues' => ['DGAT'=>['XGAT','XGRM','TGAT'], 'DETR'=>['XETR','XETA']],
         'mic'=>'venueOfExecution', 'isin'=>'instrumentIdentificationCode', 'id'=>'transactionIdentificationCode',
         'quantity'=>'quantity', 'time'=>'tradingDateAndTime', 'flag'=>'flags',
         'notation'=>'quantityNotation', 'trim_flag'=>true,

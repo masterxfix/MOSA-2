@@ -45,9 +45,9 @@ function sourceDetails(string $source): array {
             'quote_type'=>$match[3]==='quote'?'Mid (Geld/Brief, verzögert)':'Letzter Handel (verzögert)'];
     return match($source){
         'provider:boerse_frankfurt_api'=>['venue'=>'Börse Frankfurt · XFRA','quote_type'=>'Letzter Handel'],
-        'provider:tradegate_bsx_mid'=>['venue'=>'Tradegate BSX · XGAT','quote_type'=>'Mid (Geld/Brief)'],
+        'provider:tradegate_bsx_mid'=>['venue'=>'Tradegate BSX','quote_type'=>'Mid (Geld/Brief)'],
         'provider:lang_schwarz'=>['venue'=>'Lang & Schwarz · TradeCenter','quote_type'=>'Mid (Geld/Brief)'],
-        'provider:tradegate_bsx'=>['venue'=>'Tradegate BSX · XGAT','quote_type'=>'Mid (Geld/Brief)'],
+        'provider:tradegate_bsx'=>['venue'=>'Tradegate BSX','quote_type'=>'Mid (Geld/Brief)'],
         'provider:gettex_mund_delayed'=>['venue'=>'gettex · MUND','quote_type'=>'Letzter Handel (verzögert)'],
         default=>['venue'=>'—','quote_type'=>'Gespeicherter Kurs'],
     };
