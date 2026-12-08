@@ -650,4 +650,4 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 .market-table td[data-volume-level="low"] { color:#aeb7c0; }
 
 .volume-market-name { display:inline-flex; align-items:center; gap:.35rem; }
-.volume-market-name img { object-fit:contain; }
+.volume-market-name :is(img,canvas) { width:16px; height:16px; object-fit:contain; }
