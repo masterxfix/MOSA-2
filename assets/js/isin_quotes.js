@@ -707,9 +707,16 @@
           const hint=rating ? rating.percent+" % des Durchschnitts · "+rating.days+" Vergleichstag(e) bis "+rating.until+
             " Uhr · "+rating.venues.join(", ")+" · Normal: 80–120 %" :
             item?.error?"Volumenvergleich derzeit nicht verfügbar":item?"Keine vergleichbaren Volumendaten":"Volumenvergleich wird geladen";
-          if(cell.textContent!==value)cell.textContent=value;
+          const arrows={buy_strong:["↑","starker Kaufdruck"],buy:["↗","Kaufdruck"],balanced:["→","ausgeglichen"],
+            sell:["↘","Verkaufsdruck"],sell_strong:["↓","starker Verkaufsdruck"]};
+          const pressure=rating?.pressure,arrow=arrows[pressure?.level];
+          const display=arrow?value+" "+arrow[0]:value;
+          if(cell.textContent!==display)cell.textContent=display;
           cell.dataset.volumeLevel=rating?.level??"unknown";
-          cell.title=hint;
+          cell.title=hint+(arrow?" · Geschätzt: "+arrow[1]+" · "+pressure.count+" Abschlüsse, "+pressure.covered+" % des Volumens":
+            rating?" · Handelsrichtung: zu wenige zuordenbare Abschlüsse":"");
+          cell.setAttribute("aria-label",arrow?value+" · Geschätzte Handelsrichtung: "+arrow[1]:value);
+
         }
         else if (cell.textContent !== value) cell.textContent = value;
       });

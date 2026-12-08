@@ -188,8 +188,42 @@ function reported(PDO $db,string $folder,DateTimeImmutable $now,string $assetId)
     return $result;
 }
 
+/** Match only an earlier two-sided book in the same UTC second, venue and currency. */
+function bookObservation(array $doc,string $isin,string $venue):?array {
+    if (($doc['instrumentIdentificationCode']??null)!==$isin || ($doc['venue']??null)!==$venue
+        || ($doc['priceNotation']??null)!=='MONE' || !preg_match('/^[A-Z]{3}$/D',$doc['priceCurrency']??'')) return null;
+    $prices=[];$times=[];
+    foreach (['BUYI','SELL'] as $side) {
+        $best=null;
+        foreach ($doc['side'][$side]??[] as $level) {
+            if (!is_numeric($level['quantity']??null) || $level['quantity']<=0 || !is_numeric($level['price']??null)
+                || $level['price']<=0) continue;
+            $time=$level['updateDateAndTime']??'';
+            if (!preg_match('/^([0-9T:-]{19})(?:\.([0-9]{1,9}))?Z$/D',$time,$m)) return null;
+            $price=(float)$level['price'];
+            if ($best===null || ($side==='BUYI'?$price>$best:$price<$best)) {
+                $best=$price;
+                $times[$side]=$m[1].'.'.str_pad($m[2]??'',9,'0');
+            } elseif ($price===$best) return null;
+        }
+        if ($best===null) return null;
+        $prices[$side]=$best;
+    }
+    $second=substr($times['BUYI'],0,19);
+    if ($prices['BUYI']>=$prices['SELL'] || $second!==substr($times['SELL'],0,19)) return null;
+    return ['key'=>$doc['priceCurrency'].$second,'stamp'=>max($times),'bid'=>$prices['BUYI'],'ask'=>$prices['SELL']];
+}
+
+function pressureLevel(array $flow,int $volume):?array {
+    $matched=$flow['buy']+$flow['sell'];
+    if ($flow['count']<5 || $matched<=0 || $matched<$volume*0.5) return null;
+    $share=$flow['buy']/$matched;
+    $level=$share>=0.70?'buy_strong':($share>=0.55?'buy':($share<=0.30?'sell_strong':($share<=0.45?'sell':'balanced')));
+    return ['level'=>$level,'count'=>$flow['count'],'covered'=>round(100*$matched/$volume)];
+}
+
 /** Fifteen-minute Berlin clock intervals from the archived reports used by this venue. */
-function intervals(PDO $db,string $folder,string $asset,string $isin,array $row,bool $includeOpeningSnapshot=false):?array {
+function intervals(PDO $db,string $folder,string $asset,string $isin,array $row,bool $includeOpeningSnapshot=false,?array &$flow=null,?string $before=null):?array {
     if ($row['pieces'] == 0) return [];
     $snapshot=$row['basis']==='session_snapshot';
     $source=$row['provider'];
@@ -205,10 +239,12 @@ function intervals(PDO $db,string $folder,string $asset,string $isin,array $row,
         WHERE f.asset_id=? AND f.source_id=? AND $filter AND f.http_status=200
         AND f.observed_at BETWEEN ? AND ? AND d.storage_backend='dogado_private_market_ndjson_gzip_v1'
         AND d.byte_size BETWEEN 1 AND 65536 GROUP BY f.parser_key,d.storage_key,d.sha256 LIMIT 513");
+    $estimate=$flow!==null && $before!==null && $source==='deutsche_boerse_delayed' && !$snapshot;
+    if ($estimate) $parser=str_replace('posttrade','(pretrade|posttrade)',$parser);
     $q->execute([$asset,$row['source_id'],$parser,$start->setTimezone($utc)->format('Y-m-d H:i:s'),$row['observed_at']]);
     $files=$q->fetchAll(PDO::FETCH_ASSOC);
     if (count($files)>512) return null;
-    $samples=[];$trades=[];
+    $samples=[];$trades=[];$books=[];
     foreach ($files as $file) {
         $key=substr($file['sha'],0,2).'/'.$file['sha'].'.ndjson.gz';
         if ($key!==$file['storage_key']) return null;
@@ -220,12 +256,38 @@ function intervals(PDO $db,string $folder,string $asset,string $isin,array $row,
         foreach (explode("\n",$body) as $line) {
             $doc=json_decode($line,true);
             if (!is_array($doc)) continue;
+            if ($estimate && str_contains($file['parser_key'],'-pretrade-')) {
+                $book=bookObservation($doc,$isin,$row['venue']);
+                if ($book!==null) {
+                    $k=$book['key'];
+                    if (!array_key_exists($k,$books)) $books[$k]=$book;
+                    elseif ($books[$k]!==$book) $books[$k]=null;
+                }
+                continue;
+            }
             $item=$snapshot ? pieces($doc,$isin,$start,$seen) : execution($doc,$isin,$source,$file['parser_key'],$seen);
             if (!$item || $item['mic']!==$row['venue'] || $item['session_date']!==$row['session_date']) continue;
+            if ($estimate && ($doc['priceNotation']??null)==='MONE' && is_numeric($doc['price']??null)
+                && preg_match('/^([0-9T:-]{19})(?:\.([0-9]{1,9}))?Z$/D',$doc['tradingDateAndTime']??'',$m)) {
+                $item['book_key']=($doc['priceCurrency']??'').$m[1];
+                $item['stamp']=$m[1].'.'.str_pad($m[2]??'',9,'0');
+                $item['price']=(float)$doc['price'];
+            }
             if (!$snapshot) {includeExecution($trades,$item);continue;}
             $stamp=(new DateTimeImmutable($item['market_at']))->setTimezone($utc)->format('Y-m-d H:i:s.u');
             if (isset($samples[$stamp]) && $samples[$stamp]!==$item['pieces']) return null;
             $samples[$stamp]=$item['pieces'];
+        }
+    }
+    if ($estimate) {
+        foreach ($trades as $trade) {
+            if (!isset($trade['pieces'],$trade['book_key']) || $trade['stamp']>=$before) continue;
+            $book=$books[$trade['book_key']]??null;
+            if (!$book || $book['stamp']>=$trade['stamp']) continue;
+            if ($trade['price']===$book['ask']) $flow['buy']+=$trade['pieces'];
+            elseif ($trade['price']===$book['bid']) $flow['sell']+=$trade['pieces'];
+            else continue;
+            $flow['count']++;
         }
     }
     return intervalQuantities($snapshot,$samples,$trades,(int)$row['pieces'],$includeOpeningSnapshot);
@@ -290,6 +352,8 @@ function rating(PDO $db,string $folder,DateTimeImmutable $now,string $isin):?arr
     }
     if ($cutoff->format('Y-m-d')!==$today) return null;
     $slot=(int)$cutoff->format('G')*4+intdiv((int)$cutoff->format('i'),15);
+    $flow=['buy'=>0,'sell'=>0,'count'=>0];
+    $before=$cutoff->setTime(intdiv($slot,4),($slot%4)*15)->setTimezone($utc)->format('Y-m-d\TH:i:s');
     $totals=[];
     foreach ($sessions as $date=>$rows) {
         if (count($totals)>=11) break;
@@ -317,6 +381,19 @@ function rating(PDO $db,string $folder,DateTimeImmutable $now,string $isin):?arr
     $current=$totals[$today];unset($totals[$today]);
     $rating=volumeRating($current,$totals);
     if ($rating!==null) {
+        foreach ($venues as $row) {
+            if ($row['provider']!=='deutsche_boerse_delayed' || $row['basis']!=='executions') continue;
+            $cacheKey='m2-volume-pressure-v1:'.$isin.':'.$row['venue'].':'.$before.':'.$row['observed_at'].':'.$row['pieces'];
+            $hit=false;
+            $part=function_exists('apcu_fetch')?apcu_fetch($cacheKey,$hit):null;
+            if (!$hit) {
+                $part=['buy'=>0,'sell'=>0,'count'=>0];
+                if (intervals($db,$folder,(string)$row['asset_id'],$isin,$row,true,$part,$before)===null) continue;
+                if (function_exists('apcu_store')) apcu_store($cacheKey,$part,900);
+            }
+            foreach ($part as $field=>$amount) $flow[$field]+=$amount;
+        }
+        $rating['pressure']=pressureLevel($flow,$current);
         $rating['until']=sprintf('%02d:%02d',intdiv($slot,4),($slot%4)*15);
         $rating['venues']=array_keys($venues);
     }
