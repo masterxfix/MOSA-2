@@ -291,6 +291,12 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 .market-section { margin-bottom: var(--space-section); border-top: 1px solid var(--line); padding-top: 32px; }
 .market-section .section-heading { margin-bottom: 20px; }
 .market-section .section-description { margin-bottom: 28px; }
+.market-page .observation-table { isolation: isolate; }
+.market-page :where(.observation-table tbody tr) {
+  position: relative;
+  z-index: 1;
+  background-color: var(--bg);
+}
 .market-table-wrap { min-height: 240px; }
 .market-table-wrap, .observation-table-wrap { overflow-x: auto; }
 .market-table { width: 100%; border-collapse: collapse; font-size: .8rem; }

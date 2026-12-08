@@ -1,14 +1,14 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 for(const file of ['marktdaten.html','index.html']){
   const html=fs.readFileSync(__dirname+'/../'+file,'utf8');
-  assert.ok(html.includes('assets/js/isin_quotes.js?v=volume-diff-1'),file+' uses the current ISIN script cache version');
+  assert.ok(html.includes('assets/js/isin_quotes.js?v=rank-motion-1'),file+' uses the current ISIN script cache version');
   assert.ok(!html.includes('data-isin-details-toggle'),file+' no longer has the details control');
 }
 
 const {E}=require('./fixtures/isin_dom.cjs');
 
 const form=new E('form'),table=new E('tbody');
-const sortButtons=[0,2,5,7].map(column=>{
+const sortButtons=[0,2,5,7,1].map(column=>{
   const heading=new E('th'), button=new E('button');
   heading.removeAttribute=name=>delete heading.attributes[name];
   button.dataset.isinSort=String(column);
@@ -74,4 +74,6 @@ sortName.events.click();
 assert.deepEqual(rowNames(),['Gamma','Beta','Alpha']);
 assert.equal(sortAge.parentNode.getAttribute('aria-sort'),null);
 assert.deepEqual([...table.children].reverse(),originalRows,'Sorting reuses existing rows');
+sortButtons[4].events.click();
+assert.deepEqual(rowNames(),['Beta','Alpha','Gamma'],'Tied stocks retain their previous visible order');
 console.log('PASS compact view: market-time quote selection, stale/missing states, no obsolete details toggle');
