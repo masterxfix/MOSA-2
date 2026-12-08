@@ -4,6 +4,21 @@ namespace Mosa2\MarketFiles;
 
 use PDO;
 use function Mosa2\Phase2\check;
+require_once dirname(__DIR__,2).'/api/market_listing_hints.php';
+
+/** HKEX equity HKD counters use 0xxxx; 8xxxx is the separate RMB counter. */
+function hongKongSymbols(array $doc,string $isin):array {
+    if (($doc['request']['idType']??'')!=='ID_ISIN' || ($doc['request']['idValue']??'')!==$isin) return [];
+    $symbols=[];
+    foreach ($doc['mapping']['data']??[] as $item) {
+        $ticker=$item['ticker']??null;
+        if (($item['marketSector']??'')!=='Equity' || ($item['exchCode']??'')!=='HK'
+            || !preg_match('/^BBG[A-Z0-9]{9}$/D',$item['figi']??'') || !is_string($ticker)
+            || !preg_match('/^(?:0[0-9]{4}|[0-9]{1,4})$/D',$ticker) || (int)$ticker===0) continue;
+        $symbols['hkex:'.(int)$ticker]=true;
+    }
+    return count($symbols)===1 ? array_keys($symbols) : [];
+}
 
 function mappingResponse(string $body,array $isins):array {
     $reply=json_decode($body,true,64,JSON_THROW_ON_ERROR);

@@ -390,51 +390,77 @@ function scheduledAssets(array $registered,string $cursorFile,callable $clock): 
     }
 }
 
-/** Import published daily volumes once per Hong Kong evening under the scheduler lock. */
-function dailyVolumes(PDO $db,string $periodic,string $python,array $registered):void {
-    $symbols=array_intersect_key(['CNE100000296'=>'hkex:1211','CNE100006CQ4'=>'hkex:9880'],$registered);
+/** One due HKD listing per tick, with the same registered assets, source IDs and lock as quotes. */
+function dailyVolumes(PDO $db,string $periodic,string $python,array $registered,string $source,string $mappingSource):array {
     $now=new \DateTimeImmutable('now',new \DateTimeZone('Asia/Hong_Kong'));
-    if (!$symbols) return;
     $session=(int)$now->format('H')<18?$now->modify('-1 day'):$now;
     while ((int)$session->format('N')>5) $session=$session->modify('-1 day');
-    $marker=$periodic.'/state/datacedar-daily';
-    $token=$session->format('Y-m-d').':'.implode(',',array_keys($symbols));
-    if(is_file($marker) && (file_get_contents($marker)===$token || filemtime($marker)>time()-1800))return;
-    if(file_put_contents($marker,'pending',LOCK_EX)===false)throw new \RuntimeException('volume_checkpoint');
+    $dayDue=$session->format('Y-m-d');
+    $marks=implode(',',array_fill(0,count($registered),'?'));
+    $due=$db->prepare("SELECT i.normalized_value FROM m2_asset_identifiers i
+        JOIN m2_sync_checkpoints m ON m.source_id=? AND m.stream_key=CONCAT('mapping:',i.normalized_value)
+        LEFT JOIN m2_sync_checkpoints c ON c.source_id=? AND c.stream_key=CONCAT('volume:',i.normalized_value)
+        WHERE i.identifier_type='isin' AND i.is_primary=1 AND i.scope_key='' AND i.valid_to IS NULL
+          AND i.normalized_value IN ($marks) AND m.cursor_value='mapped' AND m.updated_at>=UTC_TIMESTAMP()-INTERVAL 8 DAY
+          AND (c.id IS NULL OR (c.watermark_at<=UTC_TIMESTAMP() AND c.cursor_value<>?)
+               OR (c.cursor_value='no_listing' AND m.updated_at>c.updated_at))
+          AND NOT EXISTS (SELECT 1 FROM m2_sync_checkpoints throttle WHERE throttle.source_id=?
+              AND throttle.stream_key='scheduled_market_cooldown' AND throttle.watermark_at>UTC_TIMESTAMP())
+        ORDER BY c.updated_at,i.normalized_value LIMIT 12");
+    $due->execute([$mappingSource,$source,...array_keys($registered),'seen:'.$dayDue,$source]);
+    $isins=$due->fetchAll(PDO::FETCH_COLUMN);
+    if (!$isins) return ['status'=>'up_to_date'];
+    $listings=\Mosa2\ListingHints\lookup($db,$periodic.'/state/market-evidence',$isins,
+        '\Mosa2\MarketFiles\hongKongSymbols');
+    $checkpoint=$db->prepare("INSERT INTO m2_sync_checkpoints (source_id,stream_key,cursor_value,watermark_at,updated_at)
+        VALUES (?,?,?,TIMESTAMPADD(MINUTE,?,UTC_TIMESTAMP()),UTC_TIMESTAMP(6))
+        ON DUPLICATE KEY UPDATE cursor_value=?,watermark_at=TIMESTAMPADD(MINUTE,?,UTC_TIMESTAMP()),updated_at=UTC_TIMESTAMP(6)");
+    $mark=static function(string $isin,string $status,int $minutes) use($checkpoint,$source):void {
+        $checkpoint->execute([$source,'volume:'.$isin,$status,$minutes,$status,$minutes]);
+    };
+    $symbol=null;
+    foreach ($isins as $isin) {
+        $symbol=$listings[$isin][0]??null;
+        if ($symbol!==null) break;
+        $mark($isin,'no_listing',1440);
+    }
+    if ($symbol===null) return ['status'=>'no_due_listing'];
+    $mark($isin,'pending',30);
     $secret=$periodic.'/state/datacedar.key';
     check(realpath($secret)===$secret && (fileperms($secret)&0777)===0600,'volume_credential');
-    $process=proc_open([$python,dirname(__DIR__).'/datacedar_hkex_volume_probe.py',...array_values($symbols)],
+    $process=proc_open([$python,dirname(__DIR__).'/datacedar_hkex_volume_probe.py',$symbol],
         [['file','/dev/null','r'],['pipe','w'],['file','/dev/null','a']],$pipes,null,
         ['DATACEDAR_API_KEY'=>trim(file_get_contents($secret))]);
     check(is_resource($process),'volume_process');
     $data=stream_get_contents($pipes[1]);fclose($pipes[1]);
-    check(proc_close($process)===0,'volume_provider');
+    $exit=proc_close($process);
+    if ($exit!==0) {
+        $failure=json_decode($data,true);$http=$failure['http']??null;
+        if (in_array($http,[401,403,429],true)) deferSource($db,$source,$http,$failure['retry_after']??null);
+        if ($http===404) $mark($isin,'unavailable',1440);
+        return ['status'=>'volume_import_failed','symbol'=>$symbol,'http'=>$http];
+    }
     $result=json_decode($data,true,32,JSON_THROW_ON_ERROR);
     check($result['mic']==='XHKG' && $result['unit']==='pieces','volume_units');
     $db->beginTransaction();
     try {
-        $db->exec("INSERT INTO m2_sources (source_key,source_type,display_name,base_url,enabled,created_at,updated_at)
-            VALUES ('provider:datacedar','market_data','DataCedar','https://api.datacedar.com',1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
-            ON DUPLICATE KEY UPDATE source_key=source_key");
-        $source=$db->query("SELECT id FROM m2_sources WHERE source_key='provider:datacedar' AND enabled=1 AND source_type='market_data'")->fetchColumn();
-        check($source!==false,'volume_source');
         $save=$db->prepare("INSERT INTO m2_market_session_volumes
             (asset_id,venue,session_date,source_id,pieces,basis,coverage,market_at,observed_at)
             VALUES (?,'XHKG',?,?,?,'session_snapshot','partial',?,UTC_TIMESTAMP(6))
             ON DUPLICATE KEY UPDATE pieces=VALUES(pieces),source_id=VALUES(source_id),observed_at=UTC_TIMESTAMP(6)");
-        $latest=true;
-        foreach($symbols as $isin=>$symbol){
-            $rows=$result['rows'][$symbol]??[];
-            check(count($rows)>0,'volume_rows');
-            foreach($rows as $day=>$pieces){
-                check(preg_match('/^\d{4}-\d{2}-\d{2}$/D',$day)===1 && $day<=$session->format('Y-m-d') && is_int($pieces) && $pieces>=0,'volume_bar');
-                // Daily bars are dated at the session boundary, not the last execution.
-                $save->execute([$registered[$isin]['id'],$day,$source,$pieces,$day.' 00:00:00']);
-            }
-            $latest=$latest && isset($rows[$session->format('Y-m-d')]);
+        $rows=$result['rows'][$symbol]??[];
+        check(count($rows)>0,'volume_rows');
+        $latest=null;
+        foreach($rows as $day=>$pieces){
+            check(preg_match('/^\d{4}-\d{2}-\d{2}$/D',$day)===1 && $day<=$now->format('Y-m-d') && is_int($pieces) && $pieces>=0,'volume_bar');
+            if ($day>$dayDue) continue;
+            $save->execute([$registered[$isin]['id'],$day,$source,$pieces,$day.' 00:00:00']);
+            if ($latest===null || $day>$latest) $latest=$day;
         }
+        check($latest!==null,'volume_no_closed_session');
+        $mark($isin,'seen:'.$latest,$latest===$dayDue?0:30);
         $db->commit();
-        if($latest)file_put_contents($marker,$token,LOCK_EX);
+        return ['status'=>'stored','symbol'=>$symbol,'session'=>$latest];
     }finally{if($db->inTransaction())$db->rollBack();}
 }
 
@@ -473,6 +499,7 @@ function main(): void {
             $registered=[];
             foreach($rows as $row)$registered[$row['isin']]=['name'=>$row['name'],'class'=>$row['asset_class'],'id'=>(string)$row['asset_id']];
             $registry=$registered===[]?[]:sourceRegistry($db,$international!==null,$eodhd!==null);
+            $delayedSources=array_keys(array_filter($registry,static fn($s)=>($s['data_role']??null)==='delayed_market_data'));
             $unitRegistry=$registered===[]?[]:\Mosa2\MarketSources\persistedUnitRegistry($db);
             // Persistent rotation survives minute skips and slow source requests.
             // Protected private state; no dependence on UTC minute parity.
@@ -491,8 +518,7 @@ function main(): void {
                     $fact=$acquired['fact']??null;
                     if($fact===null){
                         $delayed=[];
-                        foreach(['deutsche_boerse_delayed','euronext_delayed','nasdaq_nordic_delayed','london_stock_exchange_delayed'] as $provider){
-                            if(!isset($registry[$provider]))continue;
+                        foreach($delayedSources as $provider){
                             $candidate=\Mosa2\MarketFiles\recent($db,$periodic.'/state/market-evidence',$asset['id'],
                                 $registry[$provider]['id'],$isin,$unitRegistry);
                             if($candidate!==null)$delayed[]=$candidate;
@@ -523,8 +549,7 @@ function main(): void {
                 }
             }
             $feedStatus=[];
-            foreach(['deutsche_boerse_delayed','euronext_delayed','nasdaq_nordic_delayed','london_stock_exchange_delayed'] as $provider){
-                if(!isset($registry[$provider]))continue;
+            foreach($delayedSources as $provider){
                 try{
                     $feedStatus[$provider]=\Mosa2\MarketFiles\ingest($db,$config['python'],$periodic.'/state/market-evidence',
                         $registry[$provider]['id'],$registered,$provider);
@@ -544,8 +569,12 @@ function main(): void {
                     $items[$isin]['volume_status']='volume_storage_failed';
                 }
             }
-            try{dailyVolumes($db,$periodic,$config['python'],$registered);}
-            catch(Throwable $error){$feedStatus['datacedar']=['status'=>'volume_import_failed'];}
+            if (isset($registry['datacedar'],$registry['openfigi'])) {
+                try {
+                    $feedStatus['datacedar']=dailyVolumes($db,$periodic,$config['python'],$registered,
+                        $registry['datacedar']['id'],$registry['openfigi']['id']);
+                } catch(Throwable $error){$feedStatus['datacedar']=['status'=>'volume_import_failed'];}
+            }
             // Once per hour for the entire market, after the quote and volume writes.
             try {
                 $sentiment = \Mosa2\FearGreed\collect($periodic.'/state');

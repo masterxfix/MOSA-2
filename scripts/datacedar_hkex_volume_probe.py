@@ -11,7 +11,6 @@ from urllib.parse import quote, urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
-SYMBOLS = ("hkex:1211", "hkex:9880")
 HK_TIME = timezone(timedelta(hours=8), "HKT")
 
 
@@ -57,27 +56,31 @@ def request_daily(sid, key):
 
 
 def main():
+    args = sys.argv[1:]
+    check_auth = args[:1] == ["--check-auth"]
+    symbols = args[1:] if check_auth else args
+    if not symbols or not all(re.fullmatch(r"hkex:[1-9][0-9]{0,3}", sid) for sid in symbols):
+        print("Supply an HKD listing code for each requested HKEX symbol.", file=sys.stderr)
+        return 2
     key = os.environ.get("DATACEDAR_API_KEY")
-    if not key and sys.argv[1:] != ["--check-auth"]:
+    if not key and not check_auth:
         print("No DataCedar API key configured. Use --check-auth for the unauthenticated control.", file=sys.stderr)
         return 2
     try:
-        if not key:
-            request_daily(SYMBOLS[0], None)
+        if check_auth:
+            request_daily(symbols[0], None)
             print("Unexpected unauthenticated data response; inspect before use.", file=sys.stderr)
             return 1
         rows = {}
-        for sid in sys.argv[1:] or SYMBOLS:
-            if sid not in SYMBOLS:
-                raise ValueError("Unregistered HKEX listing")
+        for sid in dict.fromkeys(symbols):
             if rows:
                 time.sleep(1.2)
             rows[sid] = request_daily(sid, key)
     except HTTPError as exc:
-        if not key and exc.code == 401:
+        if check_auth and exc.code == 401:
             print("PASS: documented endpoint requires authentication (HTTP 401).")
             return 0
-        print(f"DataCedar HTTP {exc.code}", file=sys.stderr)
+        print(json.dumps({"http": exc.code, "retry_after": exc.headers.get("Retry-After")}))
         return 1
     except (ValueError, KeyError, TypeError, URLError, TimeoutError) as exc:
         print(f"Probe failed: {exc}", file=sys.stderr)
