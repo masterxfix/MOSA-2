@@ -693,7 +693,11 @@
       const prices=points.map(point=>Number(point[1]));
       const low=Math.min(...prices),high=Math.max(...prices);
       const start=points[0][0],end=points.at(-1)[0];
-      stats.append(metric("Im Zeitfenster",focusPercent.format((prices.at(-1)-prices[0])/prices[0])),
+      const change=(prices.at(-1)-prices[0])/prices[0];
+      const formattedChange=focusPercent.format(change);
+      const performanceMetric=metric("Performance",formattedChange);
+      if(formattedChange!==focusPercent.format(0))performanceMetric.dataset.direction=change>0?"up":"down";
+      stats.append(performanceMetric,
         metric("Tief / Hoch",priceFormat.format(low)+" / "+priceFormat.format(high)+" "+unit));
       const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
       svg.setAttribute("viewBox","0 0 640 100");
