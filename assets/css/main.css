@@ -702,6 +702,8 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 .focus-note { margin:.75rem 0 0; }
 .focus-metric small,.focus-metric strong { display:block; }
 .focus-metric strong { font-size:clamp(.95rem,1.4vw,1.3rem); font-weight:550; }
+.focus-metric[data-direction="up"] strong { color:var(--gain); }
+.focus-metric[data-direction="down"] strong { color:var(--loss); }
 .focus-chart { display:grid; grid-template-columns:minmax(0,1fr) max-content; gap:.3rem .6rem; margin-top:.75rem; }
 .focus-chart svg { display:block; width:100%; height:clamp(112px,10vw,148px); color:var(--accent); }
 .focus-chart svg line { stroke:var(--line); stroke-width:1; }
