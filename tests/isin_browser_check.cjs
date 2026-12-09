@@ -3,8 +3,7 @@ class E{constructor(tag='div'){this.tagName=tag;this.children=[];this.dataset={}
  append(...items){this.children.push(...items)} replaceChildren(...items){this.children=items.flatMap(e=>e.children??[e])} setAttribute(name,value){this.attrs[name]=value} addEventListener(event,fn){this[event]=fn} querySelector(sel){return this.map?.[sel]??null}}
 const form=new E('form'),input=new E('input'),button=new E('button'),counter=new E('p');
 input.value='DE000A0JBPG2';form.map={'[data-isin-input]':input,'button[type=submit]':button};form.parentElement={querySelector:()=>null};
-counter.firstChild={textContent:'00'};
-const document={querySelectorAll:s=>s==='[data-isin-form]'?[form]:[],querySelector:s=>s==='[data-isin-count]'?counter:null,createElement:t=>new E(t),createDocumentFragment:()=>new E('fragment')};
+const document={querySelectorAll:s=>s==='[data-isin-form]'?[form]:[],querySelector:s=>s==='[data-observation-count]'?counter:null,createElement:t=>new E(t),createDocumentFragment:()=>new E('fragment')};
 const storage=new Map(),localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)};
 const calls=[];
 async function fetch(url,opts){
@@ -19,4 +18,4 @@ const sandbox={document,localStorage,fetch,AbortController,Intl,Date,JSON,Number
 vm.runInNewContext(fs.readFileSync(__dirname+'/../assets/js/isin_quotes.js','utf8'),sandbox);
 assert.equal(calls.length,0,'No automatic provider request on page load');
 form.submit({preventDefault(){}});
-setTimeout(()=>{assert.equal(calls.length,1,'One shared MOSA comparison per click');assert.equal(JSON.parse(calls[0][1].body).provider,'all');assert.equal(counter.firstChild.textContent,'01');assert.ok(storage.get('mosa2-isin-lookup-v1').includes('PNE AG'));assert.ok(storage.get('mosa2-isin-lookup-v1').includes('yahoo_home_market'));console.log('PASS client click -> four MOSA providers / six quote types; no page-load GET');},30);
+setTimeout(()=>{assert.equal(calls.length,1,'One shared MOSA comparison per click');assert.equal(JSON.parse(calls[0][1].body).provider,'all');assert.equal(counter.textContent,'1');assert.ok(storage.get('mosa2-isin-lookup-v1').includes('PNE AG'));assert.ok(storage.get('mosa2-isin-lookup-v1').includes('yahoo_home_market'));console.log('PASS client click -> four MOSA providers / six quote types; no page-load GET');},30);
