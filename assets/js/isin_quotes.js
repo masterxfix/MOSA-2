@@ -560,10 +560,35 @@
   }
   const focus=root.querySelector("[data-market-focus]");
   const factsPanel=root.querySelector("[data-focus-facts]");
-  const listCount=root.querySelector("[data-isin-count]");
+  const trendBalance=root.querySelector("[data-trend-balance]");
+  function paintTrendBalance(rows) {
+    if(!trendBalance)return;
+    let up=0, down=0, flat=0;
+    for(const row of rows){
+      switch(courseTrend(row[6])){
+        case 1: up++; break;
+        case -1: down++; break;
+        case 0: flat++; break;
+      }
+    }
+    const rated=up+down+flat;
+    const balance=rated?(up-down)/rated:0;
+    const direction=Math.sign(balance);
+    const label=rated?["Bärisch","Neutral","Bullisch"][direction+1]
+      :storedStatus==="loading"?"Wird geladen":"Keine Kursdaten";
+    const value=rated?focusPercent.format(balance):"—";
+    const hint=`Kurstrend der Beobachtungen · ${value} · ${label}. ${up} bullisch, ${down} bärisch, ${flat} neutral, ${rows.length-rated} ohne bewertbaren Verlauf. Saldo aus bullischen und bärischen Werten in Prozent aller bewertbaren Werte.`;
+    if(trendBalance.title===hint)return;
+    trendBalance.title=hint;
+    trendBalance.setAttribute("aria-label",hint);
+    trendBalance.dataset.direction=["down","neutral","up"][direction+1];
+    trendBalance.style.setProperty("--trend-width",Math.abs(balance)*50+"%");
+    trendBalance.querySelector("strong").textContent=value;
+    trendBalance.querySelector("small").textContent=label;
+  }
   function paintFocusFacts(detail,quote){
     if(!factsPanel)return;
-    if(listCount)listCount.hidden=Boolean(detail);
+    if(trendBalance)trendBalance.hidden=Boolean(detail);
     factsPanel.replaceChildren();
     if(!detail)return;
     const facts=detail.fundamentals;
@@ -1246,7 +1271,6 @@
     const ownIsins=new Set(entries.map(entry=>entry.isin));
     const visibleIsins=new Set([...ownIsins,...registeredAssets.keys(),...storedQuotes.keys()]);
     const count=dbRegistry?registeredAssets.size:marketView?visibleIsins.size:entries.length;
-    const number=root.querySelector("[data-isin-count]");if(number) number.firstChild.textContent=String(count).padStart(2,"0");
     if(observationCount){
       const label=count || storedStatus==="ok" ? String(count) : storedStatus==="loading" ? "…" : "—";
       if(observationCount.textContent!==label)observationCount.textContent=label;
@@ -1271,6 +1295,7 @@
         row[6]=latest;
         rows.push(row);
       }
+      paintTrendBalance(rows);
       let before;
       if (sortColumn !== null) {
         const previous = Array.from(tbody.children).filter(row => row.dataset.isinRow && row.dataset.isinRow !== "empty");
