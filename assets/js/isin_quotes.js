@@ -563,21 +563,30 @@
   const trendBalance=root.querySelector("[data-trend-balance]");
   function paintTrendBalance(rows) {
     if(!trendBalance)return;
-    let up=0, down=0, flat=0;
+    let up=0, down=0, flat=0, missing=0, watching=0;
     for(const row of rows){
+      const isin=row[2][8];
+      if(registeredAssets.get(isin)?.tracking==="watch"){
+        watching++;
+        continue;
+      }
       switch(courseTrend(row[6])){
         case 1: up++; break;
         case -1: down++; break;
         case 0: flat++; break;
+        default: missing++;
       }
     }
     const rated=up+down+flat;
     const balance=rated?(up-down)/rated:0;
     const direction=Math.sign(balance);
-    const label=rated?["Bärisch","Neutral","Bullisch"][direction+1]
-      :storedStatus==="loading"?"Wird geladen":"Keine Kursdaten";
+    let label=["Bärisch","Neutral","Bullisch"][direction+1];
+    if(!rated){
+      label=storedStatus==="loading"?"Wird geladen":"Keine Kursdaten";
+      if(watching && watching===rows.length)label="Nur Watchlist";
+    }
     const value=rated?focusPercent.format(balance):"—";
-    const hint=`Kurstrend der Beobachtungen · ${value} · ${label}. ${up} bullisch, ${down} bärisch, ${flat} neutral, ${rows.length-rated} ohne bewertbaren Verlauf. Saldo aus bullischen und bärischen Werten in Prozent aller bewertbaren Werte.`;
+    const hint=`Kurstrend ohne Watchlist · ${value} · ${label}. ${up} bullisch, ${down} bärisch, ${flat} neutral, ${missing} ohne bewertbaren Verlauf. Aus der Watchlist ausgeschlossen: ${watching}. Jeder bewertbare Wert zählt gleich.`;
     if(trendBalance.title===hint)return;
     trendBalance.title=hint;
     trendBalance.setAttribute("aria-label",hint);
