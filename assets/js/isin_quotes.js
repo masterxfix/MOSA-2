@@ -451,6 +451,38 @@
       else heading.removeAttribute("aria-sort");
     }
   }
+  const filterButtons = [...root.querySelectorAll("[data-watch-filter]")];
+  const filterKey = "m2-market-watch-filter";
+  let watchFilter = "all";
+  try {
+    const saved = sessionStorage.getItem(filterKey);
+    if (filterButtons.some(button => button.dataset.watchFilter === saved)) watchFilter = saved;
+  } catch { /* The filter also works without session storage. */ }
+  for (const button of filterButtons) button.addEventListener("click", () => {
+    if (watchFilter === button.dataset.watchFilter) return;
+    watchFilter = button.dataset.watchFilter;
+    try { sessionStorage.setItem(filterKey, watchFilter); } catch { /* Keep the in-memory choice. */ }
+    paint();
+  }, listeners);
+
+  function filterTableRows(rows) {
+    if (!filterButtons.length) return rows;
+    const groups = {all: rows, watch: [], other: []};
+    for (const row of rows) {
+      const group = registeredAssets.get(row[4])?.tracking === "watch" ? "watch" : "other";
+      groups[group].push(row);
+    }
+    for (const button of filterButtons) {
+      const key = button.dataset.watchFilter;
+      const active = String(key === watchFilter);
+      if (button.getAttribute("aria-pressed") !== active) button.setAttribute("aria-pressed", active);
+      const count = button.querySelector("small");
+      const label = rows.length || storedStatus === "ok" ? String(groups[key].length)
+        : storedStatus === "loading" ? "…" : "—";
+      if (count.textContent !== label) count.textContent = label;
+    }
+    return groups[watchFilter];
+  }
   const sortKey = "m2-market-table-sort";
   try {
     const saved = JSON.parse(sessionStorage.getItem(sortKey));
@@ -1285,7 +1317,7 @@
       if(observationCount.textContent!==label)observationCount.textContent=label;
     }
     for (const tbody of root.querySelectorAll("[data-isin-table]")) {
-      const rows=[];
+      const allRows=[];
       const displayed=dbRegistry?[...registeredAssets.values()]:[...entries.map(entry=>{
         const registered=registeredAssets.get(entry.isin);
         return registered?{...entry,name:registered.name,instrument_type:registered.instrument_type}:entry;
@@ -1302,9 +1334,10 @@
         if(dbRegistry && registeredAssets.has(entry.isin))row[4]=entry.isin;
         if(sortColumn!==null)row[5]=sortValue(row[2],latest);
         row[6]=latest;
-        rows.push(row);
+        allRows.push(row);
       }
-      paintTrendBalance(rows);
+      paintTrendBalance(allRows);
+      const rows=filterTableRows(allRows);
       let before;
       if (sortColumn !== null) {
         const previous = Array.from(tbody.children).filter(row => row.dataset.isinRow && row.dataset.isinRow !== "empty");
@@ -1319,7 +1352,16 @@
           cancelRankAnimations();
         }
       }
-      if(!rows.length)rows.push(["empty",null,["Noch keine ISIN eingegeben."]]);
+      if(!rows.length){
+        let message="Noch keine ISIN eingegeben.";
+        if(watchFilter!=="all"){
+          if(storedStatus==="loading")message="Wertpapiere werden geladen …";
+          else if(storedStatus==="error")message="Wertpapiere derzeit nicht verfügbar.";
+          else if(watchFilter==="watch")message="Keine beobachteten Wertpapiere.";
+          else if(allRows.length)message="Alle Wertpapiere werden beobachtet.";
+        }
+        rows.push(["empty",null,[message]]);
+      }
       reconcileRows(tbody,rows,fullNames);
       if (before) animateRanks(tbody, before);
     }
