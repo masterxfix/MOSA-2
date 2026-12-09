@@ -36,14 +36,21 @@
     <section class="market-section observation-section" aria-labelledby="observations-titel" data-isin-market-view data-market-registry>
       <p class="eyebrow observation-eyebrow"><span data-observation-count>…</span> / Observations</p>
       <div class="section-heading observation-heading">
-        <h2 id="observations-titel">ISIN-Kursabfragen</h2>
+        <div class="observation-tools">
+          <h2 id="observations-titel">ISIN-Kursabfragen</h2>
+          <div class="watch-filter" role="group" aria-label="Wertpapiere filtern">
+            <button type="button" data-watch-filter="all" aria-pressed="true" aria-controls="observation-table">Alle <small>…</small></button>
+            <button type="button" data-watch-filter="watch" aria-pressed="false" aria-controls="observation-table"><span class="market-watch-eye" aria-hidden="true"></span>Beobachtet <small>…</small></button>
+            <button type="button" data-watch-filter="other" aria-pressed="false" aria-controls="observation-table">Ohne Beobachtete <small>…</small></button>
+          </div>
+        </div>
         <form class="isin-form" data-isin-form autocomplete="off">
           <div class="isin-form-row"><input id="isin-market" data-isin-input name="isin" type="text" maxlength="12" minlength="12" pattern="[A-Za-z]{2}[A-Za-z0-9]{9}[0-9]" aria-label="ISIN" placeholder="z. B. DE0005313704" spellcheck="false" required><button type="submit">OK</button></div>
         </form>
       </div>
       <p class="context-note" data-isin-error role="status" hidden></p>
       <div class="observation-table-wrap" aria-busy="false" data-observation-region>
-        <table class="market-table observation-table">
+        <table id="observation-table" class="market-table observation-table">
           <caption class="visually-hidden">Von Ihnen abgefragte Wertpapiere mit Typ, Kursart, Quelle und Kursverlauf</caption>
           <thead>
             <tr>
