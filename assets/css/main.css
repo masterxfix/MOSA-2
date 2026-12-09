@@ -741,6 +741,9 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 .focus-facts-grid > div { border-top:1px solid var(--line); padding-top:.35rem; min-width:0; }
 .focus-facts-grid dt { font-size:.73rem; }
 .focus-facts-grid dd { color:var(--text); margin:.15rem 0; font-size:clamp(.94rem,1.3vw,1.24rem); font-weight:550; }
+.focus-facts-grid dd[data-direction="up"] { color:var(--gain); }
+.focus-facts-grid dd[data-direction="down"] { color:var(--loss); }
+.focus-purchase-change { margin-inline-start:.3rem; font-size:.75em; white-space:nowrap; }
 .focus-facts-grid a,.focus-facts-grid small { color:var(--muted); font-size:.68rem; }
 
 .sentiment { grid-column:1 / -1; margin-top:1rem; border-top:1px solid var(--line); padding-top:.6rem; }

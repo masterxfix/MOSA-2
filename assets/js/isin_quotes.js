@@ -643,9 +643,18 @@
     const money=(n,c)=>fmt(n,4)+" "+(c==="EUR"?"€":c);
     const cap=(n,c)=>fmt(n/1e6)+" Mio. "+(c==="EUR"?"€":c);
     const shortDate=d=>d.slice(0,10).split("-").reverse().join(".");
-    function tile(label,value,fact,extra=""){
+    function tile(label,value,fact,extra="",change=null){
       const box=document.createElement("div"),term=document.createElement("dt"),val=document.createElement("dd");
       term.textContent=label;val.textContent=value??"—";box.append(term,val);
+      if(Number.isFinite(change)){
+        const comparison=document.createElement("span");
+        const formatted=focusPercent.format(change);
+        comparison.className="focus-purchase-change";
+        comparison.textContent=formatted;
+        comparison.title="Letzter Kurs gegenüber dem Ø Kaufpreis";
+        val.append(" ",comparison);
+        if(formatted!==focusPercent.format(0))val.dataset.direction=change>0?"up":"down";
+      }
       if(fact){
         const link=document.createElement(fact.url?.startsWith("https://")?"a":"small");
         link.textContent=shortDate(fact.date);
@@ -685,7 +694,12 @@
         trailing?fmt(trailing.value)+" %":annualYield?fmt(100*Number(annual.value)/price)+" %":null,trailing??(annualYield?annual:null),annualYield?quoteNote:"");
     }
     const purchase = facts.position_average_purchase;
-    tile("Ø Kaufpreis", purchase ? money(purchase.value,purchase.currency) : null, purchase);
+    const purchasePrice=Number(purchase?.value);
+    const currentPrice=Number(quote?.price);
+    const purchaseChange=purchase?.currency && purchase.currency===quote?.currency &&
+      Number.isFinite(purchasePrice) && purchasePrice>0 && Number.isFinite(currentPrice) && currentPrice>0
+      ? (currentPrice-purchasePrice)/purchasePrice : null;
+    tile("Ø Kaufpreis",purchase?money(purchase.value,purchase.currency):null,purchase,"",purchaseChange);
     const invested = facts.position_total_invested;
     if (invested) {
       const total = Number(invested.value).toLocaleString("de-DE", {style:"currency", currency:invested.currency});
