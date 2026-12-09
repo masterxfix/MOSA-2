@@ -30,13 +30,19 @@ def main():
             ('position_average_purchase', env.get('POSITION_AVERAGE_EUR')),
             ('position_total_invested', env.get('POSITION_TOTAL_EUR')),
         ) if value}
-        if env.get('POSITION_ISIN') or position_values:
-            if len(position_values) != 1 or not env.get('POSITION_ISIN'):
-                raise ValueError('Specify one position value and its ISIN')
-            kind, value = next(iter(position_values.items()))
+        previous = {key: value for key, value in (
+            ('position_average_purchase', env.get('POSITION_PREVIOUS_AVERAGE_EUR')),
+            ('position_total_invested', env.get('POSITION_PREVIOUS_TOTAL_EUR')),
+        ) if value}
+        if env.get('POSITION_ISIN') or position_values or previous:
+            if not env.get('POSITION_ISIN') or (
+                len(position_values) != (2 if previous else 1)
+                or (previous and previous.keys() != position_values.keys())
+            ):
+                raise ValueError('Specify an ISIN and one opening value, or both previous and new position values')
             with shared.access.tunnel(transport,{}) as port:
                 payload=dict(password=env['MOSA_TEST_DB_PASSWORD'],port=port,
-                             isin=env['POSITION_ISIN'],type=kind,value=value)
+                             isin=env['POSITION_ISIN'],values=position_values,previous=previous)
                 subprocess.run(['php',str(ROOT/'scripts/position_opening.php')],text=True,
                                input=json.dumps(payload),check=True,timeout=60)
             return
