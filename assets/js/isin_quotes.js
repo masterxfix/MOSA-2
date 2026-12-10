@@ -389,7 +389,6 @@
         cancelRead=null;
         storedRead=null;
         if(scope.signal.aborted)return;
-        paintContributions();
         if(marketView){
           // Local timings distinguish background requests from initial page readiness.
           storedRoot.dataset.isinReadCount=String(++readCount);
@@ -397,7 +396,7 @@
           storedRoot.dataset.isinReadDurationMs=String(Math.round(performance.now()-started));
           storedRoot.dataset.isinReadHttp=String(httpStatus);
         }
-        paint();
+        paint({refreshContributions:true});
         if(firstRead && marketView)storedRoot.dataset.isinFirstRenderMs=String(Math.round(performance.now()));
         scheduleStoredRead();
         const wanted=portfolioRequestMode();
@@ -419,9 +418,14 @@
   }
   function typeLabel(entry) {return typeLabels[entry.instrument_type] || typeLabels.unknown;}
   // Display-only abbreviation. ISIN and the full provider name remain untouched.
-  // Fund/share-class legal suffixes are not useful as the primary table label.
   function shortName(entry) {
     const full=typeof entry.name==="string" && entry.name.trim()?entry.name.trim():entry.isin;
+    if(entry.instrument_type==="stock"){
+      const company=full.replace(/\s+(?:(?:bearer|registered|reg\.)\s+shares?|(?:Inhaber|Namens)[-\s]?Aktien)\b.*$/iu,"")
+        .replace(/(?:[,\s]+(?:SE\s*&\s*Co\.?\s+KGaA|Co\.?,?\s+(?:Ltd\.?|Limited)|Corporation|Corp\.?|Incorporated|Inc\.?|Limited|Ltd\.?|PLC|AG|SE|ASA))+$/iu,"")
+        .trim();
+      return company || full;
+    }
     if(entry.instrument_type!=="etf" && entry.instrument_type!=="fund")return full;
     const acc=/\b(?:acc|accumulating|accumulation|thesaurierend)\b/iu.test(full);
     const dist=/\b(?:dist|distributing|distribution|ausschüttend)\b/iu.test(full);
@@ -432,6 +436,20 @@
       .replace(/[\s,\-–—]+$/u,"").trim();
     if(core.length<5 || core===entry.isin)return full;
     return core+variant;
+  }
+  function listNames(entries){
+    const names=new Map(), seen=new Set(), duplicates=new Set();
+    for(const entry of entries){
+      const name=shortName(entry);
+      names.set(entry.isin,name);
+      const key=name.toLocaleLowerCase("de-DE");
+      if(seen.has(key))duplicates.add(key);
+      seen.add(key);
+    }
+    for(const [isin,name] of names){
+      if(duplicates.has(name.toLocaleLowerCase("de-DE")))names.set(isin,name+" · "+isin);
+    }
+    return names;
   }
   const headings=["Wertpapier","Typ","Kurs",marketView?"Geld / Brief":"Währung / Einheit",marketView?"Kurstrend":"Quelle / Handelsplatz","Marktzeit","Kursverlauf","Datenalter","ISIN","Status"];
   const sortButtons = [...root.querySelectorAll("[data-isin-sort]")];
@@ -683,7 +701,7 @@
     if(button)showContribution(button.dataset.isin);
   },listeners);
 
-  function paintContributions(){
+  function paintContributions(names){
     if(!plot)return;
     const day=storedStatus==="ok"?portfolioDay:null;
     const entries=Object.entries(day?.positions??{});
@@ -712,7 +730,8 @@
       const next=previous?previous.nextElementSibling:plot.firstElementChild;
       if(button!==next)plot.insertBefore(button,next);
       previous=button;
-      const name=registeredAssets.get(isin)?.name||isin;
+      const name=names.get(isin)||isin;
+      const fullName=registeredAssets.get(isin)?.name||name;
       const points=Number.isFinite(position.contribution)?position.contribution*100:null;
       const amount=points===null?"—":pointFormat.format(points);
       const numeric=button.querySelector("small");
@@ -728,7 +747,7 @@
       button.style.setProperty("--contribution-share",String((points??0)/scale));
       const daily=Number.isFinite(position.daily_return)?"Kurs "+focusPercent.format(position.daily_return):"Tageskursänderung fehlt";
       const impact=points===null?"Depotbeitrag offen":amount+" Pp.";
-      button.title=name+" · "+impact+" · "+daily;
+      button.title=fullName+" · "+impact+" · "+daily;
       button.setAttribute("aria-label",name+" · "+(points===null?impact:amount+" Prozentpunkte")+" · "+daily);
       button.setAttribute("aria-pressed",String(isin===selectedContribution));
     }
@@ -1605,7 +1624,7 @@
     }
     for (const button of root.querySelectorAll("[data-isin-db-clear]")) button.disabled = busy || storedStatus!=="ok";
   }
-  function paint() {
+  function paint({refreshContributions=false}={}) {
     if(scope.signal.aborted)return;
     const ownIsins=new Set(entries.map(entry=>entry.isin));
     const visibleIsins=new Set([...ownIsins,...registeredAssets.keys(),...storedQuotes.keys()]);
@@ -1614,19 +1633,22 @@
       const label=count || storedStatus==="ok" ? String(count) : storedStatus==="loading" ? "…" : "—";
       if(observationCount.textContent!==label)observationCount.textContent=label;
     }
+    const displayed=dbRegistry?[...registeredAssets.values()]:[...entries.map(entry=>{
+      const registered=registeredAssets.get(entry.isin);
+      return registered?{...entry,name:registered.name,instrument_type:registered.instrument_type}:entry;
+    }),...[...registeredAssets.values()].filter(asset=>!ownIsins.has(asset.isin)),...[...storedQuotes.values()]
+      .filter(quote=>!ownIsins.has(quote.isin) && !registeredAssets.has(quote.isin))
+      .map(quote=>({isin:quote.isin,name:quote.name,quotes:[]}))];
+    const names=listNames(displayed);
+    if(refreshContributions)paintContributions(names);
+    const fullNames=new Map(displayed.map(entry=>[entry.isin,entry.name||entry.isin]));
     for (const tbody of root.querySelectorAll("[data-isin-table]")) {
       const allRows=[];
-      const displayed=dbRegistry?[...registeredAssets.values()]:[...entries.map(entry=>{
-        const registered=registeredAssets.get(entry.isin);
-        return registered?{...entry,name:registered.name,instrument_type:registered.instrument_type}:entry;
-      }),...[...registeredAssets.values()].filter(asset=>!ownIsins.has(asset.isin)),...[...storedQuotes.values()]
-        .filter(quote=>!ownIsins.has(quote.isin) && !registeredAssets.has(quote.isin))
-        .map(quote=>({isin:quote.isin,name:quote.name,quotes:[]}))];
-      const fullNames=new Map(displayed.map(entry=>[entry.isin,entry.name||entry.isin]));
       for(const entry of displayed){
         const main=entry.isin+":main";
         const latest=(marketView?storedQuotes.get(entry.isin):null) || best(entry);
-        const row=latest?quoteRow(main,entry,latest):missingRow(main,entry);
+        const name=names.get(entry.isin);
+        const row=latest?quoteRow(main,entry,latest,name):missingRow(main,entry,name);
         if(tbody.dataset.volumeRating!==undefined)row[2].push(volumeLevels[ratings.get(entry.isin)?.rating?.level]??"—");
         if(ownIsins.has(entry.isin))row[3]=entry.isin;
         if(dbRegistry && registeredAssets.has(entry.isin))row[4]=entry.isin;
@@ -1672,7 +1694,7 @@
     paintFocus();
     syncDeleteButtons();
   }
-  function quoteRow(key,entry,quote) {
+  function quoteRow(key,entry,quote,name) {
     const stale=old(quote);
     const unit=displayUnit(quote.unit||quote.currency);
     const denomination=quote.unit && quote.unit!==quote.currency ? displayUnit(quote.currency)+" / "+unit : unit;
@@ -1680,14 +1702,14 @@
     if(marketView && quote.provider!=="stored" && storedStatus!=="loading")
       status+=storedStatus==="ok"?" · Kein neuer gespeicherter Kurs":" · Hintergrundabruf fehlgeschlagen";
     return [key,stale?"stale":"stored",[
-      shortName(entry),typeLabel(entry),fmtPrice(quote.price)+" "+unit,
+      name,typeLabel(entry),fmtPrice(quote.price)+" "+unit,
       marketView && denomination==="€" ? quote.quote_type : denomination+" · "+quote.quote_type,
       quote.source,date(quote.market_at),date(quote.captured_at),age(quote),entry.isin,(stale?"Veraltet · ":"")+status
     ]];
   }
-  function missingRow(key,entry) {
+  function missingRow(key,entry,name) {
     const status=registeredAssets.has(entry.isin)?"In DB registriert · Kein gespeicherter Kurs":"Kein erfolgreicher Kurs vorhanden";
-    return [key,"missing",[shortName(entry),typeLabel(entry),"—","—","—","—","—","—",entry.isin,status]];
+    return [key,"missing",[name,typeLabel(entry),"—","—","—","—","—","—",entry.isin,status]];
   }
   function removeEntry(isin) {
     if (busy) return;

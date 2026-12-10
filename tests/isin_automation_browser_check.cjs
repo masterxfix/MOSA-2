@@ -285,7 +285,8 @@ function harness({reducedMotion=false,market=true,entries=initial,lifecycle=fals
   await flush();
   const row=registeredOnly.table.children[0];
   assert.equal(row.cells.length,11,'Original table columns remain visible immediately after registration');
-  assert.equal(row.cells[0].textContent,'DB AG');
+  assert.equal(row.cells[0].textContent,'DB');
+  assert.equal(row.cells[0].title,'DB AG');
   assert.equal(row.cells[1].textContent,'Aktie');
   assert.equal(row.cells[2].textContent,'—');
   assert.equal(row.cells[8].textContent,a);
@@ -307,7 +308,8 @@ function harness({reducedMotion=false,market=true,entries=initial,lifecycle=fals
     'Provider quote alone must not silently rewrite registry metadata');
   incompleteWithQuote.setRegistered([{isin:a,name:'Fully Verified Corp.',asset_class:'equity'}]);
   await incompleteWithQuote.advance(30000);
-  assert.equal(incompleteWithQuote.table.children[0].cells[0].textContent,'Fully Verified Corp.');
+  assert.equal(incompleteWithQuote.table.children[0].cells[0].textContent,'Fully Verified');
+  assert.equal(incompleteWithQuote.table.children[0].cells[0].title,'Fully Verified Corp.');
   assert.equal(incompleteWithQuote.table.children[0].cells[1].textContent,'Aktie');
   assert.equal(incompleteWithQuote.table.children[0].cells[2].getAttribute('aria-label'),'10,00 €');
   const directlyRegistered=harness({market:true,entries:[],actions:true,dbRegistry:true,registered:[],initialItems:[]});
@@ -370,7 +372,7 @@ function harness({reducedMotion=false,market=true,entries=initial,lifecycle=fals
   directlyRegistered.update([asset(a,'Fully Verified Corp.','10.00')]);
   directlyRegistered.setRegistered([{isin:a,name:'Fully Verified Corp.',asset_class:'equity'}]);
   await directlyRegistered.advance(30000);
-  assert.equal(directlyRegistered.table.children[0].cells[0].textContent,'Fully Verified Corp.',
+  assert.equal(directlyRegistered.table.children[0].cells[0].textContent,'Fully Verified',
     'Next stored-data read replaces placeholders with complete verified asset');
   assert.equal(directlyRegistered.table.children[0].cells[1].textContent,'Aktie');
   assert.equal(directlyRegistered.table.children[0].cells[2].getAttribute('aria-label'),'10,00 €');
@@ -406,12 +408,25 @@ function harness({reducedMotion=false,market=true,entries=initial,lifecycle=fals
   assert.equal(nameAlreadyShort.table.children[0].cells[0].textContent,'L&G Hydrogen Economy (Acc)',
     'Already concise ETF labels do not get duplicate accumulation suffixes');
   const stockFull='ETF Global Investments Inc.';
-  const unchangedStock=harness({entries:[],initialItems:[asset(a,stockFull,'10.00')],
+  const stock=harness({entries:[],initialItems:[asset(a,stockFull,'10.00')],
     registered:[{isin:a,name:stockFull,asset_class:'equity'}]});
   await flush();
-  assert.equal(unchangedStock.table.children[0].cells[0].textContent,stockFull,
-    'Company names are not edited by fund suffix rules');
-  assert.equal(unchangedStock.table.children[0].cells[0].title,'','Unchanged names need no extra tooltip');
+  assert.equal(stock.table.children[0].cells[0].textContent,'ETF Global Investments',
+    'ETF in the company name is preserved');
+  assert.equal(stock.table.children[0].cells[0].title,stockFull);
+  const robotics='Ubtech Robotics Corp. Ltd. Bearer Shares H YC 1';
+  const equities=harness({entries:[],initialItems:[],registered:[
+    {isin:a,name:robotics,asset_class:'equity'},
+    {isin:b,name:'IonQ Inc. Reg. Shares Cl.A DL-,0001',asset_class:'equity'}]});
+  await flush();
+  assert.deepEqual(equities.table.children.map(row=>row.cells[0].textContent),['Ubtech Robotics','IonQ']);
+  assert.equal(equities.table.children[0].cells[0].title,robotics);
+  equities.setRegistered([{isin:a,name:robotics,asset_class:'equity'},
+    {isin:b,name:'Ubtech Robotics Corp. Ltd. Bearer Shares A',asset_class:'equity'}]);
+  await equities.advance(30000);
+  assert.deepEqual(equities.table.children.map(row=>row.cells[0].textContent),
+    ['Ubtech Robotics · '+a,'Ubtech Robotics · '+b],'Same-name share classes remain distinguishable');
+  assert.equal(equities.writes,0,'Equity abbreviations are display-only');
 
 
   empty.input.value=b;empty.form.events.submit({preventDefault(){}});await flush();
