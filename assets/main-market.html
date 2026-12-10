@@ -3,16 +3,16 @@
       <div class="market-focus" data-market-focus>
         <p class="eyebrow" data-focus-caption>Handelsvolumen · Übersicht</p>
         <h1 id="markt-titel">Volumen im Vergleich</h1>
-        <div data-focus-body></div>
+        <div id="market-focus-body" data-focus-body></div>
         <p class="focus-note" data-focus-note>Öffne eine Wertpapierzeile für den Kursverlauf.</p>
       </div>
       <aside class="hero-aside focus-aside" aria-label="Im Blick">
         <p class="eyebrow">Im Blick</p>
-        <div class="trend-balance" data-trend-balance role="img" aria-label="Depot-Tagesperformance wird geladen">
+        <button type="button" class="trend-balance" data-trend-balance aria-pressed="false" aria-controls="market-focus-body" aria-label="Depot-Tagesperformance wird geladen">
           <span class="trend-balance-label">Depot heute</span>
           <span class="trend-balance-track" aria-hidden="true"><i></i></span>
           <span class="trend-balance-result"><strong>—</strong><small>Wird geladen</small></span>
-        </div>
+        </button>
         <div data-focus-facts aria-live="polite"></div>
         <section class="sentiment" data-sentiment aria-label="Fear &amp; Greed Index des US-Aktienmarkts">
           <div class="sentiment-heading">

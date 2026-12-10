@@ -172,7 +172,7 @@
   let pendingDelete=null;
   const READ_INTERVAL=30000;
   const STORED_URL=marketView?"api/market.php?view=registered":"api/market.php?view=best";
-  let portfolioDay=null;
+  let portfolioDay=null, portfolioOpen=false;
   let storedStatus="loading", storedRead=null, nextStoredAt=null, storedTimer=null, storedStopped=false, readCount=0;
   let countdownTimer=null;
   let cancelRead = null;
@@ -314,7 +314,8 @@
     storedRead=Promise.resolve().then(async()=>{
       let httpStatus=0;
       try {
-        const response=await fetch(STORED_URL,{credentials:"same-origin",cache:"no-store",
+        const url=portfolioOpen?STORED_URL+"&portfolio_chart=1":STORED_URL;
+        const response=await fetch(url,{credentials:"same-origin",cache:"no-store",
           signal:controller.signal,headers:{Accept:"application/json"}});
         httpStatus=response.status;
         if(httpStatus===401 || httpStatus===403)storedStopped=true;
@@ -621,6 +622,15 @@
   const focus=root.querySelector("[data-market-focus]");
   const factsPanel=root.querySelector("[data-focus-facts]");
   const trendBalance=root.querySelector("[data-trend-balance]");
+  trendBalance?.addEventListener("click",()=>{
+    portfolioOpen=!portfolioOpen;
+    trendBalance.setAttribute("aria-pressed",String(portfolioOpen));
+    paintFocus();
+    if(portfolioOpen){
+      if(storedRead)storedRead.then(()=>{if(portfolioOpen && !portfolioDay?.points)loadStoredQuotes();});
+      else loadStoredQuotes();
+    }
+  },listeners);
   function paintTrendBalance() {
     if(!trendBalance)return;
     const day=storedStatus==="ok"?portfolioDay:null;
@@ -761,7 +771,7 @@
     if(isin && quote)loadChart(isin,quote);
     else chartRequest=null;
     const range=chartRequest?.ranges?.[chartPeriod];
-    const signature=JSON.stringify([chartPeriod,range?.count,chartRequest?.error,isin,name,logos,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,rating,counts,openDetail?.fundamentals]);
+    const signature=JSON.stringify([portfolioOpen,portfolioOpen && [portfolioDay,storedStatus],chartPeriod,range?.count,chartRequest?.error,isin,name,logos,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,rating,counts,openDetail?.fundamentals]);
     if(signature===focusSignature)return;
     focusSignature=signature;
     paintFocusFacts(openDetail,quote);
@@ -773,15 +783,15 @@
     };
     const body=focus.querySelector("[data-focus-body]");
     const note=focus.querySelector("[data-focus-note]");
-    note.hidden=Boolean(isin);
+    note.hidden=Boolean(isin) || portfolioOpen;
     const heading=focus.querySelector("h1");
     if(isin){
       paintInstrument(heading,name,logos);
     }else{
       delete heading.dataset.instrumentLogo;
-      heading.textContent="Volumen im Vergleich";
+      heading.textContent=portfolioOpen?"Depot heute":"Volumen im Vergleich";
     }
-    focus.querySelector("[data-focus-caption]").textContent=isin?"Kursverlauf · "+isin:"Handelsvolumen · Übersicht";
+    focus.querySelector("[data-focus-caption]").textContent=isin?"Kursverlauf · "+isin:portfolioOpen?"Tagesperformance · 5 Minuten":"Handelsvolumen · Übersicht";
     if(!isin || body.dataset.focusIsin !== isin) body.replaceChildren();
     body.dataset.focusIsin=isin || "";
     let controls=focus.querySelector("[data-chart-periods]");
@@ -807,7 +817,7 @@
     }
     if(!isin)controls?.remove();
     else for(const button of controls.children)button.setAttribute("aria-pressed",String(button.dataset.period===chartPeriod));
-    if(!isin){
+    if(!isin && !portfolioOpen){
       const bar=node("div","focus-bar"),legend=node("div","focus-legend");
       for(const [key,label] of [["high","Erhöht"],["normal","Normal"],["low","Niedrig"],["unknown","Offen"]]){
         const count=counts[key];
@@ -824,7 +834,7 @@
       note.textContent="Öffne eine Wertpapierzeile für den Kursverlauf.";
       return;
     }
-    const unit=quote?displayUnit(quote.unit||quote.currency):"";
+    const unit=portfolioOpen?"%":quote?displayUnit(quote.unit||quote.currency):"";
     let stats=body.querySelector(".focus-stats");
     if(!stats){
       stats=node("div","focus-stats");
@@ -845,23 +855,26 @@
       paintNumericText(pair.lastElementChild,value,unit);
       return pair;
     };
-    metric("Letzter Kurs",quote?fmtPrice(quote.price)+" "+unit:"—");
-    const points=range?.points || (chartPeriod==="day" ? quote?.history || [] : []);
+    if(portfolioOpen)metric("Tagesperformance",Number.isFinite(portfolioDay?.return)?focusPercent.format(portfolioDay.return):"—");
+    else metric("Letzter Kurs",quote?fmtPrice(quote.price)+" "+unit:"—");
+    const points=portfolioOpen?(storedStatus==="ok" && portfolioDay?.points || []):range?.points || (chartPeriod==="day" ? quote?.history || [] : []);
     if(points.length>=2){
       const prices=points.map(point=>Number(point[1]));
       const low=Math.min(...prices),high=Math.max(...prices);
       const start=points[0][0],end=points.at(-1)[0];
-      const change=(prices.at(-1)-prices[0])/prices[0];
-      const formattedChange=focusPercent.format(change);
-      const performanceMetric=metric("Performance",formattedChange);
-      if(formattedChange!==focusPercent.format(0))performanceMetric.dataset.direction=change>0?"up":"down";
-      else delete performanceMetric.dataset.direction;
-      metric("Tief / Hoch",priceFormat.format(low)+" / "+priceFormat.format(high)+" "+unit);
+      if(!portfolioOpen){
+        const change=(prices.at(-1)-prices[0])/prices[0];
+        const formattedChange=focusPercent.format(change);
+        const performanceMetric=metric("Performance",formattedChange);
+        if(formattedChange!==focusPercent.format(0))performanceMetric.dataset.direction=change>0?"up":"down";
+        else delete performanceMetric.dataset.direction;
+      }
+      metric("Tief / Hoch",portfolioOpen?focusPercent.format(low/100)+" / "+focusPercent.format(high/100):priceFormat.format(low)+" / "+priceFormat.format(high)+" "+unit);
       const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
       svg.setAttribute("viewBox","0 0 640 100");
       svg.setAttribute("preserveAspectRatio","none");
       svg.setAttribute("role","img");
-      svg.setAttribute("aria-label","Verlauf aus "+points.length+" gespeicherten Kursen · "+unit+" · Zeit in Berlin");
+      svg.setAttribute("aria-label",portfolioOpen?"Gewichtete Depot-Tagesperformance in Prozent, Berliner Zeit":"Verlauf aus "+points.length+" gespeicherten Kursen · "+unit+" · Zeit in Berlin");
       const previousChart=body.querySelector(".focus-chart");
       const chart=previousChart || node("div","focus-chart");
       const priceAxis=chart.querySelector(".focus-price-axis") || node("div","focus-price-axis");
@@ -884,7 +897,19 @@
         guide.setAttribute("vector-effect","non-scaling-stroke");
         svg.append(guide);
       }
-      const weekly=chartPeriod==="week";
+      const reference=portfolioOpen?portfolioDay?.ny_reference:null;
+      if(reference && reference>=start && reference<=end && end>start){
+        const marker=document.createElementNS(svg.namespaceURI,"line");
+        const x=String(640*(reference-start)/(end-start));
+        marker.setAttribute("x1",x);marker.setAttribute("x2",x);
+        marker.setAttribute("y1","0");marker.setAttribute("y2","100");
+        marker.setAttribute("stroke-dasharray","3 3");
+        marker.style.stroke="var(--accent)";
+        svg.append(marker);
+        note.hidden=false;
+        note.textContent="Markierung · "+axisClock.format(reference*1000)+" Uhr Berlin (09:30 Uhr New York)";
+      }
+      const weekly=!portfolioOpen && chartPeriod==="week";
       const monday=weekly?mondayStart(start):0;
       const coords=points.map(([t],i)=>{
         const x=weekly?(t-monday)/(5*86400):end>start?(t-start)/(end-start):i/(points.length-1);
@@ -926,7 +951,8 @@
       }
     }else{
       body.querySelector(".focus-chart")?.remove();
-      if(!body.querySelector(".focus-note"))body.append(node("p","focus-note","Für den Verlauf fehlen weitere Kurse."));
+      const missing=portfolioOpen && storedStatus==="ok" && !portfolioDay?.points?"Depotverlauf wird geladen …":"Für den Verlauf fehlen weitere Kurse.";
+      if(!body.querySelector(".focus-note"))body.append(node("p","focus-note",missing));
     }
     if(rating){
       const relative=metric("Volumen bis "+rating.until,rating.percent+" % des Ø");
@@ -1048,6 +1074,8 @@
       inner.append(detail.actions);
       paintTracking(detail);
     }
+    portfolioOpen=false;
+    trendBalance?.setAttribute("aria-pressed","false");
     openDetail=detail;
     paintFocus();
     const button=owner.querySelector("[data-isin-details-toggle]");

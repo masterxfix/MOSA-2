@@ -56,8 +56,29 @@ function registeredAssets(PDO $p): array {
         ORDER BY a.display_name,i.normalized_value")->fetchAll(PDO::FETCH_ASSOC);
 }
 
+/** Sample each holding at the latest quote at or before each five-minute boundary. */
+function portfolioPoints(array $holdings,float $base,int $last): array {
+    $values=[];$samples=[];
+    foreach($holdings as $index=>$holding){
+        foreach($holding['rows'] as $row){
+            $time=timestamp($row['market_at'])->getTimestamp();
+            $tick=min($last,(int)(ceil($time/300)*300));
+            $samples[$tick][$index]=$holding['quantity']*(float)$row['price'];
+        }
+    }
+    ksort($samples,SORT_NUMERIC);
+    $points=[];
+    if(!$samples)return $points;
+    for($tick=(int)array_key_first($samples);;$tick=min($last,$tick+300)){
+        foreach($samples[$tick]??[] as $index=>$value)$values[$index]=$value;
+        if(count($values)===count($holdings))$points[]=[$tick,(array_sum($values)/$base-1)*100];
+        if($tick===$last)break;
+    }
+    return $points;
+}
+
 /** Price return of today's holdings, valued in EUR at the prior and latest quotes. */
-function portfolioDay(PDO $db,array $registered,array $published,array $items,string $now): array {
+function portfolioDay(PDO $db,array $registered,array $published,array $items,string $now,bool $withChart=false): array {
     $berlin=new \DateTimeZone('Europe/Berlin');
     $cutoff=timestamp($now)->setTimezone($berlin)->setTime(0,0)
         ->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s.u');
@@ -69,6 +90,12 @@ function portfolioDay(PDO $db,array $registered,array $published,array $items,st
           AND observation_format_version=2 AND quote_unit_key=? AND quote_unit_version=?
           AND currency='EUR' AND price>0
         ORDER BY market_at DESC,id DESC LIMIT 1");
+    $intraday=$withChart?$db->prepare("SELECT /*+ MAX_EXECUTION_TIME(1000) */ market_at,price
+        FROM m2_market_observations WHERE asset_id=? AND source_id=? AND route_id=?
+        AND market_at>=? AND market_at<=? AND observation_format_version=2
+        AND quote_unit_key=? AND quote_unit_version=? AND currency='EUR' AND price>0
+        ORDER BY market_at,observed_at,id"):null;
+    $holdings=[];$last=0;
     $routes=array_column(array_column($published,'route'),null,'isin');
     $quotes=array_column($items,null,'isin');
     $total=0;$covered=0;$base=0.0;$gain=0.0;
@@ -95,14 +122,26 @@ function portfolioDay(PDO $db,array $registered,array $published,array $items,st
         $base+=$quantity*$close;
         $gain+=$quantity*((float)$q['price']-$close);
         $covered++;
+        if($intraday){
+            $marketAt=substr($q['market_at'],0,-1);
+            $intraday->execute([$route['asset_id'],$route['source_id'],$route['route_id'],$cutoff,$marketAt,$q['unit'],$q['unit_version']]);
+            $holdings[]=['quantity'=>$quantity,'rows'=>$intraday->fetchAll(PDO::FETCH_ASSOC)];
+            $last=max($last,timestamp($marketAt)->getTimestamp());
+        }
     }
-    return ['total'=>$total,'covered'=>$covered,'return'=>$covered===$total && $base>0?$gain/$base:null];
+    $result=['total'=>$total,'covered'=>$covered,'return'=>$covered===$total && $base>0?$gain/$base:null];
+    if($withChart){
+        $nyOpen=timestamp($now)->setTimezone(new \DateTimeZone('America/New_York'))->setTime(9,30);
+        $result['ny_reference']=$nyOpen->format('N')<=5?$nyOpen->getTimestamp():null;
+        $result['points']=$result['return']!==null?portfolioPoints($holdings,$base,$last):[];
+    }
+    return $result;
 }
 
-function read(PDO $p,array $config,string $now,bool $preferCurrent=false,bool $includeRegistry=false): array {
+function read(PDO $p,array $config,string $now,bool $preferCurrent=false,bool $includeRegistry=false,bool $withChart=false): array {
     $stale=$config['stale_seconds']??null;checked(is_int($stale)&&$stale>=60&&$stale<=86400);timestamp($now);
     require_once __DIR__.'/current_read.php';
-    $result=readTransaction($p,static function()use($p,$now,$stale,$preferCurrent,$includeRegistry){
+    $result=readTransaction($p,static function()use($p,$now,$stale,$preferCurrent,$includeRegistry,$withChart){
         $published=\Mosa2\CurrentRead\published($p,$now,$stale);
         $facts=$p->prepare('SELECT /*+ MAX_EXECUTION_TIME(1500) */ id,'.implode(',',FIELDS).',observation_format_version,HEX(dedupe_key) AS dedupe_hex
             FROM m2_market_observations WHERE asset_id=? AND source_id=? AND route_id=? ORDER BY market_at DESC,id DESC LIMIT 101');
@@ -117,7 +156,7 @@ function read(PDO $p,array $config,string $now,bool $preferCurrent=false,bool $i
         $result=['items'=>$items];
         if($includeRegistry){
             $result['registered']=registeredAssets($p);
-            $result['portfolio_day']=portfolioDay($p,$result['registered'],$published,$items,$now);
+            $result['portfolio_day']=portfolioDay($p,$result['registered'],$published,$items,$now,$withChart);
         }
         return $result;
     });
