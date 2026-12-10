@@ -1,8 +1,8 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const cacheVersion='position-total-1';
+const {E,quoteVersion}=require('./fixtures/isin_dom.cjs');
 for(const file of ['marktdaten.html']){
   const html=fs.readFileSync(__dirname+'/../'+file,'utf8');
-  assert.ok(html.includes('assets/js/isin_quotes.js?v='+cacheVersion),file+' uses the current ISIN script cache version');
+  assert.ok(html.includes('assets/js/isin_quotes.js?v='+quoteVersion),file+' uses the current ISIN script cache version');
   assert.doesNotMatch(html,/data-isin-steps|class="isin-steps"/,file+' has no progress list');
   assert.doesNotMatch(html,/data-isin-clear|Browserliste leeren/,file+' contains no browser clear-all control');
   assert.doesNotMatch(html,/data-isin-details-toggle|Alle Details anzeigen/,file+' contains no details toggle');
@@ -10,7 +10,6 @@ for(const file of ['marktdaten.html']){
   assert.match(html,/<p[^>]*data-isin-error[^>]*role="status"[^>]*hidden/);
 }
 
-const {E}=require('./fixtures/isin_dom.cjs');
 assert.doesNotMatch(fs.readFileSync(__dirname+'/../assets/js/isin_quotes.js','utf8'),/data-isin-clear|clearEntries\(/,'Deprecated browser clear-all handler is removed');
 
 const form=new E('form'),input=new E('input'),submit=new E('button'),refresh=new E('button'),table=new E('tbody');

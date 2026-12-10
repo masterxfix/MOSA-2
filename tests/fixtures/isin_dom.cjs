@@ -48,4 +48,6 @@ class E {
   getAttribute(name){return this.attributes[name]??null;}
   querySelector(selector){return this.map?.[selector]??null;}
 }
-module.exports={E};
+const script=require('node:fs').readFileSync(__dirname+'/../../assets/js/isin_quotes.js','utf8').replaceAll('\r\n','\n');
+const quoteVersion=require('node:crypto').createHash('sha256').update(script).digest('hex').slice(0,12);
+module.exports={E,quoteVersion};

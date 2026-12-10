@@ -1,11 +1,11 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const {E,quoteVersion}=require('./fixtures/isin_dom.cjs');
 for(const file of ['marktdaten.html','index.html']){
   const html=fs.readFileSync(__dirname+'/../'+file,'utf8');
-  assert.ok(html.includes('assets/js/isin_quotes.js?v=position-total-1'),file+' uses the current ISIN script cache version');
+  assert.ok(html.includes('assets/js/isin_quotes.js?v='+quoteVersion),file+' uses the current ISIN script cache version');
   assert.ok(!html.includes('data-isin-details-toggle'),file+' no longer has the details control');
 }
 
-const {E}=require('./fixtures/isin_dom.cjs');
 
 const form=new E('form'),table=new E('tbody');
 const sortButtons=[0,2,5,7,1].map(column=>{

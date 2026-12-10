@@ -1,5 +1,6 @@
 """Render the active M2 entry pages from the shared shell and Main fragments."""
 import argparse
+import hashlib
 from html import escape
 from pathlib import Path
 
@@ -47,10 +48,12 @@ def render(filename):
     nav = "\n".join(links + ['      <a href="anbieter-labor.html">Anbieter-Datenlabor</a>'])
     brand = "#inhalt" if key == "overview" else "./"
     stored = " data-isin-stored-quotes" if key == "market" else ""
+    quote_script = (ROOT / 'assets/js/isin_quotes.js').read_text(encoding='utf-8')
+    quote_version = hashlib.sha256(quote_script.encode('utf-8')).hexdigest()[:12]
     scripts = ['codex_status.js?v=20261110', 'nova_status.js?v=nova-status-1', 'reader_status.js?v=reader-status-2',
                'nova_chat.js?v=m2-chat-1',
                'rolling_number.js?v=3', 'market.js?v=page-shell-1', 'market_sentiment.js?v=index-chart-1',
-               'isin_quotes.js?v=focus-placeholders-1',
+               f'isin_quotes.js?v={quote_version}',
                'navigation.js?v=market-sentiment-2']
     scripts = "\n".join(f'  <script src="assets/js/{src}" defer></script>' for src in scripts)
     return f'''<!doctype html>

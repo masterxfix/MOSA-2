@@ -97,6 +97,8 @@
       flag.width = 18;
       flag.height = 13;
       flag.style.objectFit = "contain";
+      flag.loading = "lazy";
+      flag.decoding = "async";
       flag.alt = description;
       flag.title = description;
       flag.referrerPolicy = "no-referrer";
@@ -279,6 +281,22 @@
   const volumeLevels={low:"Niedrig",normal:"Normal",high:"Erhöht"};
   const ratings=new Map();
   let assessingVolume=false;
+  function paintVolumeCell(cell,isin){
+    const item=ratings.get(isin),rating=item?.rating;
+    const value=volumeLevels[rating?.level]??"—";
+    const hint=rating ? rating.percent+" % des Durchschnitts · "+rating.days+" Vergleichstag(e) bis "+rating.until+
+      " Uhr · "+rating.venues.join(", ")+" · Normal: 80–120 %" :
+      item?.error?"Volumenvergleich derzeit nicht verfügbar":item?"Keine vergleichbaren Volumendaten":"Volumenvergleich wird geladen";
+    const arrows={buy_strong:["↑","starker Kaufdruck"],buy:["↗","Kaufdruck"],balanced:["→","ausgeglichen"],
+      sell:["↘","Verkaufsdruck"],sell_strong:["↓","starker Verkaufsdruck"]};
+    const pressure=rating?.pressure,arrow=arrows[pressure?.level];
+    const display=arrow?value+" "+arrow[0]:value;
+    if(cell.textContent!==display)cell.textContent=display;
+    cell.dataset.volumeLevel=rating?.level??"unknown";
+    cell.title=hint+(arrow?" · Geschätzt: "+arrow[1]+" · "+pressure.count+" Abschlüsse, "+pressure.covered+" % des Volumens":
+      rating?" · Handelsrichtung: zu wenige zuordenbare Abschlüsse":"");
+    cell.setAttribute("aria-label",arrow?value+" · Geschätzte Handelsrichtung: "+arrow[1]:value);
+  }
   async function refreshVolumeRatings(){
     if(assessingVolume || !root.querySelector("[data-volume-rating]") || !tabVisible())return;
     assessingVolume=true;
@@ -298,7 +316,13 @@
           if(scope.signal.aborted)break;
           ratings.set(isin,{period,error:true});
         }
-        paint();
+        if(sortColumn===10)paint();
+        else {
+          for(const row of root.querySelectorAll(`[data-volume-rating] [data-isin-row="${isin}:main"]`)){
+            paintVolumeCell(row.cells[10],isin);
+          }
+          paintFocus();
+        }
       }
     }finally{assessingVolume=false;}
   }
@@ -373,6 +397,7 @@
           storedRoot.dataset.isinReadHttp=String(httpStatus);
         }
         paint();
+        if(firstRead && marketView)storedRoot.dataset.isinFirstRenderMs=String(Math.round(performance.now()));
         scheduleStoredRead();
         const wanted=portfolioRequestMode();
         if(storedStatus==="ok" && wanted && wanted!==mode)loadStoredQuotes();
@@ -1374,22 +1399,7 @@
         else if (i === 4 && marketView) paintTrend(cell, quote);
         else if (i === 6 && marketView) paintHistory(cell, storedQuotes.get(values[8])?.history);
         else if (i === 7 && marketView) paintNumericText(cell, value, "Min.");
-        else if (i===10 && tbody.dataset.volumeRating!==undefined){
-          const item=ratings.get(values[8]),rating=item?.rating;
-          const hint=rating ? rating.percent+" % des Durchschnitts · "+rating.days+" Vergleichstag(e) bis "+rating.until+
-            " Uhr · "+rating.venues.join(", ")+" · Normal: 80–120 %" :
-            item?.error?"Volumenvergleich derzeit nicht verfügbar":item?"Keine vergleichbaren Volumendaten":"Volumenvergleich wird geladen";
-          const arrows={buy_strong:["↑","starker Kaufdruck"],buy:["↗","Kaufdruck"],balanced:["→","ausgeglichen"],
-            sell:["↘","Verkaufsdruck"],sell_strong:["↓","starker Verkaufsdruck"]};
-          const pressure=rating?.pressure,arrow=arrows[pressure?.level];
-          const display=arrow?value+" "+arrow[0]:value;
-          if(cell.textContent!==display)cell.textContent=display;
-          cell.dataset.volumeLevel=rating?.level??"unknown";
-          cell.title=hint+(arrow?" · Geschätzt: "+arrow[1]+" · "+pressure.count+" Abschlüsse, "+pressure.covered+" % des Volumens":
-            rating?" · Handelsrichtung: zu wenige zuordenbare Abschlüsse":"");
-          cell.setAttribute("aria-label",arrow?value+" · Geschätzte Handelsrichtung: "+arrow[1]:value);
-
-        }
+        else if (i===10 && tbody.dataset.volumeRating!==undefined)paintVolumeCell(cell,values[8]);
         else if (cell.textContent !== value) cell.textContent = value;
       });
       if(key!=="empty"){
