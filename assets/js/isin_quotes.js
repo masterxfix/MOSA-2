@@ -789,6 +789,7 @@
     };
     const body=focus.querySelector("[data-focus-body]");
     const note=focus.querySelector("[data-focus-note]");
+    note.hidden=Boolean(isin);
     const heading=focus.querySelector("h1");
     if(isin){
       paintInstrument(heading,name,logos);
@@ -861,7 +862,6 @@
     };
     metric("Letzter Kurs",quote?fmtPrice(quote.price)+" "+unit:"—");
     const points=range?.points || (chartPeriod==="day" ? quote?.history || [] : []);
-    const count=range?.count ?? points.length;
     if(points.length>=2){
       const prices=points.map(point=>Number(point[1]));
       const low=Math.min(...prices),high=Math.max(...prices);
@@ -949,14 +949,6 @@
 
     }
     while(stats.children.length>metricIndex)stats.lastElementChild.remove();
-    const details=quote?[quote.source,count+" gespeicherte Kurse"]:[];
-    if(points.length){
-      const first=points[0][0]*1000,last=points.at(-1)[0]*1000;
-      if(chartPeriod==="week")details.push("Montag – "+berlinWeekday.format(last));
-      else details.push(chartDate.format(first)+(chartPeriod==="day"?"":" – "+chartDate.format(last)));
-    }
-    if(chartRequest?.error && points.length)details.push("Nur zuletzt geladene Kurse");
-    paintNumericText(note,quote?details.join(" · "):"Kein gespeicherter Kurs",isin);
   }
   function animateDetail(detail,expand) {
     const openFraction=detail.animation?.effect.getComputedTiming().progress??1;
