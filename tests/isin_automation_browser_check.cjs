@@ -185,6 +185,19 @@ function harness({reducedMotion=false,market=true,entries=initial,lifecycle=fals
   assert.equal(acrossMidnight.cells[6].textContent,"—");
   assert.equal(acrossMidnight.cells[7].textContent,'0 Min.',
     'Midnight boundary is independent of rounded data age');
+  const minutes=acrossMidnight.cells[7];
+  assert.deepEqual(directions(minutes), [], "Initial minutes appear without rolling");
+  await midnight.advance(30000);
+  assert.equal(minutes.textContent, "1 Min.");
+  assert.deepEqual(directions(minutes), ["up"]);
+  const minuteDisplay=minutes.firstElementChild;
+  await midnight.advance(30000);
+  assert.equal(minutes.firstElementChild, minuteDisplay, "The same rounded minute keeps its display");
+  midnight.update([{...asset(a,"Verified Corp.","10.00"),
+    market_at:"2026-11-08 23:01:34.000000Z",observed_at:"2026-11-08 23:01:35.000000Z"}]);
+  await midnight.advance(30000);
+  assert.equal(minutes.textContent, "0 Min.");
+  assert.deepEqual(directions(minutes), ["down"], "A fresh price resets the age even when its value is unchanged");
   const older=harness({clock:Date.parse('2026-11-12T14:55:00Z'),entries:[],
     registered:[{isin:a,name:'Verified Corp.',asset_class:'equity'}],
     initialItems:[{...asset(a,'Verified Corp.','10.00'),
@@ -212,8 +225,10 @@ function harness({reducedMotion=false,market=true,entries=initial,lifecycle=fals
   assert.equal(cells[2].getAttribute('aria-label'),'11,00 €');
   assert.equal(m.countdown.textContent,'Nächste automatische Aktualisierung in 30 s',
     'The deadline restarts after the actual stored GET, not after a made-up collector tick');
-  assert.deepEqual(cells.map((cell,i)=>cell.textWrites-before[i]),[0,0,0,0,0,0,0,1,0,0]);
-  assert.deepEqual(secondCells.map((cell,i)=>cell.textWrites-secondBefore[i]),[0,0,0,0,0,0,0,1,0,0]);
+  assert.deepEqual(cells.map((cell,i)=>cell.textWrites-before[i]),[0,0,0,0,0,0,0,0,0,0]);
+  assert.deepEqual(secondCells.map((cell,i)=>cell.textWrites-secondBefore[i]),[0,0,0,0,0,0,0,0,0,0]);
+  assert.deepEqual(directions(cells[7]), ["up"]);
+  assert.deepEqual(directions(secondCells[7]), ["up"]);
   const stableRows=[...m.table.children], stableInserts=m.table.insertions;
   m.input.value='draft ISIN';
   await m.advance(60000);

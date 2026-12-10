@@ -522,16 +522,16 @@
     const relative = percent > 0 && percent < 0.005 ? "< 0,01" : spreadPercentFormat.format(percent);
     return firstLine + "\nSpread " + priceFormat.format(spread) + (unit === "€" ? "" : " " + unit) + " · " + relative + " %";
   }
-  function paintTerms(cell, terms, unit) {
+  function paintNumericText(cell, label, unit) {
     const previous = cell.textContent;
-    const sameUnit = cell.dataset.termsUnit === unit;
-    cell.dataset.termsUnit = unit;
-    if (previous === terms) return;
+    const sameUnit = cell.dataset.numericUnit === unit;
+    cell.dataset.numericUnit = unit;
+    if (previous === label) return;
     // Keep numbers associated with their labels when a bid, ask or spread disappears.
     const token = /([0-9][0-9.]*(?:,[0-9]+)?)/g;
-    const parts = terms.split(token), old = previous.split(token);
+    const parts = label.split(token), old = previous.split(token);
     if (!window.MosaRollingNumber || !sameUnit || parts.length !== old.length || parts.some((part, i) => i % 2 === 0 && part !== old[i])) {
-      cell.textContent = terms;
+      cell.textContent = label;
       return;
     }
     cell.replaceChildren();
@@ -1203,11 +1203,12 @@
         else if (i === 2) paintPrice(cell, value, marketView && storedQuotes.get(values[8])?.direction);
         else if (i === 3 && marketView) {
           const terms = quoteTerms(quote, value);
-          paintTerms(cell, terms, [quote?.currency, quote?.unit || quote?.currency].join("/"));
+          paintNumericText(cell, terms, [quote?.currency, quote?.unit || quote?.currency].join("/"));
           cell.title = terms === value ? "" : value;
         }
         else if (i === 4 && marketView) paintTrend(cell, quote);
         else if (i === 6 && marketView) paintHistory(cell, storedQuotes.get(values[8])?.history);
+        else if (i === 7 && marketView) paintNumericText(cell, value, "Min.");
         else if (i===10 && tbody.dataset.volumeRating!==undefined){
           const item=ratings.get(values[8]),rating=item?.rating;
           const hint=rating ? rating.percent+" % des Durchschnitts · "+rating.days+" Vergleichstag(e) bis "+rating.until+
