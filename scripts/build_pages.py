@@ -66,7 +66,7 @@ def render(filename):
   <meta name="color-scheme" content="dark">
   <script src="assets/js/display_mode.js?v=2"></script>
   <title>MOSA 2 · {escape(title)}</title>
-  <link rel="stylesheet" href="assets/css/main.css?v=depot-columns-2">
+  <link rel="stylesheet" href="assets/css/main.css?v=depot-columns-3">
 {scripts}
 </head>
 <body{stored} class="{key}-page" data-site-shell>

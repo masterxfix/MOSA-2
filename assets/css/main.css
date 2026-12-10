@@ -824,6 +824,7 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
   cursor:pointer;
   font-variant-numeric:tabular-nums;
 }
+.contributions-plot button + button { border-block-start:1px solid color-mix(in srgb,var(--line) 75%,transparent); }
 .contributions-plot button > b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text); font-size:.78rem; font-weight:500; text-align:left; }
 .contributions-plot button > small { font-size:.78rem; text-align:right; }
 .contributions-plot button:is(:hover,[aria-pressed="true"]) { background:color-mix(in srgb,var(--accent) 7%,transparent); border-radius:3px; }
@@ -831,12 +832,12 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 .contributions-plot button:focus-visible { outline-offset:-2px; }
 .contributions-plot [data-direction="up"] { color:var(--gain); }
 .contributions-plot [data-direction="down"] { color:var(--loss); }
-.contribution-track { position:relative; align-self:stretch; }
+.contribution-track { position:relative; align-self:stretch; margin-inline:min(1.125rem,8%); }
 .contribution-track::before { content:""; position:absolute; inset-block:0; left:50%; border-left:1px solid var(--line); }
-.contribution-stem,.contribution-tip { position:absolute; left:50%; width:calc(50% - 4px); }
-.contribution-stem { top:calc(50% - 1px); height:2px; background:currentColor; transform-origin:left center; transform:scaleX(var(--contribution-share,0)); }
+.contribution-stem,.contribution-tip { position:absolute; left:50%; width:calc(50% - 5px); }
+.contribution-stem { top:calc(50% - 1.5px); height:3px; background:currentColor; transform-origin:left center; transform:scaleX(var(--contribution-share,0)); }
 .contribution-tip { top:50%; transform:translateX(calc(var(--contribution-share,0) * 100%)); }
-.contribution-tip::before { content:""; position:absolute; left:-3px; top:-3px; width:6px; height:6px; box-sizing:border-box; border:solid currentColor; border-width:1.5px 1.5px 0 0; transform:rotate(45deg); }
+.contribution-tip::before { content:""; position:absolute; left:-3.5px; top:-3.5px; width:7px; height:7px; box-sizing:border-box; border:solid currentColor; border-width:2px 2px 0 0; transform:rotate(45deg); }
 [data-direction="down"] .contribution-tip::before { transform:rotate(-135deg); }
 [data-direction="flat"] .contribution-tip::before { width:4px; height:4px; left:-2px; top:-2px; border:0; border-radius:50%; background:currentColor; }
 [data-direction="missing"] .contribution-tip { visibility:hidden; }
