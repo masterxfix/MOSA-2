@@ -38,8 +38,11 @@
   function number(parent, next, previous) {
     const numeric = str => Number(str.replaceAll(".", "").replace(",", "."));
     const direction = previous && next !== previous ? (numeric(next) > numeric(previous) ? "up" : "down") : "";
-    const [whole, fraction = ""] = next.split(",");
-    const [oldWhole, oldFraction = ""] = previous.split(",");
+    // Roll negative returns by their signed change; the sign itself is a static label.
+    const sign = /^[+-]/;
+    text(parent, next.match(sign)?.[0] || "");
+    const [whole, fraction = ""] = next.replace(sign, "").split(",");
+    const [oldWhole, oldFraction = ""] = previous.replace(sign, "").split(",");
     const integer = document.createElement("span");
     digits(integer, whole, oldWhole, direction, true);
     parent.append(integer);

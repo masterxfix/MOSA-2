@@ -528,7 +528,7 @@
     cell.dataset.numericUnit = unit;
     if (previous === label) return;
     // Keep numbers associated with their labels when a bid, ask or spread disappears.
-    const token = /([0-9][0-9.]*(?:,[0-9]+)?)/g;
+    const token = /([+-]?[0-9][0-9.]*(?:,[0-9]+)?)/g;
     const parts = label.split(token), old = previous.split(token);
     if (!window.MosaRollingNumber || !sameUnit || parts.length !== old.length || parts.some((part, i) => i % 2 === 0 && part !== old[i])) {
       cell.textContent = label;
@@ -768,7 +768,8 @@
       heading.textContent="Volumen im Vergleich";
     }
     focus.querySelector("[data-focus-caption]").textContent=isin?"Kursverlauf · "+isin:"Handelsvolumen · Übersicht";
-    body.replaceChildren();
+    if(!isin || body.dataset.focusIsin !== isin) body.replaceChildren();
+    body.dataset.focusIsin=isin || "";
     if(!isin){
       const bar=node("div","focus-bar"),legend=node("div","focus-legend");
       for(const [key,label] of [["high","Erhöht"],["normal","Normal"],["low","Niedrig"],["unknown","Offen"]]){
@@ -787,13 +788,27 @@
       return;
     }
     const unit=quote?displayUnit(quote.unit||quote.currency):"";
+    let stats=body.querySelector(".focus-stats");
+    if(!stats){
+      stats=node("div","focus-stats");
+      body.append(stats);
+    }
+    let metricIndex=0;
     const metric=(label,value)=>{
-      const pair=node("div","focus-metric");
-      pair.append(node("small","",label),node("strong","",value));
+      let pair=stats.children[metricIndex++];
+      if(!pair){
+        pair=node("div","focus-metric");
+        stats.append(pair);
+      }
+      if(pair.firstElementChild?.textContent!==label){
+        pair.replaceChildren(node("small","",label),node("strong",""));
+        pair.removeAttribute("title");
+        delete pair.dataset.direction;
+      }
+      paintNumericText(pair.lastElementChild,value,unit);
       return pair;
     };
-    const stats=node("div","focus-stats");
-    stats.append(metric("Letzter Kurs",quote?fmtPrice(quote.price)+" "+unit:"—"));
+    metric("Letzter Kurs",quote?fmtPrice(quote.price)+" "+unit:"—");
     const points=Array.isArray(quote?.history)?quote.history.filter(([t,p])=>Number.isFinite(t)&&Number.isFinite(Number(p))&&Number(p)>0):[];
     if(points.length>=2){
       const prices=points.map(point=>Number(point[1]));
@@ -803,15 +818,16 @@
       const formattedChange=focusPercent.format(change);
       const performanceMetric=metric("Performance",formattedChange);
       if(formattedChange!==focusPercent.format(0))performanceMetric.dataset.direction=change>0?"up":"down";
-      stats.append(performanceMetric,
-        metric("Tief / Hoch",priceFormat.format(low)+" / "+priceFormat.format(high)+" "+unit));
+      else delete performanceMetric.dataset.direction;
+      metric("Tief / Hoch",priceFormat.format(low)+" / "+priceFormat.format(high)+" "+unit);
       const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
       svg.setAttribute("viewBox","0 0 640 100");
       svg.setAttribute("preserveAspectRatio","none");
       svg.setAttribute("role","img");
       svg.setAttribute("aria-label","Verlauf aus "+points.length+" gespeicherten Kursen · "+unit+" · Zeit in Berlin");
-      const chart=node("div","focus-chart");
-      const priceAxis=node("div","focus-price-axis");
+      const previousChart=body.querySelector(".focus-chart");
+      const chart=previousChart || node("div","focus-chart");
+      const priceAxis=chart.querySelector(".focus-price-axis") || node("div","focus-price-axis");
       // Tick labels sit at the centres of five equal rows, or in the middle for a flat price.
       const levels=high===low?[0.5]:[0,0.25,0.5,0.75,1];
       const plotY=fraction=>10+80*fraction;
@@ -819,9 +835,12 @@
       const tickPrice=precision===null?priceFormat:new Intl.NumberFormat("de-DE",{
         minimumFractionDigits:precision,maximumFractionDigits:precision
       });
-      for(const fraction of levels){
+      if(priceAxis.children.length!==levels.length){
+        priceAxis.replaceChildren(...levels.map(()=>node("span","")));
+      }
+      for(const [index,fraction] of levels.entries()){
         const price=high-(high-low)*fraction;
-        priceAxis.append(node("span","",tickPrice.format(price)));
+        paintNumericText(priceAxis.children[index],tickPrice.format(price),unit);
         const guide=document.createElementNS(svg.namespaceURI,"line");
         guide.setAttribute("x1","0");guide.setAttribute("x2","640");
         guide.setAttribute("y1",plotY(fraction));guide.setAttribute("y2",plotY(fraction));
@@ -849,17 +868,25 @@
         tick.style.left=(fraction*100)+"%";
         axis.append(tick);
       }
-      chart.append(svg,priceAxis,axis);
-      body.append(stats,chart);
+      if(previousChart){
+        chart.firstElementChild.replaceWith(svg);
+        chart.lastElementChild.replaceWith(axis);
+      }else{
+        body.querySelector(".focus-note")?.remove();
+        chart.append(svg,priceAxis,axis);
+        body.append(chart);
+      }
     }else{
-      body.append(stats,node("p","focus-note","Für den Verlauf fehlen weitere Kurse."));
+      body.querySelector(".focus-chart")?.remove();
+      if(!body.querySelector(".focus-note"))body.append(node("p","focus-note","Für den Verlauf fehlen weitere Kurse."));
     }
     if(rating){
       const relative=metric("Volumen bis "+rating.until,rating.percent+" % des Ø");
       relative.title="Vergleich mit "+rating.days+(rating.days===1?" Handelstag":" Handelstagen")+" bis zur gleichen Uhrzeit";
-      stats.append(relative);
+
     }
-    note.textContent=quote?[quote.source,points.length+" gespeicherte Kurse"].join(" · "):"Kein gespeicherter Kurs";
+    while(stats.children.length>metricIndex)stats.lastElementChild.remove();
+    paintNumericText(note,quote?[quote.source,points.length+" gespeicherte Kurse"].join(" · "):"Kein gespeicherter Kurs",isin);
   }
   function animateDetail(detail,expand) {
     const openFraction=detail.animation?.effect.getComputedTiming().progress??1;
