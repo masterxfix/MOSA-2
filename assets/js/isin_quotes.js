@@ -803,6 +803,7 @@
     let controls=focus.querySelector("[data-chart-periods]");
     if(isin && !controls){
       controls=node("div","watch-filter");
+      controls.style.marginBlockStart=".65rem";
       controls.dataset.chartPeriods="";
       controls.setAttribute("role","group");
       controls.setAttribute("aria-label","Zeitraum des Kursverlaufs");
