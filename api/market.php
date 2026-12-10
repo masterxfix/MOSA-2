@@ -33,7 +33,8 @@ try{
             return \Mosa2\DayVolume\detail($pdo,$folder,new DateTimeImmutable($now,new DateTimeZone('UTC')),$isin);
         })(),
         'best' => \Mosa2\ObservationRead\read($pdo,$config,$now,true),
-        'registered' => \Mosa2\ObservationRead\read($pdo,$config,$now,true,true,($_GET['portfolio_chart']??null)==='1'),
+        'registered' => \Mosa2\ObservationRead\read($pdo,$config,$now,true,true,
+            ($_GET['portfolio_chart']??null)==='1',($_GET['portfolio_chart']??null)==='days'),
         default => $reader($pdo,$config,$now),
     };
     if($view==="registered"){

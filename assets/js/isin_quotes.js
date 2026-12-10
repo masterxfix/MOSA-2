@@ -172,7 +172,7 @@
   let pendingDelete=null;
   const READ_INTERVAL=30000;
   const STORED_URL=marketView?"api/market.php?view=registered":"api/market.php?view=best";
-  let portfolioDay=null, portfolioOpen=false;
+  let portfolioDay=null, portfolioOpen=false, portfolioPeriod="day", portfolioHistory=null;
   let storedStatus="loading", storedRead=null, nextStoredAt=null, storedTimer=null, storedStopped=false, readCount=0;
   let countdownTimer=null;
   let cancelRead = null;
@@ -302,6 +302,11 @@
       }
     }finally{assessingVolume=false;}
   }
+  function portfolioRequestMode(){
+    if(!portfolioOpen)return "";
+    if(portfolioPeriod==="day")return "1";
+    return portfolioHistory && portfolioHistory.key===portfolioDay?.history_key?"":"days";
+  }
   function loadStoredQuotes() {
     if(scope.signal.aborted || !storedRoot || storedRead || storedStopped || busy
       || (marketView && !tabVisible()))return;
@@ -313,8 +318,9 @@
     cancelRead=()=>{clearTimeout(timer);controller.abort();};
     storedRead=Promise.resolve().then(async()=>{
       let httpStatus=0;
+      const mode=portfolioRequestMode();
       try {
-        const url=portfolioOpen?STORED_URL+"&portfolio_chart=1":STORED_URL;
+        const url=mode?STORED_URL+"&portfolio_chart="+mode:STORED_URL;
         const response=await fetch(url,{credentials:"same-origin",cache:"no-store",
           signal:controller.signal,headers:{Accept:"application/json"}});
         httpStatus=response.status;
@@ -351,6 +357,7 @@
         storedQuotes.clear();
         for(const [isin,quote] of fresh)storedQuotes.set(isin,quote);
         portfolioDay=result.portfolio_day;
+        if(portfolioDay?.days)portfolioHistory={key:portfolioDay.history_key,days:portfolioDay.days};
         storedStatus="ok";
       } catch { storedStatus="error"; }
       finally {
@@ -367,6 +374,8 @@
         }
         paint();
         scheduleStoredRead();
+        const wanted=portfolioRequestMode();
+        if(storedStatus==="ok" && wanted && wanted!==mode)loadStoredQuotes();
         if(storedStatus==="ok")void refreshVolumeRatings();
         if(firstRead)requestAnimationFrame(()=>requestAnimationFrame(()=>{
           if(scope.signal.aborted)return;
@@ -624,12 +633,10 @@
   const trendBalance=root.querySelector("[data-trend-balance]");
   trendBalance?.addEventListener("click",()=>{
     portfolioOpen=!portfolioOpen;
+    if(portfolioOpen)portfolioPeriod="day";
     trendBalance.setAttribute("aria-pressed",String(portfolioOpen));
     paintFocus();
-    if(portfolioOpen){
-      if(storedRead)storedRead.then(()=>{if(portfolioOpen && !portfolioDay?.points)loadStoredQuotes();});
-      else loadStoredQuotes();
-    }
+    if(portfolioOpen)loadStoredQuotes();
   },listeners);
   function paintTrendBalance() {
     if(!trendBalance)return;
@@ -756,6 +763,56 @@
     const [hour,minute]=axisClock.format(stamp).split(":").map(Number);
     return Math.floor(seconds/60)*60-(dayIndex*1440+hour*60+minute)*60;
   }
+  function paintPortfolioDays(body,note,node,scrollFromEnd){
+    if(storedStatus!=="ok" || !portfolioHistory || portfolioHistory.key!==portfolioDay?.history_key){
+      body.append(node("p","focus-note",storedStatus==="error"?"Tageswerte konnten nicht geladen werden.":"Tageswerte werden geladen …"));
+      return;
+    }
+    const today=portfolioDay.date;
+    const noon=date=>new Date(date+"T12:00:00Z");
+    const values={...portfolioHistory.days};
+    const weekday=noon(today).getUTCDay();
+    if(weekday>=1 && weekday<=5 && Number.isFinite(portfolioDay.return))values[today]=portfolioDay.return;
+    let dates=Object.keys(values).sort();
+    if(portfolioPeriod==="five")dates=dates.slice(-5);
+    if(portfolioPeriod==="week"){
+      const monday=noon(today);
+      monday.setUTCDate(monday.getUTCDate()-(weekday+6)%7);
+      dates=weekDays.map((_,index)=>new Date(monday.getTime()+index*86400000).toISOString().slice(0,10));
+    }
+    if(!dates.length){
+      body.append(node("p","focus-note","Für einen Tagesvergleich fehlen noch Kurse aller Positionen."));
+      return;
+    }
+    const scale=dates.reduce((max,date)=>Math.max(max,Math.abs(values[date]??0)),0);
+    const chart=node("ol","portfolio-days");
+    chart.setAttribute("aria-label","Gewichtete Depotperformance je Handelstag");
+    for(const [index,date] of dates.entries()){
+      const value=values[date],available=Number.isFinite(value);
+      const fullDate=chartDate.format(noon(date));
+      const label=portfolioPeriod==="week" && (index===0 || index===4)?weekDays[index]:fullDate;
+      const text=available?focusPercent.format(value):"—";
+      const column=node("li","portfolio-day");
+      column.title=fullDate+" · "+(available?text:"Kein Tageswert");
+      const when=node("time","",label);
+      when.dateTime=date;
+      when.setAttribute("aria-label",fullDate);
+      const plot=node("div","portfolio-day-plot");
+      plot.setAttribute("aria-hidden","true");
+      if(available){
+        const bar=node("i","");
+        bar.style.height=(scale?Math.abs(value)/scale*48:0)+"%";
+        column.dataset.direction=value>0?"up":value<0?"down":"flat";
+        plot.append(bar);
+      }
+      column.append(node("strong","",text),plot,when);
+      chart.append(column);
+    }
+    body.append(chart);
+    chart.scrollLeft=chart.scrollWidth-chart.clientWidth-scrollFromEnd;
+    note.textContent="Je Handelstag gegenüber dem letzten gespeicherten Vortageskurs, mit heutigen Stückzahlen gewichtet.";
+    note.hidden=false;
+  }
   function paintFocus(){
     if(!focus)return;
     const isin=openDetail?.isin;
@@ -771,7 +828,9 @@
     if(isin && quote)loadChart(isin,quote);
     else chartRequest=null;
     const range=chartRequest?.ranges?.[chartPeriod];
-    const signature=JSON.stringify([portfolioOpen,portfolioOpen && [portfolioDay,storedStatus],chartPeriod,range?.count,chartRequest?.error,isin,name,logos,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,rating,counts,openDetail?.fundamentals]);
+    const period=portfolioOpen?portfolioPeriod:chartPeriod;
+    const multipleDays=portfolioOpen && period!=="day";
+    const signature=JSON.stringify([portfolioOpen,portfolioOpen && [portfolioDay,storedStatus],period,range?.count,chartRequest?.error,isin,name,logos,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,rating,counts,openDetail?.fundamentals]);
     if(signature===focusSignature)return;
     focusSignature=signature;
     paintFocusFacts(openDetail,quote);
@@ -782,6 +841,8 @@
       return item;
     };
     const body=focus.querySelector("[data-focus-body]");
+    const oldDays=body.querySelector(".portfolio-days");
+    const scrollFromEnd=oldDays?oldDays.scrollWidth-oldDays.clientWidth-oldDays.scrollLeft:0;
     const note=focus.querySelector("[data-focus-note]");
     note.hidden=Boolean(isin) || portfolioOpen;
     const heading=focus.querySelector("h1");
@@ -789,34 +850,43 @@
       paintInstrument(heading,name,logos);
     }else{
       delete heading.dataset.instrumentLogo;
-      heading.textContent=portfolioOpen?"Depot heute":"Volumen im Vergleich";
+      heading.textContent=multipleDays?"Depot im Tagesvergleich":portfolioOpen?"Depot heute":"Volumen im Vergleich";
     }
-    focus.querySelector("[data-focus-caption]").textContent=isin?"Kursverlauf · "+isin:portfolioOpen?"Tagesperformance · 5 Minuten":"Handelsvolumen · Übersicht";
+    focus.querySelector("[data-focus-caption]").textContent=isin?"Kursverlauf · "+isin:multipleDays?"Tagesperformance · "+({"five":"5 Tage","week":"1 Woche","all":"Gesamt"})[period]:portfolioOpen?"Tagesperformance · 5 Minuten":"Handelsvolumen · Übersicht";
     if(!isin || body.dataset.focusIsin !== isin) body.replaceChildren();
     body.dataset.focusIsin=isin || "";
     let controls=focus.querySelector("[data-chart-periods]");
-    if(isin && !controls){
+    if((isin || portfolioOpen) && !controls){
       controls=node("div","watch-filter");
       controls.style.marginBlockStart=".65rem";
       controls.dataset.chartPeriods="";
       controls.setAttribute("role","group");
-      controls.setAttribute("aria-label","Zeitraum des Kursverlaufs");
+      controls.setAttribute("aria-label","Chartzeitraum");
       for(const [key,label,title] of [["day","1 Tag","Letzter Tag mit Kursen"],["five","5 Tage","Letzte fünf Tage mit Kursen"],["week","1 Woche","Montag bis Freitag der letzten Kurswoche"],["all","Ges.","Gesamter gespeicherter Zeitraum"]]){
         const button=node("button","",label);
         button.type="button";
         button.title=title;
         button.dataset.period=key;
         button.addEventListener("click",()=>{
-          chartPeriod=key;
-          if(chartRequest?.error)chartRequest=null;
+          if(portfolioOpen){
+            portfolioPeriod=key;
+            if(portfolioRequestMode())loadStoredQuotes();
+          }else{
+            chartPeriod=key;
+            if(chartRequest?.error)chartRequest=null;
+          }
           paintFocus();
         },listeners);
         controls.append(button);
       }
       note.after(controls);
     }
-    if(!isin)controls?.remove();
-    else for(const button of controls.children)button.setAttribute("aria-pressed",String(button.dataset.period===chartPeriod));
+    if(!isin && !portfolioOpen)controls?.remove();
+    else for(const button of controls.children)button.setAttribute("aria-pressed",String(button.dataset.period===period));
+    if(multipleDays){
+      paintPortfolioDays(body,note,node,scrollFromEnd);
+      return;
+    }
     if(!isin && !portfolioOpen){
       const bar=node("div","focus-bar"),legend=node("div","focus-legend");
       for(const [key,label] of [["high","Erhöht"],["normal","Normal"],["low","Niedrig"],["unknown","Offen"]]){
