@@ -27,10 +27,14 @@
       face.dataset.from = old;
       face.textContent = digit;
       slot.append(face);
-      if (!digit) {
-        slot.dataset.leaving = "";
-        face.addEventListener("animationend", () => slot.remove(), {once: true});
-      }
+      if (!digit) slot.dataset.leaving = "";
+      const settle = () => {
+        if (slot.parentNode !== parent) return;
+        if (digit) parent.insertBefore(document.createTextNode(digit), slot);
+        slot.remove();
+      };
+      face.addEventListener("animationend", settle, {once: true});
+      face.addEventListener("animationcancel", settle, {once: true});
       parent.append(slot);
     }
   }

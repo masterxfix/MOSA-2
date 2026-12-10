@@ -123,6 +123,14 @@ function harness({reducedMotion=false,market=true,entries=initial,lifecycle=fals
     amount.events.animationend({target,animationName});
     assert.equal(amount.dataset.priceLens, "", "Lens stays open through the roll");
   }
+  slot.firstElementChild.events.animationend();
+  assert.equal(integer.textContent, "11");
+  assert.ok(integer.children.every(child => child.tagName === "#text"),
+    "Settled digits share the original text baseline, even while the magnifier is open");
+  const fallingSlot = falling.children[0];
+  fallingSlot.firstElementChild.events.animationcancel();
+  assert.equal(falling.children[0].tagName, "#text", "Cancelled motion restores normal text");
+  assert.equal(falling.textContent, "19");
   amount.events.animationend({target:amount,animationName:"market-lens-close"});
   assert.equal(amount.dataset.priceLens, undefined);
   const reduced=harness({reducedMotion:true});
