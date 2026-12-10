@@ -976,8 +976,6 @@
         marker.setAttribute("stroke-dasharray","3 3");
         marker.style.stroke="var(--accent)";
         svg.append(marker);
-        note.hidden=false;
-        note.textContent="Markierung · "+axisClock.format(reference*1000)+" Uhr Berlin (09:30 Uhr New York)";
       }
       const weekly=!portfolioOpen && chartPeriod==="week";
       const monday=weekly?mondayStart(start):0;
