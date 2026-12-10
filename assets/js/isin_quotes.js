@@ -559,7 +559,13 @@
     const integer = document.createElement("span");
     const roll = oldUnit === value.slice(split + 1) && (direction === "up" || direction === "down") ? direction : "";
     const decimals = document.createElement("sup");
-    if (roll && window.MosaRollingNumber) {
+    if (roll && window.MosaRollingNumber && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      amount.dataset.priceLens = "";
+      amount.addEventListener("animationend", event => {
+        if (event.target === amount && event.animationName === "market-lens-close") {
+          delete amount.dataset.priceLens;
+        }
+      });
       window.MosaRollingNumber.digits(integer, whole, oldWhole, roll, true);
       window.MosaRollingNumber.digits(decimals, fraction, oldFraction, roll, false);
     } else {

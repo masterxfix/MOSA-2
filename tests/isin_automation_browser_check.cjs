@@ -9,7 +9,7 @@ const asset=(isin,name,price)=>({isin,name,price,source:'Tradegate',venue:'Trade
   observed_at:'2026-11-08 11:59:10.000000Z',status:'stored'});
 const stored=[asset(a,'Alpha','10.00'),asset(b,'Beta','20.00')];
 const flush=()=>new Promise(setImmediate);
-function harness({market=true,entries=initial,lifecycle=false,actions=false,dbRegistry=false,registered=[],initialItems=stored,clock=base,registerBusy=0,registerConflict=null}={}){
+function harness({reducedMotion=false,market=true,entries=initial,lifecycle=false,actions=false,dbRegistry=false,registered=[],initialItems=stored,clock=base,registerBusy=0,registerConflict=null}={}){
   let ms=0,timerId=0,http=200,items=initialItems,hold=false,release,active=0,maxActive=0,writes=0,focused=true,registryAttempts=0;
   const timers=new Map(),calls=[],events={},windowEvents={};
   const storage=new Map([[key,JSON.stringify(entries)],['mosa2-isin-automation-v1','{"enabled":false}']]);
@@ -78,7 +78,7 @@ function harness({market=true,entries=initial,lifecycle=false,actions=false,dbRe
   }
   const localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>{writes++;storage.set(k,v);},
     removeItem:k=>{writes++;storage.delete(k);}};
-  const sandbox={document,window:{addEventListener:(name,fn)=>{windowEvents[name]=fn;}},localStorage,fetch,AbortController,
+  const sandbox={document,window:{matchMedia:query=>({matches:reducedMotion && query==="(prefers-reduced-motion: reduce)"}),addEventListener:(name,fn)=>{windowEvents[name]=fn;}},localStorage,fetch,AbortController,
     Date:TestDate,performance:{now:()=>ms},setTimeout,clearTimeout,requestAnimationFrame:fn=>fn()};
   vm.runInNewContext(fs.readFileSync(__dirname+"/../assets/js/rolling_number.js","utf8"),sandbox);
   vm.runInNewContext(script,sandbox);
@@ -109,6 +109,7 @@ function harness({market=true,entries=initial,lifecycle=false,actions=false,dbRe
   await movement.advance(30000);
   assert.deepEqual(prices(), ["up", "down"]);
   const amount = movement.table.children[0].cells[2].firstElementChild;
+  assert.equal(amount.dataset.priceLens, "", "A changed price automatically opens the lens");
   const integer = amount.firstElementChild;
   const slot = integer.children[1];
   assert.equal(integer.textContent, "11");
@@ -118,6 +119,20 @@ function harness({market=true,entries=initial,lifecycle=false,actions=false,dbRe
   assert.equal(integer.children[0].tagName, "#text", "Unchanged digit stays still");
   const falling = movement.table.children[1].cells[2].firstElementChild.firstElementChild;
   assert.ok(falling.children.every(digit => digit.dataset.roll === "down"));
+  for (const [target,animationName] of [[amount,"market-lens-open"],[slot.firstElementChild,"market-digit-roll"]]) {
+    amount.events.animationend({target,animationName});
+    assert.equal(amount.dataset.priceLens, "", "Lens stays open through the roll");
+  }
+  amount.events.animationend({target:amount,animationName:"market-lens-close"});
+  assert.equal(amount.dataset.priceLens, undefined);
+  const reduced=harness({reducedMotion:true});
+  await flush();
+  reduced.update([{...stored[0],price:"11.00"},stored[1]]);
+  await reduced.advance(30000);
+  const reducedPrice=reduced.table.children[0].cells[2];
+  assert.equal(reducedPrice.getAttribute("aria-label"),"11,00 €");
+  assert.equal(reducedPrice.firstElementChild.dataset.priceLens,undefined);
+  assert.equal(reducedPrice.firstElementChild.firstElementChild.children.length,0);
   await movement.advance(30000);
   assert.deepEqual(prices(), ["up", "down"], "Reading the same observations preserves both directions");
   assert.equal(movement.table.children[0].cells[2].firstElementChild, amount, "Duplicate reads do not replay the roll");
