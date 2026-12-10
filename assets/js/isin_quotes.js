@@ -700,7 +700,7 @@
         button=document.createElement("button");
         button.type="button";
         button.dataset.isin=isin;
-        button.innerHTML='<i class="contribution-stem" aria-hidden="true"></i><span class="contribution-tip" aria-hidden="true"><span class="contribution-caption"><b></b><small></small></span></span>';
+        button.innerHTML='<b></b><span class="contribution-track" aria-hidden="true"><i class="contribution-stem"></i><i class="contribution-tip"></i></span><small></small>';
         contributionButtons.set(isin,button);
       }
       const next=previous?previous.nextElementSibling:plot.firstElementChild;
@@ -719,9 +719,7 @@
       }
       button.querySelector("b").textContent=name;
       button.dataset.direction=points===null?"missing":points>0?"up":points<0?"down":"flat";
-      const offset=points===null?0:-34*points/scale;
-      button.style.setProperty("--tip-offset",offset+"px");
-      button.style.setProperty("--stem-scale",String(offset));
+      button.style.setProperty("--contribution-share",String((points??0)/scale));
       const daily=Number.isFinite(position.daily_return)?"Kurs "+focusPercent.format(position.daily_return):"Tageskursänderung fehlt";
       const impact=points===null?"Depotbeitrag offen":amount+" Pp.";
       button.title=name+" · "+impact+" · "+daily;
