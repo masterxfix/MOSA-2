@@ -672,6 +672,12 @@
     button.setAttribute("aria-pressed","true");
     if(contributionDetail.textContent!==button.title)contributionDetail.textContent=button.title;
   }
+  function markOpenContribution(){
+    const button=contributionButtons.get(openDetail?.isin);
+    if(!button || button.hasAttribute("aria-current"))return;
+    button.setAttribute("aria-current","true");
+    showContribution(openDetail.isin);
+  }
   plot?.addEventListener("click",event=>{
     const button=event.target.closest("button[data-isin]");
     if(button)showContribution(button.dataset.isin);
@@ -728,6 +734,7 @@
     }
     const strongest=entries.reduce((a,b)=>Math.abs(b[1].contribution??0)>Math.abs(a[1].contribution??0)?b:a);
     showContribution(contributionButtons.has(selectedContribution)?selectedContribution:strongest[0]);
+    markOpenContribution();
   }
   trendBalance?.addEventListener("click",()=>{
     portfolioOpen=!portfolioOpen;
@@ -1138,6 +1145,7 @@
     if(!openDetail)return;
     const detail=openDetail;
     openDetail=null;
+    contributionButtons.get(detail.isin)?.removeAttribute("aria-current");
     paintFocus();
     detail.request.abort();
     const button=detail.owner.querySelector("[data-isin-details-toggle]");
@@ -1238,6 +1246,7 @@
     portfolioOpen=false;
     trendBalance?.setAttribute("aria-pressed","false");
     openDetail=detail;
+    markOpenContribution();
     paintFocus();
     const button=owner.querySelector("[data-isin-details-toggle]");
     button?.setAttribute("aria-expanded","true");
