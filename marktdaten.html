@@ -8,14 +8,14 @@
   <meta name="color-scheme" content="dark">
   <script src="assets/js/display_mode.js?v=2"></script>
   <title>MOSA 2 · Marktdaten</title>
-  <link rel="stylesheet" href="assets/css/main.css?v=focus-aside-2">
+  <link rel="stylesheet" href="assets/css/main.css?v=index-chart-1">
   <script src="assets/js/codex_status.js?v=20261110" defer></script>
   <script src="assets/js/nova_status.js?v=nova-status-1" defer></script>
   <script src="assets/js/reader_status.js?v=reader-status-2" defer></script>
   <script src="assets/js/nova_chat.js?v=m2-chat-1" defer></script>
   <script src="assets/js/rolling_number.js?v=3" defer></script>
   <script src="assets/js/market.js?v=page-shell-1" defer></script>
-  <script src="assets/js/market_sentiment.js?v=rolling-1" defer></script>
+  <script src="assets/js/market_sentiment.js?v=index-chart-1" defer></script>
   <script src="assets/js/isin_quotes.js?v=focus-placeholders-1" defer></script>
   <script src="assets/js/navigation.js?v=market-sentiment-2" defer></script>
 </head>
@@ -80,6 +80,17 @@
         <div id="market-focus-body" data-focus-body></div>
         <p class="focus-note" data-focus-note>Öffne eine Wertpapierzeile für den Kursverlauf.</p>
       </div>
+      <div class="market-focus" id="sentiment-chart" hidden>
+        <p class="eyebrow">Indexverlauf</p>
+        <h1>Fear &amp; Greed Index</h1>
+        <div data-sentiment-chart-body></div>
+        <div class="watch-filter sentiment-periods" role="group" aria-label="Zeitraum des Indexverlaufs">
+          <button type="button" data-sentiment-period="day" aria-pressed="true">1 Tag</button>
+          <button type="button" data-sentiment-period="five" aria-pressed="false">5 Tage</button>
+          <button type="button" data-sentiment-period="week" aria-pressed="false">1 Woche</button>
+          <button type="button" data-sentiment-period="all" aria-pressed="false">Ges.</button>
+        </div>
+      </div>
       <aside class="hero-aside focus-aside" aria-label="Im Blick">
         <p class="eyebrow">Im Blick</p>
         <button type="button" class="trend-balance" data-trend-balance aria-pressed="false" aria-controls="market-focus-body" aria-label="Depot-Tagesperformance wird geladen">
@@ -91,7 +102,8 @@
         <section class="sentiment" data-sentiment aria-label="Fear &amp; Greed Index des US-Aktienmarkts">
           <div class="sentiment-heading">
             <span class="sentiment-title">
-              <a href="https://fearandgreedgraph.com/" target="_blank" rel="noopener noreferrer" title="US-Aktienmarkt · Datenquelle öffnen">Fear &amp; Greed Index</a>
+              <button type="button" data-sentiment-toggle aria-controls="sentiment-chart" aria-expanded="false">Fear &amp; Greed Index</button>
+              <a href="https://fearandgreedgraph.com/" target="_blank" rel="noopener noreferrer" aria-label="Datenquelle des Fear &amp; Greed Index öffnen">↗</a>
               <span data-sentiment-status role="img" aria-label="Index wird geladen" title="Index wird geladen">↻</span>
             </span>
             <strong data-sentiment-value>—</strong>

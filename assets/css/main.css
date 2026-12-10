@@ -789,6 +789,9 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 .sentiment-scale { display:grid; grid-template-columns:1fr auto 1fr; color:var(--muted); font-size:.66rem; }
 .sentiment-scale span:last-child { text-align:right; }
 .sentiment-title { display:inline-flex; align-items:center; gap:.3rem; }
+.sentiment-title button { border:0; padding:0; background:none; color:inherit; font:inherit; cursor:pointer; }
+.sentiment-title button:hover { text-decoration:underline; }
+.sentiment-periods { margin-block-start:.65rem; }
 [data-sentiment-status] { color:var(--muted); font-size:.75rem; line-height:1; width:1em; text-align:center; cursor:help; }
 [data-sentiment-status][data-state="current"] { color:#82b49a; }
 [data-sentiment-status][data-state="stale"], [data-sentiment-status][data-state="fetch_failed"] { color:#dfba80; }

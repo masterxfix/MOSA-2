@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Mosa2\MarketSentiment;
 
 /** The central collector is the only writer. A page request only reads its local snapshot. */
-function snapshot(string $file, int $now): array
+function snapshot(string $file, int $now, bool $withHistory = false): array
 {
     $missing = ['status' => 'unavailable'];
     if (!is_file($file) || is_link($file)) return $missing;
@@ -23,10 +23,22 @@ function snapshot(string $file, int $now): array
     $fetchTime = strtotime($fetched);
     if ($sourceTime === false || $fetchTime === false) return $missing;
     $stale = $now - $sourceTime > 129600 || $now - $fetchTime > 7200;
-    return [
+    $result = [
         'status' => !empty($store['last_error_code']) ? 'fetch_failed' : ($stale ? 'stale' : 'current'),
         'value' => $value, 'rating' => $rating, 'source_as_of' => $asOf,
     ];
+    if ($withHistory) {
+        $result['history'] = [];
+        foreach ($store['history'] ?? [] as $point) {
+            $date = $point['fetched_at'] ?? null;
+            $score = $point['value'] ?? null;
+            if (is_string($date) && strtotime($date) !== false &&
+                (is_int($score) || is_float($score)) && $score >= 0 && $score <= 100) {
+                $result['history'][] = [strtotime($date), $score];
+            }
+        }
+    }
+    return $result;
 }
 
 if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
@@ -38,5 +50,6 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
         header('Allow: GET');
         exit;
     }
-    echo json_encode(snapshot(dirname(__DIR__, 2).'/private/mosa2-collector/periodic/state/m2_fear_greed.json', time()), JSON_THROW_ON_ERROR);
+    echo json_encode(snapshot(dirname(__DIR__, 2).'/private/mosa2-collector/periodic/state/m2_fear_greed.json', time(),
+        ($_GET['history'] ?? null) === '1'), JSON_THROW_ON_ERROR);
 }
