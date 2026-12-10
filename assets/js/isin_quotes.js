@@ -754,6 +754,14 @@
   }
   const focusPercent=new Intl.NumberFormat("de-DE",{style:"percent",maximumFractionDigits:2,signDisplay:"exceptZero"});
   const axisClock=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",hour:"2-digit",minute:"2-digit"});
+  const weekDays=["Montag","Dienstag","Mittwoch","Donnerstag","Freitag"];
+  const berlinWeekday=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",weekday:"long"});
+  function mondayStart(seconds){
+    const stamp=seconds*1000;
+    const dayIndex=weekDays.indexOf(berlinWeekday.format(stamp));
+    const [hour,minute]=axisClock.format(stamp).split(":").map(Number);
+    return Math.floor(seconds/60)*60-(dayIndex*1440+hour*60+minute)*60;
+  }
   function paintFocus(){
     if(!focus)return;
     const isin=openDetail?.isin;
@@ -891,8 +899,10 @@
         guide.setAttribute("vector-effect","non-scaling-stroke");
         svg.append(guide);
       }
+      const weekly=chartPeriod==="week";
+      const monday=weekly?mondayStart(start):0;
       const coords=points.map(([t],i)=>{
-        const x=end>start?(t-start)/(end-start):i/(points.length-1);
+        const x=weekly?(t-monday)/(5*86400):end>start?(t-start)/(end-start):i/(points.length-1);
         const y=high>low?(high-prices[i])/(high-low):0.5;
         return (640*x).toFixed(2)+" "+plotY(y).toFixed(2);
       });
@@ -900,13 +910,20 @@
       line.setAttribute("d","M"+coords.join(" L"));
       line.setAttribute("vector-effect","non-scaling-stroke");
       const area=line.cloneNode();
-      area.setAttribute("d",line.getAttribute("d")+" L640 100 H0 Z");
+      area.setAttribute("d",line.getAttribute("d")+" L"+coords.at(-1).split(" ")[0]+" 100 H"+coords[0].split(" ")[0]+" Z");
       area.setAttribute("class","focus-area");
       svg.append(area,line);
       const axis=node("div","focus-axis");
       const intervals=Math.min(4,Math.max(1,Math.floor((end-start)/60)));
       const sameMinute=Math.floor(start/60)===Math.floor(end/60);
-      for(let i=0;i<=(sameMinute?0:intervals);i++){
+      if(weekly){
+        for(const [index,day] of weekDays.entries()){
+          const tick=node("span","",day);
+          tick.style.left=(10+20*index)+"%";
+          tick.style.transform="translateX(-50%)";
+          axis.append(tick);
+        }
+      }else for(let i=0;i<=(sameMinute?0:intervals);i++){
         const fraction=i/intervals;
         const tick=node("span","",(chartDate.format(start*1000)===chartDate.format(end*1000)?axisClock:chartDate).format((start+(end-start)*fraction)*1000));
         tick.style.left=(fraction*100)+"%";
@@ -930,7 +947,14 @@
 
     }
     while(stats.children.length>metricIndex)stats.lastElementChild.remove();
-    paintNumericText(note,quote?[quote.source,count+" gespeicherte Kurse",...(points.length?[chartDate.format(points[0][0]*1000)+(chartPeriod==="day"?"":" – "+chartDate.format(points.at(-1)[0]*1000))]:[]),...(chartRequest?.error && points.length?["Nur zuletzt geladene Kurse"]:[])].join(" · "):"Kein gespeicherter Kurs",isin);
+    const details=quote?[quote.source,count+" gespeicherte Kurse"]:[];
+    if(points.length){
+      const first=points[0][0]*1000,last=points.at(-1)[0]*1000;
+      if(chartPeriod==="week")details.push("Montag – "+berlinWeekday.format(last));
+      else details.push(chartDate.format(first)+(chartPeriod==="day"?"":" – "+chartDate.format(last)));
+    }
+    if(chartRequest?.error && points.length)details.push("Nur zuletzt geladene Kurse");
+    paintNumericText(note,quote?details.join(" · "):"Kein gespeicherter Kurs",isin);
   }
   function animateDetail(detail,expand) {
     const openFraction=detail.animation?.effect.getComputedTiming().progress??1;
