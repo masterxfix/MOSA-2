@@ -75,7 +75,7 @@ class ObservationConnection extends PDO {
     public function inTransaction():bool{return $this->active;}
     public function rollBack():bool{$this->active=false;$this->events[]='ROLLBACK';return true;}
 }
-if($argv[2]==='history'){
+if(($argv[2]??null)==='history'){
     $isin=array_key_first(SCOPE);
     $rows=[fact('9005','2025-12-31 22:59:59.000000','2025-12-31 23:00:00.000000'),
         fact('9004','2025-12-31 23:00:00.000000','2025-12-31 23:00:01.000000','1.0000000000'),

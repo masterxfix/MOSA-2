@@ -8,7 +8,7 @@ class CurrentWebTests(unittest.TestCase):
         self.assertEqual(p.stderr,'');return json.loads(p.stdout)
     def test_five_resolved_scope_ignores_legacy_numeric_private_scope(self):
         r=self.fixture();self.assertEqual(r['status'],'ok');self.assertEqual([x['name'] for x in r['items']],['PNE AG','Carl Zeiss Meditec','DroneShield','BYD','Ubtech Robotics'])
-        self.assertEqual(len(r['parameters']),11);self.assertTrue(all(x['status']=='stale' for x in r['items']))
+        self.assertEqual(len(r['parameters']),3);self.assertTrue(all(x['status']=='stale' for x in r['items']))
         self.assertEqual(r['events'],['SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ','SET SESSION TRANSACTION READ ONLY','BEGIN','ROLLBACK'])
     def test_registry_is_private_until_current_is_present_and_validated(self):
         self.assertEqual(self.fixture('empty')['items'], [])
@@ -27,11 +27,16 @@ class CurrentWebTests(unittest.TestCase):
         self.assertEqual(r['items'][0]['price'],'2.0000000000')
 
     def test_invalid_binding_source_units_or_provenance_fail_closed(self):
-        for case in ('route','unit','source','provenance','current_price','current_source'):
+        for case in ('route','unit','source','provenance','current_price','current_source','missing_origin'):
             with self.subTest(case=case):
                 r=self.fixture(case);self.assertEqual(r['status'],'error');self.assertEqual(r['events'][-1],'ROLLBACK')
     def test_current_missing_has_no_observation_fallback(self):
-        r=self.fixture('missing');self.assertEqual(len(r['items']),4);self.assertNotIn('PNE AG',[i['name'] for i in r['items']]);self.assertEqual(len(r['parameters']),9)
+        r=self.fixture('missing');self.assertEqual(len(r['items']),4);self.assertNotIn('PNE AG',[i['name'] for i in r['items']]);self.assertEqual(len(r['parameters']),3)
+    def test_batch_order_and_page_boundaries(self):
+        r=self.fixture('paginated')
+        self.assertEqual(len(r['items']),23)
+        self.assertEqual([x['name'] for x in r['items'][5:]],['Registered '+str(i) for i in range(18)])
+        self.assertEqual(len(r['parameters']),9)
     def test_native_decimal_market_age_and_acquisition_time(self):
         r=self.fixture('decimal');self.assertEqual(r['items'][0]['price'],'123456789012345678.1234567890')
         self.assertEqual(r['items'][0]['market_at'],'2026-01-01 00:00:00.000000Z');self.assertEqual(r['items'][0]['observed_at'],'2026-01-01 00:00:03.000000Z')
@@ -57,7 +62,9 @@ class CurrentWebTests(unittest.TestCase):
         files=[(name,b'synthetic') for name in deploy.CURRENT_WEB_PACKAGE]
         with patch.object(deploy.shared,'web_files',return_value=files):
             with self.assertRaises(ValueError):deploy.selected_files('["api/read_model.php"]')
-            self.assertEqual(len(deploy.selected_files(json.dumps(list(deploy.CURRENT_WEB_PACKAGE)))),8)
+            self.assertIn('api/market_focus_facts.php',deploy.CURRENT_WEB_PACKAGE)
+            self.assertIn('api/market_core/native_currency_units.json',deploy.CURRENT_WEB_PACKAGE)
+            self.assertEqual(set(dict(deploy.selected_files(json.dumps(list(deploy.CURRENT_WEB_PACKAGE))))),deploy.CURRENT_WEB_PACKAGE)
     def test_encrypted_backup_roundtrip_uses_existing_secret_and_no_plaintext_artifact(self):
         import os,sys,tempfile,base64
         from unittest.mock import patch

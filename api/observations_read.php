@@ -7,6 +7,7 @@ use function Mosa2\MarketRead\{present,timestamp};
 require_once __DIR__.'/read_model.php';
 
 require_once __DIR__.'/qualified_scope.php';
+require_once __DIR__.'/market_focus_facts.php';
 /** Bounded candidate set. The 101st row is a completeness sentinel, not displayed. */
 function latest(array $rows,array $route,string $isin,string $now,int $stale,bool $withHistory=false): array {
     checked(count($rows)<=101);
@@ -17,7 +18,7 @@ function latest(array $rows,array $route,string $isin,string $now,int $stale,boo
         if($r['observation_format_version']===null)continue;
         $r['dedupe_key']=$r['dedupe_hex'];$facts[]=$r;
     }
-    $selection=\Mosa2\QuoteSelection\select($facts,$route+['id'=>$route['route_id']],$now);
+    $selection=\Mosa2\QuoteSelection\select($facts,$route+['id'=>$route['route_id']],$now,null,unitCatalog());
     $r=$selection['fact'];
     if(count($rows)===101){
         // The sentinel must be strictly older; never hide an unexamined tie.
@@ -107,9 +108,6 @@ function portfolioDay(PDO $db,array $registered,array $published,array $items,st
     $utc=new \DateTimeZone('UTC');
     $today=timestamp($now)->setTimezone($berlin)->setTime(0,0);
     $cutoff=$today->setTimezone($utc)->format('Y-m-d H:i:s.u');
-    $position=$db->prepare("SELECT metadata_json FROM m2_events
-        WHERE entity_id=? AND event_type=? AND occurred_at<=?
-        ORDER BY occurred_at DESC,id DESC LIMIT 1");
     $prior=$db->prepare("SELECT /*+ MAX_EXECUTION_TIME(1000) */ price,market_at FROM m2_market_observations
         WHERE asset_id=? AND source_id=? AND route_id=? AND market_at<?
           AND observation_format_version=2 AND quote_unit_key=? AND quote_unit_version=?
@@ -123,18 +121,19 @@ function portfolioDay(PDO $db,array $registered,array $published,array $items,st
     $holdings=[];$history=[];$composition=[];$last=0;
     $routes=array_column(array_column($published,'route'),null,'isin');
     $quotes=array_column($items,null,'isin');
+    $invested=array_filter($registered,static fn($asset)=>$asset['tracking']!=='watch');
+    $investedRoutes=array_intersect_key($routes,array_flip(array_column($invested,'isin')));
+    $positions=\Mosa2\MarketFocus\positionSnapshots($db,array_column($investedRoutes,'asset_id'),$now);
     $total=0;$covered=0;$base=0.0;$gain=0.0;
-    foreach($registered as $asset){
-        if($asset['tracking']==='watch')continue;
+    foreach($invested as $asset){
         $total++;
         $isin=$asset['isin'];
         $route=$routes[$isin]??null;
         $q=$quotes[$isin]??null;
         if(!$route || ($q['unit']??null)!=='EUR' || ($q['currency']??null)!=='EUR' || ($q['price']??0)<=0)continue;
         $values=[];
-        foreach(['position_total_invested','position_average_purchase'] as $type){
-            $position->execute([$route['asset_id'],$type,$now]);
-            $snapshot=json_decode((string)$position->fetchColumn(),true);
+        foreach($positions[$route['asset_id']]??[] as $type=>$row){
+            $snapshot=json_decode((string)$row['metadata_json'],true);
             if(($snapshot['currency']??null)==='EUR' && is_numeric($snapshot['value']??null)
                 && $snapshot['value']>0)$values[$type]=(float)$snapshot['value'];
         }

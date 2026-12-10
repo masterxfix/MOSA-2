@@ -98,3 +98,31 @@ checkVolume(\Mosa2\DayVolume\bookObservation($book,$isin,'XETR')===null);
 $book['side']['SELL'][0]['updateDateAndTime']='2026-12-08T08:07:02Z';
 checkVolume(\Mosa2\DayVolume\bookObservation($book,$isin,'XGAT')===null);
 echo "PASS five pressure bands, coverage, venue and book time\n";
+
+$folder=sys_get_temp_dir().'/m2-volume-'.bin2hex(random_bytes(8));
+$wire=gzencode("one\ntwo\n");
+$sha=hash('sha256',$wire);
+$directory=$folder.'/'.substr($sha,0,2);
+mkdir($directory,0700,true);
+$file=['sha'=>$sha,'storage_key'=>substr($sha,0,2).'/'.$sha.'.ndjson.gz'];
+$path=$folder.'/'.$file['storage_key'];
+try {
+    file_put_contents($path,$wire);
+    checkVolume(\Mosa2\DayVolume\readVolumeArchive($folder,$file)==="one\ntwo\n");
+    foreach(['volume_archive_path','volume_archive_read'] as $error){
+        $input=$file;
+        if($error==='volume_archive_path')$input['storage_key']='invalid';
+        else file_put_contents($path,'changed');
+        try {
+            \Mosa2\DayVolume\readVolumeArchive($folder,$input);
+            throw new LogicException('Expected archive validation failure');
+        } catch (RuntimeException $exception) {
+            checkVolume($exception->getMessage()===$error);
+        }
+    }
+} finally {
+    unlink($path);
+    rmdir($directory);
+    rmdir($folder);
+}
+echo "PASS archive contents, path and checksum\n";

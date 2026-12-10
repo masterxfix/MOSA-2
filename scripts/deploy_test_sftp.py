@@ -18,7 +18,8 @@ EXPECTED = {"HOST": "server10.configcenter.info", "PORT": "22", "USER": "web213"
             "PATH": shared.TEST_ROOT}
 NAMES = tuple(PREFIX + key for key in (*EXPECTED, "PASSWORD", "HOST_KEY_SHA256"))
 CURRENT_WEB_PACKAGE = {'api/read_model.php','api/current_read.php','api/observations_read.php','api/qualified_scope.php',
-    'api/market_core/selection.php','api/market_core/values.php','api/market_core/primitives.php','api/market_core/units.json'}
+    'api/market_core/selection.php','api/market_core/values.php','api/market_core/primitives.php','api/market_core/units.json',
+    'api/market_focus_facts.php','api/market_core/native_currency_units.json'}
 
 
 def configuration(env=None):

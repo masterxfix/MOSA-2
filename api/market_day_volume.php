@@ -6,6 +6,17 @@ use DateTimeImmutable;
 use DateTimeZone;
 use PDO;
 
+function readVolumeArchive(string $folder,array $file): string {
+    $sha=$file['sha'];
+    $key=substr($sha,0,2).'/'.$sha.'.ndjson.gz';
+    if($key!==$file['storage_key'])throw new \RuntimeException('volume_archive_path');
+    $wire=@file_get_contents($folder.'/'.$key,false,null,0,65537);
+    if($wire===false||hash('sha256',$wire)!==$sha)throw new \RuntimeException('volume_archive_read');
+    $body=@gzdecode($wire,262144);
+    if($body===false)throw new \RuntimeException('volume_archive_decode');
+    return $body;
+}
+
 function pieces(array $doc,string $isin,DateTimeImmutable $day,?DateTimeImmutable $observedAt=null):?array {
     $data=$doc['evidence']??[];
     if(($doc['request']??null)!=='boerse_frankfurt_trade'||($doc['isin']??null)!==$isin
@@ -48,14 +59,7 @@ function snapshot(PDO $db,string $folder,DateTimeImmutable $now,string $assetId)
     $result=[];
     foreach($q as $file){
         if(isset($result[$file['isin']]))continue;
-        $sha=$file['sha'];
-        $key=substr($sha,0,2).'/'.$sha.'.ndjson.gz';
-        if($key!==$file['storage_key'])throw new \RuntimeException('volume_archive_path');
-        $wire=@file_get_contents($folder.'/'.$key,false,null,0,65537);
-        if($wire===false||hash('sha256',$wire)!==$sha)throw new \RuntimeException('volume_archive_read');
-        $json=@gzdecode($wire,262144);
-        if($json===false)throw new \RuntimeException('volume_archive_decode');
-        $doc=json_decode($json,true);
+        $doc=json_decode(readVolumeArchive($folder,$file),true);
         $observedAt=new DateTimeImmutable($file['observed_at'],$utc);
         $volume=is_array($doc)?pieces($doc,$file['isin'],$today,$observedAt):null;
         if($volume!==null)$result[$file['isin']]=$volume;
@@ -154,13 +158,7 @@ function reported(PDO $db,string $folder,DateTimeImmutable $now,string $assetId)
     $q->execute([...$parameters,$today->setTimezone($utc)->format('Y-m-d H:i:s'),$now->setTimezone($utc)->format('Y-m-d H:i:s.u')]);
     $groups=[];
     foreach($q as $file){
-        $sha=$file['sha'];
-        $key=substr($sha,0,2).'/'.$sha.'.ndjson.gz';
-        if($key!==$file['storage_key'])throw new \RuntimeException('volume_archive_path');
-        $wire=@file_get_contents($folder.'/'.$key,false,null,0,65537);
-        if($wire===false||hash('sha256',$wire)!==$sha)throw new \RuntimeException('volume_archive_read');
-        $body=@gzdecode($wire,262144);
-        if($body===false)throw new \RuntimeException('volume_archive_decode');
+        $body=readVolumeArchive($folder,$file);
         $observed=new DateTimeImmutable($file['observed_at'],$utc);
         foreach(explode("\n",$body) as $line){
             $row=json_decode($line,true,32);
@@ -246,12 +244,11 @@ function intervals(PDO $db,string $folder,string $asset,string $isin,array $row,
     if (count($files)>512) return null;
     $samples=[];$trades=[];$books=[];
     foreach ($files as $file) {
-        $key=substr($file['sha'],0,2).'/'.$file['sha'].'.ndjson.gz';
-        if ($key!==$file['storage_key']) return null;
-        $wire=@file_get_contents($folder.'/'.$key,false,null,0,65537);
-        if ($wire===false || hash('sha256',$wire)!==$file['sha']) return null;
-        $body=@gzdecode($wire,262144);
-        if ($body===false) return null;
+        try {
+            $body=readVolumeArchive($folder,$file);
+        } catch (\RuntimeException) {
+            return null;
+        }
         $seen=new DateTimeImmutable($file['seen'],$utc);
         foreach (explode("\n",$body) as $line) {
             $doc=json_decode($line,true);
@@ -356,6 +353,8 @@ function rating(PDO $db,string $folder,DateTimeImmutable $now,string $isin):?arr
     $before=$cutoff->setTime(intdiv($slot,4),($slot%4)*15)->setTimezone($utc)->format('Y-m-d\TH:i:s');
     $totals=[];
     foreach ($sessions as $date=>$rows) {
+        // Sessions are newest first. Historical profiles need a comparable value today.
+        if ($date!==$today && !isset($totals[$today])) return null;
         if (count($totals)>=11) break;
         $sum=0;
         foreach ($venues as $venue=>$basis) {

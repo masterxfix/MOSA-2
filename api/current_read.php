@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace Mosa2\CurrentRead;
 use PDO;
 use RuntimeException;
-use function Mosa2\ObservationRead\{checked,strings,binding,publishedSql,readTransaction,sourceDetails};
+use function Mosa2\ObservationRead\{checked,strings,binding,publishedSql,readTransaction,sourceDetails,unitCatalog};
 require_once __DIR__.'/read_model.php';
 require_once __DIR__.'/qualified_scope.php';
 
@@ -13,7 +13,7 @@ function item(?array $current,?array $origin,array $r,string $isin,string $now,i
     if($current===null)return $base+['status'=>'missing'];
     checked($origin!==null);
     $current=strings($current);$origin=strings($origin);
-    $qualified=\Mosa2\QuoteSelection\qualified($origin,$r+['id'=>$r['route_id']],\Mosa2\QuoteSelection\catalog(),$now);
+    $qualified=\Mosa2\QuoteSelection\qualified($origin,$r+['id'=>$r['route_id']],unitCatalog(),$now);
     foreach(array_intersect_key($qualified,$current) as $k=>$v)checked($current[$k]===$v);
     checked($current['observation_id']===$origin['id']&&$current['observation_format_version']==='2'
         &&$current['route_revision']===$r['route_revision']
@@ -22,30 +22,34 @@ function item(?array $current,?array $origin,array $r,string $isin,string $now,i
 }
 /** The same validated publication boundary is used by both web views. */
 function published(PDO $p,string $now,int $stale): array {
-    $scope=$p->prepare(publishedSql());$scope->execute([]);
-    $routes=$scope->fetchAll(PDO::FETCH_ASSOC);
-    if(count($routes)===11){
-        $page=$p->prepare(publishedSql(true));
-        do {
-            $next=$routes[count($routes)-1]['asset_id'];
-            $page->execute([$next]);
-            $rows=$page->fetchAll(PDO::FETCH_ASSOC);
-            array_push($routes,...$rows);
-        } while(count($rows)===11);
-    }
-    $current=$p->prepare('SELECT *,HEX(observation_dedupe_key) AS observation_dedupe_key FROM m2_market_current WHERE asset_id=? LIMIT 1');
-    $fact=$p->prepare('SELECT id,'.implode(',',\Mosa2\QuoteSelection\FIELDS).',observation_format_version,HEX(dedupe_key) AS dedupe_key FROM m2_market_observations WHERE id=? AND asset_id=? AND source_id=? AND route_id=? LIMIT 1');
     $items=[];$seen=[];
-    foreach($routes as $raw){
-        $r=strings($raw);checked(is_string($r['isin'])&&$r['entity_status']==='active'
-            &&is_string($r['display_name'])&&trim($r['display_name'])!==''&&strlen($r['display_name'])<=255);
-        $r=binding($r,$r['isin'],true);checked(!isset($seen[$r['asset_id']]));$seen[$r['asset_id']]=true;
-        $current->execute([$r['asset_id']]);$row=$current->fetch(PDO::FETCH_ASSOC);checked($row!==false);$row=strings($row);
-        foreach(['asset_id','source_id','route_id'] as $k)checked($row[$k]===$r[$k]);
-        $fact->execute([$row['observation_id'],$r['asset_id'],$r['source_id'],$r['route_id']]);
-        $origin=$fact->fetch(PDO::FETCH_ASSOC);checked($origin!==false);
-        $items[]=['route'=>$r,'item'=>item($row,$origin,$r,$r['isin'],$now,$stale)];
-    }
+    $after=null;
+    do {
+        $scope=$p->prepare(publishedSql($after!==null));
+        $scope->execute($after===null?[]:[$after]);
+        $routes=$scope->fetchAll(PDO::FETCH_ASSOC);
+        if(!$routes)break;
+        $ids=array_column($routes,'asset_id');
+        $marks=implode(',',array_fill(0,count($ids),'?'));
+        $current=$p->prepare("SELECT *,HEX(observation_dedupe_key) AS observation_dedupe_key FROM m2_market_current WHERE asset_id IN ($marks)");
+        $current->execute($ids);
+        $rows=array_column($current->fetchAll(PDO::FETCH_ASSOC),null,'asset_id');
+        checked(count($rows)===count($routes));
+        $fact=$p->prepare('SELECT id,'.implode(',',\Mosa2\QuoteSelection\FIELDS).",observation_format_version,HEX(dedupe_key) AS dedupe_key FROM m2_market_observations WHERE id IN ($marks)");
+        $fact->execute(array_column($rows,'observation_id'));
+        $origins=array_column($fact->fetchAll(PDO::FETCH_ASSOC),null,'id');
+        foreach($routes as $raw){
+            $r=strings($raw);checked(is_string($r['isin'])&&$r['entity_status']==='active'
+                &&is_string($r['display_name'])&&trim($r['display_name'])!==''&&strlen($r['display_name'])<=255);
+            $r=binding($r,$r['isin'],true);checked(!isset($seen[$r['asset_id']]));$seen[$r['asset_id']]=true;
+            checked(isset($rows[$r['asset_id']]));
+            $row=strings($rows[$r['asset_id']]);
+            foreach(['asset_id','source_id','route_id'] as $k)checked($row[$k]===$r[$k]);
+            $origin=$origins[$row['observation_id']]??null;
+            $items[]=['route'=>$r,'item'=>item($row,$origin,$r,$r['isin'],$now,$stale)];
+        }
+        $after=end($ids);
+    } while(count($routes)===11);
     return $items;
 }
 function read(PDO $p,array $config,string $now): array {

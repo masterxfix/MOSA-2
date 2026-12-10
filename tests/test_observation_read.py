@@ -37,7 +37,7 @@ class ObservationReadTests(unittest.TestCase):
         self.assertEqual(r["items"][0]["status"],"stale")
         self.assertEqual(r["items"][0]["age_seconds"],3600)
         self.assertEqual(r["events"],["SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ","SET SESSION TRANSACTION READ ONLY","BEGIN","ROLLBACK"])
-        self.assertEqual(len(r["parameters"]),16)
+        self.assertEqual(len(r["parameters"]),8)
         self.assertEqual(r["parameters"][0],[])
         self.assertTrue(any("FROM m2_market_current c" in q for q in r["sql"]))
         self.assertTrue(all("m2_market_bars" not in q for q in r["sql"]))

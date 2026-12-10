@@ -9,6 +9,11 @@ const TRACKING_SQL = "(SELECT ev.metadata_json->>'$.state' FROM m2_events ev
     WHERE ev.entity_id=a.entity_id AND ev.event_type='market_tracking'
     ORDER BY ev.occurred_at DESC,ev.id DESC LIMIT 1)";
 function checked(bool $ok): void {if(!$ok)throw new RuntimeException('observation_binding');}
+/** The frozen unit definitions are identical for all quotes in the same request. */
+function unitCatalog(): array {
+    static $catalog;
+    return $catalog??=\Mosa2\QuoteSelection\catalog();
+}
 function strings(array $row): array {foreach($row as &$v)if($v!==null)$v=(string)$v;return $row;}
 function canonical(array $value): string {
     ksort($value,SORT_STRING);foreach($value as &$v)if(is_array($v))$v=json_decode(canonical($v),true,32,JSON_THROW_ON_ERROR);
@@ -30,9 +35,9 @@ function binding(array $r,string $isin,bool $published=false): array {
     else checked(preg_match('/^provider:[a-z0-9_]+$/D',$r['source_key'])===1
         &&preg_match('/^market-v1:[a-f0-9]{64}$/D',$r['external_key'])===1);
     $physical=$r+['id'=>$r['route_id']];
-    \Mosa2\QuoteSelection\route($physical,\Mosa2\QuoteSelection\catalog());
+    \Mosa2\QuoteSelection\route($physical,unitCatalog());
     checked($r['source_enabled']==='1'&&$r['source_type']==='market_data');
-    $unit=\Mosa2\QuoteSelection\unit(\Mosa2\QuoteSelection\catalog(),$r['quote_unit_key'],$r['quote_unit_version']);
+    $unit=\Mosa2\QuoteSelection\unit(unitCatalog(),$r['quote_unit_key'],$r['quote_unit_version']);
     foreach(['status','monetary_currency_code','dimension_key','base_unit_key','base_unit_version','scale_numerator','scale_denominator'] as $i=>$key){
         $column=['unit_status','unit_currency','unit_dimension','unit_base','unit_base_version','unit_scale_numerator','unit_scale_denominator'][$i];
         checked($r[$column]===$unit[$key]);

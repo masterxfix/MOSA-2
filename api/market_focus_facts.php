@@ -3,6 +3,26 @@ declare(strict_types=1);
 namespace Mosa2\MarketFocus;
 use PDO;
 
+/** Latest recorded cost and capital per asset at the requested instant. */
+function positionSnapshots(PDO $db,array $assetIds,?string $asOf=null): array {
+    $result=[];
+    foreach(array_chunk(array_unique($assetIds),100) as $ids){
+        $marks=implode(',',array_fill(0,count($ids),'?'));
+        $until=$asOf===null?'UTC_TIMESTAMP(6)':'?';
+        $query=$db->prepare("SELECT e.entity_id,e.event_type,e.occurred_at,e.metadata_json
+            FROM m2_assets a
+            CROSS JOIN (SELECT 'position_average_purchase' AS kind UNION ALL SELECT 'position_total_invested') kinds
+            JOIN m2_events e ON e.id=(
+                SELECT p.id FROM m2_events p WHERE p.entity_id=a.entity_id
+                AND p.event_type=kinds.kind AND p.occurred_at<=$until
+                ORDER BY p.occurred_at DESC,p.id DESC LIMIT 1)
+            WHERE a.entity_id IN ($marks)");
+        $query->execute($asOf===null?$ids:[$asOf,...$ids]);
+        foreach($query as $row)$result[$row['entity_id']][$row['event_type']]=$row;
+    }
+    return $result;
+}
+
 function facts(PDO $db,string $assetId): array {
     $q=$db->prepare("SELECT c.metric_key,c.value_decimal,c.as_of_at,u.monetary_currency_code AS currency,
             o.field_path,s.display_name FROM m2_fundamental_current c
@@ -30,17 +50,11 @@ function facts(PDO $db,string $assetId): array {
         if($r=$q->fetch(PDO::FETCH_ASSOC))$facts['fx']=['value'=>$r['rate'],'date'=>substr($r['market_at'],0,10),
             'market_at'=>$r['market_at'].'Z','currency'=>$currency,'source'=>'EZB','url'=>$r['base_url']];
     }
-    $position=$db->prepare("SELECT metadata_json, occurred_at FROM m2_events
-        WHERE entity_id=? AND event_type=? AND occurred_at<=UTC_TIMESTAMP(6)
-        ORDER BY occurred_at DESC,id DESC LIMIT 1");
-    foreach (['position_average_purchase','position_total_invested'] as $type) {
-        $position->execute([$assetId,$type]);
-        if ($row=$position->fetch(PDO::FETCH_ASSOC)) {
-            $snapshot=json_decode($row['metadata_json'],true,16,JSON_THROW_ON_ERROR);
-            if (isset($snapshot['value'],$snapshot['currency'])) {
-                $facts[$type]=['value'=>$snapshot['value'],'currency'=>$snapshot['currency'],
-                    'date'=>substr($row['occurred_at'],0,10),'source'=>'Eigene Position'];
-            }
+    foreach (positionSnapshots($db,[$assetId])[$assetId]??[] as $type=>$row) {
+        $snapshot=json_decode($row['metadata_json'],true,16,JSON_THROW_ON_ERROR);
+        if (isset($snapshot['value'],$snapshot['currency'])) {
+            $facts[$type]=['value'=>$snapshot['value'],'currency'=>$snapshot['currency'],
+                'date'=>substr($row['occurred_at'],0,10),'source'=>'Eigene Position'];
         }
     }
     return $facts;

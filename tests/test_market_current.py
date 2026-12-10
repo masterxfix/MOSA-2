@@ -92,14 +92,14 @@ class CurrentTests(unittest.TestCase):
         self.assertIn('readTransaction($p,',reader)
         self.assertIn('SET SESSION TRANSACTION READ ONLY',scope)
         self.assertIn('SELECT @@session.transaction_read_only',scope)
-        self.assertIn('$p->rollBack()',scope);self.assertIn('LIMIT 1',reader)
+        self.assertIn('$p->rollBack()',scope);self.assertIn('ORDER BY c.asset_id LIMIT 11',scope)
         code+=reader+scope
         for verb in ('INSERT ','UPDATE ','DELETE ','REPLACE ','ALTER ','TRUNCATE '):self.assertNotIn(verb,code+endpoint)
         self.assertNotIn('market_collector',code+endpoint)
         # Current may read the stored observation only to validate its provenance.
         # The web endpoint itself remains free of SQL and provider execution.
         self.assertIn(
-            'FROM m2_market_observations WHERE id=? AND asset_id=? AND source_id=? AND route_id=? LIMIT 1',
+            'FROM m2_market_observations WHERE id IN ($marks)',
             reader)
         self.assertNotIn('m2_market_observations',endpoint)
         self.assertIn("dirname(__DIR__,2).'/mosa2-market-read-private/access.php'",endpoint)
@@ -119,8 +119,9 @@ class CurrentTests(unittest.TestCase):
     def test_actual_read_path_prepares_bounded_select_rolls_back_and_rejects_write_grants(self):
         p=subprocess.run(['php',str(ROOT/'tests/fixtures/market_read_contract.php'),str(ROOT)],capture_output=True,text=True,check=True)
         r=json.loads(p.stdout);self.assertEqual(r['events'],['SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ','SET SESSION TRANSACTION READ ONLY','BEGIN','ROLLBACK'])
-        self.assertEqual(len(r['parameters']),11);self.assertEqual(len(r['sql']),4)
-        self.assertTrue(any('LIMIT 1' in q for q in r['sql']));self.assertEqual(r['unsafe_grants_rejected'],[True]*5)
+        self.assertEqual(len(r['parameters']),3);self.assertEqual(len(r['sql']),4)
+        self.assertEqual(sorted(map(int,r['parameters'][2])),list(range(9000,9005)))
+        self.assertEqual(r['unsafe_grants_rejected'],[True]*5)
         self.assertEqual([x['price'] for x in r['result']['items']],['2.0000000000']*5)
 
     @unittest.skipUnless(shutil.which('php'),'PHP required')
