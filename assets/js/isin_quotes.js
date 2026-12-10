@@ -918,7 +918,9 @@
       const sameMinute=Math.floor(start/60)===Math.floor(end/60);
       if(weekly){
         for(const [index,day] of weekDays.entries()){
-          const tick=node("span","",day);
+          const label=index===0 || index===weekDays.length-1
+            ?day:chartDate.format((monday+(index+0.5)*86400)*1000);
+          const tick=node("span","",label);
           tick.style.left=(10+20*index)+"%";
           tick.style.transform="translateX(-50%)";
           axis.append(tick);
