@@ -838,7 +838,7 @@
         book!==null?equity:facts.price_to_book,book!==null?[quoteNote,"Aktienzahl "+shortDate(shares.date),rate!==1?"EZB "+shortDate(fx.date)+" · "+fmt(rate,5):""].filter(Boolean).join(" · "):"");
       if(detail.isin==="DE0005936124"){
         const quantity=null;
-        tile("PH1",fmt(quantity,5)+" Stück",{date:"2026-12-10",source:"Depotbestand laut bereitgestelltem Beleg"});
+        tile("Bestand",fmt(quantity,5)+" Stück",{date:"2026-12-10",source:"Depotbestand laut bereitgestelltem Beleg"});
       }else{
         tile("PH1",null);
       }
