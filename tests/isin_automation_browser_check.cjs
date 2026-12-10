@@ -30,7 +30,7 @@ function harness({market=true,entries=initial,lifecycle=false,actions=false,dbRe
     '[data-isin-next-check]':market?countdown:null,
     '[data-observation-count]':market?observationCount:null,
     '[data-site-shell]':lifecycle?root:null
-  }[selector]??null),createElementNS:(_,tag)=>new E(tag),createElement:tag=>new E(tag),addEventListener:(name,fn)=>{events[name]=fn;}};
+  }[selector]??null),createTextNode:value=>{const node=new E('#text');node.textContent=value;return node;},createElementNS:(_,tag)=>new E(tag),createElement:tag=>new E(tag),addEventListener:(name,fn)=>{events[name]=fn;}};
   class TestDate extends Date {constructor(...args){super(...(args.length?args:[TestDate.now()]));} static now(){return clock+ms;}}
   const setTimeout=(fn,delay)=>{timers.set(++timerId,{at:ms+delay,fn});return timerId;};
   const clearTimeout=id=>timers.delete(id);
@@ -80,6 +80,7 @@ function harness({market=true,entries=initial,lifecycle=false,actions=false,dbRe
     removeItem:k=>{writes++;storage.delete(k);}};
   const sandbox={document,window:{addEventListener:(name,fn)=>{windowEvents[name]=fn;}},localStorage,fetch,AbortController,
     Date:TestDate,performance:{now:()=>ms},setTimeout,clearTimeout,requestAnimationFrame:fn=>fn()};
+  vm.runInNewContext(fs.readFileSync(__dirname+"/../assets/js/rolling_number.js","utf8"),sandbox);
   vm.runInNewContext(script,sandbox);
   root.querySelector=document.querySelector;
   root.querySelectorAll=document.querySelectorAll;
@@ -108,13 +109,18 @@ function harness({market=true,entries=initial,lifecycle=false,actions=false,dbRe
   await movement.advance(30000);
   assert.deepEqual(prices(), ["up", "down"]);
   const amount = movement.table.children[0].cells[2].firstElementChild;
-  const pulse = amount.children[3];
-  assert.equal(pulse.className, "market-amount market-price-pulse");
-  pulse.events.animationend();
-  assert.equal(amount.children.length, 3);
+  const integer = amount.firstElementChild;
+  const slot = integer.children[1];
+  assert.equal(integer.textContent, "11");
+  assert.equal(slot.dataset.roll, "up");
+  assert.equal(slot.firstElementChild.dataset.from, "0");
+  assert.equal(slot.textContent, "1");
+  assert.equal(integer.children[0].tagName, "#text", "Unchanged digit stays still");
+  const falling = movement.table.children[1].cells[2].firstElementChild.firstElementChild;
+  assert.ok(falling.children.every(digit => digit.dataset.roll === "down"));
   await movement.advance(30000);
   assert.deepEqual(prices(), ["up", "down"], "Reading the same observations preserves both directions");
-  assert.equal(amount.children.length, 3, "Duplicate reads do not replay the lens");
+  assert.equal(movement.table.children[0].cells[2].firstElementChild, amount, "Duplicate reads do not replay the roll");
   movement.update(stored.map((item, index) => ({...item, price: index ? "19.00" : "11.00",
     market_at: "2026-11-08 12:00:00.000000Z", observed_at: "2026-11-08 12:00:01.000000Z"})));
   await movement.advance(30000);
@@ -133,6 +139,13 @@ function harness({market=true,entries=initial,lifecycle=false,actions=false,dbRe
   const terms=()=>book.table.children.map(row=>row.cells[3].textContent);
   assert.deepEqual(terms(),["Geld 9,90 / Brief 10,10\nSpread 0,20 · 2 %","Brief 20,01"]);
   assert.equal(book.table.children[0].cells[3].dataset.label,"Geld / Brief");
+  book.update([{...stored[0],bid:"9.91",ask:"10.09"}, stored[1]]);
+  await book.advance(30000);
+  const termsCell = book.table.children[0].cells[3];
+  assert.match(termsCell.textContent, /^Geld 9,91 \/ Brief 10,09/);
+  const directions = node => [node.dataset.roll, ...node.children.flatMap(directions)].filter(Boolean);
+  assert.ok(directions(termsCell).includes("up") && directions(termsCell).includes("down"),
+    "Bid and ask roll independently when they move in opposite directions");
   book.update([{...stored[0],currency:"GBP",unit:"GBX",bid:"10",ask:"10"},stored[1]]);
   await book.advance(30000);
   assert.deepEqual(terms(),["GBP / GBX · Geld 10,00 / Brief 10,00\nSpread 0,00 GBX · 0 %","Mid"]);

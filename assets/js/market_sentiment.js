@@ -20,6 +20,7 @@
     const controller = new AbortController();
     let pending = false;
     let last = null;
+    let displayedScore = "";
 
     function showStatus(state) {
       const [symbol, description] = states[state];
@@ -40,11 +41,19 @@
         meter.removeAttribute("aria-valuenow");
         meter.removeAttribute("aria-valuetext");
         value.textContent = "—";
+        displayedScore = "";
         return;
       }
       const {rating, value: score} = last;
-      const label = numbers.format(score) + " · " + rating;
-      value.textContent = label;
+      const formatted = numbers.format(score);
+      const label = formatted + " · " + rating;
+      if (!window.MosaRollingNumber) value.textContent = label;
+      else if (value.textContent !== label) {
+        value.replaceChildren();
+        window.MosaRollingNumber.number(value, formatted, displayedScore);
+        value.append(document.createTextNode(" · " + rating));
+        displayedScore = formatted;
+      }
       marker.style.left = score + "%";
       marker.hidden = false;
       meter.setAttribute("role", "meter");

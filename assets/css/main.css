@@ -395,27 +395,20 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 .market-price {
   --lens-outline: 0 0 0 3px var(--surface), 0 0 0 3.5px var(--line);
 }
-.market-amount.market-price-pulse { display: none; }
+.rolling-digit { display:inline-block; overflow:hidden; width:1ch; height:1em; line-height:1; vertical-align:-.08em; font-variant-numeric:tabular-nums; }
+.rolling-digit > span { display:block; position:relative; height:100%; }
 @media (prefers-reduced-motion: no-preference) {
-  .market-amount.market-price-pulse {
-    display: inline-grid;
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: max-content;
-    z-index: 1;
-    transform: scale(2);
-    transform-origin: left center;
-    background: var(--surface);
-    border-radius: 2px;
-    box-shadow: var(--lens-outline);
-    pointer-events: none;
-    animation: market-price-fade 4s ease-in-out both;
-  }
+  .rolling-digit { --entry:100%; }
+  .rolling-digit[data-roll="down"] { --entry:-100%; }
+  .rolling-digit > span { animation:market-digit-roll 200ms ease-out; }
+  .rolling-digit > span::before { content:attr(data-from) / ""; position:absolute; inset-inline-start:0; top:calc(0% - var(--entry)); }
 }
-@keyframes market-price-fade {
-  0%, 100% { opacity: 0; }
-  20%, 65% { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .rolling-digit[data-leaving] { display:none; }
+}
+@keyframes market-digit-roll {
+  from { transform:translateY(var(--entry)); }
+  to { transform:translateY(0); }
 }
 @media (any-hover: hover) {
   .market-table tbody tr { transition: background-color 140ms ease; }
@@ -430,7 +423,6 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
     box-shadow: var(--lens-outline);
     pointer-events: none;
   }
-  .market-price:hover .market-price-pulse { visibility: hidden; }
 }
 .market-price[data-direction="up"] { color: var(--gain); }
 .market-price[data-direction="down"] { color: var(--loss); }

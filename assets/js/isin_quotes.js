@@ -522,9 +522,29 @@
     const relative = percent > 0 && percent < 0.005 ? "< 0,01" : spreadPercentFormat.format(percent);
     return firstLine + "\nSpread " + priceFormat.format(spread) + (unit === "€" ? "" : " " + unit) + " · " + relative + " %";
   }
+  function paintTerms(cell, terms, unit) {
+    const previous = cell.textContent;
+    const sameUnit = cell.dataset.termsUnit === unit;
+    cell.dataset.termsUnit = unit;
+    if (previous === terms) return;
+    // Keep numbers associated with their labels when a bid, ask or spread disappears.
+    const token = /([0-9][0-9.]*(?:,[0-9]+)?)/g;
+    const parts = terms.split(token), old = previous.split(token);
+    if (!window.MosaRollingNumber || !sameUnit || parts.length !== old.length || parts.some((part, i) => i % 2 === 0 && part !== old[i])) {
+      cell.textContent = terms;
+      return;
+    }
+    cell.replaceChildren();
+    parts.forEach((part, i) => {
+      if (i % 2) window.MosaRollingNumber.number(cell, part, old[i]);
+      else if (part) cell.append(document.createTextNode(part));
+    });
+  }
   function paintPrice(cell, value, direction) {
     if (cell.dataset.priceLabel === value) return;
-    const showLens = cell.dataset.priceLabel && (direction === "up" || direction === "down");
+    const previous = cell.dataset.priceLabel || "";
+    const [oldAmount, oldUnit] = previous.split(" ");
+    const [oldWhole, oldFraction = ""] = oldAmount.split(",");
     cell.dataset.priceLabel = value;
     if (value === "—") {
       cell.textContent = value;
@@ -537,18 +557,18 @@
     amount.className = "market-amount";
     amount.setAttribute("aria-hidden", "true");
     const integer = document.createElement("span");
-    integer.textContent = whole;
+    const roll = oldUnit === value.slice(split + 1) && (direction === "up" || direction === "down") ? direction : "";
     const decimals = document.createElement("sup");
-    decimals.textContent = fraction;
+    if (roll && window.MosaRollingNumber) {
+      window.MosaRollingNumber.digits(integer, whole, oldWhole, roll, true);
+      window.MosaRollingNumber.digits(decimals, fraction, oldFraction, roll, false);
+    } else {
+      integer.textContent = whole;
+      decimals.textContent = fraction;
+    }
     const unit = document.createElement("small");
     unit.textContent = value.slice(split + 1);
     amount.append(integer, decimals, unit);
-    if (showLens) {
-      const lens = amount.cloneNode(true);
-      lens.className = "market-amount market-price-pulse";
-      lens.addEventListener("animationend", () => lens.remove(), {once: true});
-      amount.append(lens);
-    }
     cell.setAttribute("aria-label", value);
     cell.replaceChildren(amount);
   }
@@ -1177,7 +1197,7 @@
         else if (i === 2) paintPrice(cell, value, marketView && storedQuotes.get(values[8])?.direction);
         else if (i === 3 && marketView) {
           const terms = quoteTerms(quote, value);
-          if (cell.textContent !== terms) cell.textContent = terms;
+          paintTerms(cell, terms, [quote?.currency, quote?.unit || quote?.currency].join("/"));
           cell.title = terms === value ? "" : value;
         }
         else if (i === 4 && marketView) paintTrend(cell, quote);
