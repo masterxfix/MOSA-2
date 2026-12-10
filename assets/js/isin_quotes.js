@@ -422,7 +422,8 @@
     const full=typeof entry.name==="string" && entry.name.trim()?entry.name.trim():entry.isin;
     if(entry.instrument_type==="stock"){
       const company=full.replace(/\s+(?:(?:bearer|registered|reg\.)\s+shares?|(?:Inhaber|Namens)[-\s]?Aktien)\b.*$/iu,"")
-        .replace(/(?:[,\s]+(?:SE\s*&\s*Co\.?\s+KGaA|Co\.?,?\s+(?:Ltd\.?|Limited)|Corporation|Corp\.?|Incorporated|Inc\.?|Limited|Ltd\.?|PLC|AG|SE|ASA))+$/iu,"")
+        .replace(/\s+(?:Cl\.\s*|Class\s+)[A-Z]\d*\.?$/iu,"")
+        .replace(/(?:[,\s]+(?:SE\s*&\s*Co\.?\s+KGaA|Co\.?,?\s+(?:Ltd\.?|Limited)|Corporation|Corp\.?|Incorporated|Inc\.?|Limited|Ltd\.?|PLC|PBC|AG|SE|ASA))+$/iu,"")
         .trim();
       return company || full;
     }

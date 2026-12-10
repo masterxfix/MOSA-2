@@ -427,6 +427,13 @@ function harness({reducedMotion=false,market=true,entries=initial,lifecycle=fals
   assert.deepEqual(equities.table.children.map(row=>row.cells[0].textContent),
     ['Ubtech Robotics · '+a,'Ubtech Robotics · '+b],'Same-name share classes remain distinguishable');
   assert.equal(equities.writes,0,'Equity abbreviations are display-only');
+  const watchedNames=harness({entries:[],initialItems:[],registered:[
+    {isin:a,name:'Space Exploration Techs. Corp. Cl.A',asset_class:'equity',tracking:'watch'},
+    {isin:b,name:'Anthropic PBC Cl. A',asset_class:'equity',tracking:'watch'}]});
+  await flush();
+  assert.deepEqual(watchedNames.table.children.map(row=>row.cells[0].textContent),
+    ['Space Exploration Techs.','Anthropic']);
+  assert.equal(watchedNames.table.children[1].cells[0].title,'Anthropic PBC Cl. A');
 
 
   empty.input.value=b;empty.form.events.submit({preventDefault(){}});await flush();
