@@ -32,6 +32,14 @@ foreach([1=>[100,110,900],2=>[10,8,100],3=>[50,100,99999]] as $id=>[$old,$new,$c
     }
 }
 $result=portfolioDay($db,$registered,$published,$items,$now,true,true);
+$changes=(array)$result['positions'];
+if(array_keys($changes)!==['test-1','test-2']
+    || abs($changes['test-1']['contribution']-0.09)>1e-10
+    || abs($changes['test-2']['contribution']+0.02)>1e-10
+    || abs(array_sum(array_column($changes,'contribution'))-$result['return'])>1e-10
+    || abs($changes['test-2']['daily_return']+0.20)>1e-10){
+    throw new RuntimeException('Each contribution must use the total prior depot value');
+}
 if($result['covered']!==2 || $result['total']!==2 || abs($result['return']-0.07)>1e-10
     || count($result['points'])!==1 || abs($result['points'][0][1]-7.0)>1e-10
     || $result['days']->{'2026-12-09'}!==0.0){
@@ -41,5 +49,10 @@ $event->execute([2,'position_total_invested',$now,'{}']);
 $partial=portfolioDay($db,$registered,$published,$items,$now);
 if($partial['covered']!==1 || $partial['total']!==2 || $partial['return']!==null){
     throw new RuntimeException('An incomplete position must not fall back to an older event');
+}
+if(count((array)$partial['positions'])!==2 || $partial['positions']->{'test-1'}['contribution']!==null
+    || $partial['positions']->{'test-2'}!==['daily_return'=>null,'contribution'=>null]
+    || abs($partial['positions']->{'test-1'}['daily_return']-0.1)>1e-10){
+    throw new RuntimeException('Partial coverage must not substitute a smaller portfolio denominator');
 }
 echo "PASS weighted positions, historical cutoff, tied updates, watchlist, coverage and chart\n";

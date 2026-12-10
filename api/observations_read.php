@@ -118,7 +118,7 @@ function portfolioDay(PDO $db,array $registered,array $published,array $items,st
         AND market_at>=? AND market_at<=? AND observation_format_version=2
         AND quote_unit_key=? AND quote_unit_version=? AND currency='EUR' AND price>0
         ORDER BY market_at,observed_at,id"):null;
-    $holdings=[];$history=[];$composition=[];$last=0;
+    $holdings=[];$history=[];$composition=[];$changes=[];$last=0;
     $routes=array_column(array_column($published,'route'),null,'isin');
     $quotes=array_column($items,null,'isin');
     $invested=array_filter($registered,static fn($asset)=>$asset['tracking']!=='watch');
@@ -128,6 +128,7 @@ function portfolioDay(PDO $db,array $registered,array $published,array $items,st
     foreach($invested as $asset){
         $total++;
         $isin=$asset['isin'];
+        $changes[$isin]=['daily_return'=>null,'contribution'=>null];
         $route=$routes[$isin]??null;
         $q=$quotes[$isin]??null;
         if(!$route || ($q['unit']??null)!=='EUR' || ($q['currency']??null)!=='EUR' || ($q['price']??0)<=0)continue;
@@ -160,7 +161,10 @@ function portfolioDay(PDO $db,array $registered,array $published,array $items,st
         if($withDays)$history[]=['quantity'=>$quantity,'closes'=>array_reverse($closes,true)];
         if($close===null || $marketAt<$cutoff)continue;
         $base+=$quantity*$close;
-        $gain+=$quantity*((float)$q['price']-$close);
+        $priceChange=(float)$q['price']-$close;
+        $positionGain=$quantity*$priceChange;
+        $gain+=$positionGain;
+        $changes[$isin]=['daily_return'=>$priceChange/$close,'contribution'=>$positionGain];
         $covered++;
         if($intraday){
             $intraday->execute([$route['asset_id'],$route['source_id'],$route['route_id'],$cutoff,$marketAt,$q['unit'],$q['unit_version']]);
@@ -171,6 +175,10 @@ function portfolioDay(PDO $db,array $registered,array $published,array $items,st
     $result=['total'=>$total,'covered'=>$covered,'date'=>$today->format('Y-m-d'),
         'history_key'=>hash('sha256',json_encode([$today->format('Y-m-d'),$total,$composition],JSON_THROW_ON_ERROR)),
         'return'=>$covered===$total && $base>0?$gain/$base:null];
+    foreach($changes as $isin=>$position){
+        $changes[$isin]['contribution']=$result['return']===null?null:$position['contribution']/$base;
+    }
+    $result['positions']=(object)$changes;
     if($withDays)$result['days']=(object)portfolioDailyReturns($history,$total);
     if($withChart){
         $nyOpen=timestamp($now)->setTimezone(new \DateTimeZone('America/New_York'))->setTime(9,30);

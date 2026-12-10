@@ -389,6 +389,7 @@
         cancelRead=null;
         storedRead=null;
         if(scope.signal.aborted)return;
+        paintContributions();
         if(marketView){
           // Local timings distinguish background requests from initial page readiness.
           storedRoot.dataset.isinReadCount=String(++readCount);
@@ -656,6 +657,80 @@
   const focus=root.querySelector("[data-market-focus]");
   const factsPanel=root.querySelector("[data-focus-facts]");
   const trendBalance=root.querySelector("[data-trend-balance]");
+  const contributions=root.querySelector("[data-depot-contributions]");
+  const plot=contributions?.querySelector(".contributions-plot");
+  const contributionDetail=contributions?.querySelector(".contributions-detail");
+  const pointFormat=new Intl.NumberFormat("de-DE",{minimumFractionDigits:3,maximumFractionDigits:3,signDisplay:"exceptZero"});
+  const contributionButtons=new Map();
+  let selectedContribution=null;
+
+  function showContribution(isin){
+    contributionButtons.get(selectedContribution)?.setAttribute("aria-pressed","false");
+    selectedContribution=isin;
+    const button=contributionButtons.get(isin);
+    if(!button)return;
+    button.setAttribute("aria-pressed","true");
+    if(contributionDetail.textContent!==button.title)contributionDetail.textContent=button.title;
+  }
+  plot?.addEventListener("click",event=>{
+    const button=event.target.closest("button[data-isin]");
+    if(button)showContribution(button.dataset.isin);
+  },listeners);
+
+  function paintContributions(){
+    if(!plot)return;
+    const day=storedStatus==="ok"?portfolioDay:null;
+    const entries=Object.entries(day?.positions??{});
+    for(const [isin,button] of contributionButtons){
+      if(day?.positions?.[isin])continue;
+      button.remove();
+      contributionButtons.delete(isin);
+    }
+    if(!entries.length){
+      contributionDetail.textContent=day?.total===0?"Keine Depotpositionen.":"Depotbeiträge derzeit nicht verfügbar.";
+      return;
+    }
+    const magnitude=Math.max(...entries.map(([,p])=>Math.abs(p.contribution??0)));
+    // A shared symmetric scale in percentage points, stable between power-of-two bounds.
+    const scale=2**Math.ceil(Math.log2(Math.max(0.125,magnitude*100)));
+    let previous=null;
+    for(const [isin,position] of entries){
+      let button=contributionButtons.get(isin);
+      if(!button){
+        button=document.createElement("button");
+        button.type="button";
+        button.dataset.isin=isin;
+        button.innerHTML='<i class="contribution-stem" aria-hidden="true"></i><span class="contribution-tip" aria-hidden="true"><span class="contribution-caption"><b></b><small></small></span></span>';
+        contributionButtons.set(isin,button);
+      }
+      const next=previous?previous.nextElementSibling:plot.firstElementChild;
+      if(button!==next)plot.insertBefore(button,next);
+      previous=button;
+      const name=registeredAssets.get(isin)?.name||isin;
+      const points=Number.isFinite(position.contribution)?position.contribution*100:null;
+      const amount=points===null?"—":pointFormat.format(points);
+      const numeric=button.querySelector("small");
+      if(numeric.dataset.value!==amount){
+        const old=numeric.dataset.value;
+        numeric.replaceChildren();
+        if(window.MosaRollingNumber && amount!=="—" && old && old!=="—")window.MosaRollingNumber.number(numeric,amount,old);
+        else numeric.textContent=amount;
+        numeric.dataset.value=amount;
+      }
+      button.querySelector("b").textContent=name;
+      button.dataset.direction=points===null?"missing":points>0?"up":points<0?"down":"flat";
+      const offset=points===null?0:-34*points/scale;
+      button.style.setProperty("--tip-offset",offset+"px");
+      button.style.setProperty("--stem-scale",String(offset));
+      const daily=Number.isFinite(position.daily_return)?"Kurs "+focusPercent.format(position.daily_return):"Tageskursänderung fehlt";
+      const impact=points===null?"Depotbeitrag offen":amount+" Pp.";
+      button.title=name+" · "+impact+" · "+daily;
+      button.setAttribute("aria-label",name+" · "+(points===null?impact:amount+" Prozentpunkte")+" · "+daily);
+      button.setAttribute("aria-pressed",String(isin===selectedContribution));
+    }
+    const strongest=entries.reduce((a,b)=>Math.abs(b[1].contribution??0)>Math.abs(a[1].contribution??0)?b:a);
+    showContribution(contributionButtons.has(selectedContribution)?selectedContribution:strongest[0]);
+  }
   trendBalance?.addEventListener("click",()=>{
     portfolioOpen=!portfolioOpen;
     if(portfolioOpen)portfolioPeriod="day";
