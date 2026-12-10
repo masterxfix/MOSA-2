@@ -779,42 +779,66 @@
     trendBalance.querySelector("strong").textContent=value;
     trendBalance.querySelector("small").textContent=label;
   }
+  const factTiles=new Map();
+  let factsGrid, factsStatus;
   function paintFocusFacts(detail,quote){
     if(!factsPanel)return;
     if(trendBalance)trendBalance.hidden=Boolean(detail);
-    factsPanel.replaceChildren();
+    factsPanel.hidden=!detail;
     if(!detail)return;
-    const facts=detail.fundamentals;
-    if(!facts){
-      factsPanel.textContent=facts===null?"Kennzahlen zurzeit nicht verfügbar.":"Kennzahlen werden geladen …";
-      return;
+    if(!factsGrid){
+      factsGrid=document.createElement("dl");
+      factsGrid.className="focus-facts-grid";
+      factsStatus=document.createElement("small");
+      factsStatus.setAttribute("role","status");
+      factsPanel.append(factsGrid,factsStatus);
     }
-    const grid=document.createElement("dl");
-    grid.className="focus-facts-grid";
+    const facts=detail.fundamentals??{};
+    const status=detail.fundamentals===null?"Kennzahlen zurzeit nicht verfügbar.":detail.fundamentals===undefined?"Kennzahlen werden geladen …":"";
+    factsStatus.hidden=!status;
+    if(factsStatus.textContent!==status)factsStatus.textContent=status;
+    let position=0;
     const fmt=(n,d=2)=>Number(n).toLocaleString("de-DE",{maximumFractionDigits:d});
     const money=(n,c)=>fmt(n,4)+" "+(c==="EUR"?"€":c);
     const cap=(n,c)=>fmt(n/1e6)+" Mio. "+(c==="EUR"?"€":c);
     const shortDate=d=>d.slice(0,10).split("-").reverse().join(".");
     function tile(label,value,fact,extra="",change=null){
-      const box=document.createElement("div"),term=document.createElement("dt"),val=document.createElement("dd");
-      term.textContent=label;val.textContent=value??"—";box.append(term,val);
-      if(Number.isFinite(change)){
+      let tile=factTiles.get(label);
+      if(!tile){
+        const box=document.createElement("div"),term=document.createElement("dt"),val=document.createElement("dd");
+        term.textContent=label;
+        box.append(term,val);
+        tile={box,val};
+        factTiles.set(label,tile);
+      }
+      const {box,val}=tile;
+      const next=factsGrid.children[position++];
+      if(box!==next)factsGrid.insertBefore(box,next??null);
+      const formatted=Number.isFinite(change)?focusPercent.format(change):"";
+      const signature=JSON.stringify([value,formatted,fact?.date,fact?.source,fact?.url,extra]);
+      if(tile.signature===signature)return;
+      tile.signature=signature;
+      val.textContent=value??"—";
+      delete val.dataset.direction;
+      if(formatted){
         const comparison=document.createElement("span");
-        const formatted=focusPercent.format(change);
         comparison.className="focus-purchase-change";
         comparison.textContent=formatted;
         comparison.title="Letzter Kurs gegenüber dem Ø Kaufpreis";
         val.append(" ",comparison);
         if(formatted!==focusPercent.format(0))val.dataset.direction=change>0?"up":"down";
       }
+      tile.source?.remove();
       if(fact){
         const link=document.createElement(fact.url?.startsWith("https://")?"a":"small");
         link.textContent=shortDate(fact.date);
         link.title=[fact.source,extra].filter(Boolean).join(" · ");
         if(link.tagName==="A"){link.href=fact.url;link.target="_blank";link.rel="noopener noreferrer";}
         box.append(link);
+        tile.source=link;
+      }else{
+        tile.source=null;
       }
-      grid.append(box);
     }
     if(facts.fund_accumulating){
       tile("Ertragsverwendung",Number(facts.fund_accumulating.value)===1?"Thesaurierend":"Ausschüttend",facts.fund_accumulating);
@@ -837,17 +861,14 @@
       const book=currentCap!==null&&usable(equity)&&Number(equity.value)>0&&rate?currentCap*rate/Number(equity.value):null;
       tile("KBV",book!==null?fmt(book):facts.price_to_book?fmt(facts.price_to_book.value):null,
         book!==null?equity:facts.price_to_book,book!==null?[quoteNote,"Aktienzahl "+shortDate(shares.date),rate!==1?"EZB "+shortDate(fx.date)+" · "+fmt(rate,5):""].filter(Boolean).join(" · "):"");
-      const documentedQuantity={
-        DE0005936124:null,
-        NO0010081235:null
-      }[detail.isin];
-      if(documentedQuantity!==undefined){
-        tile("Bestand",fmt(documentedQuantity,6)+" Stück",{date:"2026-12-10",source:"Depotbestand laut bereitgestelltem Beleg"});
-      }else{
-        tile("PH1",null);
-      }
-      tile("PH2",null);
     }
+    const documentedQuantity={
+      DE0005936124:null,
+      NO0010081235:null
+    }[detail.isin];
+    tile("Bestand",documentedQuantity===undefined?null:fmt(documentedQuantity,6)+" Stück",
+      documentedQuantity===undefined?null:{date:"2026-12-10",source:"Depotbestand laut bereitgestelltem Beleg"});
+    if(!facts.fund_accumulating && typeLabel(registeredAssets.get(detail.isin)??{})!=="ETF")tile("PH2",null);
     const purchase = facts.position_average_purchase;
     const purchasePrice=Number(purchase?.value);
     const currentPrice=Number(quote?.price);
@@ -860,7 +881,7 @@
       const total = Number(invested.value).toLocaleString("de-DE", {style:"currency", currency:invested.currency});
       tile("Gesamteinsatz",total,invested);
     }
-    factsPanel.append(grid);
+    while(factsGrid.children.length>position)factsGrid.lastElementChild.remove();
   }
   let focusSignature="";
   let chartPeriod="day", chartRequest=null;
