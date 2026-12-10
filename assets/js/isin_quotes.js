@@ -164,6 +164,7 @@
   }
   const storedQuotes = new Map();
   const registeredAssets = new Map();
+  let displayNames = new Map();
   const volumeFormat = new Intl.NumberFormat("de-DE", {maximumFractionDigits:8});
   const storedRoot=root===document ? document.querySelector("[data-isin-stored-quotes]") : root;
   const marketView=root.querySelector("[data-isin-market-view]");
@@ -972,14 +973,15 @@
       counts[ratings.get(code)?.rating?.level??"unknown"]++;
     }
     const asset=registeredAssets.get(isin);
-    const name=asset?.name||quote?.name||isin;
+    const fullName=asset?.name||quote?.name||isin;
+    const name=displayNames.get(isin)??fullName;
     const logos=asset?logoUrls(isin,typeLabel(asset),logoClientId):[];
     if(isin && quote)loadChart(isin,quote);
     else chartRequest=null;
     const range=chartRequest?.ranges?.[chartPeriod];
     const period=portfolioOpen?portfolioPeriod:chartPeriod;
     const multipleDays=portfolioOpen && period!=="day";
-    const signature=JSON.stringify([portfolioOpen,portfolioOpen && [portfolioDay,storedStatus],period,range?.count,chartRequest?.error,isin,name,logos,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,rating,counts,openDetail?.fundamentals]);
+    const signature=JSON.stringify([portfolioOpen,portfolioOpen && [portfolioDay,storedStatus],period,range?.count,chartRequest?.error,isin,name,fullName,logos,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,rating,counts,openDetail?.fundamentals]);
     if(signature===focusSignature)return;
     focusSignature=signature;
     paintFocusFacts(openDetail,quote);
@@ -995,6 +997,7 @@
     const note=focus.querySelector("[data-focus-note]");
     note.hidden=Boolean(isin) || portfolioOpen;
     const heading=focus.querySelector("h1");
+    heading.title=isin && name!==fullName?fullName:"";
     if(isin){
       paintInstrument(heading,name,logos);
     }else{
@@ -1669,15 +1672,15 @@
     }),...[...registeredAssets.values()].filter(asset=>!ownIsins.has(asset.isin)),...[...storedQuotes.values()]
       .filter(quote=>!ownIsins.has(quote.isin) && !registeredAssets.has(quote.isin))
       .map(quote=>({isin:quote.isin,name:quote.name,quotes:[]}))];
-    const names=listNames(displayed);
-    if(refreshContributions)paintContributions(names);
+    displayNames=listNames(displayed);
+    if(refreshContributions)paintContributions(displayNames);
     const fullNames=new Map(displayed.map(entry=>[entry.isin,entry.name||entry.isin]));
     for (const tbody of root.querySelectorAll("[data-isin-table]")) {
       const allRows=[];
       for(const entry of displayed){
         const main=entry.isin+":main";
         const latest=(marketView?storedQuotes.get(entry.isin):null) || best(entry);
-        const name=names.get(entry.isin);
+        const name=displayNames.get(entry.isin);
         const row=latest?quoteRow(main,entry,latest,name):missingRow(main,entry,name);
         if(tbody.dataset.volumeRating!==undefined)row[2].push(volumeLevels[ratings.get(entry.isin)?.rating?.level]??"—");
         if(ownIsins.has(entry.isin))row[3]=entry.isin;
