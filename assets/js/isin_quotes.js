@@ -685,13 +685,8 @@
       const book=currentCap!==null&&usable(equity)&&Number(equity.value)>0&&rate?currentCap*rate/Number(equity.value):null;
       tile("KBV",book!==null?fmt(book):facts.price_to_book?fmt(facts.price_to_book.value):null,
         book!==null?equity:facts.price_to_book,book!==null?[quoteNote,"Aktienzahl "+shortDate(shares.date),rate!==1?"EZB "+shortDate(fx.date)+" · "+fmt(rate,5):""].filter(Boolean).join(" · "):"");
-      const eps=[["eps_fy","Geschäftsjahr"],["eps_9m","9 Monate"],["eps_6m","6 Monate"],["eps_3m","Quartal"]]
-        .filter(([k])=>facts[k]).sort(([a],[b])=>facts[b].date.localeCompare(facts[a].date))[0];
-      tile("Gewinn je Aktie"+(eps?" · "+eps[1]:""),eps?money(facts[eps[0]].value,facts[eps[0]].currency):null,eps&&facts[eps[0]]);
-      const trailing=facts.dividend_yield_ttm,annual=facts.dividend_fy;
-      const annualYield=annual&&price>0&&currency===annual.currency&&ageDays(annual)>=0&&ageDays(annual)<=550;
-      tile(trailing?"Dividendenrendite · 12M":annualYield?"Div.-Rendite · GJ "+annual.date.slice(0,4):"Dividendenrendite",
-        trailing?fmt(trailing.value)+" %":annualYield?fmt(100*Number(annual.value)/price)+" %":null,trailing??(annualYield?annual:null),annualYield?quoteNote:"");
+      tile("PH1",null);
+      tile("PH2",null);
     }
     const purchase = facts.position_average_purchase;
     const purchasePrice=Number(purchase?.value);
