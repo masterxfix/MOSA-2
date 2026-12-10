@@ -1,15 +1,19 @@
 (function () {
   "use strict";
   const numbers = new Intl.NumberFormat("de-DE", {maximumFractionDigits: 1});
-  const times = new Intl.DateTimeFormat("de-DE", {
-    timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"
-  });
+  const states = {
+    loading: ["↻", "Index wird geladen"],
+    current: ["✓", "Index ist aktuell"],
+    stale: ["◷", "Letzter verfügbarer Index ist veraltet"],
+    fetch_failed: ["!", "Letzter Abruf fehlgeschlagen"],
+    unavailable: ["–", "Kein Index verfügbar"]
+  };
 
   function mount(root) {
     const panel = root.querySelector("[data-sentiment]");
     if (!panel) return {dispose() {}};
     const value = panel.querySelector("[data-sentiment-value]");
-    const status = panel.querySelector("[data-sentiment-time]");
+    const status = panel.querySelector("[data-sentiment-status]");
     const meter = panel.querySelector("[data-sentiment-meter]");
     const bands = meter.querySelectorAll("[data-sentiment-band]");
     const marker = meter.querySelector("i");
@@ -17,7 +21,16 @@
     let pending = false;
     let last = null;
 
+    function showStatus(state) {
+      const [symbol, description] = states[state];
+      status.textContent = symbol;
+      status.title = description;
+      status.setAttribute("aria-label", description);
+      status.dataset.state = state;
+    }
+
     function display(readFailed) {
+      showStatus(readFailed ? "fetch_failed" : last?.status ?? "unavailable");
       for (const band of bands) {
         band.toggleAttribute("data-active", band.dataset.sentimentBand === last?.rating);
       }
@@ -27,10 +40,9 @@
         meter.removeAttribute("aria-valuenow");
         meter.removeAttribute("aria-valuetext");
         value.textContent = "—";
-        status.textContent = "Kein Datenstand";
         return;
       }
-      const {rating, value: score, source_as_of: asOf} = last;
+      const {rating, value: score} = last;
       const label = numbers.format(score) + " · " + rating;
       value.textContent = label;
       marker.style.left = score + "%";
@@ -38,15 +50,12 @@
       meter.setAttribute("role", "meter");
       meter.setAttribute("aria-valuenow", String(score));
       meter.setAttribute("aria-valuetext", label);
-      const note = readFailed || last.status === "fetch_failed" ? "Letzter Abruf fehlgeschlagen · "
-        : last.status === "stale" ? "Veraltet · " : "";
-      status.textContent = note + times.format(new Date(asOf)) + " Uhr";
-      status.dateTime = asOf;
     }
 
     async function refresh() {
       if (pending || controller.signal.aborted) return;
       pending = true;
+      showStatus("loading");
       try {
         const response = await fetch("api/market_sentiment.php", {
           credentials: "same-origin", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(4000)])
@@ -56,7 +65,8 @@
         if (controller.signal.aborted) return;
         if (data.status === "unavailable") last = null;
         else {
-          if (!Number.isFinite(data.value) || data.value < 0 || data.value > 100 ||
+          if (!["current", "stale", "fetch_failed"].includes(data.status) ||
+              !Number.isFinite(data.value) || data.value < 0 || data.value > 100 ||
               !Number.isFinite(Date.parse(data.source_as_of)) || typeof data.rating !== "string") throw Error();
           last = data;
         }

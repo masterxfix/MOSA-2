@@ -16,7 +16,10 @@
         <div data-focus-facts aria-live="polite"></div>
         <section class="sentiment" data-sentiment aria-label="Fear &amp; Greed Index des US-Aktienmarkts">
           <div class="sentiment-heading">
-            <a href="https://fearandgreedgraph.com/" target="_blank" rel="noopener noreferrer" title="US-Aktienmarkt · Datenquelle öffnen">Fear &amp; Greed Index</a>
+            <span class="sentiment-title">
+              <a href="https://fearandgreedgraph.com/" target="_blank" rel="noopener noreferrer" title="US-Aktienmarkt · Datenquelle öffnen">Fear &amp; Greed Index</a>
+              <span data-sentiment-status role="img" aria-label="Index wird geladen" title="Index wird geladen">↻</span>
+            </span>
             <strong data-sentiment-value>—</strong>
           </div>
           <div class="sentiment-meter" data-sentiment-meter aria-label="Fear &amp; Greed Index" aria-valuemin="0" aria-valuemax="100">
@@ -28,7 +31,6 @@
             <i aria-hidden="true" hidden></i>
           </div>
           <div class="sentiment-scale" aria-hidden="true"><span>0 · Extreme Fear</span><span>50 · Neutral</span><span>Extreme Greed · 100</span></div>
-          <time data-sentiment-time></time>
         </section>
       </aside>
     </section>

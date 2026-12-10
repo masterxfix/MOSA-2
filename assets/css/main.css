@@ -763,7 +763,10 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 .sentiment-meter i { position:absolute; top:-.21rem; bottom:-.21rem; width:3px; border-radius:2px; background:var(--text); box-shadow:0 0 0 1.5px var(--bg); transform:translateX(-50%); }
 .sentiment-scale { display:grid; grid-template-columns:1fr auto 1fr; color:var(--muted); font-size:.66rem; }
 .sentiment-scale span:last-child { text-align:right; }
-.sentiment time { display:block; margin-top:.25rem; color:var(--muted); font-size:.65rem; }
+.sentiment-title { display:inline-flex; align-items:center; gap:.3rem; }
+[data-sentiment-status] { color:var(--muted); font-size:.75rem; line-height:1; width:1em; text-align:center; cursor:help; }
+[data-sentiment-status][data-state="current"] { color:#82b49a; }
+[data-sentiment-status][data-state="stale"], [data-sentiment-status][data-state="fetch_failed"] { color:#dfba80; }
 
 /* M2 technical documentation */
 .dw-page { padding-block: clamp(32px, 4vw, 64px) 48px; }
