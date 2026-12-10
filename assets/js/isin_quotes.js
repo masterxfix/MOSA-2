@@ -836,9 +836,12 @@
       const book=currentCap!==null&&usable(equity)&&Number(equity.value)>0&&rate?currentCap*rate/Number(equity.value):null;
       tile("KBV",book!==null?fmt(book):facts.price_to_book?fmt(facts.price_to_book.value):null,
         book!==null?equity:facts.price_to_book,book!==null?[quoteNote,"Aktienzahl "+shortDate(shares.date),rate!==1?"EZB "+shortDate(fx.date)+" · "+fmt(rate,5):""].filter(Boolean).join(" · "):"");
-      if(detail.isin==="DE0005936124"){
-        const quantity=null;
-        tile("Bestand",fmt(quantity,5)+" Stück",{date:"2026-12-10",source:"Depotbestand laut bereitgestelltem Beleg"});
+      const documentedQuantity={
+        DE0005936124:null,
+        NO0010081235:null
+      }[detail.isin];
+      if(documentedQuantity!==undefined){
+        tile("Bestand",fmt(documentedQuantity,6)+" Stück",{date:"2026-12-10",source:"Depotbestand laut bereitgestelltem Beleg"});
       }else{
         tile("PH1",null);
       }
