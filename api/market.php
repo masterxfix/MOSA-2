@@ -7,9 +7,9 @@ header('Cache-Control: no-store, private');
 header('X-Content-Type-Options: nosniff');
 if(($_SERVER['REQUEST_METHOD']??'GET')!=='GET'){http_response_code(405);header('Allow: GET');echo '{"status":"error"}';exit;}
 $view=$_GET['view']??'current';
-if(!is_string($view)||!in_array($view,['current','observations','best','registered','detail','volume_rating'],true)){http_response_code(400);echo '{"status":"error"}';exit;}
+if(!is_string($view)||!in_array($view,['current','observations','best','registered','detail','volume_rating','chart'],true)){http_response_code(400);echo '{"status":"error"}';exit;}
 $isin=$_GET['isin']??null;
-if(in_array($view,['detail','volume_rating'],true)&&(!is_string($isin)||preg_match('/^[A-Z]{2}[A-Z0-9]{9}[0-9]$/D',$isin)!==1)){
+if(in_array($view,['detail','volume_rating','chart'],true)&&(!is_string($isin)||preg_match('/^[A-Z]{2}[A-Z0-9]{9}[0-9]$/D',$isin)!==1)){
     http_response_code(400);echo '{"status":"error"}';exit;
 }
 try{
@@ -23,6 +23,7 @@ try{
     $now=(new DateTimeImmutable('now',new DateTimeZone('UTC')))->format('Y-m-d H:i:s.u');
     $folder=dirname(__DIR__,2)."/private/mosa2-collector/periodic/state/market-evidence";
     $result=match($view){
+        'chart' => \Mosa2\ObservationRead\chart($pdo,$isin,$now),
         'volume_rating' => (static function()use($pdo,$folder,$now,$isin){
             require_once __DIR__.'/market_day_volume.php';
             return ['status'=>'ok','isin'=>$isin,'rating'=>\Mosa2\DayVolume\rating($pdo,$folder,new DateTimeImmutable($now,new DateTimeZone('UTC')),$isin)];

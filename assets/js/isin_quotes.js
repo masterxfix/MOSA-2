@@ -734,6 +734,24 @@
     factsPanel.append(grid);
   }
   let focusSignature="";
+  let chartPeriod="day", chartRequest=null;
+  const chartDate=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",day:"2-digit",month:"2-digit",year:"2-digit"});
+  function loadChart(isin,quote){
+    const key=[isin,quote.market_at,quote.source,quote.unit].join("|");
+    if(chartRequest?.key===key)return;
+    const request={key,ranges:null,error:false};
+    chartRequest=request;
+    fetch("api/market.php?view=chart&isin="+encodeURIComponent(isin),{
+      cache:"no-store",signal:AbortSignal.any([scope.signal,AbortSignal.timeout(8000)])
+    }).then(async response=>{
+      if(!response.ok)throw Error();
+      const data=await response.json();
+      if(data.isin!==isin || !data.ranges)throw Error();
+      request.ranges=data.ranges;
+    }).catch(()=>{request.error=true;}).finally(()=>{
+      if(chartRequest===request && !scope.signal.aborted)paintFocus();
+    });
+  }
   const focusPercent=new Intl.NumberFormat("de-DE",{style:"percent",maximumFractionDigits:2,signDisplay:"exceptZero"});
   const axisClock=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",hour:"2-digit",minute:"2-digit"});
   function paintFocus(){
@@ -748,7 +766,10 @@
     const asset=registeredAssets.get(isin);
     const name=asset?.name||quote?.name||isin;
     const logos=asset?logoUrls(isin,typeLabel(asset),logoClientId):[];
-    const signature=JSON.stringify([isin,name,logos,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,rating,counts,openDetail?.fundamentals]);
+    if(isin && quote)loadChart(isin,quote);
+    else chartRequest=null;
+    const range=chartRequest?.ranges?.[chartPeriod];
+    const signature=JSON.stringify([chartPeriod,range?.count,chartRequest?.error,isin,name,logos,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,rating,counts,openDetail?.fundamentals]);
     if(signature===focusSignature)return;
     focusSignature=signature;
     paintFocusFacts(openDetail,quote);
@@ -770,6 +791,28 @@
     focus.querySelector("[data-focus-caption]").textContent=isin?"Kursverlauf · "+isin:"Handelsvolumen · Übersicht";
     if(!isin || body.dataset.focusIsin !== isin) body.replaceChildren();
     body.dataset.focusIsin=isin || "";
+    let controls=focus.querySelector("[data-chart-periods]");
+    if(isin && !controls){
+      controls=node("div","watch-filter");
+      controls.dataset.chartPeriods="";
+      controls.setAttribute("role","group");
+      controls.setAttribute("aria-label","Zeitraum des Kursverlaufs");
+      for(const [key,label,title] of [["day","1 Tag","Letzter Tag mit Kursen"],["five","5 Tage","Letzte f�nf Tage mit Kursen"],["week","1 Woche","Montag bis Freitag der letzten Kurswoche"],["all","Ges.","Gesamter gespeicherter Zeitraum"]]){
+        const button=node("button","",label);
+        button.type="button";
+        button.title=title;
+        button.dataset.period=key;
+        button.addEventListener("click",()=>{
+          chartPeriod=key;
+          if(chartRequest?.error)chartRequest=null;
+          paintFocus();
+        },listeners);
+        controls.append(button);
+      }
+      note.after(controls);
+    }
+    if(!isin)controls?.remove();
+    else for(const button of controls.children)button.setAttribute("aria-pressed",String(button.dataset.period===chartPeriod));
     if(!isin){
       const bar=node("div","focus-bar"),legend=node("div","focus-legend");
       for(const [key,label] of [["high","Erhöht"],["normal","Normal"],["low","Niedrig"],["unknown","Offen"]]){
@@ -809,7 +852,8 @@
       return pair;
     };
     metric("Letzter Kurs",quote?fmtPrice(quote.price)+" "+unit:"—");
-    const points=Array.isArray(quote?.history)?quote.history.filter(([t,p])=>Number.isFinite(t)&&Number.isFinite(Number(p))&&Number(p)>0):[];
+    const points=range?.points || (chartPeriod==="day" ? quote?.history || [] : []);
+    const count=range?.count ?? points.length;
     if(points.length>=2){
       const prices=points.map(point=>Number(point[1]));
       const low=Math.min(...prices),high=Math.max(...prices);
@@ -864,7 +908,7 @@
       const sameMinute=Math.floor(start/60)===Math.floor(end/60);
       for(let i=0;i<=(sameMinute?0:intervals);i++){
         const fraction=i/intervals;
-        const tick=node("span","",axisClock.format((start+(end-start)*fraction)*1000));
+        const tick=node("span","",(chartDate.format(start*1000)===chartDate.format(end*1000)?axisClock:chartDate).format((start+(end-start)*fraction)*1000));
         tick.style.left=(fraction*100)+"%";
         axis.append(tick);
       }
@@ -886,7 +930,7 @@
 
     }
     while(stats.children.length>metricIndex)stats.lastElementChild.remove();
-    paintNumericText(note,quote?[quote.source,points.length+" gespeicherte Kurse"].join(" · "):"Kein gespeicherter Kurs",isin);
+    paintNumericText(note,quote?[quote.source,count+" gespeicherte Kurse",...(points.length?[chartDate.format(points[0][0]*1000)+(chartPeriod==="day"?"":" � "+chartDate.format(points.at(-1)[0]*1000))]:[]),...(chartRequest?.error && points.length?["Nur zuletzt geladene Kurse"]:[])].join(" · "):"Kein gespeicherter Kurs",isin);
   }
   function animateDetail(detail,expand) {
     const openFraction=detail.animation?.effect.getComputedTiming().progress??1;

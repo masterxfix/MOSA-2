@@ -77,3 +77,56 @@ function read(PDO $p,array $config,string $now,bool $preferCurrent=false,bool $i
     });
     return ['status'=>'ok','as_of'=>$now.'Z','stale_seconds'=>$stale]+$result;
 }
+
+
+/** Reduce the drawing to pixel-scale extrema, preserving endpoints and their order. */
+function chartSeries(array $points): array {
+    $count=count($points);
+    if($count<=800)return ['points'=>$points,'count'=>$count];
+    $sample=[0=>$points[0],$count-1=>$points[$count-1]];
+    $width=(int)ceil($count/400);
+    for($start=0;$start<$count;$start+=$width){
+        $low=$high=$start;
+        for($i=$start+1;$i<min($count,$start+$width);$i++){
+            if($points[$i][1]<$points[$low][1])$low=$i;
+            if($points[$i][1]>$points[$high][1])$high=$i;
+        }
+        $sample[$low]=$points[$low];
+        $sample[$high]=$points[$high];
+    }
+    ksort($sample,SORT_NUMERIC);
+    return ['points'=>array_values($sample),'count'=>$count];
+}
+
+function chart(PDO $p,string $isin,string $now): array {
+    $query=$p->prepare("SELECT /*+ MAX_EXECUTION_TIME(1500) */ o.market_at,o.price
+        FROM m2_asset_identifiers i
+        JOIN m2_market_current c ON c.asset_id=i.asset_id
+        JOIN m2_market_observations o ON o.asset_id=c.asset_id AND o.route_id=c.route_id AND o.source_id=c.source_id
+            AND o.quote_unit_key=c.quote_unit_key AND o.quote_unit_version=c.quote_unit_version AND o.currency=c.currency
+        WHERE i.identifier_type='isin' AND i.normalized_value=? AND i.scope_key='' AND i.is_primary=1 AND i.valid_to IS NULL
+            AND o.observation_format_version=2 AND o.market_at<=?
+        ORDER BY o.market_at,o.observed_at DESC,o.id DESC");
+    $query->execute([$isin,$now]);
+    $berlin=new \DateTimeZone('Europe/Berlin');
+    $days=[];
+    $previous=null;
+    while($row=$query->fetch(PDO::FETCH_ASSOC)){
+        if($previous===$row['market_at'])continue;
+        $previous=$row['market_at'];
+        if((float)$row['price']<=0)continue;
+        $last=timestamp($previous)->setTimezone($berlin);
+        $days[$last->format('Y-m-d')][]=[$last->getTimestamp(),(float)$row['price']];
+    }
+    $week=[];
+    if($days){
+        $monday=$last->modify('monday this week');
+        $friday=$monday->modify('+4 days')->format('Y-m-d');
+        $week=array_filter($days,static fn($day)=>$day>=$monday->format('Y-m-d')&&$day<=$friday,ARRAY_FILTER_USE_KEY);
+    }
+    $ranges=[];
+    foreach(['day'=>array_slice($days,-1),'five'=>array_slice($days,-5),'week'=>$week,'all'=>$days] as $key=>$set){
+        $ranges[$key]=chartSeries(array_merge(...array_values($set)));
+    }
+    return ['status'=>'ok','isin'=>$isin,'ranges'=>$ranges];
+}
