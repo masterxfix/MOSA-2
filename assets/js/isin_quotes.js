@@ -797,7 +797,7 @@
       controls.dataset.chartPeriods="";
       controls.setAttribute("role","group");
       controls.setAttribute("aria-label","Zeitraum des Kursverlaufs");
-      for(const [key,label,title] of [["day","1 Tag","Letzter Tag mit Kursen"],["five","5 Tage","Letzte f�nf Tage mit Kursen"],["week","1 Woche","Montag bis Freitag der letzten Kurswoche"],["all","Ges.","Gesamter gespeicherter Zeitraum"]]){
+      for(const [key,label,title] of [["day","1 Tag","Letzter Tag mit Kursen"],["five","5 Tage","Letzte fünf Tage mit Kursen"],["week","1 Woche","Montag bis Freitag der letzten Kurswoche"],["all","Ges.","Gesamter gespeicherter Zeitraum"]]){
         const button=node("button","",label);
         button.type="button";
         button.title=title;
@@ -930,7 +930,7 @@
 
     }
     while(stats.children.length>metricIndex)stats.lastElementChild.remove();
-    paintNumericText(note,quote?[quote.source,count+" gespeicherte Kurse",...(points.length?[chartDate.format(points[0][0]*1000)+(chartPeriod==="day"?"":" � "+chartDate.format(points.at(-1)[0]*1000))]:[]),...(chartRequest?.error && points.length?["Nur zuletzt geladene Kurse"]:[])].join(" · "):"Kein gespeicherter Kurs",isin);
+    paintNumericText(note,quote?[quote.source,count+" gespeicherte Kurse",...(points.length?[chartDate.format(points[0][0]*1000)+(chartPeriod==="day"?"":" – "+chartDate.format(points.at(-1)[0]*1000))]:[]),...(chartRequest?.error && points.length?["Nur zuletzt geladene Kurse"]:[])].join(" · "):"Kein gespeicherter Kurs",isin);
   }
   function animateDetail(detail,expand) {
     const openFraction=detail.animation?.effect.getComputedTiming().progress??1;
