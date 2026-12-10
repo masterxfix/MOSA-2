@@ -172,6 +172,7 @@
   let pendingDelete=null;
   const READ_INTERVAL=30000;
   const STORED_URL=marketView?"api/market.php?view=registered":"api/market.php?view=best";
+  let portfolioDay=null;
   let storedStatus="loading", storedRead=null, nextStoredAt=null, storedTimer=null, storedStopped=false, readCount=0;
   let countdownTimer=null;
   let cancelRead = null;
@@ -348,6 +349,7 @@
         }
         storedQuotes.clear();
         for(const [isin,quote] of fresh)storedQuotes.set(isin,quote);
+        portfolioDay=result.portfolio_day;
         storedStatus="ok";
       } catch { storedStatus="error"; }
       finally {
@@ -619,37 +621,19 @@
   const focus=root.querySelector("[data-market-focus]");
   const factsPanel=root.querySelector("[data-focus-facts]");
   const trendBalance=root.querySelector("[data-trend-balance]");
-  function paintTrendBalance(rows) {
+  function paintTrendBalance() {
     if(!trendBalance)return;
-    let up=0, down=0, flat=0, missing=0, watching=0;
-    for(const row of rows){
-      const isin=row[2][8];
-      if(registeredAssets.get(isin)?.tracking==="watch"){
-        watching++;
-        continue;
-      }
-      switch(courseTrend(row[6])){
-        case 1: up++; break;
-        case -1: down++; break;
-        case 0: flat++; break;
-        default: missing++;
-      }
-    }
-    const rated=up+down+flat;
-    const balance=rated?(up-down)/rated:0;
-    const direction=Math.sign(balance);
-    let label=["Bärisch","Neutral","Bullisch"][direction+1];
-    if(!rated){
-      label=storedStatus==="loading"?"Wird geladen":"Keine Kursdaten";
-      if(watching && watching===rows.length)label="Nur Watchlist";
-    }
-    const value=rated?focusPercent.format(balance):"—";
-    const hint=`Kurstrend ohne Watchlist · ${value} · ${label}. ${up} bullisch, ${down} bärisch, ${flat} neutral, ${missing} ohne bewertbaren Verlauf. Aus der Watchlist ausgeschlossen: ${watching}. Jeder bewertbare Wert zählt gleich.`;
-    if(trendBalance.title===hint)return;
+    const day=storedStatus==="ok"?portfolioDay:null;
+    const available=Number.isFinite(day?.return);
+    const balance=available?day.return:0;
+    const value=available?focusPercent.format(balance):"—";
+    const label=available?day.total+" Positionen":day?day.covered+" von "+day.total+" bewertbar":
+      storedStatus==="loading"?"Wird geladen":"Daten fehlen";
+    const hint="Depot heute · "+value+" · "+label+". Kursänderung gegenüber dem letzten gespeicherten Kurs vor heute, gewichtet mit dem Positionswert zum Vortageskurs. Stückzahl aus Gesamteinsatz und Ø Kaufpreis. Balkenskala ±5 %.";
     trendBalance.title=hint;
     trendBalance.setAttribute("aria-label",hint);
-    trendBalance.dataset.direction=["down","neutral","up"][direction+1];
-    trendBalance.style.setProperty("--trend-width",Math.abs(balance)*50+"%");
+    trendBalance.dataset.direction=["down","neutral","up"][Math.sign(balance)+1];
+    trendBalance.style.setProperty("--trend-width",Math.min(1,Math.abs(balance)/0.05)*50+"%");
     trendBalance.querySelector("strong").textContent=value;
     trendBalance.querySelector("small").textContent=label;
   }
@@ -1467,7 +1451,7 @@
         row[6]=latest;
         allRows.push(row);
       }
-      paintTrendBalance(allRows);
+      paintTrendBalance();
       const rows=filterTableRows(allRows);
       let before;
       if (sortColumn !== null) {

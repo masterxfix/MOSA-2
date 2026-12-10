@@ -56,6 +56,49 @@ function registeredAssets(PDO $p): array {
         ORDER BY a.display_name,i.normalized_value")->fetchAll(PDO::FETCH_ASSOC);
 }
 
+/** Price return of today's holdings, valued in EUR at the prior and latest quotes. */
+function portfolioDay(PDO $db,array $registered,array $published,array $items,string $now): array {
+    $berlin=new \DateTimeZone('Europe/Berlin');
+    $cutoff=timestamp($now)->setTimezone($berlin)->setTime(0,0)
+        ->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s.u');
+    $position=$db->prepare("SELECT metadata_json FROM m2_events
+        WHERE entity_id=? AND event_type=? AND occurred_at<=?
+        ORDER BY occurred_at DESC,id DESC LIMIT 1");
+    $prior=$db->prepare("SELECT /*+ MAX_EXECUTION_TIME(1000) */ price FROM m2_market_observations
+        WHERE asset_id=? AND source_id=? AND route_id=? AND market_at<?
+          AND observation_format_version=2 AND quote_unit_key=? AND quote_unit_version=?
+          AND currency='EUR' AND price>0
+        ORDER BY market_at DESC,id DESC LIMIT 1");
+    $routes=array_column(array_column($published,'route'),null,'isin');
+    $quotes=array_column($items,null,'isin');
+    $total=0;$covered=0;$base=0.0;$gain=0.0;
+    foreach($registered as $asset){
+        if($asset['tracking']==='watch')continue;
+        $total++;
+        $isin=$asset['isin'];
+        $route=$routes[$isin]??null;
+        $q=$quotes[$isin]??null;
+        if(!$route || ($q['unit']??null)!=='EUR' || ($q['currency']??null)!=='EUR'
+            || ($q['price']??0)<=0 || substr($q['market_at'],0,-1)<$cutoff)continue;
+        $values=[];
+        foreach(['position_total_invested','position_average_purchase'] as $type){
+            $position->execute([$route['asset_id'],$type,$now]);
+            $snapshot=json_decode((string)$position->fetchColumn(),true);
+            if(($snapshot['currency']??null)==='EUR' && is_numeric($snapshot['value']??null)
+                && $snapshot['value']>0)$values[$type]=(float)$snapshot['value'];
+        }
+        if(count($values)!==2)continue;
+        $prior->execute([$route['asset_id'],$route['source_id'],$route['route_id'],$cutoff,$q['unit'],$q['unit_version']]);
+        $close=(float)$prior->fetchColumn();
+        if($close<=0)continue;
+        $quantity=$values['position_total_invested']/$values['position_average_purchase'];
+        $base+=$quantity*$close;
+        $gain+=$quantity*((float)$q['price']-$close);
+        $covered++;
+    }
+    return ['total'=>$total,'covered'=>$covered,'return'=>$covered===$total && $base>0?$gain/$base:null];
+}
+
 function read(PDO $p,array $config,string $now,bool $preferCurrent=false,bool $includeRegistry=false): array {
     $stale=$config['stale_seconds']??null;checked(is_int($stale)&&$stale>=60&&$stale<=86400);timestamp($now);
     require_once __DIR__.'/current_read.php';
@@ -72,7 +115,10 @@ function read(PDO $p,array $config,string $now,bool $preferCurrent=false,bool $i
             $items[]=($observation['market_at']??'')>=($current['market_at']??'')?$observation:$current;
         }
         $result=['items'=>$items];
-        if($includeRegistry)$result['registered']=registeredAssets($p);
+        if($includeRegistry){
+            $result['registered']=registeredAssets($p);
+            $result['portfolio_day']=portfolioDay($p,$result['registered'],$published,$items,$now);
+        }
         return $result;
     });
     return ['status'=>'ok','as_of'=>$now.'Z','stale_seconds'=>$stale]+$result;
