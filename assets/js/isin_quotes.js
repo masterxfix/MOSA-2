@@ -1129,7 +1129,7 @@
       const weekly=!portfolioOpen && chartPeriod==="week";
       const monday=weekly?mondayStart(start):0;
       const coords=points.map(([t],i)=>{
-        const x=weekly?(t-monday)/(5*86400):end>start?(t-start)/(end-start):i/(points.length-1);
+        const x=end>start?(t-start)/(end-start):i/(points.length-1);
         const y=high>low?(high-prices[i])/(high-low):0.5;
         return (640*x).toFixed(2)+" "+plotY(y).toFixed(2);
       });
