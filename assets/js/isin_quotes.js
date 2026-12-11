@@ -863,12 +863,8 @@
       tile("KBV",book!==null?fmt(book):facts.price_to_book?fmt(facts.price_to_book.value):null,
         book!==null?equity:facts.price_to_book,book!==null?[quoteNote,"Aktienzahl "+shortDate(shares.date),rate!==1?"EZB "+shortDate(fx.date)+" · "+fmt(rate,5):""].filter(Boolean).join(" · "):"");
     }
-    const documentedQuantity={
-      DE0005936124:null,
-      NO0010081235:null
-    }[detail.isin];
-    tile("Bestand",documentedQuantity===undefined?null:fmt(documentedQuantity,6)+" Stück",
-      documentedQuantity===undefined?null:{date:"2026-12-10",source:"Depotbestand laut bereitgestelltem Beleg"});
+    const quantity=facts.position_quantity;
+    tile("Bestand",quantity?fmt(quantity.value,6)+" St�ck":null,quantity);
     if(!facts.fund_accumulating && typeLabel(registeredAssets.get(detail.isin)??{})!=="ETF")tile("PH2",null);
     const purchase = facts.position_average_purchase;
     const purchasePrice=Number(purchase?.value);

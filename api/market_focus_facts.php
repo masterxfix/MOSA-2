@@ -57,5 +57,18 @@ function facts(PDO $db,string $assetId): array {
                 'date'=>substr($row['occurred_at'],0,10),'source'=>'Eigene Position'];
         }
     }
+    if (($_SERVER['HTTPS']??'')==='on' && is_string($_SERVER['REMOTE_USER']??null) && $_SERVER['REMOTE_USER']!=='') {
+        $quantity=$db->prepare("SELECT metadata_json,occurred_at FROM m2_events
+            WHERE entity_id=? AND event_type='position_quantity' AND occurred_at<=UTC_TIMESTAMP(6)
+            ORDER BY occurred_at DESC,id DESC LIMIT 1");
+        $quantity->execute([$assetId]);
+        if ($row=$quantity->fetch(PDO::FETCH_ASSOC)) {
+            $snapshot=json_decode($row['metadata_json'],true);
+            if (($snapshot['unit']??null)==='pieces' && is_numeric($snapshot['value']??null)) {
+                $facts['position_quantity']=['value'=>$snapshot['value'],'date'=>substr($row['occurred_at'],0,10),
+                    'source'=>'Depotbestand laut bereitgestelltem Beleg'];
+            }
+        }
+    }
     return $facts;
 }

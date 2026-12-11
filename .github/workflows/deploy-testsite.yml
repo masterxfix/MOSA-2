@@ -33,6 +33,10 @@ on:
         type: string
         required: false
 
+      migrate_private_quantities:
+        description: Preserve the legacy holdings inside the M2 database before replacing the client file
+        type: boolean
+        default: false
       market_writer:
         description: Provision the existing test-only DB identity in the private Dogado runtime
         type: boolean
@@ -122,6 +126,26 @@ jobs:
           if source.count(setting) != 1:
               raise SystemExit('Unexpected logo config source.')
           path.write_text(source.replace(setting, setting + " ?: '" + client_id + "'"), encoding='utf-8')
+          PY
+      - name: Preserve legacy holdings on the test server
+        if: inputs.operation == 'deploy' && inputs.migrate_private_quantities
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+        run: |
+          PYTHONPATH=scripts python3 - <<'PY'
+          import os, paramiko
+          from pathlib import Path
+          from collector_actions import ssh_client
+          from collector_db_locality import remote_call
+          from deploy_test_sftp import configuration
+          with ssh_client(configuration(os.environ),{},paramiko) as transport:
+              code,out,err,_=remote_call(transport,"/opt/plesk/php/8.4/bin/php -d display_errors=0 -d log_errors=0",Path("scripts/migrate_private_quantities.php").read_bytes())
+              if code or err or out.strip()!=b'Verified': raise SystemExit("Private migration failed before deployment")
           PY
       - name: Backup explicit web files before deployment
         if: inputs.operation == 'deploy'
