@@ -876,6 +876,39 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
   .contributions-plot button > small { transition:left 1.5s ease-in-out,transform 1.5s ease-in-out; }
   .contributions-plot button { transition:color 1.5s ease-in-out; }
 }
+/* One progress value keeps every name, arrow and value moving together. */
+@property --contribution-reveal {
+  syntax:"<number>";
+  inherits:true;
+  initial-value:1;
+}
+.contributions-plot[data-switch-phase="move"] button {
+  --fold:calc(1 - var(--contribution-reveal));
+  --arrow-end:calc(50% + var(--arrow-range) * var(--contribution-share,0) * var(--contribution-reveal));
+  opacity:min(1,calc(var(--contribution-reveal) * 1.6));
+  clip-path:inset(0 calc(50% * var(--fold)));
+}
+.contributions-plot[data-switch-phase="move"] .contribution-stem {
+  transform:scaleX(calc(var(--contribution-share,0) * var(--contribution-reveal)));
+  transition:none;
+}
+.contributions-plot[data-switch-phase="move"] .contribution-tip,
+.contributions-plot[data-switch-phase="move"] button > small { transition:none; }
+.contributions-plot[data-switch-phase="move"] button > b {
+  justify-self:end;
+  max-width:calc(100% - .35rem - var(--label-gap));
+  translate:calc((50% + var(--label-gap)) * var(--fold)) 0;
+}
+.contributions-plot[data-switch-phase="move"] button[data-direction="down"] > b {
+  justify-self:start;
+  translate:calc((-50% - var(--label-gap)) * var(--fold)) 0;
+}
+.contributions-plot[data-switch-phase="move"] button > small {
+  translate:calc((-50% - var(--label-gap)) * var(--fold)) 0;
+}
+.contributions-plot[data-switch-phase="move"] button[data-direction="down"] > small {
+  translate:calc((50% + var(--label-gap)) * var(--fold)) 0;
+}
 [data-sentiment-status] { color:var(--muted); font-size:.75rem; line-height:1; width:1em; text-align:center; cursor:help; }
 [data-sentiment-status][data-state="current"] { color:#82b49a; }
 [data-sentiment-status][data-state="stale"], [data-sentiment-status][data-state="fetch_failed"] { color:#dfba80; }

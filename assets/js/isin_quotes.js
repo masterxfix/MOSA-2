@@ -706,27 +706,26 @@
 
   let displayedContributionMode;
   let switchingContributions=false;
-  const switchAnimations=new Set();
+  let switchAnimation;
+  scope.signal.addEventListener("abort",()=>switchAnimation?.cancel(),{once:true});
 
-  function cancelSwitchAnimations(){
-    for(const animation of switchAnimations)animation.cancel();
-    switchAnimations.clear();
-  }
-  scope.signal.addEventListener("abort",cancelSwitchAnimations,{once:true});
-
-  async function animateContributionPhase(elements,frames,duration,easing){
-    const animations=elements.map(element=>element.animate(frames,{duration,easing,fill:"both"}));
-    for(const animation of animations)switchAnimations.add(animation);
-    await Promise.all(animations.map(animation=>animation.finished));
-    cancelSwitchAnimations();
+  async function animateContributionPhase(frames,duration){
+    switchAnimation=plot.animate(frames,{duration,easing:"ease-in-out",fill:"both"});
+    try {
+      await switchAnimation.finished;
+    }finally{
+      switchAnimation.cancel();
+      switchAnimation=null;
+    }
   }
 
   async function switchContributions(){
     switchingContributions=true;
-    const spread={transform:"scaleX(1)",opacity:1};
-    const folded={transform:"scaleX(0.02)",opacity:0};
+    const spread={"--contribution-reveal":"1"};
+    const folded={"--contribution-reveal":"0"};
     try {
-      await animateContributionPhase([...plot.children],[spread,folded],420,"ease-in-out");
+      plot.dataset.switchPhase="move";
+      await animateContributionPhase([spread,folded],1350);
       if(scope.signal.aborted)return;
       const oldHeight=plot.getBoundingClientRect().height;
       plot.dataset.switchPhase="resize";
@@ -735,15 +734,14 @@
       renderContributions(displayNames,displayedContributionMode);
       const newHeight=plot.getBoundingClientRect().height;
       if(Math.abs(oldHeight-newHeight)>0.5){
-        await animateContributionPhase([plot],[{height:oldHeight+"px"},{height:newHeight+"px"}],320,"ease-in-out");
+        await animateContributionPhase([{height:oldHeight+"px"},{height:newHeight+"px"}],300);
       }
       if(scope.signal.aborted)return;
-      delete plot.dataset.switchPhase;
-      await animateContributionPhase([...plot.children],[folded,spread],480,"ease-out");
+      plot.dataset.switchPhase="move";
+      await animateContributionPhase([folded,spread],1350);
     }catch(error){
       if(error.name!=="AbortError")throw error;
     }finally{
-      cancelSwitchAnimations();
       delete plot.dataset.switchPhase;
       switchingContributions=false;
       if(!scope.signal.aborted)paintContributions(displayNames);
