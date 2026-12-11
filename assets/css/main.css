@@ -808,7 +808,9 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 .contributions-heading { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:.25rem .75rem; }
 .contributions-heading h2 { margin:0; font-family:inherit; font-size:.94rem; font-weight:600; letter-spacing:normal; line-height:1.35; }
 .contributions-heading > span { color:var(--muted); font-size:.68rem; }
-.contributions-plot { display:grid; margin:.6rem 0; }
+.contributions-plot { position:relative; display:grid; align-content:start; margin:.6rem 0; }
+.contributions-plot::before { content:""; position:absolute; inset-block:0; left:calc(50% - 1px); border-left:2px solid var(--line); z-index:1; pointer-events:none; }
+.contributions-plot[data-switch-phase="resize"] button { visibility:hidden; }
 .contributions-plot button {
   display:grid;
   /* Both ends leave room for the point value beyond the longest arrow. */
@@ -861,7 +863,6 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 .contributions-plot [data-direction="up"] { color:var(--gain); }
 .contributions-plot [data-direction="down"] { color:var(--loss); }
 .contribution-track { grid-area:1 / 1 / 2 / -1; position:relative; align-self:stretch; pointer-events:none; }
-.contribution-track::before { content:""; position:absolute; inset-block:0; left:calc(50% - 1px); border-left:2px solid var(--line); }
 .contribution-stem { position:absolute; left:50%; width:var(--arrow-range); top:calc(50% - 1.5px); height:3px; background:currentColor; transform-origin:left center; transform:scaleX(var(--contribution-share,0)); }
 .contribution-tip { position:absolute; top:50%; left:var(--arrow-end); }
 .contribution-tip::before { content:""; position:absolute; left:-3.5px; top:-3.5px; width:7px; height:7px; box-sizing:border-box; border:solid currentColor; border-width:2px 2px 0 0; transform:rotate(45deg); }

@@ -704,10 +704,67 @@
     if(button)showContribution(button.dataset.isin);
   },listeners);
 
+  let displayedContributionMode;
+  let switchingContributions=false;
+  const switchAnimations=new Set();
+
+  function cancelSwitchAnimations(){
+    for(const animation of switchAnimations)animation.cancel();
+    switchAnimations.clear();
+  }
+  scope.signal.addEventListener("abort",cancelSwitchAnimations,{once:true});
+
+  async function animateContributionPhase(elements,frames,duration,easing){
+    const animations=elements.map(element=>element.animate(frames,{duration,easing,fill:"both"}));
+    for(const animation of animations)switchAnimations.add(animation);
+    await Promise.all(animations.map(animation=>animation.finished));
+    cancelSwitchAnimations();
+  }
+
+  async function switchContributions(){
+    switchingContributions=true;
+    const spread={transform:"scaleX(1)",opacity:1};
+    const folded={transform:"scaleX(0.02)",opacity:0};
+    try {
+      await animateContributionPhase([...plot.children],[spread,folded],420,"ease-in-out");
+      if(scope.signal.aborted)return;
+      const oldHeight=plot.getBoundingClientRect().height;
+      plot.dataset.switchPhase="resize";
+      // Apply the most recent filter and quotes at the point where both lists are invisible.
+      displayedContributionMode=watchFilter==="watch";
+      renderContributions(displayNames,displayedContributionMode);
+      const newHeight=plot.getBoundingClientRect().height;
+      if(Math.abs(oldHeight-newHeight)>0.5){
+        await animateContributionPhase([plot],[{height:oldHeight+"px"},{height:newHeight+"px"}],320,"ease-in-out");
+      }
+      if(scope.signal.aborted)return;
+      delete plot.dataset.switchPhase;
+      await animateContributionPhase([...plot.children],[folded,spread],480,"ease-out");
+    }catch(error){
+      if(error.name!=="AbortError")throw error;
+    }finally{
+      cancelSwitchAnimations();
+      delete plot.dataset.switchPhase;
+      switchingContributions=false;
+      if(!scope.signal.aborted)paintContributions(displayNames);
+    }
+  }
+
   function paintContributions(names){
-    if(!plot)return;
-    const day=storedStatus==="ok"?portfolioDay:null;
+    if(!plot || switchingContributions)return;
     const watched=watchFilter==="watch";
+    if(displayedContributionMode!==undefined && watched!==displayedContributionMode
+        && plot.childElementCount && typeof plot.animate==="function"
+        && !document.hidden && !window.matchMedia("(prefers-reduced-motion: reduce)").matches){
+      void switchContributions();
+      return;
+    }
+    displayedContributionMode=watched;
+    renderContributions(names,watched);
+  }
+
+  function renderContributions(names,watched){
+    const day=storedStatus==="ok"?portfolioDay:null;
     const entries=watched
       ?[...registeredAssets.values()].filter(asset=>asset.tracking==="watch")
         .map(({isin})=>[isin,{contribution:day?.watch_returns?.[isin]}])
