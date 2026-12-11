@@ -15,8 +15,8 @@
   <script src="assets/js/nova_chat.js?v=m2-chat-1" defer></script>
   <script src="assets/js/rolling_number.js?v=3" defer></script>
   <script src="assets/js/market.js?v=page-shell-1" defer></script>
-  <script src="assets/js/market_sentiment.js?v=index-chart-1" defer></script>
-  <script src="assets/js/isin_quotes.js?v=25f60270a542" defer></script>
+  <script src="assets/js/market_sentiment.js?v=vix-daily-1" defer></script>
+  <script src="assets/js/isin_quotes.js?v=ca0ce4e2d0e6" defer></script>
   <script src="assets/js/navigation.js?v=market-sentiment-2" defer></script>
 </head>
 <body data-isin-stored-quotes class="market-page" data-site-shell>
@@ -91,6 +91,16 @@
           <button type="button" data-sentiment-period="all" aria-pressed="false">Ges.</button>
         </div>
       </div>
+      <div class="market-focus" id="vix-chart" hidden>
+        <p class="eyebrow">Tagesschlussstände · Cboe</p>
+        <h1>Cboe VIX</h1>
+        <div data-sentiment-chart-body></div>
+        <div class="watch-filter sentiment-periods" role="group" aria-label="Zeitraum des VIX-Verlaufs">
+          <button type="button" data-sentiment-period="five" aria-pressed="true">5 Tage</button>
+          <button type="button" data-sentiment-period="week" aria-pressed="false">1 Woche</button>
+          <button type="button" data-sentiment-period="all" aria-pressed="false">Ges.</button>
+        </div>
+      </div>
       <aside class="hero-aside focus-aside" aria-label="Im Blick">
         <p class="eyebrow">Im Blick</p>
         <button type="button" class="trend-balance" data-trend-balance aria-pressed="false" aria-controls="market-focus-body" aria-label="Depot-Tagesperformance wird geladen">
@@ -117,6 +127,17 @@
             <i aria-hidden="true" hidden></i>
           </div>
           <div class="sentiment-scale" aria-hidden="true"><span>0 · Extreme Fear</span><span>50 · Neutral</span><span>Extreme Greed · 100</span></div>
+        </section>
+        <section class="sentiment" data-sentiment="vix" aria-label="Cboe Volatility Index">
+          <div class="sentiment-heading">
+            <span class="sentiment-title">
+              <button type="button" data-sentiment-toggle aria-controls="vix-chart" aria-expanded="false">Cboe VIX</button>
+              <a href="https://www.cboe.com/tradable_products/vix/vix_historical_data" target="_blank" rel="noopener noreferrer" aria-label="Cboe-Datenquelle öffnen">↗</a>
+              <span data-sentiment-status role="img"></span>
+            </span>
+            <strong data-sentiment-value>—</strong>
+          </div>
+          <div class="sentiment-scale" data-vix-date>Schlussstand nicht verfügbar</div>
         </section>
       </aside>
       <section class="depot-contributions" data-depot-contributions aria-labelledby="depot-contributions-title">
