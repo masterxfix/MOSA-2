@@ -94,9 +94,9 @@
     if (country && /^[A-Z]{2}$/.test(country)) {
       const flag = document.createElement("img");
       const description = "Herkunftsland laut ISIN: " + countryNames.of(country);
-      flag.width = 18;
-      flag.height = 13;
-      flag.style.objectFit = "contain";
+      flag.width = 13;
+      flag.height = 9;
+      flag.className = "market-focus-country";
       flag.loading = "lazy";
       flag.decoding = "async";
       flag.alt = description;
@@ -105,11 +105,12 @@
       flag.addEventListener("error", () => {
         const fallback = document.createElement("abbr");
         fallback.title = description;
+        fallback.className = flag.className;
         fallback.textContent = country;
         flag.replaceWith(fallback);
       }, {once:true});
       flag.src = "https://flagcdn.com/w40/" + country.toLowerCase() + ".png";
-      label.append(flag);
+      title.append(flag);
     }
     cell.replaceChildren(label);
     if (!urls.length) return;
@@ -1032,6 +1033,7 @@
   function paintFocus(){
     if(!focus)return;
     const isin=openDetail?.isin;
+    const country=registeredAssets.get(isin)?.isin_country;
     const quote=storedQuotes.get(isin);
     const rating=ratings.get(isin)?.rating;
     const counts={high:0,normal:0,low:0,unknown:0};
@@ -1047,7 +1049,7 @@
     const range=chartRequest?.ranges?.[chartPeriod];
     const period=portfolioOpen?portfolioPeriod:chartPeriod;
     const multipleDays=portfolioOpen && period!=="day";
-    const signature=JSON.stringify([portfolioOpen,portfolioOpen && [portfolioDay,storedStatus],period,range?.count,chartRequest?.error,isin,name,fullName,logos,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,rating,counts,openDetail?.fundamentals]);
+    const signature=JSON.stringify([portfolioOpen,portfolioOpen && [portfolioDay,storedStatus],period,range?.count,chartRequest?.error,isin,name,fullName,logos,country,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,rating,counts,openDetail?.fundamentals]);
     if(signature===focusSignature)return;
     focusSignature=signature;
     paintFocusFacts(openDetail,quote);
@@ -1065,7 +1067,7 @@
     const heading=focus.querySelector("h1");
     heading.title=isin && name!==fullName?fullName:"";
     if(isin){
-      paintInstrument(heading,name,logos);
+      paintInstrument(heading,name,logos,country);
     }else{
       delete heading.dataset.instrumentLogo;
       heading.textContent=multipleDays?"Depot im Tagesvergleich":portfolioOpen?"Depot heute":"Volumen im Vergleich";
@@ -1587,7 +1589,7 @@
         const cell = row.cells[i];
         if (i === 0 && key !== "empty" && tbody.dataset.isinLogos !== undefined)
           paintInstrument(cell, value, logoUrls(values[8], values[1], logoClientId),
-            values[1]==="Aktie" ? registeredAssets.get(values[8])?.isin_country : null,
+            null,
             dbRegistry && registeredAssets.get(values[8])?.tracking==="watch");
         else if (i === 1 && tbody.dataset.isinTypeBadges !== undefined)
           paintInstrumentType(cell, value);
