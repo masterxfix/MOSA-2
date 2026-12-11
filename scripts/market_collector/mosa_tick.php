@@ -16,6 +16,7 @@ require_once __DIR__.'/mifir_evidence.php';
 require_once __DIR__.'/response_evidence.php';
 require_once __DIR__.'/openfigi.php';
 require_once __DIR__.'/fear_greed.php';
+require_once __DIR__.'/vix_daily.php';
 require_once __DIR__.'/nasdaq_monthly.php';
 require_once __DIR__.'/../market_current/refresh.php';
 
@@ -581,6 +582,11 @@ function main(): void {
                 $feedStatus['fear_greed'] = ['status' => $sentiment['outcome']];
             } catch (Throwable) {
                 $feedStatus['fear_greed'] = ['status' => 'unavailable'];
+            }
+            try {
+                $feedStatus['vix'] = ['status' => \Mosa2\VixCollector\collect($periodic.'/state')];
+            } catch (Throwable) {
+                $feedStatus['vix'] = ['status' => 'unavailable'];
             }
             if (isset($registry['nasdaq_us_monthly'])) {
                 try {

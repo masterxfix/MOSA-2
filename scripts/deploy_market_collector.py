@@ -30,6 +30,8 @@ EXTRAS = (
     "scripts/market_collector/gettex_delayed.py",
     "scripts/market_collector/mosa_tick.php",
     "scripts/market_collector/fear_greed.php",
+    "scripts/market_collector/vix_daily.php",
+    "api/market_vix.php",
     "scripts/market_collector/nasdaq_monthly.php",
     "api/nasdaq_monthly.php",
     "api/market_listing_hints.php",
