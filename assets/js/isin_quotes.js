@@ -792,7 +792,9 @@
         button=document.createElement("button");
         button.type="button";
         button.dataset.isin=isin;
-        button.innerHTML='<b></b><span class="contribution-track" aria-hidden="true"><i class="contribution-stem"></i><i class="contribution-tip"></i></span><small></small>';
+        button.innerHTML='<span class="contribution-name"><b></b></span>'
+          +'<span class="contribution-track" aria-hidden="true"><i class="contribution-stem"></i>'
+          +'<i class="contribution-tip"></i><small></small></span>';
         contributionButtons.set(isin,button);
       }
       const next=previous?previous.nextElementSibling:plot.firstElementChild;

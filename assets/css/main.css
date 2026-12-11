@@ -817,6 +817,7 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
   --arrow-range:max(0px,calc(50% - 4.25rem));
   --arrow-end:calc(50% + var(--arrow-range) * var(--contribution-share,0));
   --label-gap:.65rem;
+  isolation:isolate;
   position:relative;
   grid-template-columns:repeat(2,minmax(0,1fr));
   align-items:center;
@@ -830,8 +831,16 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
   cursor:pointer;
   font-variant-numeric:tabular-nums;
 }
-.contributions-plot button > b {
+.contribution-name {
   grid-area:1 / 1;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  overflow:clip;
+}
+[data-direction="down"] > .contribution-name { grid-column:2; }
+.contribution-name > b {
+  justify-self:end;
+  max-width:calc(100% - .35rem - var(--label-gap));
   margin-inline:.35rem var(--label-gap);
   overflow:hidden;
   text-overflow:ellipsis;
@@ -841,12 +850,12 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
   font-weight:500;
   text-align:right;
 }
-.contributions-plot button[data-direction="down"] > b {
-  grid-column:2;
+[data-direction="down"] > .contribution-name > b {
+  justify-self:start;
   margin-inline:var(--label-gap) .35rem;
   text-align:left;
 }
-.contributions-plot button > small {
+.contribution-track > small {
   position:absolute;
   top:50%;
   left:var(--arrow-end);
@@ -854,11 +863,19 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
   white-space:nowrap;
   font-size:.78rem;
 }
-.contributions-plot button[data-direction="down"] > small {
+[data-direction="down"] > .contribution-track > small {
   transform:translate(calc(-100% - var(--label-gap)),-50%);
 }
-.contributions-plot button:is(:hover,[aria-pressed="true"]) { background:color-mix(in srgb,var(--accent) 7%,transparent); border-radius:3px; }
-.contributions-plot button[aria-current="true"] { background:var(--surface); box-shadow:inset 3px 0 var(--accent); border-radius:3px; }
+.contributions-plot button:is(:hover,[aria-pressed="true"],[aria-current="true"])::before {
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  border-radius:3px;
+  background:color-mix(in srgb,var(--accent) 7%,transparent);
+  transform:scaleX(var(--contribution-reveal,1));
+}
+.contributions-plot button[aria-current="true"]::before { background:var(--surface); box-shadow:inset 3px 0 var(--accent); }
 .contributions-plot button:focus-visible { outline-offset:-2px; }
 .contributions-plot [data-direction="up"] { color:var(--gain); }
 .contributions-plot [data-direction="down"] { color:var(--loss); }
@@ -873,7 +890,7 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 @media (prefers-reduced-motion:no-preference) {
   .contribution-stem,.contribution-tip::before { transition:transform 1.5s ease-in-out; }
   .contribution-tip { transition:left 1.5s ease-in-out; }
-  .contributions-plot button > small { transition:left 1.5s ease-in-out,transform 1.5s ease-in-out; }
+  .contribution-track > small { transition:left 1.5s ease-in-out,transform 1.5s ease-in-out; }
   .contributions-plot button { transition:color 1.5s ease-in-out; }
 }
 /* One progress value keeps every name, arrow and value moving together. */
@@ -885,29 +902,32 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 .contributions-plot[data-switch-phase="move"] button {
   --fold:calc(1 - var(--contribution-reveal));
   --arrow-end:calc(50% + var(--arrow-range) * var(--contribution-share,0) * var(--contribution-reveal));
-  opacity:min(1,calc(var(--contribution-reveal) * 1.6));
-  clip-path:inset(0 calc(50% * var(--fold)));
+  --name-travel:calc(100% + var(--label-gap));
+  --value-travel:calc(-100% - var(--label-gap));
+  --tip-travel:-6px;
 }
+.contributions-plot[data-switch-phase="move"] [data-direction="down"] {
+  --name-travel:calc(-100% - var(--label-gap));
+  --value-travel:calc(100% + var(--label-gap));
+  --tip-travel:6px;
+}
+/* The two masks stay fixed at the axis while their contents slide behind it. */
+.contributions-plot[data-switch-phase="move"] .contribution-track { clip-path:inset(0 0 0 50%); }
+.contributions-plot[data-switch-phase="move"] [data-direction="down"] .contribution-track { clip-path:inset(0 50% 0 0); }
 .contributions-plot[data-switch-phase="move"] .contribution-stem {
   transform:scaleX(calc(var(--contribution-share,0) * var(--contribution-reveal)));
   transition:none;
 }
-.contributions-plot[data-switch-phase="move"] .contribution-tip,
-.contributions-plot[data-switch-phase="move"] button > small { transition:none; }
-.contributions-plot[data-switch-phase="move"] button > b {
-  justify-self:end;
-  max-width:calc(100% - .35rem - var(--label-gap));
-  translate:calc((50% + var(--label-gap)) * var(--fold)) 0;
+.contributions-plot[data-switch-phase="move"] .contribution-tip {
+  translate:calc(var(--tip-travel) * var(--fold)) 0;
+  transition:none;
 }
-.contributions-plot[data-switch-phase="move"] button[data-direction="down"] > b {
-  justify-self:start;
-  translate:calc((-50% - var(--label-gap)) * var(--fold)) 0;
+.contributions-plot[data-switch-phase="move"] .contribution-name > b {
+  translate:calc(var(--name-travel) * var(--fold)) 0;
 }
-.contributions-plot[data-switch-phase="move"] button > small {
-  translate:calc((-50% - var(--label-gap)) * var(--fold)) 0;
-}
-.contributions-plot[data-switch-phase="move"] button[data-direction="down"] > small {
-  translate:calc((50% + var(--label-gap)) * var(--fold)) 0;
+.contributions-plot[data-switch-phase="move"] .contribution-track > small {
+  translate:calc(var(--value-travel) * var(--fold)) 0;
+  transition:none;
 }
 [data-sentiment-status] { color:var(--muted); font-size:.75rem; line-height:1; width:1em; text-align:center; cursor:help; }
 [data-sentiment-status][data-state="current"] { color:#82b49a; }
