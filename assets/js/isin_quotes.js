@@ -68,8 +68,32 @@
       `${path}/fallback/404/type/${variant}?c=${encodeURIComponent(clientId)}`);
   }
   const countryNames = new Intl.DisplayNames(["de"], {type:"region"});
-  function paintInstrument(cell, name, urls, country, watching=false) {
-    const key = JSON.stringify([name, urls, country, watching]);
+  function instrumentCountryFlag(country) {
+    if (country && /^[A-Z]{2}$/.test(country)) {
+      const flag = document.createElement("img");
+      const description = "Herkunftsland laut ISIN: " + countryNames.of(country);
+      flag.width = 13;
+      flag.height = 9;
+      flag.className = "market-focus-country";
+      flag.loading = "lazy";
+      flag.decoding = "async";
+      flag.alt = description;
+      flag.title = description;
+      flag.referrerPolicy = "no-referrer";
+      flag.addEventListener("error", () => {
+        const fallback = document.createElement("abbr");
+        fallback.title = description;
+        fallback.className = flag.className;
+        fallback.textContent = country;
+        flag.replaceWith(fallback);
+      }, {once:true});
+      flag.src = "https://flagcdn.com/w40/" + country.toLowerCase() + ".png";
+      return flag;
+    }
+    return null;
+  }
+  function paintInstrument(cell, name, urls, watching=false) {
+    const key = JSON.stringify([name, urls, watching]);
     if (cell.dataset.instrumentLogo === key) return;
     cell.dataset.instrumentLogo = key;
     const label = document.createElement("span");
@@ -90,27 +114,6 @@
       eye.setAttribute("role","img");
       eye.setAttribute("aria-label",eye.title);
       label.append(eye);
-    }
-    if (country && /^[A-Z]{2}$/.test(country)) {
-      const flag = document.createElement("img");
-      const description = "Herkunftsland laut ISIN: " + countryNames.of(country);
-      flag.width = 13;
-      flag.height = 9;
-      flag.className = "market-focus-country";
-      flag.loading = "lazy";
-      flag.decoding = "async";
-      flag.alt = description;
-      flag.title = description;
-      flag.referrerPolicy = "no-referrer";
-      flag.addEventListener("error", () => {
-        const fallback = document.createElement("abbr");
-        fallback.title = description;
-        fallback.className = flag.className;
-        fallback.textContent = country;
-        flag.replaceWith(fallback);
-      }, {once:true});
-      flag.src = "https://flagcdn.com/w40/" + country.toLowerCase() + ".png";
-      title.append(flag);
     }
     cell.replaceChildren(label);
     if (!urls.length) return;
@@ -1067,12 +1070,20 @@
     const heading=focus.querySelector("h1");
     heading.title=isin && name!==fullName?fullName:"";
     if(isin){
-      paintInstrument(heading,name,logos,country);
+      paintInstrument(heading,name,logos);
     }else{
       delete heading.dataset.instrumentLogo;
       heading.textContent=multipleDays?"Depot im Tagesvergleich":portfolioOpen?"Depot heute":"Volumen im Vergleich";
     }
-    focus.querySelector("[data-focus-caption]").textContent=isin?"Kursverlauf · "+isin:multipleDays?"Tagesperformance · "+({"five":"5 Tage","week":"1 Woche","all":"Gesamt"})[period]:portfolioOpen?"Tagesperformance · 5 Minuten":"Handelsvolumen · Übersicht";
+    const caption=focus.querySelector("[data-focus-caption]");
+    const captionText=isin?"Kursverlauf · "+isin:multipleDays?"Tagesperformance · "+({"five":"5 Tage","week":"1 Woche","all":"Gesamt"})[period]:portfolioOpen?"Tagesperformance · 5 Minuten":"Handelsvolumen · Übersicht";
+    const captionKey=JSON.stringify([captionText,country]);
+    if(caption.dataset.captionKey!==captionKey){
+      caption.dataset.captionKey=captionKey;
+      caption.textContent=captionText;
+      const flag=instrumentCountryFlag(country);
+      if(flag)caption.append(flag);
+    }
     const focusMode=isin ? "instrument:"+isin : portfolioOpen && !multipleDays ? "portfolio-day" : "";
     if(!focusMode || body.dataset.focusMode!==focusMode) body.replaceChildren();
     body.dataset.focusMode=focusMode;
@@ -1589,7 +1600,6 @@
         const cell = row.cells[i];
         if (i === 0 && key !== "empty" && tbody.dataset.isinLogos !== undefined)
           paintInstrument(cell, value, logoUrls(values[8], values[1], logoClientId),
-            null,
             dbRegistry && registeredAssets.get(values[8])?.tracking==="watch");
         else if (i === 1 && tbody.dataset.isinTypeBadges !== undefined)
           paintInstrumentType(cell, value);
