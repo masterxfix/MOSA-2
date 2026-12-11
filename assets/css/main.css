@@ -754,7 +754,6 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 .trend-balance[data-direction="up"] { --trend-color:var(--gain); }
 .trend-balance[data-direction="down"] { --trend-color:var(--loss); }
 .trend-balance-label { display:flex; align-items:center; gap:.4rem; }
-.trend-balance-label::before { content:""; width:.5rem; height:.5rem; border-radius:50%; background:var(--accent); }
 .trend-balance-track { position:relative; height:.6rem; border-radius:3px; background:var(--line); }
 .trend-balance-track::after { content:""; position:absolute; left:50%; inset-block:-2px; width:1px; background:var(--text); }
 .trend-balance-track i { position:absolute; left:50%; inset-block:0; width:var(--trend-width,0%); background:var(--trend-color); border-radius:0 3px 3px 0; }
