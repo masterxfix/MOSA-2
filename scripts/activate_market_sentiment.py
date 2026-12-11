@@ -99,7 +99,11 @@ def main():
         pins = [pin.decode() for line in cron.splitlines() if not line.lstrip().startswith(b'#') for pin in re.findall(pattern, line)]
         if len(pins) != 1:
             raise ValueError('Expected exactly one M2 collector')
-        subprocess.run(['git', 'merge-base', '--is-ancestor', pins[0], sha], check=True)
+        # A history rewrite can change the active commit ID while preserving its entire tree.
+        tree = subprocess.check_output(['git', 'rev-parse', '--verify', pins[0] + '^{tree}'], text=True).strip()
+        ancestors = subprocess.check_output(['git', 'log', '--format=%T', sha], text=True).splitlines()
+        if tree not in ancestors:
+            raise ValueError('Active M2 release tree is outside the release history')
         verify = {'nasdaq': verify_nasdaq, 'market': verify_market, 'index': verify_index}
         release.activate(transport, sha, release.releases.PERIODIC + '/releases/' + sha, pins[0],
                          verify[sys.argv[1] if sys.argv[1:] else 'index'])
