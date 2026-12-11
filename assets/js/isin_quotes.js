@@ -690,7 +690,6 @@
     const button=contributionButtons.get(isin);
     if(!button)return;
     button.setAttribute("aria-pressed","true");
-    if(contributionDetail.textContent!==button.title)contributionDetail.textContent=button.title;
   }
   function markOpenContribution(){
     const button=contributionButtons.get(openDetail?.isin);
@@ -712,6 +711,7 @@
       button.remove();
       contributionButtons.delete(isin);
     }
+    contributionDetail.hidden=entries.length>0;
     if(!entries.length){
       contributionDetail.textContent=day?.total===0?"Keine Depotpositionen.":"Depotbeiträge derzeit nicht verfügbar.";
       return;
