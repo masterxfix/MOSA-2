@@ -520,7 +520,7 @@
     if (watchFilter === button.dataset.watchFilter) return;
     watchFilter = button.dataset.watchFilter;
     try { sessionStorage.setItem(filterKey, watchFilter); } catch { /* Keep the in-memory choice. */ }
-    paint();
+    paint({refreshContributions:true});
   }, listeners);
 
   function filterTableRows(rows) {
@@ -680,6 +680,8 @@
   const contributions=root.querySelector("[data-depot-contributions]");
   const plot=contributions?.querySelector(".contributions-plot");
   const contributionDetail=contributions?.querySelector(".contributions-detail");
+  const contributionHeading=contributions?.querySelector("h2");
+  const contributionUnit=contributions?.querySelector(".contributions-heading span");
   const pointFormat=new Intl.NumberFormat("de-DE",{minimumFractionDigits:3,maximumFractionDigits:3,signDisplay:"exceptZero"});
   const contributionButtons=new Map();
   let selectedContribution=null;
@@ -705,15 +707,24 @@
   function paintContributions(names){
     if(!plot)return;
     const day=storedStatus==="ok"?portfolioDay:null;
-    const entries=Object.entries(day?.positions??{});
+    const watched=watchFilter==="watch";
+    const entries=watched
+      ?[...registeredAssets.values()].filter(asset=>asset.tracking==="watch")
+        .map(({isin})=>[isin,{contribution:day?.watch_returns?.[isin]}])
+      :Object.entries(day?.positions??{});
+    const shown=new Set(entries.map(([isin])=>isin));
+    const title=watched?"Beobachtet heute":"Depotbeiträge heute",unit=watched?"in Prozent":"in Prozentpunkten";
+    if(contributionHeading.textContent!==title)contributionHeading.textContent=title;
+    if(contributionUnit.textContent!==unit)contributionUnit.textContent=unit;
+    plot.setAttribute("aria-label",watched?"Tagesänderung je beobachtetem Wertpapier":"Gewichteter Tagesbeitrag je Depotposition");
     for(const [isin,button] of contributionButtons){
-      if(day?.positions?.[isin])continue;
+      if(shown.has(isin))continue;
       button.remove();
       contributionButtons.delete(isin);
     }
     contributionDetail.hidden=entries.length>0;
     if(!entries.length){
-      contributionDetail.textContent=day?.total===0?"Keine Depotpositionen.":"Depotbeiträge derzeit nicht verfügbar.";
+      contributionDetail.textContent=watched?"Keine beobachteten Wertpapiere.":day?.total===0?"Keine Depotpositionen.":"Depotbeiträge derzeit nicht verfügbar.";
       return;
     }
     const magnitude=Math.max(...entries.map(([,p])=>Math.abs(p.contribution??0)));
@@ -735,7 +746,7 @@
       const name=names.get(isin)||isin;
       const fullName=registeredAssets.get(isin)?.name||name;
       const points=Number.isFinite(position.contribution)?position.contribution*100:null;
-      const amount=points===null?"—":pointFormat.format(points);
+      const amount=points===null?"—":watched?focusPercent.format(position.contribution):pointFormat.format(points);
       const numeric=button.querySelector("small");
       if(numeric.dataset.value!==amount){
         const old=numeric.dataset.value;
@@ -749,8 +760,10 @@
       button.style.setProperty("--contribution-share",String((points??0)/scale));
       const daily=Number.isFinite(position.daily_return)?"Kurs "+focusPercent.format(position.daily_return):"Tageskursänderung fehlt";
       const impact=points===null?"Depotbeitrag offen":amount+" Pp.";
-      button.title=fullName+" · "+impact+" · "+daily;
-      button.setAttribute("aria-label",name+" · "+(points===null?impact:amount+" Prozentpunkte")+" · "+daily);
+      const label=watched?(points===null?"Tageskursänderung fehlt":amount)
+        :(points===null?impact:amount+" Prozentpunkte")+" · "+daily;
+      button.title=fullName+" · "+(watched?label:impact+" · "+daily);
+      button.setAttribute("aria-label",name+" · "+label);
       button.setAttribute("aria-pressed",String(isin===selectedContribution));
     }
     const strongest=entries.reduce((a,b)=>Math.abs(b[1].contribution??0)>Math.abs(a[1].contribution??0)?b:a);

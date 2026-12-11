@@ -40,6 +40,9 @@ if(array_keys($changes)!==['test-1','test-2']
     || abs($changes['test-2']['daily_return']+0.20)>1e-10){
     throw new RuntimeException('Each contribution must use the total prior depot value');
 }
+if((array)$result['watch_returns']!==['test-3'=>1.0] && (array)$result['watch_returns']!==['test-3'=>1]){
+    throw new RuntimeException('Watch returns must use the previous price without portfolio weights');
+}
 if($result['covered']!==2 || $result['total']!==2 || abs($result['return']-0.07)>1e-10
     || count($result['points'])!==1 || abs($result['points'][0][1]-7.0)>1e-10
     || $result['days']->{'2026-12-09'}!==0.0){

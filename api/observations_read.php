@@ -111,7 +111,7 @@ function portfolioDay(PDO $db,array $registered,array $published,array $items,st
     $prior=$db->prepare("SELECT /*+ MAX_EXECUTION_TIME(1000) */ price,market_at FROM m2_market_observations
         WHERE asset_id=? AND source_id=? AND route_id=? AND market_at<?
           AND observation_format_version=2 AND quote_unit_key=? AND quote_unit_version=?
-          AND currency='EUR' AND price>0
+          AND currency=? AND price>0
         ORDER BY market_at DESC,id DESC LIMIT 1");
     $intraday=$withChart?$db->prepare("SELECT /*+ MAX_EXECUTION_TIME(1000) */ market_at,price
         FROM m2_market_observations WHERE asset_id=? AND source_id=? AND route_id=?
@@ -148,7 +148,7 @@ function portfolioDay(PDO $db,array $registered,array $published,array $items,st
         $closes=[];
         $close=null;
         do{
-            $prior->execute([...$binding,$before,$q['unit'],$q['unit_version']]);
+            $prior->execute([...$binding,$before,$q['unit'],$q['unit_version'],'EUR']);
             $row=$prior->fetch(PDO::FETCH_ASSOC);
             if(!$row)break;
             $close??=(float)$row['price'];
@@ -179,6 +179,21 @@ function portfolioDay(PDO $db,array $registered,array $published,array $items,st
         $changes[$isin]['contribution']=$result['return']===null?null:$position['contribution']/$base;
     }
     $result['positions']=(object)$changes;
+    $watchReturns=[];
+    foreach($registered as $asset){
+        if($asset['tracking']!=='watch')continue;
+        $isin=$asset['isin'];
+        $watchReturns[$isin]=null;
+        $route=$routes[$isin]??null;
+        $q=$quotes[$isin]??null;
+        if(!$route || !isset($q['unit'],$q['unit_version'],$q['currency'],$q['market_at'])
+            || ($q['price']??0)<=0 || substr($q['market_at'],0,-1)<$cutoff)continue;
+        $prior->execute([$route['asset_id'],$route['source_id'],$route['route_id'],$cutoff,
+            $q['unit'],$q['unit_version'],$q['currency']]);
+        $row=$prior->fetch(PDO::FETCH_ASSOC);
+        if($row)$watchReturns[$isin]=((float)$q['price']-(float)$row['price'])/(float)$row['price'];
+    }
+    $result['watch_returns']=(object)$watchReturns;
     if($withDays)$result['days']=(object)portfolioDailyReturns($history,$total);
     if($withChart){
         $nyOpen=timestamp($now)->setTimezone(new \DateTimeZone('America/New_York'))->setTime(9,30);
