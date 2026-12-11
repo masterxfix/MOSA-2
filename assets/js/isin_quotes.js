@@ -777,7 +777,7 @@
     trendBalance.setAttribute("aria-label",hint);
     trendBalance.dataset.direction=["down","neutral","up"][Math.sign(balance)+1];
     trendBalance.style.setProperty("--trend-width",Math.min(1,Math.abs(balance)/0.05)*50+"%");
-    trendBalance.querySelector("strong").textContent=value;
+    paintNumericText(trendBalance.querySelector("strong"),value,"%");
     trendBalance.querySelector("small").textContent=label;
   }
   const factTiles=new Map();
@@ -1142,14 +1142,7 @@
       const area=line.cloneNode();
       area.setAttribute("d",line.getAttribute("d")+" L"+coords.at(-1).split(" ")[0]+" 100 H"+coords[0].split(" ")[0]+" Z");
       area.setAttribute("class","focus-area");
-      const plot=document.createElementNS(svg.namespaceURI,"g");
-      plot.append(area,line);
-      svg.append(plot);
-      const dailyPortfolio=portfolioOpen && period==="day";
-      const previousSvg=chart.firstElementChild;
-      const samePlot=dailyPortfolio && chart.dataset.dailyPortfolio==="true" &&
-        previousSvg?.isEqualNode(svg);
-      chart.dataset.dailyPortfolio=String(dailyPortfolio);
+      svg.append(area,line);
       const axis=node("div","focus-axis");
       const intervals=Math.min(4,Math.max(1,Math.floor((end-start)/60)));
       const sameMinute=Math.floor(start/60)===Math.floor(end/60);
@@ -1169,19 +1162,12 @@
         axis.append(tick);
       }
       if(previousChart){
-        if(!samePlot)previousSvg.replaceWith(svg);
+        chart.firstElementChild.replaceWith(svg);
         chart.lastElementChild.replaceWith(axis);
       }else{
         body.querySelector(".focus-note")?.remove();
         chart.append(svg,priceAxis,axis);
         body.append(chart);
-      }
-      if(dailyPortfolio && !samePlot && typeof plot.animate==="function" &&
-          !document.hidden && !window.matchMedia("(prefers-reduced-motion: reduce)").matches){
-        plot.animate([
-          {clipPath:"inset(0 100% 0 0) view-box"},
-          {clipPath:"inset(0) view-box"}
-        ],{duration:700,easing:"ease-out"});
       }
     }else{
       body.querySelector(".focus-chart")?.remove();
