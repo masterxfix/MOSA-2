@@ -901,7 +901,9 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 }
 .contributions-plot[data-switch-phase="move"] button {
   --fold:calc(1 - var(--contribution-reveal));
-  --arrow-end:calc(50% + var(--arrow-range) * var(--contribution-share,0) * var(--contribution-reveal));
+  --shaft:clamp(0,calc((var(--contribution-reveal) - .25) / .75),1);
+  --crossing:clamp(0,calc(1 - 4 * var(--contribution-reveal)),1);
+  --arrow-end:calc(50% + var(--arrow-range) * var(--contribution-share,0) * var(--shaft));
   --name-travel:calc(100% + var(--label-gap));
   --value-travel:calc(-100% - var(--label-gap));
   --tip-travel:-6px;
@@ -915,18 +917,18 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 .contributions-plot[data-switch-phase="move"] .contribution-track { clip-path:inset(0 0 0 50%); }
 .contributions-plot[data-switch-phase="move"] [data-direction="down"] .contribution-track { clip-path:inset(0 50% 0 0); }
 .contributions-plot[data-switch-phase="move"] .contribution-stem {
-  transform:scaleX(calc(var(--contribution-share,0) * var(--contribution-reveal)));
+  transform:scaleX(calc(var(--contribution-share,0) * var(--shaft)));
   transition:none;
 }
 .contributions-plot[data-switch-phase="move"] .contribution-tip {
-  translate:calc(var(--tip-travel) * var(--fold)) 0;
+  translate:calc(var(--tip-travel) * var(--crossing)) 0;
   transition:none;
 }
 .contributions-plot[data-switch-phase="move"] .contribution-name > b {
   translate:calc(var(--name-travel) * var(--fold)) 0;
 }
 .contributions-plot[data-switch-phase="move"] .contribution-track > small {
-  translate:calc(var(--value-travel) * var(--fold)) 0;
+  translate:calc(var(--value-travel) * var(--crossing)) 0;
   transition:none;
 }
 [data-sentiment-status] { color:var(--muted); font-size:.75rem; line-height:1; width:1em; text-align:center; cursor:help; }
