@@ -777,7 +777,7 @@
     trendBalance.setAttribute("aria-label",hint);
     trendBalance.dataset.direction=["down","neutral","up"][Math.sign(balance)+1];
     trendBalance.style.setProperty("--trend-width",Math.min(1,Math.abs(balance)/0.05)*50+"%");
-    paintNumericText(trendBalance.querySelector("strong"),value,"%");
+    trendBalance.querySelector("strong").textContent=value;
     trendBalance.querySelector("small").textContent=label;
   }
   const factTiles=new Map();
@@ -1005,8 +1005,9 @@
       heading.textContent=multipleDays?"Depot im Tagesvergleich":portfolioOpen?"Depot heute":"Volumen im Vergleich";
     }
     focus.querySelector("[data-focus-caption]").textContent=isin?"Kursverlauf · "+isin:multipleDays?"Tagesperformance · "+({"five":"5 Tage","week":"1 Woche","all":"Gesamt"})[period]:portfolioOpen?"Tagesperformance · 5 Minuten":"Handelsvolumen · Übersicht";
-    if(!isin || body.dataset.focusIsin !== isin) body.replaceChildren();
-    body.dataset.focusIsin=isin || "";
+    const focusMode=isin ? "instrument:"+isin : portfolioOpen && !multipleDays ? "portfolio-day" : "";
+    if(!focusMode || body.dataset.focusMode!==focusMode) body.replaceChildren();
+    body.dataset.focusMode=focusMode;
     let controls=focus.querySelector("[data-chart-periods]");
     if((isin || portfolioOpen) && !controls){
       controls=node("div","watch-filter");
