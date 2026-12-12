@@ -158,6 +158,14 @@ foreach ([23,50,100] as $n) {
         batchRatings($db,$folder,$now->setTimezone(new \DateTimeZone('Europe/Berlin')),$active,true);
         [$cached,$cachedQueries,$cachedMs]=measure($read);
         ensure($cachedQueries===1 && $cached==$next,'collector readback');
+        // A book-heavy session exceeds the original 512-file cap. Still rate the executions.
+        $db->exec("UPDATE m2_market_session_volumes SET observed_at='2026-12-11 11:15:01' WHERE asset_id=1 AND session_date='2026-12-11' AND venue='XETR'");
+        for ($j=0;$j<512;$j++) {
+            $db->exec("INSERT INTO m2_provider_fetches VALUES(1,1,'mifir_DETR-pretrade-".$j."',200,'2026-12-11 11:12:00',1)");
+        }
+        $busy=$read();
+        $busyRating=$busy['items']['DE0000000001']['rating'];
+        ensure(!$busy['errors'] && $busyRating['pressure']===null && $busyRating['level']==='normal','limit preserves volume');
         $db->exec("UPDATE m2_market_session_volumes SET pieces=1 WHERE asset_id=1 AND session_date='2026-12-11' AND venue='XETR'");
         $bad=$read();
         ensure($bad['errors']===1 && $bad['status']==='partial' && !$bad['stamp'] && $bad['items']['DE0000000002']==$next['items']['DE0000000002'],'isolation');

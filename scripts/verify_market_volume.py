@@ -29,24 +29,71 @@ $db->rollBack();
 echo json_encode($out);
 """
 
-TICK = release.DB + r"""
-$log=$base.'/private/mosa2-collector/periodic/state/mosa-cron.log';
-if (!is_file($log) || realpath($log)!==$log) exit(4);
-$f=fopen($log,'rb');
-if (filesize($log)>2097152) fseek($f,-2097152,SEEK_END);
+# Rebuild only derived private files for completed, real sessions. The DB account is read-only.
+PREPARE = release.DB + r"""
+require $mosa_input['module'];
+$folder=$base.'/private/mosa2-collector/periodic/state/market-evidence';
+$dir=$folder.'/volume-profiles';
+if (!is_dir($dir) && !mkdir($dir,0750)) exit(8);
+if (realpath($dir)!==$dir || !is_writable($dir)) exit(9);
+$tz=new DateTimeZone('Europe/Berlin');
+$today=new DateTimeImmutable('today',$tz);
+$q=$db->prepare("SELECT i.normalized_value isin,v.*,SUBSTRING(s.source_key,10) AS provider
+    FROM m2_asset_identifiers i JOIN m2_market_session_volumes v ON v.asset_id=i.asset_id
+    JOIN m2_sources s ON s.id=v.source_id
+    WHERE i.identifier_type='isin' AND i.is_primary=1 AND i.scope_key='' AND i.valid_to IS NULL
+    AND v.session_date>=? AND v.session_date<? ORDER BY v.session_date DESC,i.normalized_value,v.venue");
+$q->execute([$today->modify('-30 days')->format('Y-m-d'),$today->format('Y-m-d')]);
+$days=[];
+foreach ($q as $r) {
+    if (!isset(\Mosa2\DayVolume\EXECUTION_FORMATS[$r['provider']]) && $r['provider']!=='boerse_frankfurt_api') continue;
+    $days[$r['session_date']][$r['isin']][$r['session_date']][$r['venue']]=$r;
+}
+$db->rollBack();
+$db->exec('SET SESSION TRANSACTION READ ONLY');
 $out=[];
-while (($line=fgets($f,524288))!==false) {
-    $event=json_decode($line,true);
-    if (($event['release']??null)!==$mosa_input['sha'] || empty($event['items'])) continue;
-    $out=['utc'=>$event['checked_at'],'registered'=>$event['registered'],'due'=>$event['due'],
-        'http'=>count($event['provider_requests']),'stored'=>0,'ratings'=>0,'errors'=>0];
-    foreach ($event['items'] as $item) {
-        if (($item['volume_status']??null)==='stored') $out['stored']++;
-        if (isset($item['volume_rating'])) $out['ratings']++;
-        if (($item['volume_rating']??null)==='error') $out['errors']++;
+foreach ($days as $date=>$session) {
+    $time=new DateTimeImmutable($date.' 23:59:00',$tz);
+    $counts=['profiles'=>0,'limit'=>0,'errors'=>0];
+    foreach (array_chunk($session,6,true) as $group) {
+        $profiles=\Mosa2\DayVolume\loadProfiles($db,$folder,$time,$group,true);
+        foreach ($group as $isin=>$data) foreach ($data[$date] as $venue=>$row) {
+            $p=$profiles[$isin][$date][$venue]??null;
+            $counts[$p===null?'errors':($p[0]===null?'limit':'profiles')]++;
+        }
+    }
+    $out[$date]=$counts;
+}
+echo json_encode($out);
+"""
+
+
+def prepare(transport, sha):
+    binary, _ = release.remote.capability(transport)
+    module = release.releases.PERIODIC + '/releases/' + sha + '/api/market_volume_batch.php'
+    print('M2 historical profile preparation', release.php(transport, binary, PREPARE, module=module), flush=True)
+    replay = release.php(transport, binary, HISTORY, module=module)
+    print('M2 prepared session replay', replay, flush=True)
+    if replay.get('errors') or replay.get('ms', 0) > 1600:
+        raise RuntimeError('Historical volume preparation needs inspection')
+
+
+TICK = release.DB + r"""
+$state=$base.'/private/mosa2-collector/periodic/state/';
+$out=[];
+$health=json_decode(file_get_contents($state.'market-file-health.json'),true);
+$ticks=json_decode(file_get_contents($state.'quote-audit.json'),true);
+if (($health['release']??null)===$mosa_input['sha']) {
+    foreach (array_reverse($ticks) as $tick) {
+        if ($tick['release']!==$health['release'] || $tick['start']!==$health['started']) continue;
+        $out=array_intersect_key($health,array_flip(['utc','registered','due','stored','ratings','errors']));
+        $out['http']=0;
+        foreach ($tick['items'] as $item) foreach ($item['http']??[] as $codes) {
+            $out['http']+=count(array_filter($codes,static fn($code)=>(int)$code===200));
+        }
+        break;
     }
 }
-fclose($f);
 $db->rollBack();
 echo json_encode($out);
 """

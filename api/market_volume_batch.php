@@ -36,13 +36,13 @@ function ratingRevision(DateTimeImmutable $local,string $isin,array $venues):str
         array_map(static fn($r)=>[(string)$r['asset_id'],$r['provider'],profileVersion($r)],$venues)],JSON_THROW_ON_ERROR));
 }
 
-function publishRating(string $file,string $revision,?array $rating):void {
+function publishVolume(string $file,array $payload):void {
     $dir=dirname($file);
     if (!is_dir($dir) || !is_writable($dir)) throw new \RuntimeException('volume_profile_dir');
     $temp=tempnam($dir,'rating-');
     if ($temp===false) throw new \RuntimeException('volume_temp');
     try {
-        $json=json_encode(['revision'=>$revision,'rating'=>$rating],JSON_THROW_ON_ERROR);
+        $json=json_encode($payload,JSON_THROW_ON_ERROR);
         if (file_put_contents($temp,$json)!==strlen($json) || !rename($temp,$file)) {
             throw new \RuntimeException('volume_cache');
         }
@@ -115,7 +115,7 @@ function batchRatings(PDO $db,string $folder,DateTimeImmutable $local,array $act
     } catch (\Throwable) {
         return $items+array_fill_keys(array_keys($pending),['error'=>true]);
     }
-    $profiles=loadProfiles($db,$folder,$local,$pending);
+    $profiles=loadProfiles($db,$folder,$local,$pending,$publish);
     foreach ($pending as $isin=>$sessions) {
         try {
             $resolve=static function($r)use($profiles,$isin){
@@ -125,14 +125,14 @@ function batchRatings(PDO $db,string $folder,DateTimeImmutable $local,array $act
             };
             $rating=evaluateSessions($local,$sessions,$resolve);
             $items[$isin]=['rating'=>$rating];
-            if ($publish) publishRating($files[$isin],$keys[$isin],$rating);
+            if ($publish) publishVolume($files[$isin],['revision'=>$keys[$isin],'rating'=>$rating]);
         } catch (\Throwable) { $items[$isin]=['error'=>true]; }
     }
     return $items;
 }
 
 /** Collector profiles survive an empty PHP/HTTP cache. Only missing evidence needs a grouped archive read. */
-function loadProfiles(PDO $db,string $folder,DateTimeImmutable $local,array $pending):array {
+function loadProfiles(PDO $db,string $folder,DateTimeImmutable $local,array $pending,bool $publish=false):array {
     $out=$missing=[];
     $today=$local->format('Y-m-d');
     foreach ($pending as $isin=>$sessions) {
@@ -149,8 +149,14 @@ function loadProfiles(PDO $db,string $folder,DateTimeImmutable $local,array $pen
                     $pressure=$today===$date && needsPressure($row,$before);
                     $file=profileFile($folder,(string)$row['asset_id'],$venue,$date);
                     $profile=is_file($file)?json_decode((string)@file_get_contents($file),true):null;
-                    if (($profile['version']??null)!==profileVersion($row) || !is_array($profile['bins']??null)
-                        || ($pressure && (($profile['before']??null)!==$before || !is_array($profile['flow']??null)))) {
+                    $same=($profile['version']??null)===profileVersion($row);
+                    if ($same && ($profile['limit']??false)) {
+                        $out[$isin][$date][$venue]=[null,null];
+                        $comparable=false;
+                        continue;
+                    }
+                    if (!$same || !is_array($profile['bins']??null)
+                        || ($pressure && (($profile['before']??null)!==$before || !array_key_exists('flow',$profile)))) {
                         if ((int)$row['pieces']===0) { $out[$isin][$date][$venue]=[[],null]; continue; }
                         $missing[]=[$isin,$row,$pressure?$before:null];
                         $comparable=false;
@@ -164,18 +170,43 @@ function loadProfiles(PDO $db,string $folder,DateTimeImmutable $local,array $pen
             }
         } catch (\Throwable) { unset($out[$isin]); }
     }
+    return rebuildProfiles($db,$folder,$missing,$out,$publish);
+}
+
+/** Keep the original distinction between insufficient pressure coverage and missing volume. */
+function rebuildProfiles(PDO $db,string $folder,array $missing,array $out,bool $publish):array {
+    $volumeOnly=[];
     foreach (array_chunk($missing,100) as $chunk) {
         try { $files=archiveBatch($db,$chunk); }
         catch (\Throwable) { continue; }
-        foreach ($chunk as $k=>[$isin,$r,$before]) {
+        foreach ($chunk as $k=>$request) {
+            [$isin,$row,$before]=$request;
             try {
+                $reports=$files[$k]??[];
+                $limit=count($reports)>512;
+                if ($limit && $before!==null) {
+                    // A book-heavy session can still have a complete set of executions.
+                    $volumeOnly[]=[$isin,$row,null,$before];
+                    continue;
+                }
                 $part=$before!==null?EMPTY_FLOW:null;
-                $bins=intervals($db,$folder,(string)$r['asset_id'],$isin,$r,true,$part,$before,$files[$k]??[]);
-                if ($bins!==null) $out[$isin][$r['session_date']][$r['venue']]=[$bins,$part];
+                $asset=(string)$row['asset_id'];
+                $date=$row['session_date'];
+                $venue=$row['venue'];
+                $bins=$limit?null:intervals($db,$folder,$asset,$isin,$row,true,$part,$before,$reports);
+                if (!$limit && $bins===null) continue;
+                if ($publish) {
+                    publishVolume(profileFile($folder,$asset,$venue,$date),[
+                        'version'=>profileVersion($row),'bins'=>$bins,'limit'=>$limit,
+                        'before'=>$request[3]??$before,'flow'=>$part,
+                    ]);
+                }
+                $out[$isin][$date][$venue]=[$bins,$part];
             } catch (\Throwable) { /* Only this profile is unavailable. */ }
         }
+        unset($files);
     }
-    return $out;
+    return $volumeOnly?rebuildProfiles($db,$folder,$volumeOnly,$out,$publish):$out;
 }
 
 /** Preserve the 512-file limit per profile, including when a whole quarter is cold. */

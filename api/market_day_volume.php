@@ -478,31 +478,5 @@ function persistSession(PDO $db,string $folder,DateTimeImmutable $now,string $as
         $active[$row['venue']]=$row;
     }
     if (!$active) return [];
-    require_once __DIR__.'/market_volume_batch.php';
-    $local=$now->setTimezone(new DateTimeZone('Europe/Berlin'));
-    $before=volumeCutoff($local,$active)[1]??null;
-    foreach ($active as $row) {
-        $file=profileFile($folder,$assetId,$row['venue'],$day);
-        $version=profileVersion($row);
-        $previous=is_file($file)?json_decode((string)@file_get_contents($file),true):null;
-        $pressure=needsPressure($row,$before);
-        if (($previous['version']??null)===$version && (!$pressure || ($previous['before']??null)===$before)) continue;
-        $flow=$pressure?EMPTY_FLOW:null;
-        $bins=intervals($db,$folder,$assetId,$isin,$row,true,$flow,$before);
-        if ($bins===null && $pressure) {
-            // Missing book evidence must never suppress a valid volume profile.
-            $bins=intervals($db,$folder,$assetId,$isin,$row,true);
-            $flow=null;
-        }
-        if ($bins===null) continue;
-        $temp=tempnam($directory,'profile-');
-        if ($temp===false) continue;
-        try {
-            $json=json_encode(['version'=>$version,'bins'=>$bins,'before'=>$before,'flow'=>$flow],JSON_THROW_ON_ERROR);
-            if (file_put_contents($temp,$json)===strlen($json)) rename($temp,$file);
-        } finally {
-            if (is_file($temp)) unlink($temp);
-        }
-    }
     return $active;
 }

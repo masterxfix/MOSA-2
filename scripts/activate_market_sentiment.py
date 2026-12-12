@@ -105,6 +105,8 @@ def main():
         if tree not in ancestors:
             raise ValueError('Active M2 release tree is outside the release history')
         import verify_market_volume
+        if sys.argv[1:] == ['volume']:
+            verify_market_volume.prepare(transport, sha)
         verify = {'volume': verify_market_volume.verify, 'nasdaq': verify_nasdaq, 'market': verify_market, 'index': verify_index}
         release.activate(transport, sha, release.releases.PERIODIC + '/releases/' + sha, pins[0],
                          verify[sys.argv[1] if sys.argv[1:] else 'index'])

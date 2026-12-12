@@ -702,7 +702,11 @@ function main(): void {
             $stage=tempnam($periodic.'/state','.file-health-');
             if(is_string($stage)){
                 try{
-                    $summary=json_encode(['utc'=>gmdate('c'),'feeds'=>$feedStatus],JSON_THROW_ON_ERROR);
+                    $summary=json_encode(['utc'=>gmdate('c'),'feeds'=>$feedStatus,'release'=>basename($project),
+                        'started'=>$tick['start'],'registered'=>count($registered),'due'=>count($items),
+                        'stored'=>count(array_filter($items,static fn($r)=>($r['volume_status']??null)==='stored')),
+                        'ratings'=>count($ratingRows),
+                        'errors'=>count(array_filter($items,static fn($r)=>($r['volume_rating']??null)==='error'))],JSON_THROW_ON_ERROR);
                     if(file_put_contents($stage,$summary,LOCK_EX)===strlen($summary))rename($stage,$health);
                 }finally{if(is_file($stage))unlink($stage);}
             }
