@@ -138,6 +138,33 @@ $db->rollBack();
 echo json_encode($stats);
 """
 
+# Optional parity measurement against the previously pinned reader. Only digests are returned.
+COMPARE = release.DB + r"""
+require $mosa_input['module'];
+$folder=$base.'/private/mosa2-collector/periodic/state/market-evidence';
+$rows=$db->query("SELECT i.normalized_value isin FROM m2_asset_identifiers i JOIN m2_assets a ON a.entity_id=i.asset_id
+    WHERE a.status='active' AND i.identifier_type='isin' AND i.is_primary=1 AND i.scope_key='' AND i.valid_to IS NULL
+    ORDER BY i.normalized_value LIMIT 100")->fetchAll();
+$now=new DateTimeImmutable($mosa_input['day'].' 23:59:00',new DateTimeZone('Europe/Berlin'));
+$ratings=[];
+$t=hrtime(true);
+if (function_exists('Mosa2\\DayVolume\\registeredRatings')) {
+    $result=\Mosa2\DayVolume\registeredRatings($db,$folder,$now,$rows);
+    if ($result['errors']) exit(5);
+    foreach ($rows as $r) $ratings[]=$result['items'][$r['isin']]['rating']??null;
+} else {
+    foreach ($rows as $r) $ratings[]=\Mosa2\DayVolume\rating($db,$folder,$now,$r['isin']);
+}
+$elapsed=round((hrtime(true)-$t)/1e6,1);
+$digests=[];
+foreach ($ratings as $rating) {
+    if ($rating!==null) sort($rating['venues']);
+    $digests[]=hash('sha256',json_encode($rating,JSON_THROW_ON_ERROR));
+}
+$db->rollBack();
+echo json_encode(['ms'=>$elapsed,'rated'=>count(array_filter($ratings)),'digests'=>$digests]);
+"""
+
 if __name__ == '__main__':
     if os.environ['M2_EXPECTED_COMMIT'] != os.environ['GITHUB_SHA']:
         raise RuntimeError('Expected exact revision')
@@ -145,4 +172,13 @@ if __name__ == '__main__':
         binary, _ = release.remote.capability(transport)
         module = release.web.TEST_ROOT + '/api/market_volume_batch.php'
         print('M2 profiles', release.php(transport, binary, INVENTORY, module=module))
-        print('M2 read-only session replay', release.php(transport, binary, HISTORY, module=module))
+        results = release.php(transport, binary, HISTORY, module=module)
+        print('M2 read-only session replay', results, flush=True)
+        if 'session' in results:
+            previous = release.releases.PERIODIC + '/releases/9465374a3f67a3cd4562687557ea27708f429582/api/market_day_volume.php'
+            old = release.php(transport, binary, COMPARE, module=previous, day=results['session'])
+            new = release.php(transport, binary, COMPARE, module=module, day=results['session'])
+            print('M2 same-session parity', len(old['digests']), 'ratings', old['rated'], new['rated'],
+                  'ms', old['ms'], new['ms'], 'equal', old['digests'] == new['digests'])
+            if old['digests'] != new['digests']:
+                raise RuntimeError('Different volume results')
