@@ -1044,8 +1044,7 @@
   function paintFocus(){
     if(!focus)return;
     const isin=openDetail?.isin;
-    const vixPanel=root.querySelector('[data-sentiment="vix"]');
-    if(vixPanel) vixPanel.hidden=Boolean(isin);
+    for (const panel of root.querySelectorAll("[data-hide-with-instrument]")) panel.hidden=Boolean(isin);
     const country=registeredAssets.get(isin)?.isin_country;
     const quote=storedQuotes.get(isin);
     const rating=ratings.get(isin)?.rating;

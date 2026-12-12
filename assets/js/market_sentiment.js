@@ -1,8 +1,6 @@
 (function () {
   "use strict";
   const numbers = new Intl.NumberFormat("de-DE", {maximumFractionDigits: 1});
-  const vixNumbers = new Intl.NumberFormat("de-DE", {minimumFractionDigits:2, maximumFractionDigits:2});
-  const changes = new Intl.NumberFormat("de-DE", {style:"percent", signDisplay:"exceptZero", maximumFractionDigits:2});
   const berlin = {timeZone: "Europe/Berlin"};
   const dayKey = new Intl.DateTimeFormat("sv-SE", berlin);
   const dateLabel = new Intl.DateTimeFormat("de-DE", {...berlin, day:"2-digit", month:"2-digit", year:"2-digit"});
@@ -15,24 +13,73 @@
     unavailable: ["–", "Kein Index verfügbar"]
   };
 
-  function mountIndex(root, panel) {
-    const vix = panel.dataset.sentiment === "vix";
-    const value = panel.querySelector("[data-sentiment-value]");
-    const status = panel.querySelector("[data-sentiment-status]");
-    const meter = panel.querySelector("[data-sentiment-meter]");
-    const bands = meter?.querySelectorAll("[data-sentiment-band]") ?? [];
-    const marker = meter?.querySelector("i");
-    const controller = new AbortController();
-    const listeners = {signal: controller.signal};
-    const toggle = panel.querySelector("[data-sentiment-toggle]");
-    const chart = root.querySelector("#" + toggle.getAttribute("aria-controls"));
-    const focus = root.querySelector("[data-market-focus]");
-    const body = chart.querySelector("[data-sentiment-chart-body]");
-    const periods = [...chart.querySelectorAll("[data-sentiment-period]")];
-    let period = periods[0].dataset.sentimentPeriod, history = null, historyFailed = false;
-    let pending = false;
-    let last = null;
-    let displayedScore = "";
+  const {configs,combined,model,scale,markers,position,date,decimal,localStamp}=window.MosaIndicators;
+  const periodsText={day:"1 Tag",five:"5 Tage",week:"1 Woche",all:"Ges."};
+  const text=(tag,content)=>{
+    const node=document.createElement(tag);
+    node.textContent=content;
+    return node;
+  };
+  const percent=change=>decimal(change*100,2,true)+" %";
+
+  function mountIndex(root, config, shared) {
+    const fragment=root.querySelector("[data-indicator-template]").content.cloneNode(true);
+    const panel=fragment.querySelector("[data-sentiment]");
+    const chart=fragment.querySelector("[data-indicator-chart]");
+    const focus=root.querySelector("[data-market-focus]");
+    const title=panel.querySelector("[data-sentiment-toggle]");
+    const status=panel.querySelector("[data-sentiment-status]");
+    const value=panel.querySelector("[data-sentiment-value]");
+    const meter=panel.querySelector("[data-sentiment-meter]");
+    const marker=meter.querySelector("i");
+    const prior=meter.querySelector("b");
+    const foot=panel.querySelector(".indicator-foot");
+    const trigger=panel.querySelector(".indicator-info");
+    const detail=panel.querySelector(".indicator-detail");
+    const link=panel.querySelector("a");
+    const controller=new AbortController();
+    const listeners={signal:controller.signal};
+    panel.dataset.sentiment=config.id;
+    panel.toggleAttribute("data-hide-with-instrument",Boolean(config.hideWithInstrument));
+    panel.setAttribute("aria-label",config.name);
+    chart.id=config.chartId;
+    chart.querySelector(".eyebrow").textContent=config.caption;
+    chart.querySelector("h1").textContent=title.textContent=config.name;
+    title.setAttribute("aria-controls",chart.id);
+    title.title="Kursverlauf ein- oder ausblenden";
+    link.href=config.url;
+    link.setAttribute("aria-label","Datenquelle für "+config.name+" öffnen");
+    detail.id=config.chartId+"-details";
+    detail.setAttribute("aria-label",config.name+" · Kennzahlen und Einordnung");
+    trigger.setAttribute("aria-controls",detail.id);
+    const body=chart.querySelector("[data-sentiment-chart-body]");
+    const periods=config.periods.map((key,i)=>{
+      const button=text("button",periodsText[key]);
+      button.type="button";
+      button.dataset.sentimentPeriod=key;
+      button.setAttribute("aria-pressed",String(i===0));
+      chart.querySelector(".sentiment-periods").append(button);
+      return button;
+    });
+    const ranges=scale(config);
+    meter.style.gridTemplateColumns=ranges.map(b=>(b.to-b.from)+"fr").join(" ");
+    const bands=ranges.map(b=>{
+      const band=text("span","");
+      band.dataset.sentimentBand=b.label;
+      band.style.setProperty("--band-color",b.color);
+      meter.insertBefore(band,marker);
+      return band;
+    });
+    for(const [n,label] of config.ticks) {
+      const tick=text("span",label);
+      tick.style.left=position(config,n)+"%";
+      panel.querySelector(".sentiment-scale").append(tick);
+    }
+    focus.before(chart);
+    root.querySelector("[data-indicator-list]").append(panel);
+    let period=config.periods[0],history=null,historyFailed=false,pending=false,last=null;
+    let displayedScore="",hideTimer=null,pinned=false;
+    const fmt=n=>decimal(n,config.digits)+(config.unit?" "+config.unit:"");
 
     function paintChart() {
       body.replaceChildren();
@@ -67,10 +114,10 @@
         return element;
       };
       const scores = points.map(([, score]) => score);
-      const low = vix ? Math.max(0, Math.floor(Math.min(...scores)) - 1) : 0;
-      const high = vix ? Math.ceil(Math.max(...scores)) + 1 : 100;
+      const low = config.autoRange ? Math.max(config.min, Math.floor(Math.min(...scores)) - 1) : config.min;
+      const high = config.autoRange ? Math.ceil(Math.max(...scores)) + 1 : config.max;
       const svg = svgElement("svg", {viewBox:"0 0 640 100", preserveAspectRatio:"none", role:"img",
-        "aria-label":vix ? "Cboe VIX Schlussstände in Punkten" : "Gespeicherte Fear-&-Greed-Indexwerte auf einer Skala von 0 bis 100"});
+        "aria-label":config.name+" · "+config.caption});
       const y = score => 10 + (high - score) * 80 / (high - low);
       const levels = document.createElement("div");
       levels.className = "focus-price-axis";
@@ -99,7 +146,7 @@
         const at = (start + (end - start) * i / 4) * 1000;
         tick.textContent = period === "week"
           ? i === 0 ? "Montag" : i === 4 ? "Freitag" : dateLabel.format(new Date(dates[i] + "T12:00:00Z"))
-          : (!vix && dates.length === 1 ? clockLabel : dateLabel).format(at);
+          : (config.intraday && dates.length === 1 ? clockLabel : dateLabel).format(at);
         tick.style.left = (period === "week" ? 10 + i * 20 : tickCount === 1 ? 50 : i * 25) + "%";
         if (period === "week" || tickCount === 1) tick.style.transform = "translateX(-50%)";
         axis.append(tick);
@@ -109,24 +156,24 @@
     }
 
     function setChart(open) {
-      chart.hidden = !open;
-      focus.hidden = [...root.querySelectorAll("#sentiment-chart, #vix-chart")].some(view => !view.hidden);
-      toggle.setAttribute("aria-expanded", String(open));
-      if (open) {
+      chart.hidden=!open;
+      focus.hidden=[...root.querySelectorAll("[data-indicator-chart]")].some(view=>!view.hidden);
+      title.setAttribute("aria-expanded",String(open));
+      if(open){
         paintChart();
-        void refresh();
+        if(!history || historyFailed) void refresh();
       }
     }
-    toggle.addEventListener("click", () => setChart(chart.hidden), listeners);
-    root.addEventListener("click", event => {
-      const clicked = event.target.closest("[data-trend-balance], tr[data-detail-isin], [data-depot-contributions], [data-sentiment-toggle]");
-      if (!chart.hidden && clicked && clicked !== toggle) setChart(false);
-    }, listeners);
-    for (const button of periods) button.addEventListener("click", () => {
-      period = button.dataset.sentimentPeriod;
-      for (const item of periods) item.setAttribute("aria-pressed", String(item === button));
+    title.addEventListener("click",()=>setChart(chart.hidden),listeners);
+    root.addEventListener("click",event=>{
+      const clicked=event.target.closest("[data-trend-balance], tr[data-detail-isin], [data-depot-contributions], [data-sentiment-toggle]");
+      if(!chart.hidden && clicked && clicked!==title)setChart(false);
+    },listeners);
+    for(const button of periods)button.addEventListener("click",()=>{
+      period=button.dataset.sentimentPeriod;
+      for(const item of periods)item.setAttribute("aria-pressed",String(item===button));
       paintChart();
-    }, listeners);
+    },listeners);
 
     function showStatus(state) {
       const [symbol, description] = states[state];
@@ -136,96 +183,193 @@
       status.dataset.state = state;
     }
 
-    function display(readFailed) {
-      showStatus(readFailed ? "fetch_failed" : last?.status ?? "unavailable");
-      if (vix) {
-        const date = panel.querySelector("[data-vix-date]");
-        value.textContent = last ? vixNumbers.format(last.value) + " Pkt." : "—";
-        if (last && Number.isFinite(last.change)) {
-          value.textContent += " · " + changes.format(last.change);
-        }
-        date.textContent = last ? "US-Schluss · " + dateLabel.format(Date.parse(last.source_as_of)) : "Schlussstand nicht verfügbar";
-        return;
-      }
-      for (const band of bands) {
-        band.toggleAttribute("data-active", band.dataset.sentimentBand === last?.rating);
-      }
-      if (!last) {
-        marker.hidden = true;
-        meter.removeAttribute("role");
-        meter.removeAttribute("aria-valuenow");
-        meter.removeAttribute("aria-valuetext");
-        value.textContent = "—";
-        displayedScore = "";
-        return;
-      }
-      const {rating, value: score} = last;
-      const formatted = numbers.format(score);
-      const label = formatted + " · " + rating;
-      if (!window.MosaRollingNumber) value.textContent = label;
-      else if (value.textContent !== label) {
-        value.replaceChildren();
-        window.MosaRollingNumber.number(value, formatted, displayedScore);
-        value.append(document.createTextNode(" · " + rating));
-        displayedScore = formatted;
-      }
-      marker.style.left = score + "%";
-      marker.hidden = false;
-      meter.setAttribute("role", "meter");
-      meter.setAttribute("aria-valuenow", String(score));
-      meter.setAttribute("aria-valuetext", label);
+    function placeMarkers() {
+      if(!last)return;
+      const {x,prior:old,overlap}=markers(config,last.value,last.previous?.value,meter.clientWidth);
+      marker.style.left=x+"%";
+      marker.hidden=false;
+      prior.hidden=old===null;
+      if(old!==null)prior.style.left=old+"%";
+      meter.toggleAttribute("data-overlap",overlap);
     }
+    const observer=new ResizeObserver(placeMarkers);
+    observer.observe(meter);
+
+    function display(readFailed) {
+      const state=readFailed?"fetch_failed":last?.status??"unavailable";
+      showStatus(state);
+      shared.values.set(config.id,last && {...last,status:state});
+      bands.forEach((b,i)=>b.toggleAttribute("data-active",last?.band===i));
+      foot.hidden=!config.stamp && !config.comparison;
+      foot.firstElementChild.textContent=config.stamp ?
+        (last?config.stamp+" · "+date(last.key):"Schlussstand nicht verfügbar"):"";
+      const prev=foot.lastElementChild;
+      prev.hidden=!config.comparison || !last;
+      prev.textContent=last?.previous?config.comparison+" "+fmt(last.previous.value):"Vortag fehlt";
+      prev.toggleAttribute("data-present",!!last?.previous);
+      let label="—";
+      if(!last) {
+        marker.hidden=prior.hidden=true;
+        value.textContent=label;
+        displayedScore="";
+      } else {
+        const rating=ranges[last.band];
+        const formatted=decimal(last.value,config.digits);
+        const change=Number.isFinite(last.change)?" · "+percent(last.change):"";
+        const unit=config.unit?" "+config.unit:"";
+        label=(config.labelFirst?rating.label+" · ":"")+formatted+unit+
+          (config.labelFirst?"":" · "+rating.label)+change;
+        if(value.textContent!==label) {
+          value.replaceChildren();
+          const name=text("span",rating.label);
+          if(config.tint) {
+            name.className="indicator-rating";
+            name.style.setProperty("--band-color",rating.color);
+          }
+          if(config.labelFirst)value.append(name," · ");
+          if(config.rolling && window.MosaRollingNumber)
+            window.MosaRollingNumber.number(value,formatted,displayedScore);
+          else value.append(formatted);
+          value.append(unit);
+          if(!config.labelFirst)value.append(" · ",name);
+          if(change)value.append(change);
+          displayedScore=formatted;
+        }
+        placeMarkers();
+      }
+      trigger.setAttribute("aria-label",config.name+" · "+label+" · "+states[state][1]+
+        (last?.previous?" · "+prev.textContent:"")+" · Kennzahlen und Einordnung");
+      shared.update?.();
+    }
+
+    function describe() {
+      detail.replaceChildren(text("strong",config.name+" · "+states[status.dataset.state][1]));
+      if(last) {
+        const rows=[[config.name,fmt(last.value)],["Bewertung",ranges[last.band].label]];
+        if(config.comparison) {
+          const prev=last.previous;
+          rows.push([prev?.key?"Vortag · "+date(prev.key):"Vorheriger Handelstag",prev?fmt(prev.value):"Fehlt"]);
+          rows.push(["Veränderung",prev?decimal(last.value-prev.value,config.digits,true)+" "+config.unit+
+            (last.change===null?"":" · "+percent(last.change)):"Kein Vergleich"]);
+        }
+        rows.push(...(config.extra?.(last)??[]));
+        const list=document.createElement("dl");
+        for(const [key,val] of rows)list.append(text("dt",key),text("dd",val));
+        detail.append(list);
+        if(config.note)detail.append(text("small",config.note));
+      }
+      if(combined.inputs.includes(config.id)) {
+        const pair=combined.inputs.map(id=>shared.values.get(id));
+        detail.append(text("strong",combined.name),text("p",combined.evaluate(...pair)));
+        for(const c of configs.filter(c=>combined.inputs.includes(c.id))) {
+          const data=shared.values.get(c.id);
+          const stamp=data ? c.stamp?c.stamp+" · "+date(data.key):localStamp.format(data.time)+" Uhr (Berlin)" : "Stand fehlt";
+          detail.append(text("small",c.source+" · "+stamp+(data && data.status!=="current"?" · "+states[data.status][1]:"")));
+        }
+      } else if(last)detail.append(text("small",config.source+" · "+localStamp.format(last.time)+" (Berlin)"));
+    }
+    function positionDetail() {
+      if(detail.hidden)return;
+      if(!trigger.getClientRects().length){hide();return;}
+      const rect=trigger.getBoundingClientRect();
+      const w=detail.offsetWidth,h=detail.offsetHeight;
+      const clamp=(n,max)=>Math.max(10,Math.min(n,max-10));
+      const beside=rect.left>w+20 || innerWidth-rect.right>w+20;
+      const left=beside?(rect.left>w+20?rect.left-w-10:rect.right+10):rect.left;
+      const top=beside ? rect.top+(rect.height-h)/2 :
+        rect.top>=h+12?rect.top-h-8:rect.bottom+8;
+      detail.style.left=clamp(left,innerWidth-w)+"px";
+      detail.style.top=clamp(top,innerHeight-h)+"px";
+    }
+    function hide() {
+      clearTimeout(hideTimer);
+      pinned=false;
+      detail.hidden=true;
+      trigger.setAttribute("aria-expanded","false");
+      if(shared.open===hide)shared.open=shared.update=null;
+    }
+    function show() {
+      clearTimeout(hideTimer);
+      if(!detail.hidden)return;
+      shared.open?.();
+      shared.open=hide;
+      detail.hidden=false;
+      trigger.setAttribute("aria-expanded","true");
+      shared.update=()=>{describe();positionDetail();};
+      shared.update();
+    }
+    function leave() {
+      if(!pinned)hideTimer=setTimeout(hide,180);
+    }
+    trigger.addEventListener("pointerenter",e=>{if(e.pointerType==="mouse")show();},listeners);
+    trigger.addEventListener("pointerleave",leave,listeners);
+    detail.addEventListener("pointerenter",()=>clearTimeout(hideTimer),listeners);
+    detail.addEventListener("pointerleave",leave,listeners);
+    trigger.addEventListener("focus",()=>{if(trigger.matches(":focus-visible"))show();},listeners);
+    trigger.addEventListener("click",()=>{
+      if(pinned)hide();
+      else {show();pinned=true;}
+    },listeners);
+    panel.addEventListener("focusout",e=>{
+      if(!trigger.contains(e.relatedTarget) && !detail.contains(e.relatedTarget))hide();
+    },listeners);
+    document.addEventListener("pointerdown",e=>{
+      if(!detail.hidden && !trigger.contains(e.target) && !detail.contains(e.target))hide();
+    },listeners);
+    document.addEventListener("keydown",e=>{
+      if(e.key==="Escape" && !detail.hidden) {
+        if(detail.contains(document.activeElement))trigger.focus({preventScroll:true});
+        hide();
+      }
+    },listeners);
+    window.addEventListener("resize",positionDetail,listeners);
+    window.addEventListener("scroll",positionDetail,{...listeners,passive:true});
 
     async function refresh() {
-      if (pending || controller.signal.aborted) return;
-      pending = true;
-      const withHistory = !chart.hidden;
-      showStatus("loading");
+      if(pending || controller.signal.aborted)return;
+      pending=true;
+      // Use the same response for statistics and the chart. Opening it makes no second read.
+      const withHistory=Boolean(config.stats) || !chart.hidden;
+      if(!last)showStatus("loading");
       try {
-        const response = await fetch((vix ? "api/market_vix.php" : "api/market_sentiment.php") + (withHistory ? "?history=1" : ""), {
-          credentials: "same-origin", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(4000)])
+        const response=await fetch(config.endpoint+(withHistory?"?history=1":""),{
+          credentials:"same-origin",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(4000)])
         });
-        if (!response.ok) throw Error();
-        const data = await response.json();
-        if (controller.signal.aborted) return;
-        if (data.status === "unavailable") last = null;
-        else {
-          if (!["current", "stale", "fetch_failed"].includes(data.status) ||
-              !Number.isFinite(data.value) || data.value < 0 || (!vix && data.value > 100) ||
-              !Number.isFinite(Date.parse(data.source_as_of)) || (!vix && typeof data.rating !== "string")) throw Error();
-          last = data;
-        }
+        if(!response.ok)throw Error("Index read failed");
+        const data=await response.json();
+        if(controller.signal.aborted)return;
+        const next=model(config,data);
+        if(withHistory) {
+          history=next?.history??[];
+          historyFailed=false;
+        } else if(next?.time!==last?.time || next?.value!==last?.value) history=null;
+        last=next;
         display(false);
-        if (withHistory) {
-          history = Array.isArray(data.history) ? data.history.sort(([a],[b]) => a - b) : [];
-          historyFailed = false;
-          paintChart();
-        }
+        if(!chart.hidden)paintChart();
       } catch {
-        if (!controller.signal.aborted) {
+        if(!controller.signal.aborted){
           display(true);
-          if (withHistory && !history) {
-            historyFailed = true;
-            paintChart();
-          }
+          if(withHistory)historyFailed=true;
+          if(!chart.hidden)paintChart();
         }
       } finally {
-        pending = false;
-        if (!withHistory && !chart.hidden && !controller.signal.aborted) void refresh();
+        pending=false;
+        if(!withHistory && !chart.hidden && !controller.signal.aborted)void refresh();
       }
     }
-
-    const whenVisible = () => { if (!document.hidden) void refresh(); };
-    const timer = setInterval(whenVisible, 300000);
-    document.addEventListener("visibilitychange", whenVisible, {signal: controller.signal});
-    return {ready: refresh(), dispose() { clearInterval(timer); controller.abort(); }};
+    const whenVisible=()=>{if(!document.hidden)void refresh();};
+    const timer=setInterval(whenVisible,300000);
+    document.addEventListener("visibilitychange",whenVisible,listeners);
+    return {ready:refresh(),dispose(){hide();observer.disconnect();clearInterval(timer);controller.abort();}};
   }
   function mount(root) {
-    const indexes = [...root.querySelectorAll("[data-sentiment]")].map(panel => mountIndex(root, panel));
+    if(!root.querySelector("[data-indicator-template]"))return {dispose(){}};
+    const shared={values:new Map()};
+    const indexes=configs.map(config=>mountIndex(root,config,shared));
     return {
-      ready: Promise.all(indexes.map(index => index.ready)),
-      dispose() { for (const index of indexes) index.dispose(); }
+      ready:Promise.all(indexes.map(index=>index.ready)),
+      dispose(){for(const index of indexes)index.dispose();}
     };
   }
-  window.MosaMarketSentiment = {mount};
+  window.MosaMarketSentiment={mount};
 }());

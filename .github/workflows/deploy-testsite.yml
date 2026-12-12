@@ -86,6 +86,8 @@ jobs:
           php tests/test_market_tick_sources.php
           python3 -B -m unittest -v test_isin_quote
           node tests/market_ready_check.cjs
+          node --test tests/market_indicators.cjs
+          php tests/test_market_sentiment.php
       - name: Check tracking and preserved history in isolated MySQL
         if: inputs.operation == 'deploy' && contains(fromJSON(inputs.files_json), 'api/market_registry_model.php')
         env:
