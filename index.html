@@ -163,6 +163,14 @@
             <p><strong>M01 bleibt offen.</strong> Für alle 23 Werte liegen Samstagskurse vor. Der Nachweis für zwei vollständige automatische Durchläufe im Börsenbetrieb fehlt noch.</p>
             <p><strong>Hier weitermachen</strong> In Chrome die 23 Werte vor und nach dem nächsten Viertelstundenwechsel im Handel vergleichen. Kurse, Volumen, Cache-Version und Ladezeit beim ersten und zweiten Aufruf festhalten.</p>
             <p><strong>Im Blick behalten</strong> Im lokalen Linux-Test sank die mediane Ladezeit ohne Profile bei 100 Werten von 937 auf 731 ms und bei 250 von 1.748 auf 1.257 ms. Die Änderung aus 9479261 auf Dogado prüfen und den Windows-Test mit zuvor bis zu 3,85 s wiederholen. Ziel bleiben höchstens 2,0 s. Auch der Windows-Test zu migration_digest und der Wischtest am Smartphone sind noch offen.</p>
+            <p><strong>Deployment auf Dogado</strong> ChatGPT kann M2 selbst ändern, testen und über GitHub Actions veröffentlichen. Vor einer Absage die Zugriffe der aktuellen Sitzung prüfen, auch in Chrome. Ein direkter SSH- oder Plesk-Zugang ist dafür nicht nötig.</p>
+          </details>
+          <details>
+            <summary><span>Deployment prüfen</span><small>12.12.2026</small></summary>
+            <p><strong>GitHub</strong> Für masterxfix/MOSA-2 waren Lese-, Push- und Adminrechte bestätigt. Werkzeuge für Commits und Pull Requests waren verfügbar. Bei jedem Wiedereinstieg AGENTS.md (Abschnitte 3 und 6), Rechte und aktuellen Stand von main prüfen.</p>
+            <p><strong>Testseite</strong> Fehlt der direkte Start in der GitHub-Anbindung, in Chrome unter GitHub Actions „Deploy MOSA 2 testsite“ öffnen. „Run workflow“ war verfügbar. Nur die geprüfte Version für den jeweiligen Auftrag starten. Für den privaten Collector gibt es einen eigenen Workflow.</p>
+            <p><strong>Projektüberblick</strong> ChatGPT pflegt die Seite bei neuen Ergebnissen und täglich um 20 Uhr (Berlin). Für reine Inhalte nur assets/main-overview.html und index.html synchron ändern. Ein Commit mit dem Präfix „M2-Overview:“ auf main startet die Veröffentlichung automatisch.</p>
+            <p><strong>Erfolgreiche Läufe</strong> Projektüberblick 48995176409, Testseite 49000921587, Collector 49001240734. Nach jeder Veröffentlichung den Lauf und die zurückgelesenen Dateien prüfen. Die Funktion separat in Chrome testen, beim Collector zusätzlich die aktive Version und den echten Lauf prüfen.</p>
           </details>
         </section>
 
