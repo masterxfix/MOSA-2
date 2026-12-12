@@ -5,7 +5,7 @@ on:
     inputs:
       mode:
         type: choice
-        options: [install, activate, activate-volume, install-index, install-nasdaq]
+        options: [install, activate, activate-volume, audit-volume, install-index, install-nasdaq]
         required: true
       expected_commit:
         type: string
@@ -41,6 +41,7 @@ jobs:
           python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
       - name: Install the private M2 database adapter
         env:
+          M2_MODE: ${{ inputs.mode }}
           M2_EXPECTED_COMMIT: ${{ inputs.expected_commit }}
           MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
           MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
@@ -49,6 +50,10 @@ jobs:
           MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
           MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
         run: |
+          if [ "$M2_MODE" = audit-volume ]; then
+            python3 -B scripts/verify_market_volume.py
+            exit
+          fi
           python3 -B scripts/deploy_market_collector.py install
           if [ "${{ inputs.mode }}" = activate ]; then python3 -B scripts/activate_market_sentiment.py market; fi
           if [ "${{ inputs.mode }}" = activate-volume ]; then python3 -B scripts/activate_market_sentiment.py volume; fi

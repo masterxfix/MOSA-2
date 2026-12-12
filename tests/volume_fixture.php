@@ -7,11 +7,11 @@ use DateTimeImmutable;
 $work=getenv('M2_VOLUME_FIXTURE');
 if (!$work || !is_file($work.'/old.php')) exit;
 if (PHP_SAPI==='cli') {
-    foreach ([23,50,100] as $n) {
-        $base=$work.'/'.$n;
+    foreach (['profiles','raw','next'] as $mode) foreach ([23,50,100] as $n) {
+        $base=$work.'/'.$mode.$n;
         mkdir($base,0700);
         $db=fixtureDb($base.'/session.sqlite');
-        file_put_contents($base.'/response.json',json_encode(fixtures($db,$base,$n)));
+        file_put_contents($base.'/response.json',json_encode(fixtures($db,$base,$n,$mode==='raw',$mode==='next')));
     }
     exit;
 }
@@ -19,8 +19,9 @@ if (PHP_SAPI!=='cli-server' || $_SERVER['REMOTE_ADDR']!=='127.0.0.1') exit;
 header("Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:");
 header('Cache-Control: no-store');
 $path=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);
-if (!preg_match('#^/(old|new)/(23|50|100)/(.+)$#D',$path,$m)) {http_response_code(404);exit;}
-[, $version,$n,$name]=$m;
+if (!preg_match('#^/(old|new)/(23|50|100)/(profiles|raw|next|switch)/(.+)$#D',$path,$m)) {http_response_code(404);exit;}
+[, $version,$n,$mode,$name]=$m;
+if ($mode==='switch') $mode=isset($_GET['volume_seen'])?'next':'profiles';
 $root=dirname(__DIR__);
 $old=$version==='old';
 if ($name==='marktdaten.html') { readfile($root.'/marktdaten.html');exit; }
@@ -31,10 +32,10 @@ if (preg_match('#^assets/[a-zA-Z0-9_/-]+\.(js|css|svg|html)$#D',$name,$ext) && i
 }
 header('Content-Type: application/json');
 if ($name!=='api/market.php') {echo '{}';exit;}
-$base=$work.'/'.$n;
+$base=$work.'/'.$mode.$n;
 $db=fixtureDb($base.'/session.sqlite');
 $db->exec('PRAGMA query_only=ON');
-$now=new DateTimeImmutable('2026-12-11T11:14:00Z');
+$now=new DateTimeImmutable($mode==='next'?'2026-12-11T11:15:00Z':'2026-12-11T11:14:00Z');
 $view=$_GET['view']??'';
 $response=null;
 usleep(40000);
@@ -60,5 +61,5 @@ if ($old) require $work.'/old.php';
     }
     return $response;
 });
-file_put_contents($work.'/metrics.csv',"$version,$n,$view,$queries,$ms\n",FILE_APPEND|LOCK_EX);
+file_put_contents($work.'/metrics.csv',"$version-$mode,$n,$view,$queries,$ms\n",FILE_APPEND|LOCK_EX);
 echo json_encode($data,JSON_THROW_ON_ERROR);

@@ -70,3 +70,32 @@ def verify(transport, binary, baseline):
                 return
         time.sleep(10)
     raise RuntimeError("No verified automatic volume run " + str(tick))
+
+
+INVENTORY = release.DB + r"""
+require $mosa_input['module'];
+$folder=$base.'/private/mosa2-collector/periodic/state/market-evidence';
+$q=$db->query("SELECT v.*,SUBSTRING(s.source_key,10) AS provider FROM m2_market_session_volumes v
+    JOIN m2_sources s ON s.id=v.source_id WHERE v.session_date>=UTC_DATE()-INTERVAL 30 DAY
+    ORDER BY v.session_date DESC LIMIT 10000");
+$stats=[];
+foreach ($q as $r) {
+    $day=$r['session_date'];
+    $file=\Mosa2\DayVolume\profileFile($folder,(string)$r['asset_id'],$r['venue'],$day);
+    $p=is_file($file)?json_decode(file_get_contents($file),true):null;
+    $key=($p['version']??null)===\Mosa2\DayVolume\profileVersion($r)?'profile':($p?'version':'missing');
+    $tag=$r['provider'].'/'.$key;
+    $stats[$day][$tag]=($stats[$day][$tag]??0)+1;
+}
+$db->rollBack();
+echo json_encode($stats);
+"""
+
+if __name__ == '__main__':
+    if os.environ['M2_EXPECTED_COMMIT'] != os.environ['GITHUB_SHA']:
+        raise RuntimeError('Expected exact revision')
+    with release.ssh.ssh_client(release.testsite.configuration(), {}, release.paramiko) as transport:
+        binary, _ = release.remote.capability(transport)
+        module = release.web.TEST_ROOT + '/api/market_volume_batch.php'
+        print('M2 profiles', release.php(transport, binary, INVENTORY, module=module))
+        print('M2 read-only session replay', release.php(transport, binary, HISTORY, module=module))

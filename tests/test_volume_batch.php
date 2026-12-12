@@ -28,7 +28,18 @@ function fixtureDb(string $file):PDO {
     return $db;
 }
 
-function fixtures(PDO $db,string $folder,int $n):array {
+function archive(PDO $db,string $folder,int $i,int $src,string $parser,string $seen,array $records):void {
+    $wire=gzencode(implode("\n",array_map('json_encode',$records)));
+    $hash=hash('sha256',$wire);
+    $dir=substr($hash,0,2);
+    if (!is_dir("$folder/$dir")) mkdir("$folder/$dir",0700);
+    $path="$dir/$hash.ndjson.gz";
+    file_put_contents("$folder/$path",$wire);
+    $db->prepare("INSERT INTO m2_files VALUES(NULL,?,?,?,X'$hash','dogado_private_market_ndjson_gzip_v1',?)")->execute([$i,$src,$path,strlen($wire)]);
+    $db->prepare("INSERT INTO m2_provider_fetches VALUES(?,?,?,200,?,?)")->execute([$i,$src,$parser,$seen,$db->lastInsertId()]);
+}
+
+function fixtures(PDO $db,string $folder,int $n,bool $raw=false,bool $next=false):array {
     $db->exec("CREATE TABLE m2_sources(id INTEGER PRIMARY KEY,source_key TEXT);
         INSERT INTO m2_sources VALUES(1,'provider:deutsche_boerse_delayed'),(2,'provider:boerse_frankfurt_api');
         CREATE TABLE m2_asset_identifiers(asset_id INTEGER,normalized_value TEXT PRIMARY KEY,identifier_type TEXT,is_primary INTEGER,scope_key TEXT,valid_to TEXT);
@@ -59,24 +70,33 @@ function fixtures(PDO $db,string $folder,int $n):array {
                 'tradingDateAndTime'=>$time.'.500Z','price'=>$j<($i%2?9:3)?53:52,'flags'=>'ALGO'];
         }
         foreach (['pretrade'=>$books,'posttrade'=>$trades] as $kind=>$records) {
-            $wire=gzencode(implode("\n",array_map('json_encode',$records)));
-            $hash=hash('sha256',$wire);
-            $dir=substr($hash,0,2);
-            if (!is_dir("$folder/$dir")) mkdir("$folder/$dir",0700);
-            $path="$dir/$hash.ndjson.gz";
-            file_put_contents("$folder/$path",$wire);
-            $db->prepare("INSERT INTO m2_files VALUES(NULL,?,1,?,X'$hash','dogado_private_market_ndjson_gzip_v1',?)")->execute([$i,$path,strlen($wire)]);
-            $db->prepare("INSERT INTO m2_provider_fetches VALUES(?,1,?,200,'2026-12-11 11:13:00',?)")->execute([$i,"mifir_DETR-$kind-test",$db->lastInsertId()]);
+            archive($db,$folder,$i,1,"mifir_DETR-$kind-test",'2026-12-11 11:13:00',$records);
         }
         $date=new DateTimeImmutable('2026-12-11');
         for ($d=0;$d<=10;$d++,$date=$date->modify('-1 weekday')) {
             $day=$date->format('Y-m-d');
-            $seen=$day.($d?' 16:00:00':' 11:14:00');
+            $seen=$day.($d?' 16:00:00':($next?' 11:15:00':' 11:14:00'));
             foreach (['XETR'=>1,'XFRA'=>2] as $venue=>$src) {
                 $basis=$src===1?'executions':'session_snapshot';
                 $bins=$src===1?($d?[40=>1200,48=>100]:[40=>12*$qty,48=>$qty]):[40=>100];
                 $total=array_sum($bins);
                 $session->execute([$i,$venue,$day,$src,$total,$seen,$basis]);
+                if ($raw) {
+                    if ($src===1 && !$d) continue; // Today's execution reports already exist.
+                    $parser=$src===1?'mifir_DETR-posttrade-test':'market_response_boerse_frankfurt_trade';
+                    $records=[['request'=>'boerse_frankfurt_trade','isin'=>$isin,'evidence'=>['isin'=>$isin,
+                        'mic'=>'XFRA','turnoverInPieces'=>100,'timestampLastPrice'=>$day.'T09:30:00Z']]];
+                    if ($src===1) {
+                        $records=$trades;
+                        foreach ($records as &$record) {
+                            $record['quantity']=100;
+                            $record['tradingDateAndTime']=$day.substr($record['tradingDateAndTime'],10);
+                        }
+                        unset($record);
+                    }
+                    archive($db,$folder,$i,$src,$parser,$seen,$records);
+                    continue;
+                }
                 $profile=['version'=>[(string)$src,$seen,(string)$total,$basis],'bins'=>$bins];
                 file_put_contents(profileFile($folder,(string)$i,$venue,$day),json_encode($profile));
             }
