@@ -117,6 +117,8 @@ function inspect(string $input,?callable $transport=null,?DateTimeImmutable $now
                 ??\fixlabMosaMarketSourceLabLocalClock($clock,$at));
     $providers=[];
     foreach(\Mosa2\MarketSources\scheduled() as $key=>$definition){
+        // File feeds and identifier services have no direct quote request in the lab.
+        if ($definition['requests']===[]) continue;
         $requests=[];$fields=[];$rawFields=[];$truncated=[];
         foreach($definition['requests'] as $requestKey){
             foreach($lab['requests']??[] as $request)if(($request['request_key']??null)===$requestKey){
