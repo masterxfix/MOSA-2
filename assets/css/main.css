@@ -1043,7 +1043,7 @@ m2-timeline { display: block; container-type: inline-size; }
 .contributions-plot [data-direction="up"] { color:var(--gain); }
 .contributions-plot [data-direction="down"] { color:var(--loss); }
 .contribution-track { grid-area:1 / 1 / 2 / -1; position:relative; align-self:stretch; pointer-events:none; }
-.contribution-stem { position:absolute; left:50%; width:var(--arrow-range); top:calc(50% - 1.5px); height:3px; background:currentColor; transform-origin:left center; transform:scaleX(var(--contribution-share,0)); }
+.contribution-stem { position:absolute; left:50%; width:var(--arrow-range); top:calc(50% - 0.75px); height:1.5px; background:currentColor; transform-origin:left center; transform:scaleX(var(--contribution-share,0)); }
 .contribution-tip { position:absolute; top:50%; left:var(--arrow-end); }
 .contribution-tip::before { content:""; position:absolute; left:-3.5px; top:-3.5px; width:7px; height:7px; box-sizing:border-box; border:solid currentColor; border-width:2px 2px 0 0; transform:rotate(45deg); }
 [data-direction="down"] .contribution-tip::before { transform:rotate(-135deg); }
