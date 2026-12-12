@@ -84,7 +84,7 @@ const EXECUTION_FORMATS = [
     ],
 ];
 
-function execution(array $row,string $isin,string $source,string $parser,DateTimeImmutable $observed):?array {
+function execution(array $row,string $isin,string $source,string $parser,DateTimeImmutable $observed,?array &$times=null):?array {
     $format = EXECUTION_FORMATS[$source] ?? null;
     if (!$format || !preg_match('/'.$format['pattern'].'/D', $parser, $match)) return null;
     $mic = $row[$format['mic']] ?? null;
@@ -97,14 +97,32 @@ function execution(array $row,string $isin,string $source,string $parser,DateTim
     $notation = $row[$format['notation']] ?? 'UNIT';
     if(!is_string($id)||$id===''||strlen($id)>128||!is_string($time)
         ||!preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z$/D',$time))return null;
-    $instant=new DateTimeImmutable($time);
-    if(DateTimeImmutable::getLastErrors()!==false||$instant>$observed)return null;
+    // Only the timestamp conversion is shared. Each report has its own observation cutoff.
+    if (isset($times[$time])) {
+        [$instant,$marketAt,$day,$slot]=$times[$time];
+    } else {
+        $instant=new DateTimeImmutable($time);
+        if (DateTimeImmutable::getLastErrors()!==false) return null;
+        $marketAt=$instant->format('Y-m-d\TH:i:s.uP');
+        $local=$instant->setTimezone(new DateTimeZone('Europe/Berlin'));
+        $day=$local->format('Y-m-d');
+        if ($times!==null) {
+            $slot=quarterSlot($local);
+            if (count($times)>=512) $times=[];
+            $times[$time]=[$instant,$marketAt,$day,$slot];
+        }
+    }
+    if ($instant>$observed) return null;
     $cancel=preg_match('/\b(?:CANC|AMND)\b/i',(string)$flag)===1;
     if(!$cancel&&(!in_array($flag,['','-','ALGO'],true)||$notation!=='UNIT'
         ||!is_scalar($quantity)||!preg_match('/^\d{1,15}(?:\.0+)?$/D',(string)$quantity)||(int)$quantity<=0))return null;
-    $marketAt=$instant->format('Y-m-d\TH:i:s.uP');
-    $day=$instant->setTimezone(new DateTimeZone('Europe/Berlin'))->format('Y-m-d');
-    return ['mic'=>$mic,'id'=>$id,'pieces'=>$cancel?null:(int)$quantity,'market_at'=>$marketAt,'session_date'=>$day];
+    $item=['mic'=>$mic,'id'=>$id,'pieces'=>$cancel?null:(int)$quantity,'market_at'=>$marketAt,'session_date'=>$day];
+    if ($times!==null) $item['slot']=$slot;
+    return $item;
+}
+
+function quarterSlot(DateTimeImmutable $local):int {
+    return 4*(int)$local->format('G')+intdiv((int)$local->format('i'),15);
 }
 
 function includeExecution(array &$trades,array $item):void {
@@ -221,7 +239,7 @@ function pressureLevel(array $flow,int $volume):?array {
 }
 
 /** Fifteen-minute Berlin clock intervals from the archived reports used by this venue. */
-function intervals(PDO $db,string $folder,string $asset,string $isin,array $row,bool $includeOpeningSnapshot=false,?array &$flow=null,?string $before=null,?array $files=null):?array {
+function intervals(PDO $db,string $folder,string $asset,string $isin,array $row,bool $includeOpeningSnapshot=false,?array &$flow=null,?string $before=null,?array $files=null,?array &$times=null):?array {
     if ($row['pieces'] == 0) return [];
     $snapshot=$row['basis']==='session_snapshot';
     $source=$row['provider'];
@@ -264,7 +282,7 @@ function intervals(PDO $db,string $folder,string $asset,string $isin,array $row,
                 }
                 continue;
             }
-            $item=$snapshot ? pieces($doc,$isin,$start,$seen) : execution($doc,$isin,$source,$file['parser_key'],$seen);
+            $item=$snapshot ? pieces($doc,$isin,$start,$seen) : execution($doc,$isin,$source,$file['parser_key'],$seen,$times);
             if (!$item || $item['mic']!==$row['venue'] || $item['session_date']!==$row['session_date']) continue;
             if ($estimate && ($doc['priceNotation']??null)==='MONE' && is_numeric($doc['price']??null)
                 && preg_match('/^([0-9T:-]{19})(?:\.([0-9]{1,9}))?Z$/D',$doc['tradingDateAndTime']??'',$m)) {
@@ -296,9 +314,8 @@ function intervalQuantities(bool $snapshot,array $samples,array $trades,int $tot
     $zone=new DateTimeZone('Europe/Berlin');
     $utc=new DateTimeZone('UTC');
     $bins=[];
-    $add=static function(string $stamp,int $qty) use (&$bins,$zone,$utc):void {
-        $t=(new DateTimeImmutable($stamp,$utc))->setTimezone($zone);
-        $slot=4*(int)$t->format('G')+intdiv((int)$t->format('i'),15);
+    $add=static function(string $stamp,int $qty,?int $slot=null) use (&$bins,$zone,$utc):void {
+        $slot??=quarterSlot((new DateTimeImmutable($stamp,$utc))->setTimezone($zone));
         $bins[$slot]=($bins[$slot]??0)+$qty;
     };
     if ($snapshot) {
@@ -312,7 +329,7 @@ function intervalQuantities(bool $snapshot,array $samples,array $trades,int $tot
             $previous=$qty;
         }
     } else {
-        foreach ($trades as $trade) if (isset($trade['pieces'])) $add($trade['market_at'],$trade['pieces']);
+        foreach ($trades as $trade) if (isset($trade['pieces'])) $add($trade['market_at'],$trade['pieces'],$trade['slot']??null);
         if (array_sum($bins)!==$total) return null;
     }
     return $bins;

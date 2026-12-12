@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory(prefix="m2-load-") as work:
     with (folder/'server.log').open('w') as log:
         proc = subprocess.Popen(php + ['-S','127.0.0.1:18763',router],cwd=root,env=env,stderr=log)
         try:
-            print("http://127.0.0.1:18763/{old,new}/{23,50,100}/{profiles,raw,next,switch,prepared,prepared-next,prepared-switch}/marktdaten.html",flush=True)
+            print("http://127.0.0.1:18763/{old,new}/{23,50,100,250}/{profiles,raw,next,switch,prepared,prepared-next,prepared-switch}/marktdaten.html",flush=True)
             while proc.poll() is None and not (folder/'stop').exists():
                 try:
                     proc.wait(1)

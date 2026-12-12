@@ -7,7 +7,7 @@ use DateTimeImmutable;
 $work=getenv('M2_VOLUME_FIXTURE');
 if (!$work || !is_file($work.'/old.php')) exit;
 if (PHP_SAPI==='cli') {
-    foreach (['profiles','raw','next','prepared','prepared-next'] as $mode) foreach ([23,50,100] as $n) {
+    foreach (['profiles','raw','next','prepared','prepared-next'] as $mode) foreach ([23,50,100,250] as $n) {
         $base=$work.'/'.$mode.$n;
         mkdir($base,0700);
         $db=fixtureDb($base.'/session.sqlite');
@@ -31,7 +31,7 @@ if (PHP_SAPI!=='cli-server' || $_SERVER['REMOTE_ADDR']!=='127.0.0.1') exit;
 header("Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:");
 header('Cache-Control: no-store');
 $path=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);
-if (!preg_match('#^/(old|new)/(23|50|100)/(profiles|raw|next|switch|prepared|prepared-next|prepared-switch)/(.+)$#D',$path,$m)) {http_response_code(404);exit;}
+if (!preg_match('#^/(old|new)/(23|50|100|250)/(profiles|raw|next|switch|prepared|prepared-next|prepared-switch)/(.+)$#D',$path,$m)) {http_response_code(404);exit;}
 [, $version,$n,$mode,$name]=$m;
 if ($mode==='prepared-switch') $mode=isset($_GET['volume_seen'])?'prepared-next':'prepared';
 if ($mode==='switch') $mode=isset($_GET['volume_seen'])?'next':'profiles';

@@ -126,3 +126,23 @@ try {
     rmdir($folder);
 }
 echo "PASS archive contents, path and checksum\n";
+
+// Reuse only conversions, never the validity of an earlier observation.
+$times=[];
+$parseTime=static function(string $time,string $seen)use(&$times,$trade,$isin){
+    return \Mosa2\DayVolume\execution(['TradingDateTime'=>$time]+$trade,$isin,'euronext_delayed',
+        'mifir_OSL-EQUITIES-2026-07-01T22_15',new DateTimeImmutable($seen),$times);
+};
+$stamp=$trade['TradingDateTime'];
+checkVolume($parseTime($stamp,'2026-07-01T22:20:00Z')===($item+['slot'=>0]));
+checkVolume($parseTime($stamp,'2026-07-01T22:00:00Z')===null);
+checkVolume($parseTime('2026-03-29T00:59:59Z','2026-03-30Z')['slot']===7);
+checkVolume($parseTime('2026-03-29T01:00:00Z','2026-03-30Z')['slot']===12);
+foreach (['00','01'] as $hour) {
+    checkVolume($parseTime("2026-10-25T{$hour}:15:00Z",'2026-10-26Z')['slot']===9);
+}
+for ($i=0;$i<520;$i++) {
+    $time=gmdate('Y-m-d\TH:i:s\Z',1796983200+$i);
+    checkVolume($parseTime($time,'2026-12-13Z')!==null && count($times)<=512);
+}
+echo "PASS bounded timestamp reuse, observation cutoff and Berlin DST\n";

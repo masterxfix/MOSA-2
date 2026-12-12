@@ -122,7 +122,7 @@ function clearFixture(string $folder):void {
 }
 
 if (PHP_SAPI!=='cli' || realpath($_SERVER['SCRIPT_FILENAME'])!==__FILE__) return;
-foreach ([23,50,100] as $n) {
+foreach ([23,50,100,250] as $n) {
     $folder=sys_get_temp_dir().'/m2-iso-'.bin2hex(random_bytes(10));
     mkdir($folder,0700);
     try {
@@ -131,7 +131,7 @@ foreach ([23,50,100] as $n) {
         $now=new DateTimeImmutable('2026-12-11T11:14:00Z');
         $read=function($seen='')use($db,$folder,&$now,&$assets){return registeredRatings($db,$folder,$now,$assets,$seen);};
         [$cold,$queries,$ms]=measure($read);
-        ensure($queries===3 && count($cold['items'])===$n && !$cold['errors'],json_encode([$queries,$cold['errors'],$cold['items']['DE0000000001']]));
+        ensure($queries===2+(int)ceil($n/100) && count($cold['items'])===$n && !$cold['errors'],json_encode([$queries,$cold['errors'],$cold['items']['DE0000000001']]));
         foreach ($assets as $i=>$a) {
             $rating=$cold['items'][$a['isin']]['rating'];
             ensure($rating['days']===10 && $rating['until']==='12:00' && $rating['mean']==1300 &&
@@ -150,7 +150,7 @@ foreach ([23,50,100] as $n) {
             file_put_contents($file,json_encode($p));
         }
         [$next,$nextQueries,$nextMs]=measure(fn()=>$read($cold['stamp']));
-        ensure($nextQueries===3 && !$next['errors'] && $next['items']['DE0000000001']['rating']['until']==='12:15' &&
+        ensure($nextQueries===2+(int)ceil($n/100) && !$next['errors'] && $next['items']['DE0000000001']['rating']['until']==='12:15' &&
             $next['items']['DE0000000001']['rating']['pressure']['count']===13,'quarter transition');
         $rows=$db->query("SELECT *,SUBSTRING(source_key,10) AS provider FROM m2_market_session_volumes JOIN m2_sources ON source_id=id WHERE session_date='2026-12-11'");
         $active=[];

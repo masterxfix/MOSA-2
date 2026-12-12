@@ -175,7 +175,7 @@ function loadProfiles(PDO $db,string $folder,DateTimeImmutable $local,array $pen
 
 /** Keep the original distinction between insufficient pressure coverage and missing volume. */
 function rebuildProfiles(PDO $db,string $folder,array $missing,array $out,bool $publish):array {
-    $volumeOnly=[];
+    $volumeOnly=$times=[];
     foreach (array_chunk($missing,100) as $chunk) {
         try { $files=archiveBatch($db,$chunk); }
         catch (\Throwable) { continue; }
@@ -193,7 +193,7 @@ function rebuildProfiles(PDO $db,string $folder,array $missing,array $out,bool $
                 $asset=(string)$row['asset_id'];
                 $date=$row['session_date'];
                 $venue=$row['venue'];
-                $bins=$limit?null:intervals($db,$folder,$asset,$isin,$row,true,$part,$before,$reports);
+                $bins=$limit?null:intervals($db,$folder,$asset,$isin,$row,true,$part,$before,$reports,$times);
                 if (!$limit && $bins===null) continue;
                 if ($publish) {
                     publishVolume(profileFile($folder,$asset,$venue,$date),[

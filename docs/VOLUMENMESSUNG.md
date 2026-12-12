@@ -41,3 +41,15 @@ Beim Viertelstundenwechsel im geöffneten Tab wechselten 100 von 100 Bewertungen
 - `php tests/test_volume_batch.php` prüft 23, 50 und 100 Werte, Wiederverwendung, Viertelstundenwechsel, Cache-Rücklesen, Archivgrenze und Teilfehler. Unter Windows ggf. PDO SQLite für die CLI aktivieren.
 - `python tests/volume_fixture.py` startet den lokalen Vergleichsserver. Die Auswahl im ausgegebenen URL-Muster umfasst `old` aus deb5964 und `new`, die Bestandsgröße und den Modus. `profiles` verwendet vorhandene Tagesprofile, `raw` nur die Archive, `next` die Folgebewertung. `prepared` und `prepared-next` verwenden den produktiven Vorberechnungscode. Für `switch` und `prepared-switch` die neue Ansicht bis zum nächsten automatischen Abruf sichtbar lassen. Die temporäre metrics.csv enthält SQL-Anzahl und PHP-Laufzeit. Eine Datei namens `stop` im ausgegebenen temporären Verzeichnis beendet den Server und entfernt die Testdaten.
 - Offen bleiben der erste und erneute Abruf auf Dogado im wirklichen Börsenbetrieb vor und nach einer Viertelstundengrenze sowie reale 50er- und 100er-Bestände unter Last. Die Abnahme erfordert alle erwarteten Ergebnisse, keine technischen Teilfehler und jeweils höchstens zwei Sekunden bis zur vollständigen Darstellung.
+
+## Zeitstempel beim Neuaufbau · 12.12.2026
+
+Lokaler Vergleich mit bb237b6 unter Linux, PHP 8.4.28, PDO SQLite und Chromium Headless 156. Je drei neue Browserkontexte pro Fall mit dem oben beschriebenen Testserver. Gemessen wurde ab Navigation bis alle Volumenzellen einen Vergleich mit Zeitgrenze und Druck enthielten, zuzüglich zweier Animationsframes. Angaben in ms als Median. Die Roharchive enthalten wiederkehrende Ausführungszeiten. Bei überwiegend individuellen Zeitstempeln kann der Vorteil kleiner sein.
+
+| Werte | Roharchive vorher → nachher | Davon PHP vorher → nachher | Vorbereitet vorher → nachher | Größter Messwert nachher über beide Fälle |
+|---:|---:|---:|---:|---:|
+| 23 | 551 → 489 | 106 → 58 | 394 → 398 | 507 |
+| 100 | 937 → 731 | 457 → 271 | 452 → 480 | 752 |
+| 250 | 1748 → 1257 | 1120 → 556 | 580 → 562 | 1312 |
+
+Der Neuaufbau verwendet pro Durchlauf bis zu 512 bereits umgerechnete UTC-Zeitstempel. Die Prüfung gegen den jeweiligen Erfassungszeitpunkt bleibt pro Meldung erhalten. Die Berliner Viertelstunde entsteht zusammen mit dem Handelstag. Der vorbereitete Pfad bleibt unverändert. Die SQL-Anzahlen lagen vor und nach der Änderung bei 8/24/57 für Roharchive und jeweils 1 für vorbereitete Ergebnisse. Die vollständigen Volumenantworten aus Roharchiven stimmten im separaten Vergleich überein. Die lokalen Messungen ersetzen weder den Windows-Vergleich noch die Abnahme auf Dogado.
