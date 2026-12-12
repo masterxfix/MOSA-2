@@ -1,0 +1,84 @@
+"""Read the pinned M2 cron, current quotes, archived L&S fields and bounded tick traces."""
+import json
+import re
+
+import market_release_check as release
+
+REPORT = release.DB + r"""
+$db->exec('SET SESSION MAX_EXECUTION_TIME=2500');
+$state=$base.'/private/mosa2-collector/periodic/state';
+$out=['utc'=>gmdate('c'),'cursor'=>(int)file_get_contents($state.'/market-scheduler-cursor-v1.txt')];
+$out['waits']=$db->query("SELECT s.source_key,k.stream_key,k.cursor_value,k.updated_at,k.watermark_at
+ FROM m2_sync_checkpoints k JOIN m2_sources s ON s.id=k.source_id
+ WHERE (k.stream_key='scheduled_market_cooldown' OR k.stream_key REGEXP '^(lang_schwarz|tradegate|boerse_frankfurt).*:')
+ AND k.updated_at>UTC_TIMESTAMP()-INTERVAL 36 HOUR ORDER BY k.updated_at DESC LIMIT 100")->fetchAll(PDO::FETCH_NUM);
+$rows=$db->query("SELECT i.normalized_value isin,i.asset_id,s.source_key,c.market_at,c.observed_at,
+ c.bid,c.ask,c.price,c.currency,c.observation_id,o.id matched,
+ (SELECT MAX(market_at) FROM m2_market_observations WHERE asset_id=i.asset_id) newest
+ FROM m2_asset_identifiers i JOIN m2_assets a ON a.entity_id=i.asset_id AND a.status='active'
+ LEFT JOIN m2_market_current c ON c.asset_id=i.asset_id LEFT JOIN m2_sources s ON s.id=c.source_id
+ LEFT JOIN m2_market_observations o ON o.id=c.observation_id AND o.asset_id=c.asset_id
+ AND o.route_id=c.route_id AND o.source_id=c.source_id AND o.market_at=c.market_at AND o.price=c.price
+ AND o.bid<=>c.bid AND o.ask<=>c.ask AND o.dedupe_key=c.observation_dedupe_key
+ WHERE i.identifier_type='isin' AND i.is_primary=1 AND i.scope_key='' AND i.valid_to IS NULL
+ ORDER BY i.normalized_value LIMIT 100")->fetchAll();
+$archive=$db->prepare("SELECT f.observed_at,LOWER(HEX(d.sha256)) sha FROM m2_provider_fetches f
+ JOIN m2_files d ON d.id=f.file_id WHERE f.asset_id=? AND f.parser_key='market_response_lang_schwarz_page'
+ AND f.http_status=200 ORDER BY f.id DESC LIMIT 1");
+foreach ($rows as $row){
+    $isin=$row['isin'];
+    $archive->execute([$row['asset_id']]);
+    if ($file=$archive->fetch()){
+        $sha=$file['sha'];
+        $path=$state.'/market-evidence/'.substr($sha,0,2).'/'.$sha.'.ndjson.gz';
+        if (realpath($path)===$path && hash_file('sha256',$path)===$sha) {
+            $doc=json_decode(gzdecode(file_get_contents($path)),true);
+            if (($doc['isin']??null)===$isin) {
+                $row['ls']=['received'=>$file['observed_at']];
+                foreach($doc['evidence']['fields'] as $field){
+                    if($field['instrument_match'] && in_array($field['field'],['midTime','bid','ask'],true))
+                        $row['ls'][$field['field']]=substr($field['value'],0,40);
+                }
+            }
+        }
+    }
+    $out['quotes'][$isin]=$row;
+}
+$db->rollBack();
+$health=$state.'/market-file-health.json';
+if(is_file($health))$out['health']=json_decode(file_get_contents($health),true)['utc']??null;
+$trace=$state.'/quote-audit.json';
+if(is_file($trace) && realpath($trace)===$trace){
+    $ticks=json_decode(file_get_contents($trace),true);
+    $out['ticks']=array_slice($ticks,-20);
+}
+echo json_encode($out,JSON_THROW_ON_ERROR);
+"""
+
+
+def main():
+    with release.ssh.ssh_client(release.testsite.configuration(), {}, release.paramiko) as transport:
+        cron = release.run(transport, '/usr/bin/crontab -l')
+        jobs = [line for line in cron.splitlines() if not line.lstrip().startswith(b'#')
+                and b'/scripts/market_collector/mosa_tick.php' in line]
+        if len(jobs) != 1:
+            raise ValueError('Expected one M2 scheduler')
+        job = jobs[0]
+        pin = re.search(rb'/releases/([a-f0-9]{40})/scripts/market_collector/mosa_tick\.php', job)
+        print('M2_PIN', pin[1].decode(), 'every_minute', job.startswith(b'* * * * * '),
+              'discard_output', b'/dev/null' in job)
+        binary, _ = release.remote.capability(transport)
+        report = release.php(transport, binary, REPORT)
+        for key, value in report.items():
+            if key == 'quotes':
+                for row in value.values():
+                    print('M2_QUOTE', json.dumps(row))
+            elif key == 'ticks':
+                for tick in value:
+                    print('M2_TICK', json.dumps(tick))
+            else:
+                print('M2_' + key.upper(), json.dumps(value))
+
+
+if __name__ == '__main__':
+    main()
