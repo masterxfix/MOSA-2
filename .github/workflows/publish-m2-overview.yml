@@ -1,0 +1,115 @@
+name: Publish M2 project overview
+on:
+  push:
+    branches: [main]
+    paths: ['assets/main-overview.html', 'index.html']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mosa-2-testsite-sftp
+  cancel-in-progress: false
+
+jobs:
+  overview:
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && startsWith(github.event.head_commit.message, 'M2-Overview:')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Require only editorial changes to both overview files
+        env:
+          BASE: ${{ github.event.before }}
+        run: |
+          python3 - <<'PY'
+          import os, re, subprocess, sys
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          before = os.environ["BASE"]
+          def git(*args):
+              return subprocess.check_output(["git", *args])
+
+          def require(ok, msg):
+              if not ok:
+                  sys.exit(msg)
+
+          fragment = "assets/main-overview.html"
+          require(re.fullmatch("[0-9a-f]{40}", before), "Unknown base")
+          require(git("rev-parse","HEAD^").decode().strip() == before, "Require a single update")
+          require(set(git("diff","--name-only",before,"HEAD").decode().splitlines()) ==
+                  {fragment, "index.html"}, "Unexpected paths")
+          for path in (fragment, "index.html"):
+              require(git("ls-tree","HEAD","--",path).startswith(b"100644 blob "), "Regular files only")
+          def previous(name):
+              return git("show",before+":"+name).decode()
+          old = previous(fragment).rstrip()
+          new = Path(fragment).read_text().rstrip()
+          home = previous("index.html")
+          require(home.count(old) == 1 and home.replace(old,new) == Path("index.html").read_text(),
+                  "Only the overview inside the existing shell may change")
+          require("<!" not in new and "<?" not in new and len(new)<65536,"Invalid content")
+          root = ET.fromstring(new.replace("<details open>",'<details open="">'))
+          tags = set("main section div p time h1 em m2-timeline h2 h3 strong details summary span small aside ul li".split())
+          attrs = set("id class aria-labelledby datetime role aria-label data-event data-note data-date open".split())
+          for node in root.iter():
+              require(node.tag in tags and set(node.attrib)<=attrs, "Non-editorial markup")
+          require(root.tag=="main" and len(root.findall("m2-timeline"))==1,"Missing timeline")
+          require(len(root.findall(".//*[@id='current-goal']"))==1, "Missing current milestone")
+          require(len(root.findall(".//*[@data-event]"))>=11,"Missing milestones")
+          print("Overview-only validation passed")
+          PY
+          python3 -B scripts/build_pages.py --check
+          node tests/market_ready_check.cjs
+      - name: Test upload isolation
+        run: python3 -m unittest discover -s tests -p 'test_deploy*.py' -v
+      - name: Install pinned SFTP client
+        run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
+      - name: Require current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: Backup explicit web files before deployment
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+          MOSA_TEST_SFTP_FILES: '["assets/main-overview.html","index.html"]'
+          TEST_OPERATION: deploy
+        run: python3 scripts/deploy_test_sftp.py backup
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: encrypted-testsite-web-backup
+          path: ${{ runner.temp }}/mosa2-web-backup.sealed.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Require current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: SFTP testsite only
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+          MOSA_TEST_SFTP_FILES: '["assets/main-overview.html","index.html"]'
+          TEST_OPERATION: deploy
+        run: |
+          set -euo pipefail
+          python3 scripts/deploy_test_sftp.py check-config
+          case "$TEST_OPERATION" in
+            probe|deploy) python3 scripts/deploy_test_sftp.py "$TEST_OPERATION" ;;
+            *) echo 'Unsupported operation'; exit 1 ;;
+          esac
+          printf 'MOSA-2 testsite SFTP: PASS\nCommit: %s\nOperation: %s\n' "$GITHUB_SHA" "$TEST_OPERATION" >> "$GITHUB_STEP_SUMMARY"
