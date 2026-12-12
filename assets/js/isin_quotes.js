@@ -782,7 +782,6 @@
     const shown=new Set(entries.map(([isin])=>isin));
     const title=watched?"Beobachtet heute":"Depotbeiträge heute",unit=watched?"in Prozent":"in Prozentpunkten";
     if(contributionHeading.textContent!==title)contributionHeading.textContent=title;
-    contributionHeading.classList.toggle("eyebrow",watched);
     if(contributionUnit.textContent!==unit)contributionUnit.textContent=unit;
     plot.setAttribute("aria-label",watched?"Tagesänderung je beobachtetem Wertpapier":"Gewichteter Tagesbeitrag je Depotposition");
     for(const [isin,button] of contributionButtons){

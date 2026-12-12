@@ -840,7 +840,6 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 }
 .contributions-heading { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:.25rem .75rem; }
 .contributions-heading h2 { margin:0; font-family:inherit; line-height:1.35; }
-.contributions-heading h2:not(.eyebrow) { font-size:.94rem; font-weight:600; letter-spacing:normal; }
 .contributions-heading > span { color:var(--muted); font-size:.68rem; }
 .contributions-plot { position:relative; display:grid; align-content:start; margin:.6rem 0; }
 .contributions-plot::before { content:""; position:absolute; inset-block:0; left:calc(50% - 1px); border-left:2px solid var(--line); z-index:1; pointer-events:none; }
