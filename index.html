@@ -90,11 +90,12 @@
         <p class="eyebrow">M01 · In Arbeit</p>
         <h2 id="current-goal">Technische Stabilität und Performance</h2>
         <h3>Nächster Schritt</h3>
-        <p>Im laufenden Börsenhandel bei 23 Wertpapieren direkt vor und nach einem Viertelstundenwechsel messen. Volumen, Cache-Version und Ladezeit beim ersten und erneuten Aufruf vergleichen.</p>
+        <p>Im Börsenhandel zwei automatische Durchläufe für 23 Werte vor und nach einem Viertelstundenwechsel prüfen. Kurse, Volumen und Cache-Version müssen zum jeweiligen Zeitfenster passen. Erst- und Folgeaufruf dürfen jeweils höchstens 2,0 s dauern.</p>
       </div>
       <div>
         <h3>Messstand der Marktdatenseite</h3>
-        <p><strong>Live · Samstag</strong> 23 Werte ohne Sitzungsvolumen in 0,63–1,26 s. Beim Vergleich der Freitagsdaten auf dem Testserver stimmten alle 23 Ergebnisse überein. Die Volumenberechnung sank von 720 auf 13 ms.</p>
+        <p><strong>Live · Samstag</strong> 23 Werte ohne Sitzungsvolumen in 0,63–1,26 s. Der automatische Lauf um 18:04 Uhr speicherte alle fünf fälligen Werte ohne Fehler.</p>
+        <p><strong>Dogado · Freitagsdaten</strong> Beim erneuten Vergleich für den 11.12. stimmten alle 23 Ergebnisse überein. Beide Verfahren lieferten 14 Bewertungen. Die vorberechnete Variante benötigte 11 ms für die Volumenberechnung, der Vergleichslauf 1.673 ms (Lauf 49001240734).</p>
         <p><strong>Simulation · Chrome</strong> Bei 23, 50 und 100 Werten blieben die Aufrufe mit vorberechneten Bewertungen vor und nach dem Viertelstundenwechsel unter 1,6 s. Ohne vorbereitete Profile dauerte der Neuaufbau bei 100 Werten bis zu 3,85 s.</p>
         <p><strong>Abschlusskriterium</strong> Unter realer Last mit 23, 50 und 100 Werten ist die vollständige Seite samt Kursen, Volumen und Indikatoren jeweils in höchstens 2,0 s nutzbar. Daten und Cache wechseln korrekt. Quellenverfügbarkeit, Ausfälle und Fehlerbehandlung sind geprüft.</p>
       </div>
@@ -160,17 +161,9 @@
           <h2 id="zettel-titel">🟨 Gelber Zettel</h2>
           <details open>
             <summary><span>Notiz für ChatGPT</span><small><time datetime="2026-12-12">12.12.2026</time></small></summary>
-            <p><strong>M01 bleibt offen.</strong> Für alle 23 Werte liegen Samstagskurse vor. Der Nachweis für zwei vollständige automatische Durchläufe im Börsenbetrieb fehlt noch.</p>
-            <p><strong>Hier weitermachen</strong> In Chrome die 23 Werte vor und nach dem nächsten Viertelstundenwechsel im Handel vergleichen. Kurse, Volumen, Cache-Version und Ladezeit beim ersten und zweiten Aufruf festhalten.</p>
-            <p><strong>Im Blick behalten</strong> Im lokalen Linux-Test sank die mediane Ladezeit ohne Profile bei 100 Werten von 937 auf 731 ms und bei 250 von 1.748 auf 1.257 ms. Die Änderung aus 9479261 auf Dogado prüfen und den Windows-Test mit zuvor bis zu 3,85 s wiederholen. Ziel bleiben höchstens 2,0 s. Auch der Windows-Test zu migration_digest und der Wischtest am Smartphone sind noch offen.</p>
-            <p><strong>Deployment auf Dogado</strong> ChatGPT kann M2 selbst ändern, testen und über GitHub Actions veröffentlichen. Vor einer Absage die Zugriffe der aktuellen Sitzung prüfen, auch in Chrome. Ein direkter SSH- oder Plesk-Zugang ist dafür nicht nötig.</p>
-          </details>
-          <details>
-            <summary><span>Deployment prüfen</span><small>12.12.2026</small></summary>
-            <p><strong>GitHub</strong> Für masterxfix/MOSA-2 waren Lese-, Push- und Adminrechte bestätigt. Werkzeuge für Commits und Pull Requests waren verfügbar. Bei jedem Wiedereinstieg AGENTS.md (Abschnitte 3 und 6), Rechte und aktuellen Stand von main prüfen.</p>
-            <p><strong>Testseite</strong> Fehlt der direkte Start in der GitHub-Anbindung, in Chrome unter GitHub Actions „Deploy MOSA 2 testsite“ öffnen. „Run workflow“ war verfügbar. Nur die geprüfte Version für den jeweiligen Auftrag starten. Für den privaten Collector gibt es einen eigenen Workflow.</p>
-            <p><strong>Projektüberblick</strong> ChatGPT pflegt die Seite bei neuen Ergebnissen und täglich um 20 Uhr (Berlin). Für reine Inhalte nur assets/main-overview.html und index.html synchron ändern. Ein Commit mit dem Präfix „M2-Overview:“ auf main startet die Veröffentlichung automatisch.</p>
-            <p><strong>Erfolgreiche Läufe</strong> Projektüberblick 48995176409, Testseite 49000921587, Collector 49001240734. Nach jeder Veröffentlichung den Lauf und die zurückgelesenen Dateien prüfen. Die Funktion separat in Chrome testen, beim Collector zusätzlich die aktive Version und den echten Lauf prüfen.</p>
+            <p><strong>M01 bleibt offen.</strong> Die Volumenoptimierung ist auf Dogado veröffentlicht (49000921587). Collector 0dbadab ist aktiv. Der automatische Samstagslauf verarbeitete fünf fällige Werte, lieferte aber keine Volumenbewertungen (49001038744).</p>
+            <p><strong>Nächste Prüfung</strong> In Chrome zwei vollständige automatische Durchläufe im Handel mit 23 Werten über einen Viertelstundenwechsel prüfen. Kurse, Volumen und Cache-Version abgleichen. Ziel für Erst- und Folgeaufruf jeweils höchstens 2,0 s.</p>
+            <p><strong>Offen</strong> Lasttest auf Dogado mit 50 und 100 Werten, Windows-Vergleich ohne Tagesprofile nach 9479261, Windows-Test für migration_digest und Wischtest am Smartphone.</p>
           </details>
         </section>
 
@@ -185,6 +178,7 @@
             <li data-date="2026-12-10" data-event="Depot im Tagesverlauf" data-note="Chart im 5-Minuten-Takt">Die Depotübersicht zeigt den Tagesverlauf in Fünf-Minuten-Schritten. Watchlist, Charts mit Kurshistorie, Handelsplätze und Quellenvergleich ergänzen die Ansicht.</li>
             <li data-date="2026-12-11" data-event="VIX integriert" data-note="Tageswerte der Cboe">Der zentrale Collector erfasst die Tageswerte der Cboe. Die Marktindikatoren zeigen Fear &amp; Greed und VIX.</li>
             <li data-date="2026-12-12" data-event="22 Fachmodule" data-note="ISIN-Verarbeitung aufgeteilt">Die ISIN-Verarbeitung ist in 22 Fachmodule aufgeteilt.</li>
+            <li data-date="2026-12-12" data-event="Volumenaufbau optimiert" data-note="Lokaler Linux-Test">Beim Neuaufbau aus Roharchiven nutzt M2 bereits umgerechnete Handelszeiten erneut. Im lokalen Linux-Test sank die mediane Zeit bis zur vollständigen Volumenanzeige bei 100 Werten von 937 auf 731 ms und bei 250 von 1.748 auf 1.257 ms (9479261, docs/VOLUMENMESSUNG.md).</li>
             <li>Die Statusanzeigen für Codex und NOVA sind technisch angebunden.</li>
           </ul>
         </details>
