@@ -382,7 +382,7 @@ m2-timeline { display: block; container-type: inline-size; }
   .timeline-track b { font-size: .86rem; }
 }
 
-.roadmap { max-width: 1440px; overflow-wrap: anywhere; }
+.roadmap { overflow-wrap: anywhere; }
 .roadmap p, .roadmap ul { color: var(--muted); font-size: .94rem; margin: 0; line-height: 1.55; }
 .roadmap .eyebrow { font-size: .69rem; color: var(--accent); margin-bottom: .65rem; }
 .roadmap h1 { font-size: clamp(2rem, 3.15vw, 3.15rem); letter-spacing: -.05em; margin: 0; }
@@ -957,6 +957,7 @@ m2-timeline { display: block; container-type: inline-size; }
 }
 .depot-contributions { min-width:0; align-self:center; }
 @media (min-width:761px) {
+  .overview-page,
   .market-page { --width:2160px; --space-gutter:clamp(20px,2.4vw,48px); }
   .market-page .market-hero {
     grid-template-columns:min(46%,790px) minmax(0,1fr) minmax(0,1fr);
