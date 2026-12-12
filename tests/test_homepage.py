@@ -17,7 +17,7 @@ SPEC.loader.exec_module(DEPLOY)
 class Markup(HTMLParser):
     """Strict structural checks for this deliberately small HTML vocabulary."""
     VOID = {'meta', 'link', 'br'}
-    ALLOWED = VOID | set('details summary em sup small nav button dialog form label select option textarea html head title script body a header span main section div h1 h2 h3 p strong time article dl dt dd ol li aside ul footer table caption thead tbody tr th td noscript'.split())
+    ALLOWED = VOID | set('m2-timeline details summary em sup small nav button dialog form label select option textarea html head title script body a header span main section div h1 h2 h3 p strong time article dl dt dd ol li aside ul footer table caption thead tbody tr th td noscript'.split())
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -73,6 +73,21 @@ class HomepageTests(unittest.TestCase):
         self.assertIn('ausdrücklicher Freigabe', stages[6])
         self.assertIn('Rücktests', stages[8])
         self.assertIn('ohne KI-Dienste', stages[9])
+
+    def test_timeline_uses_roadmap_details(self):
+        main = self.html.split('<main', 1)[1].split('</main>', 1)[0]
+        self.assertLess(main.index('road-intro'), main.index('<m2-timeline'))
+        self.assertLess(main.index('<m2-timeline'), main.index('road-focus'))
+        dates = re.findall(r'data-date="([0-9-]+)"', main)
+        self.assertEqual(dates, sorted(dates))
+        self.assertEqual(dates[0], '2026-10-16')
+        self.assertEqual(main.count('data-event='), len(dates) + 11)
+        self.assertEqual(main.count('<summary data-event='), 10)
+        for page in ('index', 'doku', 'ai', 'home', 'marktdaten'):
+            html = (ROOT / (page + '.html')).read_text(encoding='utf-8')
+            self.assertEqual(html.count('assets/js/timeline.js?'), 1)
+        script = (ROOT / 'assets/js/timeline.js').read_text(encoding='utf-8')
+        self.assertNotRegex(script, r'fetch|XMLHttpRequest|sendBeacon|WebSocket')
 
     def test_results_and_limits(self):
         for label in ('Live · Samstag', 'Simulation · Chrome', '2,0 s', 'Viertelstundenwechsel',

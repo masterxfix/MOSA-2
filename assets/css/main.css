@@ -282,6 +282,106 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 .market-page .hero { max-width: 950px; padding-bottom: 60px; }
 .market-page .hero .intro { max-width: 600px; }
 .market-page .market-hero { max-width: none; }
+/* Project timeline */
+m2-timeline { display: block; container-type: inline-size; }
+.timeline-track {
+  --step: calc(100% / 7.7);
+  display: flex;
+  align-items: center;
+  position: relative;
+  height: 15rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  user-select: none;
+  border-top: 1px solid var(--line);
+  margin-bottom: 1rem;
+}
+.timeline-track button {
+  position: relative;
+  flex: 0 0 var(--step);
+  height: 2.75rem;
+  background: linear-gradient(var(--line), var(--line)) center / 100% 2px no-repeat;
+  color: var(--muted);
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.timeline-track button:first-child { margin-left: calc(var(--step) * .45); }
+.timeline-track button:last-child { margin-right: calc(var(--step) * .45); }
+.timeline-track button.is-past {
+  color: var(--gain);
+  background-image: linear-gradient(currentColor, currentColor);
+}
+.timeline-track button[aria-current] {
+  color: var(--watch-eye);
+  background-image: linear-gradient(to right, var(--gain) 50%, var(--line) 50%);
+}
+.timeline-track button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: .68rem;
+  height: .68rem;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  background: var(--bg);
+  box-shadow: 0 0 0 3px var(--bg);
+}
+.timeline-track .is-past::after, .timeline-track button[aria-current]::after {
+  background: currentColor;
+}
+.timeline-track button[aria-current]::after {
+  box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px currentColor, 0 0 0 11px color-mix(in srgb, currentColor 22%, var(--bg));
+}
+.timeline-track button::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 50%;
+  height: 2rem;
+  border-left: 1px solid;
+}
+.timeline-track button.below::before { top: 50%; }
+.timeline-track span {
+  position: absolute;
+  left: -32%;
+  width: 164%;
+  bottom: calc(50% + 2rem);
+  padding-block: .35rem;
+  font-size: .88rem;
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: balance;
+}
+.timeline-track button.below span { top: calc(50% + 2rem); bottom: auto; }
+.timeline-track b, .timeline-track small, .timeline-track time { display: block; }
+.timeline-track small, .timeline-track time { text-transform: uppercase; font-weight: 600; font-size: .8rem; }
+.timeline-track b { color: var(--text); font-size: 1.08rem; margin-block: .2rem; }
+.timeline-track button[aria-current] b { color: var(--watch-eye); }
+.timeline-track span { color: var(--muted); }
+.timeline-track span.clipped { opacity: 0; pointer-events: none; }
+.timeline-track .is-past time { color: var(--gain); }
+.timeline-track [aria-current] small { color: var(--watch-eye); }
+.timeline-track button:is(:hover, :focus-visible) b { text-decoration: underline; text-underline-offset: .22em; }
+.timeline-track button:focus-visible { outline-offset: -2px; }
+@container (max-width: 1080px) {
+  .timeline-track { --step: calc(100% / 5.8); }
+}
+@container (max-width: 680px) {
+  .timeline-track { --step: calc(100% / 3.85); height: 16rem; }
+  .timeline-track span { font-size: .78rem; left: -35%; width: 170%; }
+  .timeline-track b { font-size: .94rem; }
+  .timeline-track small, .timeline-track time { font-size: .72rem; }
+}
+
+@container (max-width: 370px) {
+  .timeline-track { height: 19rem; }
+  .timeline-track b { font-size: .86rem; }
+}
+
 .roadmap { max-width: 1440px; overflow-wrap: anywhere; }
 .roadmap p, .roadmap ul { color: var(--muted); font-size: .94rem; margin: 0; line-height: 1.55; }
 .roadmap .eyebrow { font-size: .69rem; color: var(--accent); margin-bottom: .65rem; }

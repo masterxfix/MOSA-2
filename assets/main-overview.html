@@ -7,7 +7,9 @@
       <p>Wir entwickeln M2 zu einem eigenständigen, robusten, modularen und intelligenten Informationssystem. MOSA bleibt unser unabhängiges Experimentierlabor. Bewährte Erkenntnisse übernehmen wir nach Prüfung.</p>
     </section>
 
-    <section class="road-focus" aria-labelledby="current-goal">
+    <m2-timeline role="group" aria-label="Projektverlauf und Meilensteine"></m2-timeline>
+
+    <section class="road-focus" data-event="Stabilität prüfen" data-note="Volumen im Livehandel" aria-labelledby="current-goal">
       <div>
         <p class="eyebrow">M01 · In Arbeit</p>
         <h2 id="current-goal">Technische Stabilität und Performance</h2>
@@ -27,52 +29,52 @@
         <h2 id="plan">Entwicklungsfahrplan</h2>
         <p>Wir gehen weiter, sobald Qualität und Stabilität nachgewiesen sind. Es gibt keine festen Termine.</p>
         <details class="road-stage">
-          <summary><span class="road-id">M02</span><span>Systemqualität und Betriebssicherheit</span><small>Geplant</small></summary>
+          <summary data-event="Betrieb absichern" data-note="Ausfall und Wiederanlauf"><span class="road-id">M02</span><span>Systemqualität und Betriebssicherheit</span><small>Geplant</small></summary>
           <p><strong>Ziel</strong> Datenbankintegrität, Selbstüberwachung, Fehlererkennung und Wiederanlauf absichern.</p>
           <p><strong>Abschlusskriterium</strong> Ein simulierter Ausfall löst eine Meldung aus. Nach Neustart und Wiederherstellung aus einer Sicherung stimmen Datenbestand und Integritätsprüfung.</p>
         </details>
         <details class="road-stage">
-          <summary><span class="road-id">M03</span><span>Marktdatenqualität und Quellenstrategie</span><small>Geplant</small></summary>
+          <summary data-event="Kursqualität prüfen" data-note="Quellen und Währungen"><span class="road-id">M03</span><span>Marktdatenqualität und Quellenstrategie</span><small>Geplant</small></summary>
           <p><strong>Ziel</strong> Internationale Kurse nach Quellenpriorität auswählen und Währungen, Zeitstempel und historische Reihen prüfen.</p>
           <p><strong>Abschlusskriterium</strong> Für jeden freigegebenen Markt belegen Referenzfälle die korrekte Auswahl und Ersatzquelle. Unplausible Werte und historische Lücken sind erkennbar.</p>
         </details>
         <details class="road-stage">
-          <summary><span class="road-id">M04</span><span>Transaktions- und Depotverwaltung</span><small>Geplant</small></summary>
+          <summary data-event="Depot verwalten" data-note="Transaktionen und Bestände"><span class="road-id">M04</span><span>Transaktions- und Depotverwaltung</span><small>Geplant</small></summary>
           <p><strong>Ziel</strong> Käufe, Verkäufe, Gebühren, Steuern, Dividenden, Kapitalmaßnahmen und Depotüberträge in einem gemeinsamen Journal erfassen.</p>
           <p><strong>Abschlusskriterium</strong> Aus dem Journal lassen sich Bestände und Depotentwicklung zu jedem geprüften Stichtag reproduzieren. Alle Vorgangsarten stimmen mit den Abrechnungen überein.</p>
         </details>
         <details class="road-stage">
-          <summary><span class="road-id">M05</span><span>Migrationsvorbereitung</span><small>Geplant</small></summary>
+          <summary data-event="Import vorbereiten" data-note="Daten zuordnen"><span class="road-id">M05</span><span>Migrationsvorbereitung</span><small>Geplant</small></summary>
           <p><strong>Ziel</strong> Den MOSA-Bestand inventarisieren, Felder zuordnen und Konsistenzregeln für den Import festlegen.</p>
           <p><strong>Abschlusskriterium</strong> Alle Datenarten sind zugeordnet oder begründet ausgeschlossen. Zwei Testimporte desselben Bestands ergeben identische Daten ohne Dubletten.</p>
         </details>
         <details class="road-stage">
-          <summary><span class="road-id">M06</span><span>Isolierte Probemigration</span><small>Geplant</small></summary>
+          <summary data-event="Probeimport" data-note="Buchungen abgleichen"><span class="road-id">M06</span><span>Isolierte Probemigration</span><small>Geplant</small></summary>
           <p><strong>Ziel</strong> Ausgewählte Positionen und unterschiedliche Geschäftsvorfälle in einer getrennten Testumgebung importieren.</p>
           <p><strong>Abschlusskriterium</strong> Jede Buchung, jeder Saldo und jede Stückzahl der Stichprobe ist mit MOSA und den Originalabrechnungen abgeglichen. Alle Differenzen sind geklärt.</p>
         </details>
         <details class="road-stage">
-          <summary><span class="road-id">M07</span><span>Parallelbetrieb und Abnahme</span><small>Geplant</small></summary>
+          <summary data-event="Parallelbetrieb" data-note="Abweichungen klären"><span class="road-id">M07</span><span>Parallelbetrieb und Abnahme</span><small>Geplant</small></summary>
           <p><strong>Ziel</strong> MOSA und M2 über mehrere Wochen unabhängig betreiben und täglich vergleichen.</p>
           <p><strong>Abschlusskriterium</strong> Der Vergleich enthält keine ungeklärten Abweichungen. Wiederherstellung und Rückfall auf den vorherigen Stand sind erfolgreich getestet und dokumentiert.</p>
         </details>
         <details class="road-stage">
-          <summary><span class="road-id">M08</span><span>Kontrollierte Datenmigration</span><small>Geplant</small></summary>
+          <summary data-event="Daten übertragen" data-note="Nur nach Freigabe"><span class="road-id">M08</span><span>Kontrollierte Datenmigration</span><small>Geplant</small></summary>
           <p><strong>Ziel</strong> Die vereinbarten Daten erst nach Abnahme von M01 bis M07 und ausdrücklicher Freigabe übertragen. MOSA bleibt unabhängig erhalten.</p>
           <p><strong>Abschlusskriterium</strong> Freigabe und Importprotokoll liegen vor. Der vollständige Abgleich der Buchungen, Salden und Bestände ergibt keine offenen Differenzen.</p>
         </details>
         <details class="road-stage">
-          <summary><span class="road-id">M09</span><span>Erweiterte Markt- und Fundamentalanalyse</span><small>Geplant</small></summary>
+          <summary data-event="Märkte analysieren" data-note="Kennzahlen und Branchen"><span class="road-id">M09</span><span>Erweiterte Markt- und Fundamentalanalyse</span><small>Geplant</small></summary>
           <p><strong>Ziel</strong> Unternehmenskennzahlen, Nachrichten, Branchenindikatoren und Shortpositionen im wirtschaftlichen Zusammenhang darstellen.</p>
           <p><strong>Abschlusskriterium</strong> Für jede Datenart lässt sich ein Referenzfall mit Quelle und Zeitstand nachvollziehen. Beobachtungen und Deutungen sind getrennt.</p>
         </details>
         <details class="road-stage">
-          <summary><span class="road-id">M10</span><span>Intelligente Mustererkennung</span><small>Geplant</small></summary>
+          <summary data-event="Muster erkennen" data-note="Historische Rücktests"><span class="road-id">M10</span><span>Intelligente Mustererkennung</span><small>Geplant</small></summary>
           <p><strong>Ziel</strong> Historische Kurse, Volumen, geschätzten Handelsdruck und Shortpositionen statistisch untersuchen. NEL ASA und Qube Research bilden das erste Forschungsbeispiel für ein universelles Modul.</p>
           <p><strong>Abschlusskriterium</strong> Vor jedem produktiven Einsatz zeigen reproduzierbare historische Rücktests an unabhängigen Daten, ob die vorab festgelegten Erfolgskriterien gegenüber einem Vergleichsmodell erfüllt sind. Fehlalarme sind ausgewiesen.</p>
         </details>
         <details class="road-stage">
-          <summary><span class="road-id">M11</span><span>Kontrollierte KI-Integration</span><small>Geplant</small></summary>
+          <summary data-event="KI einbinden" data-note="Unabhängig bleiben"><span class="road-id">M11</span><span>Kontrollierte KI-Integration</span><small>Geplant</small></summary>
           <p><strong>Ziel</strong> Codex und NOVA schrittweise für unterstützende Analysen einbinden. M2 bleibt ohne KI-Dienste vollständig funktionsfähig.</p>
           <p><strong>Abschlusskriterium</strong> Mit beiden Diensten abgeschaltet bestehen alle M2-Funktionstests. Bei Ausfall im Betrieb bleiben Daten und Bedienung intakt. KI-Beiträge sind gekennzeichnet und überprüfbar.</p>
         </details>
@@ -82,10 +84,14 @@
         <details open>
           <summary>Technische Grundlagen <small class="road-done">Abgeschlossen</small></summary>
           <ul>
-            <li>Eigene M2-Infrastruktur und Datenbank mit geprüftem Schema 9. Der Header bleibt beim dynamischen Seitenwechsel erhalten.</li>
-            <li>Gemeinsames Kursmodul für Aktien und ETFs mit zentralem Collector und automatischer Aktualisierung. Am 12.12. lagen für alle 23 Werte Samstagskurse vor.</li>
-            <li>Depotübersicht, Watchlist und Charts mit Kurshistorie, Handelsplätzen und Quellenvergleich. Marktindikatoren zeigen Fear &amp; Greed und VIX.</li>
-            <li>22 Fachmodule für die ISIN-Verarbeitung. Die Statusanzeigen für Codex und NOVA sind technisch angebunden.</li>
+            <li data-date="2026-10-16" data-event="Projektstart" data-note="MOSA 2 auf GitHub">Das eigenständige Repository für MOSA 2 wurde angelegt.</li>
+            <li data-date="2026-11-10" data-event="Sicherung geprüft" data-note="Schema 6 im Test">Die verschlüsselte Sicherung von Schema 6 wurde in einer isolierten MySQL-Umgebung geprüft. M2 hat eine eigene Infrastruktur und Datenbank mit inzwischen geprüftem Schema 9.</li>
+            <li data-date="2026-11-11" data-event="Dynamische Seiten" data-note="Gemeinsamer Header">Beim Seitenwechsel tauscht M2 nur den Hauptinhalt aus. Der Header bleibt erhalten.</li>
+            <li data-date="2026-11-12" data-event="Ein Kursmodul" data-note="für Aktien und ETFs">Gemeinsames Kursmodul für Aktien und ETFs mit zentralem Collector und automatischer Aktualisierung. Am 12.12. lagen für alle 23 Werte Samstagskurse vor.</li>
+            <li data-date="2026-12-10" data-event="Depot im Tagesverlauf" data-note="Chart im 5-Minuten-Takt">Die Depotübersicht zeigt den Tagesverlauf in Fünf-Minuten-Schritten. Watchlist, Charts mit Kurshistorie, Handelsplätze und Quellenvergleich ergänzen die Ansicht.</li>
+            <li data-date="2026-12-11" data-event="VIX integriert" data-note="Tageswerte der Cboe">Der zentrale Collector erfasst die Tageswerte der Cboe. Die Marktindikatoren zeigen Fear &amp; Greed und VIX.</li>
+            <li data-date="2026-12-12" data-event="22 Fachmodule" data-note="ISIN-Verarbeitung aufgeteilt">Die ISIN-Verarbeitung ist in 22 Fachmodule aufgeteilt.</li>
+            <li>Die Statusanzeigen für Codex und NOVA sind technisch angebunden.</li>
           </ul>
         </details>
         <details>
