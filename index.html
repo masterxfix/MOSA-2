@@ -144,11 +144,13 @@
         <details class="road-stage">
           <summary data-event="Märkte analysieren" data-note="Kennzahlen und Branchen"><span class="road-id">M09</span><span>Erweiterte Markt- und Fundamentalanalyse</span><small>Geplant</small></summary>
           <p><strong>Ziel</strong> Unternehmenskennzahlen, Nachrichten, Branchenindikatoren und Shortpositionen im wirtschaftlichen Zusammenhang darstellen.</p>
+          <p><strong>Research Lab</strong> Nach dem Versuch in MOSA entscheiden wir für jede Quelle einzeln, ob M2 sie eigenständig abrufen und auswerten soll.</p>
           <p><strong>Abschlusskriterium</strong> Für jede Datenart lässt sich ein Referenzfall mit Quelle und Zeitstand nachvollziehen. Beobachtungen und Deutungen sind getrennt.</p>
         </details>
         <details class="road-stage">
           <summary data-event="Muster erkennen" data-note="Historische Rücktests"><span class="road-id">M10</span><span>Intelligente Mustererkennung</span><small>Geplant</small></summary>
           <p><strong>Ziel</strong> Historische Kurse, Volumen, geschätzten Handelsdruck und Shortpositionen statistisch untersuchen. NEL ASA und Qube Research bilden das erste Forschungsbeispiel für ein universelles Modul.</p>
+          <p><strong>Forschungsfrage</strong> Verändert sich die Aussagekraft sinkender Shortquoten je nach Positionierung am VIX-Terminmarkt? Im Rücktest zählen nur Informationen, die zum jeweiligen Zeitpunkt bereits veröffentlicht waren.</p>
           <p><strong>Abschlusskriterium</strong> Vor jedem produktiven Einsatz zeigen reproduzierbare historische Rücktests an unabhängigen Daten, ob die vorab festgelegten Erfolgskriterien gegenüber einem Vergleichsmodell erfüllt sind. Fehlalarme sind ausgewiesen.</p>
         </details>
         <details class="road-stage">
@@ -164,6 +166,7 @@
             <summary><span>Notiz für ChatGPT</span><small><time datetime="2026-12-12">12.12.2026</time></small></summary>
             <p><strong>M01 bleibt offen.</strong> Die Volumenoptimierung ist auf Dogado veröffentlicht (49000921587). Collector 0dbadab ist aktiv. Der automatische Samstagslauf verarbeitete fünf fällige Werte, lieferte aber keine Volumenbewertungen (49001038744).</p>
             <p><strong>Nächste Prüfung</strong> In Chrome zwei vollständige automatische Durchläufe im Handel mit 23 Werten über einen Viertelstundenwechsel prüfen. Kurse, Volumen und Cache-Version abgleichen. Ziel für Erst- und Folgeaufruf jeweils höchstens 2,0 s.</p>
+            <p><strong>Research Lab</strong> Zuerst im alten MOSA erproben. Vier Quellen im Vorabtest ausgelesen. Vor einer laufenden Erfassung Nutzungsrechte und verfügbare Historie prüfen. Über M2 erst nach der Auswertung entscheiden. M01 hat weiter Vorrang.</p>
             <p><strong>Offen</strong> Lasttest auf Dogado mit 50 und 100 Werten, Windows-Vergleich ohne Tagesprofile nach 9479261, Windows-Test für migration_digest und Wischtest am Smartphone.</p>
           </details>
         </section>
@@ -205,6 +208,10 @@
         <details>
           <summary>Ideenspeicher <small>Zurückgestellt</small></summary>
           <p>Ideen ohne aktuellen Entwicklungsauftrag</p>
+          <p><strong>Research Lab in MOSA · 12.12.2026</strong> Eine eigene Laborseite im alten MOSA soll zeigen, welche zusätzlichen Erkenntnisse wir aus veröffentlichten Analysen und Positionsdaten gewinnen.</p>
+          <p><strong>Vorabtest</strong> Vier Quellen ließen sich separat auslesen. Finanstilsynet liefert öffentliche Shortpositionen, die CFTC die Positionierung bei VIX-Futures. AQR und Open Source Asset Pricing liefern historische Modellrenditen.</p>
+          <p><strong>Im Labor prüfen</strong> Finanzmarktstress ergänzen, Auffälligkeiten mit der Kurshistorie vergleichen und Fehlalarme dokumentieren. Pro Quelle Kosten, Nutzungsrechte, Datenqualität, automatischen Abruf, Speicherbedarf und Nutzen für mehrere Werte bewerten. Bei begrenzter Historie früh klären, was wir speichern dürfen.</p>
+          <p><strong>Entscheidung für M2</strong> Erst nach dem Test über bewährte Quellen (M09), allgemein nutzbare Methoden (M10) und optionale Analysen mit NOVA (M11) entscheiden. Beide Systeme bleiben unabhängig.</p>
           <ul>
             <li>Smart Home und openHAB</li>
             <li>Energie- und PV-Management</li>
