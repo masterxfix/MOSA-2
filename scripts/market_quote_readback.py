@@ -47,18 +47,62 @@ foreach ($rows as $row){
 $db->rollBack();
 $health=$state.'/market-file-health.json';
 if(is_file($health))$out['health']=json_decode(file_get_contents($health),true)['utc']??null;
-$trace=$state.'/quote-audit.json';
-if(is_file($trace) && realpath($trace)===$trace){
-    $ticks=json_decode(file_get_contents($trace),true);
-    $out['ticks']=[];
-    $bytes=strlen(json_encode($out));
-    foreach(array_reverse($ticks) as $tick){
-        $bytes+=strlen(json_encode($tick))+1;
-        if($bytes>61000) break;
-        array_unshift($out['ticks'],$tick);
+// Only emit aggregate cron results from this job, never raw log text.
+$log=$state.'/mosa-cron.log';
+if(is_file($log) && realpath($log)===$log){
+    $handle=fopen($log,'rb');
+    if(filesize($log)>4194304) fseek($handle,-4194304,SEEK_END);
+    $history=[];
+    while(($line=fgets($handle,262144))!==false){
+        $run=json_decode($line,true);
+        if(!is_array($run['items']??null) || !is_string($run['checked_at']??null)) continue;
+        $at=strtotime($run['checked_at']);
+        if(!$at || $at<time()-86400) continue;
+        $bucket=gmdate('Y-m-d H',$at);
+        $history[$bucket]??=['ticks'=>0,'due'=>0,'unavailable'=>0,'http'=>[]];
+        $history[$bucket]['ticks']++;
+        $history[$bucket]['due']+=count($run['items']);
+        $history[$bucket]['unavailable']+=count($run['unavailable']??[]);
+        foreach ($run['provider_requests']??[] as $request) {
+            if(!in_array($request['key']??null,['lang_schwarz_search','lang_schwarz_page'],true)) continue;
+            $name=$request['key'].'_'.$request['status'];
+            $history[$bucket]['http'][$name]=($history[$bucket]['http'][$name]??0)+1;
+        }
     }
+    fclose($handle);
+    $out['cron']=$history;
 }
 echo json_encode($out,JSON_THROW_ON_ERROR);
+"""
+
+
+TRACE = release.DB + r"""
+$path=$base.'/private/mosa2-collector/periodic/state/quote-audit.json';
+$ticks=[];
+if (is_file($path) && realpath($path)===$path) {
+    $ticks=json_decode(file_get_contents($path),true,64,JSON_THROW_ON_ERROR);
+}
+$match=$db->prepare("SELECT o.id,o.price,o.bid,o.ask,o.currency FROM m2_asset_identifiers i
+    JOIN m2_market_observations o ON o.asset_id=i.asset_id JOIN m2_sources s ON s.id=o.source_id
+    WHERE i.identifier_type='isin' AND i.is_primary=1 AND i.scope_key='' AND i.valid_to IS NULL
+    AND i.normalized_value=? AND o.market_at=? AND s.source_key=? AND o.price=?
+    ORDER BY o.id DESC LIMIT 1");
+$bytes=0;
+$selected=[];
+foreach(array_reverse($ticks) as $tick){
+    foreach($tick['items'] as $isin=>&$item){
+        if(!isset($item['choice'])) continue;
+        [$provider,$market,$price]=$item['choice'];
+        $match->execute([$isin,$market,'provider:'.$provider,$price]);
+        $item['saved']=$match->fetch(PDO::FETCH_NUM);
+    }
+    unset($item);
+    $bytes+=strlen(json_encode($tick))+1;
+    if($bytes>63000) break;
+    array_unshift($selected,$tick);
+}
+$db->rollBack();
+echo json_encode($selected,JSON_THROW_ON_ERROR);
 """
 
 
@@ -84,8 +128,10 @@ def main():
                     names = sftp.listdir(directory + folder)
                 except FileNotFoundError:
                     continue
-                print('M2_LOG_FILES', [n for n in names if re.fullmatch(r'[a-zA-Z0-9_.-]+\.(?:log|jsonl|out)', n)])
+                print('M2_LOG_FILES', folder, [n for n in names if re.fullmatch(r'[a-zA-Z0-9_.-]+\.(?:log|jsonl|out)', n)])
+        ticks = release.php(transport, binary, TRACE)
         report = release.php(transport, binary, REPORT)
+        report['ticks'] = ticks
         for key, value in report.items():
             if key == 'quotes':
                 for row in value.values():
