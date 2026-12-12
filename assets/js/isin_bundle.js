@@ -1268,13 +1268,17 @@ return;
 const scale=dates.reduce((max,date)=>Math.max(max,Math.abs(values[date]??0)),0);
 const chart=node("ol","portfolio-days");
 chart.setAttribute("aria-label","Gewichtete Depotperformance je Handelstag");
+let incomplete=false;
 for(const [index,date] of dates.entries()){
 const value=values[date],available=Number.isFinite(value);
 const fullDate=chartDate.format(noon(date));
 const label=store.portfolioPeriod==="week" && (index===0 || index===4)?weekDays[index]:fullDate;
-const text=available?focusPercent.format(value):"—";
+const covered=date===today?store.portfolioDay.covered:store.portfolioHistory.coverage?.[date];
+const partial=!available && Number.isInteger(covered) && covered<store.portfolioDay.total;
+incomplete ||= partial;
+const text=available?focusPercent.format(value):partial?covered+"/"+store.portfolioDay.total:"—";
 const column=node("li","portfolio-day");
-column.title=fullDate+" · "+(available?text:"Kein Tageswert");
+column.title=fullDate+" · "+(available?text:partial?text+" Positionen bewertbar":"Kein Tageswert");
 const when=node("time","",label);
 when.dateTime=date;
 when.setAttribute("aria-label",fullDate);
@@ -1291,7 +1295,8 @@ chart.append(column);
 }
 body.append(chart);
 chart.scrollLeft=chart.scrollWidth-chart.clientWidth-scrollFromEnd;
-note.textContent="Je Handelstag gegenüber dem letzten gespeicherten Vortageskurs, mit heutigen Stückzahlen gewichtet.";
+note.textContent="Je Position zählt der letzte gespeicherte Eurokurs des Tages über alle geeigneten Handelsplätze. Vergleich mit dem letzten Kurs vor Tagesbeginn, gewichtet mit heutigen Stückzahlen."+
+(incomplete?" Bei Lücken steht die Zahl der bewertbaren Positionen statt einer Rendite.":"");
 note.hidden=false;
 }
 return { portfolioRequestMode, paintTrendBalance, paintPortfolioDays };
@@ -1992,7 +1997,7 @@ else if(ratings.get(asset.isin)?.noSession)ratings.delete(asset.isin);
 storedQuotes.clear();
 for(const [isin,quote] of fresh)storedQuotes.set(isin,quote);
 store.portfolioDay=result.portfolio_day;
-if(store.portfolioDay?.days)store.portfolioHistory={key:store.portfolioDay.history_key,days:store.portfolioDay.days};
+if(store.portfolioDay?.days)store.portfolioHistory={key:store.portfolioDay.history_key,days:store.portfolioDay.days,coverage:store.portfolioDay.day_coverage};
 }
 module.exports = { createStore, applySnapshot };
     },

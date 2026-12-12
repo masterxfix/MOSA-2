@@ -68,7 +68,7 @@ function applySnapshot(store, result) {
   storedQuotes.clear();
   for(const [isin,quote] of fresh)storedQuotes.set(isin,quote);
   store.portfolioDay=result.portfolio_day;
-  if(store.portfolioDay?.days)store.portfolioHistory={key:store.portfolioDay.history_key,days:store.portfolioDay.days};
+  if(store.portfolioDay?.days)store.portfolioHistory={key:store.portfolioDay.history_key,days:store.portfolioDay.days,coverage:store.portfolioDay.day_coverage};
 }
 
 module.exports = { createStore, applySnapshot };

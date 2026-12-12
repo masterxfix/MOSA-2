@@ -42,6 +42,16 @@ test("Portfolio days use the history for the selected snapshot", () => {
   const body = new E();
   portfolio.paintPortfolioDays(body, {}, node, 0);
   assert.equal(body.firstElementChild.children.length, 2);
+  store.portfolioPeriod = "week";
+  applySnapshot(store, {items: [], portfolio_day: {date:"2026-12-12",total:14,history_key:"a",
+    days:{"2026-12-08":-0.01},day_coverage:{"2026-12-08":14,"2026-12-09":12}}});
+  applySnapshot(store, {items: [], portfolio_day:{date:"2026-12-12",total:14,history_key:"a"}});
+  const week=new E(), note={};
+  portfolio.paintPortfolioDays(week,note,node,0);
+  assert.equal(week.firstElementChild.children.length,5);
+  assert.equal(week.firstElementChild.children[2].firstElementChild.textContent,"12/14");
+  assert.equal(week.firstElementChild.children[2].children[1].children.length,0);
+  assert.match(note.textContent,/bewertbaren Positionen/);
   store.portfolioDay.history_key = "b";
   assert.equal(portfolio.portfolioRequestMode(), "days");
 });
