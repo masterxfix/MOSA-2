@@ -2,8 +2,8 @@
 
 const { applySnapshot } = require("./store");
 
-function createRefresh({ store, root, scope, marketView, paint, refreshVolumeRatings, portfolioRequestMode }) {
-  const { registeredAssets } = store;
+function createRefresh({ store, root, scope, marketView, paint, applyRatings, portfolioRequestMode }) {
+  const withVolume=Boolean(marketView && root.querySelector("[data-volume-rating]"));
   const storedRoot=root===document ? document.querySelector("[data-isin-stored-quotes]") : root;
   const countdownLabel=root.querySelector("[data-isin-next-check]");
   const READ_INTERVAL=30000;
@@ -60,10 +60,11 @@ function createRefresh({ store, root, scope, marketView, paint, refreshVolumeRat
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
     cancelRead=()=>{clearTimeout(timer);controller.abort();};
     store.storedRead=Promise.resolve().then(async()=>{
-      let httpStatus=0;
+      let httpStatus=0, volume={ok:!withVolume,errors:0};
       const mode=portfolioRequestMode();
       try {
-        const url=mode?STORED_URL+"&portfolio_chart="+mode:STORED_URL;
+        const url=STORED_URL+(mode?"&portfolio_chart="+mode:"")
+          +(withVolume && store.volumeStamp?"&volume_seen="+store.volumeStamp:"");
         const response=await fetch(url,{credentials:"same-origin",cache:"no-store",
           signal:controller.signal,headers:{Accept:"application/json"}});
         httpStatus=response.status;
@@ -73,6 +74,7 @@ function createRefresh({ store, root, scope, marketView, paint, refreshVolumeRat
         if(result.status!=="ok" || !Array.isArray(result.items) || (marketView && !Array.isArray(result.registered)))throw Error("MARKET_READ");
         if (scope.signal.aborted) return;
         applySnapshot(store, result);
+        if (withVolume) volume=applyRatings(result.volume);
         store.storedStatus="ok";
       } catch { store.storedStatus="error"; }
       finally {
@@ -86,19 +88,17 @@ function createRefresh({ store, root, scope, marketView, paint, refreshVolumeRat
           storedRoot.dataset.isinReadStartedMs=String(Math.round(started));
           storedRoot.dataset.isinReadDurationMs=String(Math.round(performance.now()-started));
           storedRoot.dataset.isinReadHttp=String(httpStatus);
+          storedRoot.dataset.volumeErrors=String(volume.errors);
         }
         paint({refreshContributions:true});
+        if(marketView)storedRoot.dataset.dataSuccess=String(store.storedStatus==="ok" && volume.ok);
         if(firstRead && marketView)storedRoot.dataset.isinFirstRenderMs=String(Math.round(performance.now()));
         scheduleStoredRead();
         const wanted=portfolioRequestMode();
         if(store.storedStatus==="ok" && wanted && wanted!==mode)loadStoredQuotes();
-        if(store.storedStatus==="ok" && [...registeredAssets.values()].some(asset=>asset.has_session_volume!==false)){
-          await refreshVolumeRatings();
-        }
         if(firstRead)requestAnimationFrame(()=>requestAnimationFrame(()=>{
           if(scope.signal.aborted)return;
           storedRoot.dataset.dataReadyMs=String(Math.round(performance.now()));
-          storedRoot.dataset.dataSuccess=String(store.storedStatus==="ok");
         }));
       }
     });

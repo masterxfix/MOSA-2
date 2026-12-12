@@ -5,7 +5,7 @@ on:
     inputs:
       mode:
         type: choice
-        options: [install, activate, install-index, install-nasdaq]
+        options: [install, activate, activate-volume, install-index, install-nasdaq]
         required: true
       expected_commit:
         type: string
@@ -33,6 +33,8 @@ jobs:
           php tests/test_nasdaq_monthly.php
           php tests/test_market_listing_hints.php
           php tests/test_market_tick_sources.php
+          php tests/test_market_day_volume.php
+          php -l api/market_volume_batch.php
           python3 -m unittest discover -s tests -p test_datacedar_hkex_volume_probe.py
           php -l scripts/market_collector/mosa_tick.php
           php -d zend.assertions=1 tests/test_market_batch_scope.php
@@ -49,5 +51,6 @@ jobs:
         run: |
           python3 -B scripts/deploy_market_collector.py install
           if [ "${{ inputs.mode }}" = activate ]; then python3 -B scripts/activate_market_sentiment.py market; fi
+          if [ "${{ inputs.mode }}" = activate-volume ]; then python3 -B scripts/activate_market_sentiment.py volume; fi
           if [ "${{ inputs.mode }}" = install-index ]; then python3 -B scripts/activate_market_sentiment.py; fi
           if [ "${{ inputs.mode }}" = install-nasdaq ]; then python3 -B scripts/activate_market_sentiment.py nasdaq; fi

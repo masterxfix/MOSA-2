@@ -104,7 +104,8 @@ def main():
         ancestors = subprocess.check_output(['git', 'log', '--format=%T', sha], text=True).splitlines()
         if tree not in ancestors:
             raise ValueError('Active M2 release tree is outside the release history')
-        verify = {'nasdaq': verify_nasdaq, 'market': verify_market, 'index': verify_index}
+        import verify_market_volume
+        verify = {'volume': verify_market_volume.verify, 'nasdaq': verify_nasdaq, 'market': verify_market, 'index': verify_index}
         release.activate(transport, sha, release.releases.PERIODIC + '/releases/' + sha, pins[0],
                          verify[sys.argv[1] if sys.argv[1:] else 'index'])
 

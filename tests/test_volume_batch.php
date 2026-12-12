@@ -1,0 +1,146 @@
+<?php
+declare(strict_types=1);
+// Isolated fixture only. No DB configuration, market feeds or production paths.
+namespace Mosa2\DayVolume;
+if (!in_array(PHP_SAPI,['cli','cli-server'],true)) exit;
+require_once __DIR__.'/../api/market_volume_batch.php';
+use PDO;
+use DateTimeImmutable;
+
+class Meter extends \PDOStatement {
+    public static int $queries=0;
+    public function execute(?array $params=null):bool {
+        self::$queries++;
+        return parent::execute($params);
+    }
+}
+
+function ensure(bool $condition,string $message):void {
+    if (!$condition) throw new \LogicException($message);
+}
+
+function fixtureDb(string $file):PDO {
+    $driver=class_exists('Pdo\\Sqlite') ? \Pdo\Sqlite::class : PDO::class;
+    $db=new $driver('sqlite:'.$file,null,null,[PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,
+        PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_STATEMENT_CLASS=>[Meter::class]]);
+    $method=method_exists($db,'createFunction')?'createFunction':'sqliteCreateFunction';
+    $db->$method('regexp',static fn($pattern,$text)=>preg_match('/'.$pattern.'/D',$text),2);
+    return $db;
+}
+
+function fixtures(PDO $db,string $folder,int $n):array {
+    $db->exec("CREATE TABLE m2_sources(id INTEGER PRIMARY KEY,source_key TEXT);
+        INSERT INTO m2_sources VALUES(1,'provider:deutsche_boerse_delayed'),(2,'provider:boerse_frankfurt_api');
+        CREATE TABLE m2_asset_identifiers(asset_id INTEGER,normalized_value TEXT PRIMARY KEY,identifier_type TEXT,is_primary INTEGER,scope_key TEXT,valid_to TEXT);
+        CREATE TABLE m2_market_session_volumes(asset_id INTEGER,venue TEXT,session_date TEXT,source_id INTEGER,pieces INTEGER,observed_at TEXT,basis TEXT,PRIMARY KEY(asset_id,session_date,venue));
+        CREATE TABLE m2_provider_fetches(asset_id INTEGER,source_id INTEGER,parser_key TEXT,http_status INTEGER,observed_at TEXT,file_id INTEGER);
+        CREATE INDEX ix_fetch ON m2_provider_fetches(asset_id,source_id,observed_at);
+        CREATE TABLE m2_files(id INTEGER PRIMARY KEY,entity_id INTEGER,source_id INTEGER,storage_key TEXT,sha256 BLOB,storage_backend TEXT,byte_size INTEGER)");
+    mkdir($folder.'/volume-profiles',0700);
+    $session=$db->prepare('INSERT INTO m2_market_session_volumes VALUES (?,?,?,?,?,?,?)');
+    $items=$registered=[];
+    $db->beginTransaction();
+    for ($i=1;$i<=$n;$i++) {
+        $isin=sprintf('DE%010d',$i);
+        $db->prepare("INSERT INTO m2_asset_identifiers VALUES (?,?,'isin',1,'',NULL)")->execute([$i,$isin]);
+        $registered[]=['isin'=>$isin,'name'=>"Test $i",'asset_class'=>$i%3?'equity':'etf','tracking'=>$i%3?'depot':'watch'];
+        $history=[];
+        for ($t=0;$t<25;$t++) $history[]=[1796983200+$t*60,50+($i+$t)%8];
+        $items[]=['isin'=>$isin,'source'=>'Test','venue'=>'XETR','status'=>'stored','quote_type'=>'Mid','currency'=>'EUR',
+            'price'=>'53.00','market_at'=>'2026-12-11 11:10:00.000000Z','observed_at'=>'2026-12-11 11:11:00.000000Z','history'=>$history];
+        $qty=[60,100,150][$i%3];
+        $trades=$books=[];
+        for ($j=0;$j<13;$j++) {
+            $time='2026-12-11T'.($j===12?'11:06:00':sprintf('10:%02d:00',$j*4));
+            $key=['instrumentIdentificationCode'=>$isin,'priceCurrency'=>'EUR','priceNotation'=>'MONE'];
+            $level=['quantity'=>500,'updateDateAndTime'=>$time.'.100Z'];
+            $books[]=$key+['venue'=>'XETR','side'=>['BUYI'=>[['price'=>52]+$level],'SELL'=>[['price'=>53]+$level]]];
+            $trades[]=$key+['venueOfExecution'=>'XETR','transactionIdentificationCode'=>"T$j",'quantity'=>$qty,
+                'tradingDateAndTime'=>$time.'.500Z','price'=>$j<($i%2?9:3)?53:52,'flags'=>'ALGO'];
+        }
+        foreach (['pretrade'=>$books,'posttrade'=>$trades] as $kind=>$records) {
+            $wire=gzencode(implode("\n",array_map('json_encode',$records)));
+            $hash=hash('sha256',$wire);
+            $dir=substr($hash,0,2);
+            if (!is_dir("$folder/$dir")) mkdir("$folder/$dir",0700);
+            $path="$dir/$hash.ndjson.gz";
+            file_put_contents("$folder/$path",$wire);
+            $db->prepare("INSERT INTO m2_files VALUES(NULL,?,1,?,X'$hash','dogado_private_market_ndjson_gzip_v1',?)")->execute([$i,$path,strlen($wire)]);
+            $db->prepare("INSERT INTO m2_provider_fetches VALUES(?,1,?,200,'2026-12-11 11:13:00',?)")->execute([$i,"mifir_DETR-$kind-test",$db->lastInsertId()]);
+        }
+        $date=new DateTimeImmutable('2026-12-11');
+        for ($d=0;$d<=10;$d++,$date=$date->modify('-1 weekday')) {
+            $day=$date->format('Y-m-d');
+            $seen=$day.($d?' 16:00:00':' 11:14:00');
+            foreach (['XETR'=>1,'XFRA'=>2] as $venue=>$src) {
+                $basis=$src===1?'executions':'session_snapshot';
+                $bins=$src===1?($d?[40=>1200,48=>100]:[40=>12*$qty,48=>$qty]):[40=>100];
+                $total=array_sum($bins);
+                $session->execute([$i,$venue,$day,$src,$total,$seen,$basis]);
+                $profile=['version'=>[(string)$src,$seen,(string)$total,$basis],'bins'=>$bins];
+                file_put_contents(profileFile($folder,(string)$i,$venue,$day),json_encode($profile));
+            }
+        }
+    }
+    $db->commit();
+    return compact('items','registered')+['status'=>'ok'];
+}
+
+function measure(callable $run):array {
+    Meter::$queries=0;
+    $start=hrtime(true);
+    $data=$run();
+    return [$data,Meter::$queries,round((hrtime(true)-$start)/1e6,2)];
+}
+
+function clearFixture(string $folder):void {
+    foreach (new \FilesystemIterator($folder) as $entry) {
+        if ($entry->isDir() && !$entry->isLink()) clearFixture($entry->getPathname());
+        else unlink($entry->getPathname());
+    }
+    rmdir($folder);
+}
+
+if (PHP_SAPI!=='cli' || realpath($_SERVER['SCRIPT_FILENAME'])!==__FILE__) return;
+foreach ([23,50,100] as $n) {
+    $folder=sys_get_temp_dir().'/m2-iso-'.bin2hex(random_bytes(10));
+    mkdir($folder,0700);
+    try {
+        $db=fixtureDb(':memory:');
+        $assets=fixtures($db,$folder,$n)['registered'];
+        $now=new DateTimeImmutable('2026-12-11T11:14:00Z');
+        $read=function($seen='')use($db,$folder,&$now,&$assets){return registeredRatings($db,$folder,$now,$assets,$seen);};
+        [$cold,$queries,$ms]=measure($read);
+        ensure($queries===3 && count($cold['items'])===$n && !$cold['errors'],json_encode([$queries,$cold['errors'],$cold['items']['DE0000000001']]));
+        foreach ($assets as $i=>$a) {
+            $rating=$cold['items'][$a['isin']]['rating'];
+            ensure($rating['days']===10 && $rating['until']==='12:00' && $rating['mean']==1300 &&
+                $rating['level']===['normal','high','low'][$i%3] && $rating['pressure']['count']===12 &&
+                $rating['pressure']['level']===($i%2?'sell_strong':'buy_strong'),'rating or pressure');
+        }
+        [$same,$warmQueries,$warmMs]=measure(fn()=>$read($cold['stamp']));
+        ensure($same['status']==='unchanged' && $warmQueries===1,'same quarter');
+        $now=$now->modify('+1 minute');
+        $db->exec("UPDATE m2_market_session_volumes SET observed_at='2026-12-11 11:15:00' WHERE session_date='2026-12-11'");
+        // The new snapshot changed only the observation time of the Frankfurt profile.
+        foreach ($assets as $idx=>$asset) {
+            $file=profileFile($folder,(string)($idx+1),'XFRA','2026-12-11');
+            $p=json_decode(file_get_contents($file),true);
+            $p['version'][1]='2026-12-11 11:15:00';
+            file_put_contents($file,json_encode($p));
+        }
+        [$next,$nextQueries,$nextMs]=measure(fn()=>$read($cold['stamp']));
+        ensure($nextQueries===3 && !$next['errors'] && $next['items']['DE0000000001']['rating']['until']==='12:15' &&
+            $next['items']['DE0000000001']['rating']['pressure']['count']===13,'quarter transition');
+        $rows=$db->query("SELECT *,SUBSTRING(source_key,10) AS provider FROM m2_market_session_volumes JOIN m2_sources ON source_id=id WHERE session_date='2026-12-11'");
+        $active=[];
+        foreach ($rows as $r) $active[sprintf('DE%010d',$r['asset_id'])][$r['venue']]=$r;
+        batchRatings($db,$folder,$now->setTimezone(new \DateTimeZone('Europe/Berlin')),$active,true);
+        [$cached,$cachedQueries,$cachedMs]=measure($read);
+        ensure($cachedQueries===1 && $cached==$next,'collector readback');
+        $db->exec("UPDATE m2_market_session_volumes SET pieces=1 WHERE asset_id=1 AND session_date='2026-12-11' AND venue='XETR'");
+        $bad=$read();
+        ensure($bad['errors']===1 && $bad['status']==='partial' && !$bad['stamp'] && $bad['items']['DE0000000002']==$next['items']['DE0000000002'],'isolation');
+        echo "PASS $n SQL/ms cold $queries/$ms warm $warmQueries/$warmMs switch $nextQueries/$nextMs prepared $cachedQueries/$cachedMs\n";
+    } finally { clearFixture($folder); }
+}

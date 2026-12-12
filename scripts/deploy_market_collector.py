@@ -19,6 +19,7 @@ EXTRAS = (
     "api/market_source_engine.php",
     "api/market_sources.php",
     "api/market_day_volume.php",
+    "api/market_volume_batch.php",
     "scripts/datacedar_hkex_volume_probe.py",
     "docs/database/migrations/0009_market_session_volumes.sql",
     "api/isin_quote.php",

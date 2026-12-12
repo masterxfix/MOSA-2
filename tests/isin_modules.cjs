@@ -5,6 +5,7 @@ const { test } = require("node:test");
 const { createStore, applySnapshot } = require("../assets/js/isin/store");
 const { createPortfolio } = require("../assets/js/isin/portfolio");
 const { createContributions } = require("../assets/js/isin/contributions");
+const { createVolume } = require("../assets/js/isin/volume");
 const { createChartReader } = require("../assets/js/isin/chartData");
 const { E } = require("./fixtures/isin_dom.cjs");
 
@@ -103,4 +104,25 @@ test("Chart requests are shared within a snapshot and renewed for new observatio
   await new Promise(setImmediate);
   assert.equal(calls.length, 2);
   assert.equal(paints, 1, "Late results cannot paint a disposed view");
+});
+
+test("Quarter reuse requires a complete batch and never hides a failed or newly active asset", () => {
+  const store=createStore();
+  const { applyRatings }=createVolume({store});
+  const a="DE0000000001", b="DE0000000002";
+  const stamp="f".repeat(64);
+  const rating={level:"normal",days:5,percent:92,until:"12:15",venues:["XETR"]};
+  applySnapshot(store,{items:[],registered:[a,b].map(isin=>({isin,name:isin,has_session_volume:true}))});
+  const items={[a]:{rating},[b]:{error:true}};
+  assert.deepEqual(applyRatings({status:"partial",items,errors:1}),{ok:false,errors:1});
+  assert.equal(store.ratings.get(a).rating,rating);
+  assert.equal(store.volumeStamp,null);
+  items[b]={rating:{...rating,venues:null}};
+  assert.equal(applyRatings({status:"ok",items,stamp,errors:0}).ok,false);
+  items[b]={rating:null};
+  assert.equal(applyRatings({status:"ok",items,stamp,errors:0}).ok,true);
+  assert.equal(store.volumeStamp,stamp);
+  assert.equal(applyRatings({status:"unchanged",stamp,errors:0}).ok,true);
+  assert.equal(applyRatings({status:"unchanged",stamp:"e".repeat(64),errors:0}).errors,2);
+  assert.equal(store.volumeStamp,null);
 });

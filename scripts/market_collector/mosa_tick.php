@@ -649,14 +649,26 @@ function main(): void {
                 try{$feedStatus['openfigi']=\Mosa2\MarketFiles\identifiers($db,$periodic.'/state/market-evidence',$registry['openfigi']['id']);}
                 catch(Throwable $e){$feedStatus['openfigi']=['status'=>'mapping_failed'];}
             }
-            require_once dirname(__DIR__,2).'/api/market_day_volume.php';
+            require_once dirname(__DIR__,2).'/api/market_volume_batch.php';
+            $ratingRows=[];
+            $volumeTime=new \DateTimeImmutable('now',new \DateTimeZone('Europe/Berlin'));
             foreach (array_keys($items) as $isin) {
                 try {
-                    \Mosa2\DayVolume\persistSession($db,$periodic.'/state/market-evidence',
-                        new \DateTimeImmutable('now'),(string)$registered[$isin]['id'],$isin);
+                    $sessions=\Mosa2\DayVolume\persistSession($db,$periodic.'/state/market-evidence',
+                        $volumeTime,(string)$registered[$isin]['id'],$isin);
+                    if ($sessions) $ratingRows[$isin]=$sessions;
                     $items[$isin]['volume_status']='stored';
                 } catch (Throwable $error) {
                     $items[$isin]['volume_status']='volume_storage_failed';
+                }
+            }
+            // Publish one group after all session transactions have committed.
+            if ($ratingRows) {
+                try {
+                    $ratings=\Mosa2\DayVolume\batchRatings($db,$periodic.'/state/market-evidence',$volumeTime,$ratingRows,true);
+                    foreach ($ratings as $isin=>$entry) $items[$isin]['volume_rating']=isset($entry['error'])?'error':'ready';
+                } catch (Throwable) {
+                    foreach ($ratingRows as $isin=>$_) $items[$isin]['volume_rating']='error';
                 }
             }
             if (isset($registry['datacedar'],$registry['openfigi'])) {
@@ -694,7 +706,7 @@ function main(): void {
                     if(file_put_contents($stage,$summary,LOCK_EX)===strlen($summary))rename($stage,$health);
                 }finally{if(is_file($stage))unlink($stage);}
             }
-            echo json_encode(['delayed_files'=>$feedStatus,'checked_at'=>gmdate('c'),'registered'=>count($registered),'due'=>count($items),
+            echo json_encode(['release'=>basename(dirname(__DIR__,2)),'delayed_files'=>$feedStatus,'checked_at'=>gmdate('c'),'registered'=>count($registered),'due'=>count($items),
                 'provider_requests'=>$requests,'unavailable'=>$unavailable,'items'=>$items],JSON_THROW_ON_ERROR).PHP_EOL;
         } finally {
             $db->query("SELECT RELEASE_LOCK('m2-collector-scheduler')");

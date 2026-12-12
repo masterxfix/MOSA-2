@@ -65,10 +65,8 @@ function harness({reducedMotion=false,market=true,entries=initial,lifecycle=fals
         assert.equal(opts.credentials,'same-origin');
         assert.equal(opts.cache,'no-store');
         if(hold)await new Promise(resolve=>{release=resolve;});
-        return {ok:http===200,status:http,json:async()=>({status:'ok',items,registered})};
-      }
-      if(volume && url==='api/market.php?view=volume_rating&isin='+a){
-        return {ok:true,status:200,json:async()=>({status:'ok',isin:a,rating:{level:'normal',percent:100,days:4,until:'12:00',venues:['test']}})};
+        const ratings={status:"ok",errors:0,items:{[a]:{rating:{level:'normal',percent:100,days:4,until:'12:00',venues:['test']}}}};
+        return {ok:http===200,status:http,json:async()=>({status:'ok',items,registered,volume:ratings})};
       }
       assert.equal(url,'api/isin_quote.php');
       assert.equal(opts.method,'POST');
@@ -117,10 +115,10 @@ function harness({reducedMotion=false,market=true,entries=initial,lifecycle=fals
   assert.equal(volumeWrites, 0, 'Unchanged volume is not repainted');
   assert.deepEqual(stable.calls.map(call => call.url), Array(2).fill('api/market.php?view=registered'));
   volume.setRegistered(session(true));await volume.advance(30000);
-  assert.equal(volume.calls.length,3,'First session in the same quarter hour must be rated');
+  assert.equal(volume.calls.length,2,'First session in the same quarter hour must be rated');
   assert.equal(volume.table.children[0].cells[10].textContent,'Normal');
   volume.setRegistered(session(false));await volume.advance(30000);
-  assert.equal(volume.calls.length,4);
+  assert.equal(volume.calls.length,3);
   assert.equal(volume.table.children[0].cells[10].title,'Keine vergleichbaren Volumendaten');
   const counts=harness({entries:[],registered:[{isin:a,name:'Alpha'}]});
   await flush();

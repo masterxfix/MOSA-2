@@ -10,6 +10,7 @@ function createStore(busy = false) {
     storedQuotes: new Map(),
     registeredAssets: new Map(),
     ratings: new Map(),
+    volumeStamp: null,
     displayNames: new Map(),
     storedStatus: "loading",
     storedRead: null,
@@ -49,7 +50,6 @@ function applySnapshot(store, result) {
     fresh.set(item.isin,quote);
   }
   const assets = new Map();
-  const period=Math.floor(Date.now()/900000);
   for(const asset of result.registered || []) {
     if(!asset || !valid(asset.isin) || typeof asset.name!=="string" || !asset.name.trim())continue;
     const instrument_type=({equity:"stock",etf:"etf",fund:"fund",other:"other"})[asset.asset_class] || "unknown";
@@ -62,7 +62,7 @@ function applySnapshot(store, result) {
   for (const isin of ratings.keys()) if (!assets.has(isin)) ratings.delete(isin);
   for (const [isin, asset] of assets) {
     registeredAssets.set(isin, asset);
-    if(asset.has_session_volume===false)ratings.set(asset.isin,{period,rating:null,noSession:true});
+    if(asset.has_session_volume===false)ratings.set(asset.isin,{rating:null,noSession:true});
     else if(ratings.get(asset.isin)?.noSession)ratings.delete(asset.isin);
   }
   storedQuotes.clear();

@@ -1323,8 +1323,8 @@ module.exports = { valid, sourceKey, confirmedTypes, validQuote, compareTimestam
     "./refresh": function (module, require) {
 "use strict";
 const { applySnapshot } = require("./store");
-function createRefresh({ store, root, scope, marketView, paint, refreshVolumeRatings, portfolioRequestMode }) {
-const { registeredAssets } = store;
+function createRefresh({ store, root, scope, marketView, paint, applyRatings, portfolioRequestMode }) {
+const withVolume=Boolean(marketView && root.querySelector("[data-volume-rating]"));
 const storedRoot=root===document ? document.querySelector("[data-isin-stored-quotes]") : root;
 const countdownLabel=root.querySelector("[data-isin-next-check]");
 const READ_INTERVAL=30000;
@@ -1381,10 +1381,11 @@ const started=performance.now();
 const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
 cancelRead=()=>{clearTimeout(timer);controller.abort();};
 store.storedRead=Promise.resolve().then(async()=>{
-let httpStatus=0;
+let httpStatus=0, volume={ok:!withVolume,errors:0};
 const mode=portfolioRequestMode();
 try {
-const url=mode?STORED_URL+"&portfolio_chart="+mode:STORED_URL;
+const url=STORED_URL+(mode?"&portfolio_chart="+mode:"")
++(withVolume && store.volumeStamp?"&volume_seen="+store.volumeStamp:"");
 const response=await fetch(url,{credentials:"same-origin",cache:"no-store",
 signal:controller.signal,headers:{Accept:"application/json"}});
 httpStatus=response.status;
@@ -1394,6 +1395,7 @@ const result=await response.json();
 if(result.status!=="ok" || !Array.isArray(result.items) || (marketView && !Array.isArray(result.registered)))throw Error("MARKET_READ");
 if (scope.signal.aborted) return;
 applySnapshot(store, result);
+if (withVolume) volume=applyRatings(result.volume);
 store.storedStatus="ok";
 } catch { store.storedStatus="error"; }
 finally {
@@ -1407,19 +1409,17 @@ storedRoot.dataset.isinReadCount=String(++readCount);
 storedRoot.dataset.isinReadStartedMs=String(Math.round(started));
 storedRoot.dataset.isinReadDurationMs=String(Math.round(performance.now()-started));
 storedRoot.dataset.isinReadHttp=String(httpStatus);
+storedRoot.dataset.volumeErrors=String(volume.errors);
 }
 paint({refreshContributions:true});
+if(marketView)storedRoot.dataset.dataSuccess=String(store.storedStatus==="ok" && volume.ok);
 if(firstRead && marketView)storedRoot.dataset.isinFirstRenderMs=String(Math.round(performance.now()));
 scheduleStoredRead();
 const wanted=portfolioRequestMode();
 if(store.storedStatus==="ok" && wanted && wanted!==mode)loadStoredQuotes();
-if(store.storedStatus==="ok" && [...registeredAssets.values()].some(asset=>asset.has_session_volume!==false)){
-await refreshVolumeRatings();
-}
 if(firstRead)requestAnimationFrame(()=>requestAnimationFrame(()=>{
 if(scope.signal.aborted)return;
 storedRoot.dataset.dataReadyMs=String(Math.round(performance.now()));
-storedRoot.dataset.dataSuccess=String(store.storedStatus==="ok");
 }));
 }
 });
@@ -1935,6 +1935,7 @@ entries: restore(),
 storedQuotes: new Map(),
 registeredAssets: new Map(),
 ratings: new Map(),
+volumeStamp: null,
 displayNames: new Map(),
 storedStatus: "loading",
 storedRead: null,
@@ -1973,7 +1974,6 @@ quote.direction = previous.direction;
 fresh.set(item.isin,quote);
 }
 const assets = new Map();
-const period=Math.floor(Date.now()/900000);
 for(const asset of result.registered || []) {
 if(!asset || !valid(asset.isin) || typeof asset.name!=="string" || !asset.name.trim())continue;
 const instrument_type=({equity:"stock",etf:"etf",fund:"fund",other:"other"})[asset.asset_class] || "unknown";
@@ -1986,7 +1986,7 @@ registeredAssets.clear();
 for (const isin of ratings.keys()) if (!assets.has(isin)) ratings.delete(isin);
 for (const [isin, asset] of assets) {
 registeredAssets.set(isin, asset);
-if(asset.has_session_volume===false)ratings.set(asset.isin,{period,rating:null,noSession:true});
+if(asset.has_session_volume===false)ratings.set(asset.isin,{rating:null,noSession:true});
 else if(ratings.get(asset.isin)?.noSession)ratings.delete(asset.isin);
 }
 storedQuotes.clear();
@@ -2284,10 +2284,9 @@ module.exports = { detailFact, paintVenueVolume };
     },
     "./volume": function (module, require) {
 "use strict";
-function createVolume({ store, root, scope, paint }) {
+function createVolume({ store }) {
 const { registeredAssets, ratings } = store;
 const volumeLevels={low:"Niedrig",normal:"Normal",high:"Erhöht"};
-let assessingVolume=false;
 function paintVolumeCell(cell,isin){
 const item=ratings.get(isin),rating=item?.rating;
 const value=volumeLevels[rating?.level]??(item?.error?"Fehler":item?"\u2014":"L\u00e4dt ...");
@@ -2304,39 +2303,34 @@ cell.title=hint+(arrow?" · Geschätzt: "+arrow[1]+" · "+pressure.count+" Absch
 rating?" · Handelsrichtung: zu wenige zuordenbare Abschlüsse":"");
 cell.setAttribute("aria-label",arrow?value+" · Geschätzte Handelsrichtung: "+arrow[1]:value);
 }
-async function refreshVolumeRatings(){
-if(assessingVolume || !root.querySelector("[data-volume-rating]") || document.hidden)return;
-assessingVolume=true;
-let changed = false;
-try{
-for(const [isin,asset] of [...registeredAssets]){
-if(scope.signal.aborted || document.hidden)break;
-const period=Math.floor(Date.now()/900000);
-if(asset.has_session_volume===false)continue;
-const previous=ratings.get(isin);
-if(previous?.period===period && !previous.noSession && !previous.error)continue;
-try{
-const response=await fetch("api/market.php?view=volume_rating&isin="+encodeURIComponent(isin),{
-credentials:"same-origin",cache:"no-store",signal:AbortSignal.any([scope.signal,AbortSignal.timeout(8000)])});
-if(!response.ok)throw Error("volume_rating");
-const data=await response.json();
-if(data.status!=="ok" || data.isin!==isin)throw Error("volume_rating");
-if (scope.signal.aborted || !registeredAssets.has(isin) ||
-registeredAssets.get(isin).has_session_volume === false) continue;
-ratings.set(isin,{period,rating:data.rating});
-}catch{
-if(scope.signal.aborted)break;
-if (!registeredAssets.has(isin) || registeredAssets.get(isin).has_session_volume === false) continue;
-ratings.set(isin,{period,error:true});
-}
-changed = true;
-}
-} finally {
-assessingVolume = false;
-if (changed && !scope.signal.aborted) paint();
+function applyRatings(batch) {
+let errors=0;
+const reuse=batch?.status==="unchanged" && store.volumeStamp && batch.stamp===store.volumeStamp;
+for (const [isin,asset] of registeredAssets) {
+if (asset.has_session_volume===false) continue;
+const item=reuse ? ratings.get(isin) : batch?.items?.[isin];
+if (item && !item.error && !item.noSession && validRating(item.rating)) {
+ratings.set(isin,item);
+} else {
+ratings.set(isin,{error:true});
+errors++;
 }
 }
-return { volumeLevels, paintVolumeCell, refreshVolumeRatings };
+const ok=!errors && (reuse || batch?.status==="ok") && batch?.errors===0;
+store.volumeStamp=ok && /^[a-f0-9]{64}$/.test(batch.stamp) ? batch.stamp : null;
+return {ok:Boolean(ok),errors};
+}
+return { volumeLevels, paintVolumeCell, applyRatings };
+}
+function validRating(r) {
+if (r===null) return true;
+if (!r || !["low","normal","high"].includes(r.level) || !Number.isFinite(r.percent)
+|| !Number.isInteger(r.days) || r.days<1 || r.days>10 || !Array.isArray(r.venues)
+|| !r.venues.length || !r.venues.every(v=>typeof v==="string")
+|| !/^(?:[01]\d|2[0-3]):(?:00|15|30|45)$/.test(r.until)) return false;
+const p=r.pressure;
+return p==null || (["buy_strong","buy","balanced","sell","sell_strong"].includes(p.level)
+&& Number.isInteger(p.count) && p.count>=5 && Number.isFinite(p.covered));
 }
 module.exports = { createVolume };
     },
@@ -2415,9 +2409,9 @@ function paintFocus() { charts.paintFocus(); }
 function loadStoredQuotes() { return refresh.loadStoredQuotes(); }
 function showError(...args) { requests.showError(...args); }
 const filters = createFilters({ ...context, paint });
-const volume = createVolume({ ...context, paint });
+const volume = createVolume({ store });
 const portfolio = createPortfolio({ store, trendBalance, listeners, paintFocus, loadStoredQuotes });
-const refresh = createRefresh({ ...context, paint, refreshVolumeRatings: volume.refreshVolumeRatings,
+const refresh = createRefresh({ ...context, paint, applyRatings: volume.applyRatings,
 portfolioRequestMode: portfolio.portfolioRequestMode });
 const contributions = createContributions(context);
 const { paintFocusFacts } = createFacts({ store, root, trendBalance });

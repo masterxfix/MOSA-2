@@ -221,7 +221,7 @@ function pressureLevel(array $flow,int $volume):?array {
 }
 
 /** Fifteen-minute Berlin clock intervals from the archived reports used by this venue. */
-function intervals(PDO $db,string $folder,string $asset,string $isin,array $row,bool $includeOpeningSnapshot=false,?array &$flow=null,?string $before=null):?array {
+function intervals(PDO $db,string $folder,string $asset,string $isin,array $row,bool $includeOpeningSnapshot=false,?array &$flow=null,?string $before=null,?array $files=null):?array {
     if ($row['pieces'] == 0) return [];
     $snapshot=$row['basis']==='session_snapshot';
     $source=$row['provider'];
@@ -230,17 +230,19 @@ function intervals(PDO $db,string $folder,string $asset,string $isin,array $row,
     $zone=new DateTimeZone('Europe/Berlin');
     $utc=new DateTimeZone('UTC');
     $start=new DateTimeImmutable($row['session_date'],$zone);
-    $filter=$snapshot ? 'f.parser_key=?' : 'f.parser_key REGEXP ?';
-    $parser=$snapshot ? 'market_response_boerse_frankfurt_trade' : EXECUTION_FORMATS[$source]['pattern'];
-    $q=$db->prepare("SELECT f.parser_key,d.storage_key,LOWER(HEX(d.sha256)) AS sha,MAX(f.observed_at) AS seen
-        FROM m2_provider_fetches f JOIN m2_files d ON d.id=f.file_id AND d.entity_id=f.asset_id AND d.source_id=f.source_id
-        WHERE f.asset_id=? AND f.source_id=? AND $filter AND f.http_status=200
-        AND f.observed_at BETWEEN ? AND ? AND d.storage_backend='dogado_private_market_ndjson_gzip_v1'
-        AND d.byte_size BETWEEN 1 AND 65536 GROUP BY f.parser_key,d.storage_key,d.sha256 LIMIT 513");
     $estimate=$flow!==null && $before!==null && $source==='deutsche_boerse_delayed' && !$snapshot;
-    if ($estimate) $parser=str_replace('posttrade','(pretrade|posttrade)',$parser);
-    $q->execute([$asset,$row['source_id'],$parser,$start->setTimezone($utc)->format('Y-m-d H:i:s'),$row['observed_at']]);
-    $files=$q->fetchAll(PDO::FETCH_ASSOC);
+    if ($files===null) {
+        $filter=$snapshot ? 'f.parser_key=?' : 'f.parser_key REGEXP ?';
+        $parser=$snapshot ? 'market_response_boerse_frankfurt_trade' : EXECUTION_FORMATS[$source]['pattern'];
+        $q=$db->prepare("SELECT f.parser_key,d.storage_key,LOWER(HEX(d.sha256)) AS sha,MAX(f.observed_at) AS seen
+            FROM m2_provider_fetches f JOIN m2_files d ON d.id=f.file_id AND d.entity_id=f.asset_id AND d.source_id=f.source_id
+            WHERE f.asset_id=? AND f.source_id=? AND $filter AND f.http_status=200
+            AND f.observed_at BETWEEN ? AND ? AND d.storage_backend='dogado_private_market_ndjson_gzip_v1'
+            AND d.byte_size BETWEEN 1 AND 65536 GROUP BY f.parser_key,d.storage_key,d.sha256 LIMIT 513");
+        if ($estimate) $parser=str_replace('posttrade','(pretrade|posttrade)',$parser);
+        $q->execute([$asset,$row['source_id'],$parser,$start->setTimezone($utc)->format('Y-m-d H:i:s'),$row['observed_at']]);
+        $files=$q->fetchAll(PDO::FETCH_ASSOC);
+    }
     if (count($files)>512) return null;
     $samples=[];$trades=[];$books=[];
     foreach ($files as $file) {
@@ -333,53 +335,45 @@ function profileVersion(array $row):array {
 }
 
 function rating(PDO $db,string $folder,DateTimeImmutable $now,string $isin):?array {
-    $berlin=new DateTimeZone('Europe/Berlin');
-    $local=$now->setTimezone($berlin);
-    $today=$local->format('Y-m-d');
-    $sql="SELECT v.*,SUBSTRING(s.source_key,10) AS provider FROM m2_asset_identifiers i
-        JOIN m2_market_session_volumes v ON v.asset_id=i.asset_id JOIN m2_sources s ON s.id=v.source_id
-        WHERE i.identifier_type='isin' AND i.normalized_value=? AND i.is_primary=1 AND i.scope_key=''
-          AND i.valid_to IS NULL AND v.session_date BETWEEN ? AND ? ORDER BY v.session_date DESC";
-    $q=$db->prepare($sql);
-    $q->execute([$isin,$local->modify('-30 days')->format('Y-m-d'),$today]);
-    $sessions=[];
-    foreach ($q as $row) {
-        if (!isset(EXECUTION_FORMATS[$row['provider']]) && $row['provider']!=='boerse_frankfurt_api') continue;
-        $sessions[$row['session_date']][$row['venue']]=$row;
+    require_once __DIR__.'/market_volume_batch.php';
+    $assets=[['isin'=>$isin]];
+    $batch=registeredRatings($db,$folder,$now,$assets);
+    $entry=$batch['items'][$isin]??null;
+    if (isset($entry['error'])) throw new \RuntimeException('volume_rating');
+    return $entry['rating']??null;
+}
+
+function comparableRows(array $rows,array $venues,string $date,int $slot,DateTimeZone $berlin):bool {
+    $utc=new DateTimeZone('UTC');
+    foreach ($venues as $venue=>$basis) {
+        $row=$rows[$venue]??null;
+        if (!$row || $row['source_id']!=$basis['source_id'] || $row['basis']!==$basis['basis']) return false;
+        $end=(new DateTimeImmutable($row['observed_at'],$utc))->setTimezone($berlin);
+        if ($end->format('Y-m-d')===$date && (int)$end->format('G')*4+intdiv((int)$end->format('i'),15)<$slot) return false;
     }
+    return true;
+}
+
+/** All venues must be comparable up to the oldest observation, in Berlin time. */
+function evaluateSessions(DateTimeImmutable $local,array $sessions,callable $profile):?array {
+    $berlin=$local->getTimezone();
+    $today=$local->format('Y-m-d');
     $venues=$sessions[$today]??[];
     if (!$venues) return null;
-    $utc=new DateTimeZone('UTC');
-    $cutoff=$local;
-    foreach ($venues as $row) {
-        $seen=(new DateTimeImmutable($row['observed_at'],$utc))->setTimezone($berlin);
-        if ($seen<$cutoff) $cutoff=$seen;
-    }
-    if ($cutoff->format('Y-m-d')!==$today) return null;
-    $slot=(int)$cutoff->format('G')*4+intdiv((int)$cutoff->format('i'),15);
-    $flow=['buy'=>0,'sell'=>0,'count'=>0];
-    $before=$cutoff->setTime(intdiv($slot,4),($slot%4)*15)->setTimezone($utc)->format('Y-m-d\TH:i:s');
+    $time=volumeCutoff($local,$venues);
+    if ($time===null) return null;
+    [$slot]=$time;
+    $flow=EMPTY_FLOW;
     $totals=[];
     foreach ($sessions as $date=>$rows) {
         // Sessions are newest first. Historical profiles need a comparable value today.
         if ($date!==$today && !isset($totals[$today])) return null;
         if (count($totals)>=11) break;
+        if (!comparableRows($rows,$venues,$date,$slot,$berlin)) continue;
         $sum=0;
-        foreach ($venues as $venue=>$basis) {
-            $r=$rows[$venue]??null;
-            if (!$r || $r['source_id']!=$basis['source_id'] || $r['basis']!==$basis['basis']) continue 2;
-            $end=(new DateTimeImmutable($r['observed_at'],$utc))->setTimezone($berlin);
-            if ($end->format('Y-m-d')===$date && (int)$end->format('G')*4+intdiv((int)$end->format('i'),15)<$slot) continue 2;
-            $key='m2-volume-profile-v1:'.$isin.':'.$venue.':'.$date.':'.$r['observed_at'].':'.$r['pieces'];
-            $cached=false;
-            $bins=function_exists('apcu_fetch')?apcu_fetch($key,$cached):null;
-            if (!$cached) {
-                $file=profileFile($folder,(string)$r['asset_id'],$venue,$date);
-                $profile=is_file($file)?json_decode((string)@file_get_contents($file),true):null;
-                $bins=($profile['version']??null)===profileVersion($r) && is_array($profile['bins']??null)
-                    ? $profile['bins'] : intervals($db,$folder,(string)$r['asset_id'],$isin,$r,true);
-                if (function_exists('apcu_store') && $bins!==null) apcu_store($key,$bins,$date===$today?900:86400);
-            }
+        foreach ($rows as $r) {
+            [$bins,$part]=$profile($r);
+            if ($part!==null) foreach ($flow as $field=>$value) $flow[$field]+=$part[$field];
             if ($bins===null) continue 2;
             $early=array_filter($bins,static fn($k)=>$k<$slot,ARRAY_FILTER_USE_KEY);
             if (!$early && (int)$r['pieces']>0) continue 2;
@@ -391,18 +385,6 @@ function rating(PDO $db,string $folder,DateTimeImmutable $now,string $isin):?arr
     $current=$totals[$today];unset($totals[$today]);
     $rating=volumeRating($current,$totals);
     if ($rating!==null) {
-        foreach ($venues as $row) {
-            if ($row['provider']!=='deutsche_boerse_delayed' || $row['basis']!=='executions') continue;
-            $cacheKey='m2-volume-pressure-v1:'.$isin.':'.$row['venue'].':'.$before.':'.$row['observed_at'].':'.$row['pieces'];
-            $hit=false;
-            $part=function_exists('apcu_fetch')?apcu_fetch($cacheKey,$hit):null;
-            if (!$hit) {
-                $part=['buy'=>0,'sell'=>0,'count'=>0];
-                if (intervals($db,$folder,(string)$row['asset_id'],$isin,$row,true,$part,$before)===null) continue;
-                if (function_exists('apcu_store')) apcu_store($cacheKey,$part,900);
-            }
-            foreach ($part as $field=>$amount) $flow[$field]+=$amount;
-        }
         $rating['pressure']=pressureLevel($flow,$current);
         $rating['until']=sprintf('%02d:%02d',intdiv($slot,4),($slot%4)*15);
         $rating['venues']=array_keys($venues);
@@ -460,7 +442,7 @@ function detail(PDO $db,string $folder,DateTimeImmutable $now,string $isin):?arr
     return $result;
 }
 
-function persistSession(PDO $db,string $folder,DateTimeImmutable $now,string $assetId,string $isin):void {
+function persistSession(PDO $db,string $folder,DateTimeImmutable $now,string $assetId,string $isin):array {
     $day=$now->setTimezone(new DateTimeZone('Europe/Berlin'))->format('Y-m-d');
     $utc=new DateTimeZone('UTC');
     $db->beginTransaction();
@@ -485,25 +467,42 @@ function persistSession(PDO $db,string $folder,DateTimeImmutable $now,string $as
         if ($db->inTransaction()) $db->rollBack();
     }
     $directory=$folder.'/volume-profiles';
-    if (!is_dir($directory) && !@mkdir($directory,0750) && !is_dir($directory)) return;
+    if (!is_dir($directory) && !@mkdir($directory,0750) && !is_dir($directory)) throw new \RuntimeException('volume_profile_dir');
     $profiles=$db->prepare('SELECT * FROM m2_market_session_volumes WHERE asset_id=? AND session_date=?');
     $profiles->execute([$assetId,$day]);
-    foreach ($profiles->fetchAll(PDO::FETCH_ASSOC) as $row) {
+    $rows=$profiles->fetchAll(PDO::FETCH_ASSOC);
+    $active=[];
+    foreach ($rows as $row) {
         $row['provider']=$venues[$row['venue']]['source']??'';
         if (!$row['provider']) continue;
+        $active[$row['venue']]=$row;
+    }
+    if (!$active) return [];
+    require_once __DIR__.'/market_volume_batch.php';
+    $local=$now->setTimezone(new DateTimeZone('Europe/Berlin'));
+    $before=volumeCutoff($local,$active)[1]??null;
+    foreach ($active as $row) {
         $file=profileFile($folder,$assetId,$row['venue'],$day);
         $version=profileVersion($row);
         $previous=is_file($file)?json_decode((string)@file_get_contents($file),true):null;
-        if (($previous['version']??null)===$version) continue;
-        $bins=intervals($db,$folder,$assetId,$isin,$row,true);
+        $pressure=needsPressure($row,$before);
+        if (($previous['version']??null)===$version && (!$pressure || ($previous['before']??null)===$before)) continue;
+        $flow=$pressure?EMPTY_FLOW:null;
+        $bins=intervals($db,$folder,$assetId,$isin,$row,true,$flow,$before);
+        if ($bins===null && $pressure) {
+            // Missing book evidence must never suppress a valid volume profile.
+            $bins=intervals($db,$folder,$assetId,$isin,$row,true);
+            $flow=null;
+        }
         if ($bins===null) continue;
         $temp=tempnam($directory,'profile-');
         if ($temp===false) continue;
         try {
-            $json=json_encode(['version'=>$version,'bins'=>$bins],JSON_THROW_ON_ERROR);
+            $json=json_encode(['version'=>$version,'bins'=>$bins,'before'=>$before,'flow'=>$flow],JSON_THROW_ON_ERROR);
             if (file_put_contents($temp,$json)===strlen($json)) rename($temp,$file);
         } finally {
             if (is_file($temp)) unlink($temp);
         }
     }
+    return $active;
 }

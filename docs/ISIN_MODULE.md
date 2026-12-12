@@ -10,7 +10,7 @@
 | Stammdaten, Namen, Logos, Zahlen und Berliner Zeit | instruments.js, format.js |
 | Sortierung, Filter, Tabellenmodell, Zeilen und Zellen | filters.js, table.js, rows.js, cells.js |
 | Chart-Abruf und Zeichnung | chartData.js, charts.js |
-| Tagesvolumen, Handelsplätze und Bewertung | venueVolume.js, volume.js |
+| Tagesvolumen, Handelsplätze und Bewertung | venueVolume.js, volume.js, api/market_volume_batch.php |
 | Depot, Tagesverlauf und Beiträge beider Filter | portfolio.js, contributions.js |
 | Watchlist-Aktionen, Detailzeile und Kennzahlen | watchlist.js, details.js, facts.js |
 
@@ -19,3 +19,6 @@ Jeder Aufruf von mount erzeugt einen Store. Nur die Zuordnung eines laufenden ma
 Der Seitenbau verpackt alle direkt im Modulordner liegenden JS-Dateien und den Controller in `assets/js/isin_bundle.js`. Für Importe untereinander `require("./name")` verwenden. Der SHA-256-Inhaltshash versioniert das Bundle in allen fünf Einstiegsseiten. Änderungen an Quellen mit `python -B scripts/build_pages.py` erzeugen und mit `python -B scripts/build_pages.py --check` prüfen. Auf Dogado das Bundle vor den fünf Seiten übertragen.
 
 Gezielte Tests mit `node --test tests/isin_modules.cjs` und den vier `tests/isin*_browser_check.cjs` ausführen. Für Navigation zusätzlich `node tests/market_ready_check.cjs` und den Wechsel über den Projektüberblick in Chrome prüfen.
+
+
+Der Collector erzeugt im bestehenden Durchlauf versionierte Profile und Bewertungen in seinem privaten Ordner. Der registrierte Marktdatenabruf liefert die Bewertungen gemeinsam. Nur bei fehlerfreier Verarbeitung gilt die Antwortkennung für die nächsten Abrufe derselben Viertelstunde und Sitzungsmenge. Keine Sitzung und kein belastbarer Vergleich sind reguläre Ergebnisse. Fehlende oder beschädigte Bewertungen zählen als Fehler und werden beim nächsten Abruf erneut angefordert. Für Lasttests siehe [Volumenmessung](VOLUMENMESSUNG.md).

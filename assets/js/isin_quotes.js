@@ -36,9 +36,9 @@ function mount(root) {
   function loadStoredQuotes() { return refresh.loadStoredQuotes(); }
   function showError(...args) { requests.showError(...args); }
   const filters = createFilters({ ...context, paint });
-  const volume = createVolume({ ...context, paint });
+  const volume = createVolume({ store });
   const portfolio = createPortfolio({ store, trendBalance, listeners, paintFocus, loadStoredQuotes });
-  const refresh = createRefresh({ ...context, paint, refreshVolumeRatings: volume.refreshVolumeRatings,
+  const refresh = createRefresh({ ...context, paint, applyRatings: volume.applyRatings,
     portfolioRequestMode: portfolio.portfolioRequestMode });
   const contributions = createContributions(context);
   const { paintFocusFacts } = createFacts({ store, root, trendBalance });
