@@ -133,3 +133,49 @@ test("Gaps never synthesize intraday samples or break the other periods",()=>{
     assert.equal(chart.view(key,history,friday,now).points.length,n);
   assert.equal(chart.view("day",[],null,now),null);
 });
+
+const moodAt=(history,overrides={})=>m.model(fear,{...score,history,history_basis:"source_as_of",...overrides},now);
+test("Published readings use New York dates and the last real point of the prior session",()=>{
+  const prior=Date.parse("2026-12-11T00:15Z")/1000; // Thursday evening in New York
+  const at=Date.parse("2026-12-11T20:15Z")/1000;
+  const snapshot=moodAt([[prior,26],[at,18],[at,23],[prior-1800,29]]);
+  const x=chart.snapshotView("day",snapshot);
+  assert.equal(x.previous,26);
+  assert.equal(snapshot.previous.value,26);
+  assert.equal(x.key,"2026-12-11");
+  assert.deepEqual(x.points,[[at,23],[at+3600,24.4]]);
+  assert.equal(x.warnings.length,0);
+  assert.equal(chart.snapshotView("week",snapshot).times[0],prior);
+  assert.equal(chart.snapshotView("all",snapshot).points.length,2);
+});
+test("A weekend refresh cannot turn Friday into Saturday or fill missing Thursday",()=>{
+  const snap=moodAt([point("2026-12-09",28),point("2026-12-11",25)],{
+    source_as_of:"2026-12-12T10:00:00Z"});
+  const day=chart.snapshotView("day",snap);
+  assert.equal(day.key,"2026-12-11");
+  assert.equal(day.value,25);
+  assert.equal(day.previous,undefined);
+  assert.equal(day.delta,null);
+  assert.equal(day.points.length,1);
+  assert.match(day.warnings.join(" "),/Nur ein/);
+  assert.match(chart.snapshotView("week",snap).warnings.join(" "),/Lücken/);
+  assert.equal(chart.snapshotView("day",null),null);
+});
+test("Zero is valid and comparison skips weekends without dividing by zero",()=>{
+  const snap=moodAt([point("2026-12-04",0),point("2026-12-07",12)],{source_as_of:"2026-12-07T21:15Z"});
+  assert.equal(snap.change,null);
+  const x=chart.snapshotView("day",snap);
+  assert.equal(x.previous,0);
+  assert.equal(x.delta,24.4);
+  assert.match(x.warnings.join(" "),/Lücken/);
+  assert.equal(chart.snapshotView("week",snap).points.length,1);
+});
+test("No synthetic curve from an older endpoint or from repeated fetches",()=>{
+  const readings=[4,7,8,9,10,11].map(d=>point("2026-12-"+String(d).padStart(2,"0"),d));
+  const snap=moodAt(readings);
+  for(const [period,n] of [["day",2],["five",5],["week",5],["all",6]])
+    assert.equal(chart.snapshotView(period,snap).points.length,n);
+  const old=m.model(fear,{...score,history:readings},now);
+  assert.equal(chart.snapshotView("day",old).points.length,1);
+  assert.equal(old.previous,null);
+});

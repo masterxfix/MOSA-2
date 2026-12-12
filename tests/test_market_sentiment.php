@@ -33,6 +33,21 @@ try {
     expect(collect($dir,static fn()=>['ok'=>true,'payload'=>$payload],$now->modify('+1 hour'))['outcome'] === 'fetch_failed');
     $point = snapshot($file,$now->modify('+1 hour')->getTimestamp());
     expect($point['value'] === 32.4 && $point['status'] === 'fetch_failed');
+    // Simulate repeated fetches, a correction and a missing source timestamp.
+    $stored = json_decode(file_get_contents($file), true);
+    $prior = $now->modify('-1 day');
+    $stored['history'] = [
+        ['fetched_at'=>$now->format('c'), 'source_as_of'=>$prior->format('c'), 'value'=>41],
+        ['fetched_at'=>$now->format('c'), 'source_as_of'=>$prior->format('c'), 'value'=>0],
+        ['fetched_at'=>$now->format('c'), 'value'=>99],
+        ['source_as_of'=>$now->modify('+1 day')->format('c'), 'value'=>15],
+        ['source_as_of'=>$now->format('c'), 'value'=>33],
+    ];
+    file_put_contents($file, json_encode($stored));
+    $result = snapshot($file,$now->getTimestamp(),true);
+    expect($result['history_basis'] === 'source_as_of');
+    expect($result['history'] === [[$prior->getTimestamp(),0],[$now->getTimestamp(),32.4]]);
+    expect(!isset(snapshot($file,$now->getTimestamp())['history']));
 } finally {
     foreach (glob($dir.DIRECTORY_SEPARATOR.'*') as $path) unlink($path);
     rmdir($dir);

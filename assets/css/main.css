@@ -1181,6 +1181,7 @@ m2-timeline { display: block; container-type: inline-size; }
 .session-level::before { content:""; position:absolute; left:0; right:0; top:50%; border-top:1px solid var(--line); opacity:.52; }
 .session-base { border-top:1px dashed var(--muted); color:var(--text); }
 .session-base span { position:absolute; right:0; top:-.6rem; padding:.2rem .32rem; background:var(--bg); border-radius:3px; z-index:2; }
+.session-base-offset span { right:1rem; top:auto; bottom:.2rem; }
 .session-end,.session-single,.session-cursor-point,.session-track i { position:absolute; width:9px; height:9px; border-radius:50%; background:var(--move); transform:translate(-50%,-50%); z-index:3; box-shadow:0 0 0 4px color-mix(in srgb,var(--move) 20%,transparent); }
 .session-single { width:5px; height:5px; box-shadow:none; }
 .session-cursor-point { background:var(--text); z-index:4; }

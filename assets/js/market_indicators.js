@@ -112,6 +112,22 @@
     return result;
   }
 
+  // Keep the source instant for inspection, even in a multi-day view.
+  function snapshotStats(history,key,value,time) {
+    const days=new Map();
+    const readings=new Map(history.filter(([t])=>t*1000<=time));
+    readings.set(time/1000,value);
+    for(const [stamp,score] of readings) {
+      const k=ny.format(stamp*1000);
+      if(!session(k)) continue;
+      if(!days.has(k)) days.set(k,[]);
+      days.get(k).push([stamp,score]);
+    }
+    const prior=preceding(key);
+    const previous=days.get(prior)?.at(-1);
+    return {days,previous:previous?{key:prior,value:previous[1]}:null};
+  }
+
   const palette=["#d35252","#e48c50","#dfba56","#73c68c","#36a66a"];
   const configs = [
     {id:"fearGreed",name:"Fear & Greed Index",source:"Fear & Greed Graph",url:"https://fearandgreedgraph.com/",
@@ -119,7 +135,9 @@
       labels:["Extreme Fear","Fear","Neutral","Greed","Extreme Greed"],colors:palette,
       ticks:[[0,"0 · Extreme Fear"],[50,"50 · Neutral"],[100,"Extreme Greed · 100"]],
       unit:"",digits:1,rolling:true,verifyLabel:true,chartId:"sentiment-chart",caption:"Indexverlauf",
-      periods:["day","five","week","all"],intraday:true},
+      periods:["day","five","week","all"],stats:snapshotStats,tint:true,
+      comparison:"Vortag",stamp:"Quellenstand",sessionChart:{snapshots:true},
+      note:"Vergleich mit dem letzten gespeicherten Stand des vorherigen US-Handelstags. Der Index reicht von 0 bis 100."},
     {id:"vix",name:"Cboe VIX",source:"Cboe",url:"https://www.cboe.com/tradable_products/vix/vix_historical_data",
       endpoint:"api/market_vix.php",min:0,max:40,openEnd:true,boundaries:[15,20,25,30],
       labels:["Ruhig","Normal","Erhöht","Nervös","Sehr hohe Anspannung"],colors:palette,reverse:true,
@@ -151,11 +169,13 @@
     const time=Date.parse(data?.source_as_of), value=data?.value;
     if (!["current","stale","fetch_failed"].includes(data?.status) || !valid(c,value) ||
         !Number.isFinite(time) || time>now+300000) throw Error("Invalid indicator data");
-    const key=iso(time),band=c.boundaries.filter(n=>value>=n).length;
+    const snapshots=c.sessionChart?.snapshots;
+    const key=snapshots?ny.format(time):iso(time),band=c.boundaries.filter(n=>value>=n).length;
     if(c.verifyLabel && c.labels[band]!==data.rating)throw Error("Inconsistent indicator rating");
-    const history=Array.isArray(data.history)?data.history.filter(p=>Array.isArray(p) &&
+    // Do not treat fetch times from an older endpoint as publication times.
+    const history=Array.isArray(data.history) && (!snapshots || data.history_basis==="source_as_of")?data.history.filter(p=>Array.isArray(p) &&
       Number.isFinite(p[0]) && p[0]>0 && p[0]*1000<=now+300000 && valid(c,p[1])).sort((a,b)=>a[0]-b[0]):null;
-    const stats=c.stats?.(history??[],key,value)??{};
+    const stats=c.stats?.(history??[],key,value,time)??{};
     const previous=stats.previous ?? (valid(c,data.previous?.value)?data.previous:null);
     const change=previous?.value>0?(value-previous.value)/previous.value:null;
     const status=data.status==="current" && c.expected && (key<c.expected(now)||!session(key))?"stale":data.status;

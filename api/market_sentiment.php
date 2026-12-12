@@ -28,15 +28,21 @@ function snapshot(string $file, int $now, bool $withHistory = false): array
         'value' => $value, 'rating' => $rating, 'source_as_of' => $asOf,
     ];
     if ($withHistory) {
-        $result['history'] = [];
+        // Repeated hourly reads of the same publication are not new index points.
+        $observations = [];
         foreach ($store['history'] ?? [] as $point) {
-            $date = $point['fetched_at'] ?? null;
+            $date = $point['source_as_of'] ?? null;
             $score = $point['value'] ?? null;
-            if (is_string($date) && strtotime($date) !== false &&
+            $stamp = is_string($date) ? strtotime($date) : false;
+            if ($stamp !== false && $stamp > 0 && $stamp <= $sourceTime &&
                 (is_int($score) || is_float($score)) && $score >= 0 && $score <= 100) {
-                $result['history'][] = [strtotime($date), $score];
+                $observations[$stamp] = [$stamp, $score];
             }
         }
+        $observations[$sourceTime] = [$sourceTime, $value];
+        ksort($observations, SORT_NUMERIC);
+        $result['history_basis'] = 'source_as_of';
+        $result['history'] = array_values($observations);
     }
     return $result;
 }

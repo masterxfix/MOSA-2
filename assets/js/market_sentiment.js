@@ -1,10 +1,5 @@
 (function () {
   "use strict";
-  const numbers = new Intl.NumberFormat("de-DE", {maximumFractionDigits: 1});
-  const berlin = {timeZone: "Europe/Berlin"};
-  const dayKey = new Intl.DateTimeFormat("sv-SE", berlin);
-  const dateLabel = new Intl.DateTimeFormat("de-DE", {...berlin, day:"2-digit", month:"2-digit", year:"2-digit"});
-  const clockLabel = new Intl.DateTimeFormat("de-DE", {...berlin, hour:"2-digit", minute:"2-digit"});
   const states = {
     loading: ["↻", "Index wird geladen"],
     current: ["✓", "Index ist aktuell"],
@@ -61,7 +56,7 @@
       chart.querySelector(".sentiment-periods").append(button);
       return button;
     });
-    const series=config.sessionChart ? window.MosaSessionChart.mount(chart,body,config) : null;
+    const series=window.MosaSessionChart.mount(chart,body,config);
     const ranges=scale(config);
     meter.style.gridTemplateColumns=ranges.map(b=>(b.to-b.from)+"fr").join(" ");
     const bands=ranges.map(b=>{
@@ -86,78 +81,7 @@
     const fmt=n=>decimal(n,config.digits)+(config.unit?" "+config.unit:"");
 
     function paintChart() {
-      if(series) return series.draw(period,history,last,historyFailed);
-      body.replaceChildren();
-      const days = new Map();
-      for (const [time, score] of history ?? []) {
-        const key = dayKey.format(time * 1000);
-        if (!days.has(key)) days.set(key, []);
-        days.get(key).push([time, score]);
-      }
-      let dates = [...days.keys()];
-      if (period === "day") dates = dates.slice(-1);
-      if (period === "five") dates = dates.slice(-5);
-      if (period === "week" && dates.length) {
-        const monday = new Date(dates.at(-1) + "T12:00:00Z");
-        monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
-        dates = Array.from({length:5}, (_, i) => new Date(+monday + i * 86400000).toISOString().slice(0, 10));
-      }
-      const points = dates.flatMap(date => days.get(date) ?? []);
-      if (!points.length) {
-        const message = document.createElement("p");
-        message.className = "focus-note";
-        message.textContent = historyFailed ? "Indexverlauf konnte nicht geladen werden." :
-          history ? "Für diesen Zeitraum liegen keine gespeicherten Indexwerte vor." : "Indexverlauf wird geladen …";
-        body.append(message);
-        return;
-      }
-      const graph = document.createElement("div");
-      graph.className = "focus-chart";
-      const svgElement = (name, attributes) => {
-        const element = document.createElementNS("http://www.w3.org/2000/svg", name);
-        for (const [key, val] of Object.entries(attributes)) element.setAttribute(key, val);
-        return element;
-      };
-      const scores = points.map(([, score]) => score);
-      const low = config.autoRange ? Math.max(config.min, Math.floor(Math.min(...scores)) - 1) : config.min;
-      const high = config.autoRange ? Math.ceil(Math.max(...scores)) + 1 : config.max;
-      const svg = svgElement("svg", {viewBox:"0 0 640 100", preserveAspectRatio:"none", role:"img",
-        "aria-label":config.name+" · "+config.caption});
-      const y = score => 10 + (high - score) * 80 / (high - low);
-      const levels = document.createElement("div");
-      levels.className = "focus-price-axis";
-      for (let index = 0; index <= 4; index++) {
-        const score = high - index * (high - low) / 4;
-        svg.append(svgElement("line", {x1:0, x2:640, y1:y(score), y2:y(score), "vector-effect":"non-scaling-stroke"}));
-        const level = document.createElement("span");
-        level.textContent = numbers.format(score);
-        levels.append(level);
-      }
-      const start = points[0][0], end = points.at(-1)[0];
-      const x = t => period === "week"
-        ? (dates.indexOf(dayKey.format(t * 1000)) + .5) * 128
-        : start === end ? 320 : 640 * (t - start) / (end - start);
-      const plotted = period === "week" ? dates.flatMap(date => days.has(date) ? [days.get(date).at(-1)] : []) : points;
-      svg.append(svgElement("path", {d:plotted.map(([t,s],i) => (i ? "L" : "M") + x(t) + " " + y(s)).join(" "),
-        "vector-effect":"non-scaling-stroke"}));
-      if (plotted.length === 1 || period === "week") {
-        for (const [t,s] of plotted) svg.append(svgElement("circle",{cx:x(t), cy:y(s), r:2.5, fill:"currentColor"}));
-      }
-      const axis = document.createElement("div");
-      axis.className = "focus-axis";
-      const tickCount = start === end && period !== "week" ? 1 : 5;
-      for (let i=0; i<tickCount; i++) {
-        const tick = document.createElement("span");
-        const at = (start + (end - start) * i / 4) * 1000;
-        tick.textContent = period === "week"
-          ? i === 0 ? "Montag" : i === 4 ? "Freitag" : dateLabel.format(new Date(dates[i] + "T12:00:00Z"))
-          : (config.intraday && dates.length === 1 ? clockLabel : dateLabel).format(at);
-        tick.style.left = (period === "week" ? 10 + i * 20 : tickCount === 1 ? 50 : i * 25) + "%";
-        if (period === "week" || tickCount === 1) tick.style.transform = "translateX(-50%)";
-        axis.append(tick);
-      }
-      graph.append(svg, levels, axis);
-      body.append(graph);
+      series.draw(period,history,last,historyFailed);
     }
 
     function setChart(open) {
@@ -200,6 +124,8 @@
     const observer=new ResizeObserver(placeMarkers);
     observer.observe(meter);
 
+    const stampLabel=data=>config.sessionChart.snapshots ? localStamp.format(data.time)+" Uhr (Berlin)" :
+      config.stamp+" · "+date(data.key);
     function display(readFailed) {
       const state=readFailed?"fetch_failed":last?.status??"unavailable";
       showStatus(state);
@@ -207,7 +133,7 @@
       bands.forEach((b,i)=>b.toggleAttribute("data-active",last?.band===i));
       foot.hidden=!config.stamp && !config.comparison;
       foot.firstElementChild.textContent=config.stamp ?
-        (last?config.stamp+" · "+date(last.key):"Schlussstand nicht verfügbar"):"";
+        (last?stampLabel(last):"Stand nicht verfügbar"):"";
       const prev=foot.lastElementChild;
       prev.hidden=!config.comparison || !last;
       prev.textContent=last?.previous?config.comparison+" "+fmt(last.previous.value):"Vortag fehlt";
@@ -268,7 +194,7 @@
         detail.append(text("strong",combined.name),text("p",combined.evaluate(...pair)));
         for(const c of configs.filter(c=>combined.inputs.includes(c.id))) {
           const data=shared.values.get(c.id);
-          const stamp=data ? c.stamp?c.stamp+" · "+date(data.key):localStamp.format(data.time)+" Uhr (Berlin)" : "Stand fehlt";
+          const stamp=data ? c.stamp && !c.sessionChart.snapshots?c.stamp+" · "+date(data.key):localStamp.format(data.time)+" Uhr (Berlin)" : "Stand fehlt";
           detail.append(text("small",c.source+" · "+stamp+(data && data.status!=="current"?" · "+states[data.status][1]:"")));
         }
       } else if(last)detail.append(text("small",config.source+" · "+localStamp.format(last.time)+" (Berlin)"));
@@ -338,21 +264,18 @@
       if(pending || controller.signal.aborted)return;
       pending=true;
       // Use the same response for statistics and the chart. Opening it makes no second read.
-      const withHistory=Boolean(config.stats) || !chart.hidden;
       if(!last)showStatus("loading");
       try {
-        const response=await fetch(config.endpoint+(withHistory?"?history=1":""),{
+        const response=await fetch(config.endpoint+"?history=1",{
           credentials:"same-origin",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(4000)])
         });
         if(!response.ok)throw Error("Index read failed");
         const data=await response.json();
         if(controller.signal.aborted)return;
         const next=model(config,data);
-        if(withHistory) {
-          series?.update(data);
-          history=next?.history??[];
-          historyFailed=false;
-        } else if(next?.time!==last?.time || next?.value!==last?.value) history=null;
+        series.update(data);
+        history=next?.history??[];
+        historyFailed=false;
         last=next;
         readAt=performance.now();
         display(false);
@@ -360,12 +283,11 @@
       } catch {
         if(!controller.signal.aborted){
           display(true);
-          if(withHistory)historyFailed=true;
+          historyFailed=true;
           if(!chart.hidden)paintChart();
         }
       } finally {
         pending=false;
-        if(!withHistory && !chart.hidden && !controller.signal.aborted)void refresh();
       }
     }
     const whenVisible=()=>{if(!document.hidden)void refresh();};
@@ -374,7 +296,7 @@
       if(performance.now()-readAt>=300000)whenVisible();
     },listeners);
     const ready=refresh();
-    if(series && window.location.hash==="#"+chart.id) setChart(true);
+    if(window.location.hash==="#"+chart.id) setChart(true);
     return {ready,dispose(){hide();observer.disconnect();clearInterval(timer);controller.abort();}};
   }
   function mount(root) {
