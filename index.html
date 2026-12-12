@@ -91,8 +91,8 @@
       </div>
       <div>
         <h3>Messstand der Marktdatenseite</h3>
-        <p><strong>Live · Samstag</strong> 23 Werte in 1,25–1,33 s bei drei Neuladungen ohne laufendes Sitzungsvolumen. Beim ersten Aufruf nach der Auslieferung waren es 1,73 s.</p>
-        <p><strong>Simulation · Chrome</strong> Mit Volumen und leerem Bewertungscache brauchten 23 Werte 1,28 s, 50 Werte 0,59 s und 100 Werte 1,28 s. Der Viertelstundenwechsel bestand den lokalen Test.</p>
+        <p><strong>Live · Samstag</strong> 23 Werte ohne Sitzungsvolumen in 0,63–1,26 s. Beim Vergleich der Freitagsdaten auf dem Testserver stimmten alle 23 Ergebnisse überein. Die Volumenberechnung sank von 720 auf 13 ms.</p>
+        <p><strong>Simulation · Chrome</strong> Bei 23, 50 und 100 Werten blieben die Aufrufe mit vorberechneten Bewertungen vor und nach dem Viertelstundenwechsel unter 1,6 s. Ohne vorbereitete Profile dauerte der Neuaufbau bei 100 Werten bis zu 3,85 s.</p>
         <p><strong>Abschlusskriterium</strong> Unter realer Last mit 23, 50 und 100 Werten ist die vollständige Seite samt Kursen, Volumen und Indikatoren jeweils in höchstens 2,0 s nutzbar. Daten und Cache wechseln korrekt. Quellenverfügbarkeit, Ausfälle und Fehlerbehandlung sind geprüft.</p>
       </div>
     </section>
@@ -165,7 +165,7 @@
         </details>
         <details>
           <summary>Volumen und Quellen <small>In Arbeit</small></summary>
-          <p>Volumenbewertung und geschätzter Handelsdruck sind implementiert. Gebündelte Abfragen und versionierte Cache-Einträge reduzieren wiederholte Arbeit. In der Simulation sank die Zahl der Marktdatenabrufe bei 100 Werten von 101 auf einen.</p>
+          <p>Der aktive M2-Collector berechnet die Volumenbewertung mit geschätztem Handelsdruck vor. Die Seite erhält die Ergebnisse zusammen mit den Kursen. In der Simulation sank die Zahl der Marktdatenabrufe bei 100 Werten von 101 auf einen.</p>
           <p>Die Abnahme im Börsenbetrieb ist offen. Die bisherigen Kursprüfungen belegen keine vollständige internationale Versorgung.</p>
         </details>
         <details>
