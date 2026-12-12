@@ -1,0 +1,245 @@
+// Market sessions use exchange dates. Noon timestamps in the daily CSV are date keys only.
+(function (m) {
+  "use strict";
+  const ny = new Intl.DateTimeFormat("sv-SE", {timeZone:"America/New_York"});
+  const clock = new Intl.DateTimeFormat("de-DE", {timeZone:"America/New_York",hour:"2-digit",minute:"2-digit"});
+  const iso = seconds => new Date(seconds*1000).toISOString().slice(0,10);
+  const full = key => key.slice(8)+"."+key.slice(5,7)+"."+key.slice(0,4);
+  const time = seconds => clock.format(seconds*1000);
+  const endTime = key => m.earlyClose(key) ? "13:15" : "16:15";
+  function sessionSeries(raw, now) {
+    const {key,points,fetched}=raw??{};
+    if(!/^\d{4}-\d\d-\d\d$/.test(key) || !Number.isFinite(Date.parse(key)) || !m.session(key)
+      || !Number.isInteger(fetched) || fetched>now/1000 || !Array.isArray(points) || !points.length || points.length>406) return null;
+    let last=0;
+    for(const pair of points) {
+      if(!Array.isArray(pair) || pair.length!==2) return null;
+      const [t,v]=pair;
+      if(!Number.isInteger(t) || t<=last || t%60 || t>fetched || !Number.isFinite(v) || v<=0 ||
+        ny.format(t*1000)!==key || time(t)<"09:30" || time(t)>endTime(key)) return null;
+      last=t;
+    }
+    return raw;
+  }
+
+  function view(period,history,raw,now=Date.now()) {
+    const day=period==="day", today=ny.format(now);
+    // Bound short closing-price views. A stale minute feed can refer to an older session.
+    const rows=day || period==="all" ? history??[] : (history??[]).slice(-32);
+    const daily=rows.filter(([t,v])=>v>0 && m.session(iso(t)));
+    const recent=daily.at(-1), latest=recent && iso(recent[0]);
+    const series=day && sessionSeries(raw,now);
+    const key=series ? series.key : latest;
+    if(!key) return null;
+    const prior=m.preceding(key);
+    const previous=daily.findLast(([t])=>iso(t)===prior)?.[1];
+    const close=daily.findLast(([t])=>iso(t)===key)?.[1];
+    let points=daily;
+    let monday;
+    if(day) points=series ? series.points : [];
+    if(period==="five") points=daily.slice(-5);
+    if(period==="week") {
+      monday=Date.parse(key)/1000-(new Date(key).getUTCDay()-1)*86400;
+      points=daily.filter(([t])=>t>=monday);
+    }
+    const warnings=[];
+    const expected=m.session(today) && clock.format(now)>="09:30" ? today : m.preceding(today);
+    if(day && !series) warnings.push("Keine Minutenwerte verfügbar. Angezeigt wird der letzte US-Schluss.");
+    if(day && series) {
+      if(key<expected || key<latest) warnings.push("Letzte verfügbare Sitzung · neuere Minutenwerte fehlen.");
+      const last=points.at(-1)[0];
+      if(time(last)<endTime(key) && now-last*1000>1200000) warnings.push("Minutenstand veraltet.");
+      if(time(points[0][0])>"09:31" || points.some(([t],i)=>i && t-points[i-1][0]>60)) warnings.push("Datenlücken im Verlauf.");
+      if(close!=null && time(last)===endTime(key) && Math.abs(close-points.at(-1)[1])>=.005)
+        warnings.push("Letzter Minutenwert weicht vom offiziellen Schluss ab.");
+      if(points.length===1) warnings.push("Erst ein Messpunkt.");
+    }
+    const value=close??points.at(-1)?.[1];
+    return {key,prior,previous,value,points,monday,warnings,day,series,close,
+      delta:previous>0 ? Math.round((value-previous)*100)/100 : null};
+  }
+
+  const element=(tag,name,label)=>{
+    const node=document.createElement(tag);
+    node.className=name;
+    if(label!=null) node.textContent=label;
+    return node;
+  };
+  const svg=(tag,attrs)=>{
+    const node=document.createElementNS("http://www.w3.org/2000/svg",tag);
+    for(const [k,v] of Object.entries(attrs)) node.setAttribute(k,v);
+    return node;
+  };
+  function plot(body,config,state) {
+    const {points,previous,day,monday}=state;
+    const fmt=m.decimal;
+    const first=points[0][0], last=points.at(-1)[0];
+    const start=monday??first, end=monday ? monday+5*86400 : last;
+    const x=t=>end===start ? 50 : 100*(t-start)/(end-start);
+    const values=points.map(p=>p[1]);
+    if(previous) values.push(previous);
+    const min=Math.min(...values),max=Math.max(...values);
+    const pad=Math.max(.04,(max-min)*.12);
+    const low=Math.max(0,min-pad), high=max+pad;
+    const y=v=>100*(high-v)/(high-low);
+    const chart=element("div","session-plot");
+    const graph=element("div","session-graph");
+    const canvas=svg("svg",{viewBox:"0 0 100 100",preserveAspectRatio:"none","aria-hidden":"true"});
+    const gradient=config.chartId+"-tint";
+    const tint=svg("linearGradient",{id:gradient,x1:0,y1:0,x2:0,y2:1,gradientUnits:"objectBoundingBox"});
+    for(const [offset,opacity] of [[0,.28],[1,.015]]) tint.append(svg("stop",{offset,"stop-color":"currentColor","stop-opacity":opacity}));
+    canvas.append(tint);
+    graph.append(canvas);
+    for(let i=0;i<5;i++){
+      const level=high-i*(high-low)/4;
+      const tick=element("span","session-level",fmt(level,high-low>10?1:2));
+      tick.style.top=i*25+"%";
+      graph.append(tick);
+    }
+    if(previous){
+      const base=element("span","session-base");
+      base.style.top=y(previous)+"%";
+      base.append(element("span","","Vortag "+fmt(previous)));
+      graph.append(base);
+    }
+    const groups=[];
+    points.forEach(([t,v],i)=>{
+      if(!i || (day ? t-points[i-1][0]>60 : m.preceding(iso(t))!==iso(points[i-1][0]))) groups.push([]);
+      groups.at(-1).push([x(t),y(v)]);
+    });
+    function dot(a,b,name) {
+      const node=element("i",name);
+      node.style.left=a+"%";
+      node.style.top=b+"%";
+      graph.append(node);
+      return node;
+    }
+    for(const group of groups){
+      const d="M"+group.map(([a,b])=>a.toFixed(4)+" "+b.toFixed(4)).join(" L");
+      if(group.length===1) dot(...group[0],"session-single");
+      else {
+        const fill=svg("path",{class:"session-fill",d:d+" V100 H"+group[0][0]+" Z"});
+        fill.style.fill="url(#"+gradient+")";
+        canvas.append(fill);
+        canvas.append(svg("path",{class:"session-line",d,"vector-effect":"non-scaling-stroke"}));
+      }
+    }
+    dot(x(last),y(points.at(-1)[1]),"session-end");
+    const axis=element("div","session-times");
+    const count=monday ? 5 : first===last ? 1 : Math.min(5,points.length);
+    for(let i=0;i<count;i++){
+      let t=monday ? monday+(i+.5)*86400 : first+(last-first)*i/Math.max(1,count-1);
+      if(day && i>0 && i<count-1 && last-first>=7200) t=Math.round(t/1800)*1800;
+      const label=monday ? ["Mo","Di","Mi","Do","Fr"][i] : day ? time(t) : m.date(iso(t));
+      const tick=element("span","",label);
+      tick.style.left=x(t)+"%";
+      if(!monday && count>1) tick.style.transform="translateX("+(-100*i/(count-1))+"%)";
+      axis.append(tick);
+    }
+    const cursor=element("span","session-cursor");
+    const mark=dot(0,0,"session-cursor-point");
+    const info=element("output","session-readout");
+    graph.append(cursor);
+    chart.append(graph,axis,info);
+    body.append(chart);
+    graph.tabIndex=0;
+    graph.setAttribute("role","slider");
+    graph.setAttribute("aria-label",config.name+" · Messpunkt");
+    graph.setAttribute("aria-valuemin","1");
+    graph.setAttribute("aria-valuemax",points.length);
+    let selected;
+    function inspect(index,show=true) {
+      selected=Math.min(points.length-1,Math.max(0,index));
+      const [t,v]=points[selected];
+      const label=(day ? time(t)+" Uhr ET" : full(iso(t)))+" · "+fmt(v)+" Pkt.";
+      info.textContent=show ? label : "Letzter Punkt · "+label;
+      graph.setAttribute("aria-valuenow",selected+1);
+      graph.setAttribute("aria-valuetext",label);
+      cursor.hidden=mark.hidden=!show;
+      mark.style.left=cursor.style.left=x(t)+"%";
+      mark.style.top=y(v)+"%";
+    }
+    const reset=()=>inspect(points.length-1,false);
+    reset();
+    function pick(e) {
+      const rect=graph.getBoundingClientRect();
+      const t=start+(end-start)*(e.clientX-rect.left)/rect.width;
+      let a=0,b=points.length-1;
+      while(a<b) {
+        const i=(a+b)>>1;
+        if(t>(points[i][0]+points[i+1][0])/2) a=i+1;
+        else b=i;
+      }
+      inspect(a);
+    }
+    graph.onpointerdown=e=>{if(e.isPrimary){graph.setPointerCapture(e.pointerId);pick(e);}};
+    graph.onpointermove=e=>{if(e.isPrimary && (e.pointerType==="mouse" || e.buttons))pick(e);};
+    graph.onpointerleave=e=>{if(e.pointerType==="mouse")reset();};
+    graph.onpointercancel=graph.onblur=reset;
+    graph.onkeydown=e=>{
+      const target={ArrowLeft:selected-1,ArrowRight:selected+1,ArrowUp:selected+1,ArrowDown:selected-1,Home:0,End:points.length-1};
+      if(e.key==="Escape") reset();
+      if(Object.hasOwn(target,e.key)){e.preventDefault();inspect(target[e.key]);}
+    };
+  }
+
+  function mount(chart,body,config) {
+    chart.classList.add("session-chart");
+    const {source,url}=config.sessionChart;
+    const caption=chart.querySelector(".eyebrow");
+    const summary=element("div","session-summary");
+    body.before(summary,chart.querySelector(".sentiment-periods"));
+    let raw,range;
+    function draw(period,history,last,failed) {
+      const state=view(period,history,raw);
+      const focused=body.querySelector(".session-graph:focus");
+      summary.replaceChildren();
+      body.replaceChildren();
+      caption.textContent=period==="day" ? "Tagesansicht · New York" : config.caption;
+      if(!state) {
+        body.append(element("p","session-note",failed ? "Abruf fehlgeschlagen." :
+          history ? "Keine Indexwerte verfügbar." : "Indexverlauf wird geladen …"));
+        return;
+      }
+      const {key,prior,value,previous,delta,series,points,warnings,close}=state;
+      const fmt=m.decimal;
+      chart.dataset.move=delta>0?"up":delta<0?"down":"flat";
+      const quote=element("div","session-quote");
+      quote.append(element("strong","",fmt(value)));
+      if(previous){
+        quote.append(element("b","",fmt(100*delta/previous,2,true)+" %"),
+          element("span","",fmt(delta,2,true)+" Pkt."));
+      }
+      const stamp=close!=null ? config.source+" · US-Schluss" : source+" · "+time(points.at(-1)[0])+" Uhr ET";
+      const stand=series && close!=null ? " · Minuten bis "+time(points.at(-1)[0])+" Uhr ET" : "";
+      summary.append(quote,element("div","session-meta",full(key)+" · "+stamp+stand),
+        element("div","session-meta",previous ? "Vortagesschluss "+full(prior)+" · "+fmt(previous) : "Vortagesschluss fehlt"));
+      if(failed) warnings.unshift("Aktualisierung fehlgeschlagen.");
+      else if(last?.status==="stale") warnings.unshift("Cboe-Schlussstände veraltet.");
+      if(series) caption.textContent=source+" · Minutenwerte · New York (ET)";
+      if(points.length) plot(body,config,state);
+      else if(range && Number.isFinite(range.low) && Number.isFinite(range.high) && range.low<=value && range.high>=value){
+        const band=element("div","session-range");
+        const track=element("div","session-track");
+        const mark=element("i","");
+        mark.style.left=(range.high===range.low ? 50 : 100*(value-range.low)/(range.high-range.low))+"%";
+        track.append(mark);
+        band.append(element("span","","Tief "+fmt(range.low)),element("span","","Hoch "+fmt(range.high)),track);
+        body.append(band);
+      }
+      if(warnings.length) body.append(element("p","session-note",warnings.join(" ")));
+      if(state.day && !series) {
+        const link=element("a","session-source","Intraday-Chart bei "+config.source+" ↗");
+        link.href=url;
+        link.target="_blank";
+        link.rel="noopener noreferrer";
+        body.append(link);
+      }
+      if(focused) body.querySelector(".session-graph")?.focus({preventScroll:true});
+    }
+    return {draw,update(data){raw=data.intraday;range=data.range;}};
+  }
+  const api={mount,view,sessionSeries};
+  if(typeof module!=="undefined" && module.exports) module.exports=api;
+  else window.MosaSessionChart=api;
+})(typeof module!=="undefined" && module.exports ? require("./market_indicators.js") : window.MosaIndicators);

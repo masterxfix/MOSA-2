@@ -1155,3 +1155,47 @@ m2-timeline { display: block; container-type: inline-size; }
 @media (max-width: 1200px) {
   .dw-pan { display: block; margin: 0; padding: 4px 14px; color: var(--muted); font-size: .74rem; border-bottom: 1px solid var(--line); }
 }
+
+/* Session and closing-price charts share the indicator panel. */
+.session-chart { --move:var(--accent); container:session / inline-size; }
+.session-chart[data-move="down"] { --move:#ff9e94; }
+.session-chart[data-move="up"] { --move:#86ddba; }
+[data-display="wallstreet"] .session-chart[data-move="down"] { --move:#a63732; }
+[data-display="wallstreet"] .session-chart[data-move="up"] { --move:#126942; }
+.session-chart h1 { font-size:clamp(1.35rem,2vw,2rem); margin-bottom:.45rem; }
+.session-quote { display:flex; flex-wrap:wrap; gap:.3rem .7rem; align-items:center; color:var(--move); font-size:.96rem; font-weight:600; }
+.session-quote strong { font:600 clamp(2.15rem,6cqw,3rem)/1.2 var(--display); letter-spacing:-.04em; color:var(--text); }
+.session-quote b { padding:.15rem .5rem; border-radius:.4rem; background:color-mix(in srgb,var(--move) 14%,transparent); }
+.session-meta,.session-note,.session-readout,.session-source,.session-range { color:var(--muted); font-size:.79rem; line-height:1.55; }
+.session-meta { display:inline-block; margin-right:1rem; }
+.session-chart .sentiment-periods { display:flex; width:fit-content; max-width:100%; margin-top:.85rem; }
+.session-chart .sentiment-periods button { min-height:2.25rem; padding:.32rem .75rem; }
+.session-plot { margin:1.65rem 3.45rem 0 .35rem; font-size:.73rem; color:var(--muted); }
+.session-graph { height:clamp(160px,28cqw,265px); position:relative; touch-action:pan-y pinch-zoom; cursor:crosshair; user-select:none; }
+.session-graph:focus-visible { outline:2px solid var(--accent); outline-offset:6px; }
+.session-graph svg { width:100%; height:100%; position:absolute; color:var(--move); overflow:visible; z-index:1; }
+.session-graph svg path.session-line { stroke:currentColor; stroke-width:2; stroke-linejoin:round; stroke-linecap:round; }
+.session-graph svg path.session-fill { stroke:none; }
+.session-level,.session-base { position:absolute; left:0; width:100%; line-height:1; }
+.session-level { text-indent:calc(100% + .6rem); transform:translateY(-50%); }
+.session-level::before { content:""; position:absolute; left:0; right:0; top:50%; border-top:1px solid var(--line); opacity:.52; }
+.session-base { border-top:1px dashed var(--muted); color:var(--text); }
+.session-base span { position:absolute; right:0; top:-.6rem; padding:.2rem .32rem; background:var(--bg); border-radius:3px; z-index:2; }
+.session-end,.session-single,.session-cursor-point,.session-track i { position:absolute; width:9px; height:9px; border-radius:50%; background:var(--move); transform:translate(-50%,-50%); z-index:3; box-shadow:0 0 0 4px color-mix(in srgb,var(--move) 20%,transparent); }
+.session-single { width:5px; height:5px; box-shadow:none; }
+.session-cursor-point { background:var(--text); z-index:4; }
+.session-cursor { position:absolute; inset-block:0; border-left:1px solid var(--text); z-index:3; }
+.session-times { position:relative; margin-top:.75rem; height:1.5rem; }
+.session-times span { position:absolute; transform:translateX(-50%); white-space:nowrap; }
+.session-readout { display:block; min-height:1.35rem; margin-right:-3rem; color:var(--text); }
+.session-note { margin:.6rem 0 .15rem; }
+.session-source { color:var(--accent); text-decoration:underline; text-underline-offset:3px; }
+.session-range { display:flex; justify-content:space-between; flex-wrap:wrap; margin:1.25rem 0; gap:.5rem; }
+.session-track { width:100%; position:relative; height:4px; background:var(--line); border-radius:4px; }
+.session-track i { top:50%; }
+@container session (max-width: 410px) {
+  .session-chart .sentiment-periods button { padding:.3rem .43rem; min-height:2.55rem; }
+  .session-quote { font-size:.86rem; gap:.3rem .5rem; }
+  .session-plot { margin-right:3rem; font-size:.69rem; }
+  .session-times span:nth-child(even):not(:last-child) { display:none; }
+}

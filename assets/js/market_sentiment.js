@@ -61,6 +61,7 @@
       chart.querySelector(".sentiment-periods").append(button);
       return button;
     });
+    const series=config.sessionChart ? window.MosaSessionChart.mount(chart,body,config) : null;
     const ranges=scale(config);
     meter.style.gridTemplateColumns=ranges.map(b=>(b.to-b.from)+"fr").join(" ");
     const bands=ranges.map(b=>{
@@ -85,6 +86,7 @@
     const fmt=n=>decimal(n,config.digits)+(config.unit?" "+config.unit:"");
 
     function paintChart() {
+      if(series) return series.draw(period,history,last,historyFailed);
       body.replaceChildren();
       const days = new Map();
       for (const [time, score] of history ?? []) {
@@ -347,6 +349,7 @@
         if(controller.signal.aborted)return;
         const next=model(config,data);
         if(withHistory) {
+          series?.update(data);
           history=next?.history??[];
           historyFailed=false;
         } else if(next?.time!==last?.time || next?.value!==last?.value) history=null;
@@ -370,7 +373,9 @@
     document.addEventListener("visibilitychange",()=>{
       if(performance.now()-readAt>=300000)whenVisible();
     },listeners);
-    return {ready:refresh(),dispose(){hide();observer.disconnect();clearInterval(timer);controller.abort();}};
+    const ready=refresh();
+    if(series && window.location.hash==="#"+chart.id) setChart(true);
+    return {ready,dispose(){hide();observer.disconnect();clearInterval(timer);controller.abort();}};
   }
   function mount(root) {
     if(!root.querySelector("[data-indicator-template]"))return {dispose(){}};

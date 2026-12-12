@@ -18,6 +18,8 @@ function snapshot(string $file, bool $withHistory): array
         return $unavailable;
     }
     $closes = [];
+    $latestRange = null;
+    $maxKey = 0;
     try {
         if (fgetcsv($stream, 1024, ',', '"', '') !== ['DATE', 'OPEN', 'HIGH', 'LOW', 'CLOSE']) {
             return $unavailable;
@@ -35,6 +37,14 @@ function snapshot(string $file, bool $withHistory): array
             $key = $date->setTime(12, 0)->getTimestamp();
             if (isset($closes[$key]) && $closes[$key] !== (float)$close) {
                 return $unavailable;
+            }
+            if ($withHistory && $key >= $maxKey) {
+                $maxKey = $key;
+                $latestRange = null;
+                if (is_numeric($row[2]) && is_numeric($row[3]) && is_finite((float)$row[2])
+                    && $row[3] > 0 && $row[3] <= $close && $close <= $row[2]) {
+                    $latestRange = ['low'=>(float)$row[3], 'high'=>(float)$row[2]];
+                }
             }
             $closes[$key] = (float)$close;
         }
@@ -55,12 +65,40 @@ function snapshot(string $file, bool $withHistory): array
         'change' => count($closes) > 1 ? $latest / reset($previous) - 1 : null,
     ];
     if ($withHistory) {
+        $result['range'] = $latestRange;
         $result['history'] = [];
         foreach ($closes as $time => $close) {
             $result['history'][] = [$time, $close];
         }
     }
     return $result;
+}
+
+// Read only the bounded, normalized minute series. Never fetch a provider on page load.
+function minutes(string $file, int $now): ?array
+{
+    if (!is_file($file) || is_link($file)) return null;
+    $raw = @file_get_contents($file, false, null, 0, 32769);
+    if (!$raw || strlen($raw) > 32768) return null;
+    $data = json_decode($raw, true, 8);
+    $points = $data['points'] ?? null;
+    $key = $data['key'] ?? null;
+    $fetched = $data['fetched'] ?? null;
+    if (!is_array($points) || !array_is_list($points) || !$points || count($points) > 406
+        || !is_string($key) || !is_int($fetched) || $fetched > $now) return null;
+    $zone = new \DateTimeZone('America/New_York');
+    $previous = 0;
+    foreach ($points as $pair) {
+        if (!is_array($pair) || !array_is_list($pair) || count($pair) !== 2) return null;
+        [$t, $v] = $pair;
+        if (!is_int($t) || $t <= $previous || $t > $fetched || $t % 60 !== 0
+            || (!is_int($v) && !is_float($v)) || !is_finite($v) || $v <= 0) return null;
+        $date = (new \DateTimeImmutable('@'.$t))->setTimezone($zone);
+        if ($date->format('Y-m-d') !== $key || $date->format('N') > 5
+            || $date->format('H:i') < '09:30' || $date->format('H:i') > '16:15') return null;
+        $previous = $t;
+    }
+    return compact('key', 'points', 'fetched');
 }
 
 if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
@@ -72,6 +110,9 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
         header('Allow: GET');
         exit;
     }
-    echo json_encode(snapshot(dirname(__DIR__, 2).'/private/mosa2-collector/periodic/state/m2_vix_daily.csv',
-        ($_GET['history'] ?? null) === '1'), JSON_THROW_ON_ERROR);
+    $state = dirname(__DIR__, 2).'/private/mosa2-collector/periodic/state';
+    $withHistory = ($_GET['history'] ?? null) === '1';
+    $result = snapshot($state.'/m2_vix_daily.csv', $withHistory);
+    if ($withHistory) $result['intraday'] = minutes($state.'/m2_vix_minutes.json', time());
+    echo json_encode($result, JSON_THROW_ON_ERROR);
 }

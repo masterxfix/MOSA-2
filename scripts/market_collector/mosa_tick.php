@@ -689,6 +689,13 @@ function main(): void {
             } catch (Throwable) {
                 $feedStatus['vix'] = ['status' => 'unavailable'];
             }
+            try {
+                $feedStatus['vix_minutes'] = ['status' => \Mosa2\VixCollector\collectMinutes(
+                    $periodic.'/state', (string)getenv('M2_TALLAC_FREE_KEY'), time()
+                )];
+            } catch (Throwable) {
+                $feedStatus['vix_minutes'] = ['status' => 'unavailable'];
+            }
             if (isset($registry['nasdaq_us_monthly'])) {
                 try {
                     $feedStatus['nasdaq_monthly'] = ['status'=>\Mosa2\NasdaqMonthly\collect($periodic.'/state')];

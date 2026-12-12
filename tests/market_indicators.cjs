@@ -88,3 +88,48 @@ test("Joint reading honors both clocks, data quality and configured thresholds",
   assert.match(m.interpret({...mood,time:mood.time-86400000},data),/verschiedenen/);
   assert.match(m.interpret(mood,null),/fehlen/);
 });
+
+const chart=require("../assets/js/session_chart.js");
+const series=(key,times,values)=>({key,fetched:now/1000,
+  points:times.map((time,i)=>[Date.parse(key+"T"+time+"Z")/1000,values[i]])});
+const friday=series("2026-12-11",["14:30","14:31","21:15"],[28,27,24]);
+test("Session uses actual minutes, official close and exact previous trading date",()=>{
+  assert.deepEqual(vix.periods,["day","five","week","all"]);
+  const day=chart.view("day",base.history,friday,now);
+  assert.deepEqual(day.points,friday.points);
+  assert.equal(day.key,"2026-12-11");
+  assert.equal(day.previous,26.23);
+  assert.equal(day.delta,-2.98);
+  assert.equal((day.delta/day.previous*100).toFixed(2),"-11.36");
+  assert.match(day.warnings.join(" "),/Datenlücken/);
+  const live=chart.view("day",base.history.slice(0,1),friday,now);
+  assert.equal(live.value,24);
+  assert.equal(live.delta,-2.23);
+  assert.equal(chart.view("day",[point("2026-12-09",28)],friday,now).delta,null);
+  assert.equal(chart.view("day",[],friday,now).previous,undefined);
+});
+test("Weekends, holidays, short sessions and US daylight saving boundaries",()=>{
+  for(const [date,start] of [["2026-03-06","14:30"],["2026-03-09","13:30"],["2026-10-30","13:30"],["2026-11-02","14:30"]]){
+    const raw=series(date,[start],[21]);
+    assert.ok(chart.sessionSeries(raw,now));
+    raw.points[0][0]-=60;
+    assert.equal(chart.sessionSeries(raw,now),null);
+  }
+  for(const [date,time] of [["2026-12-12","14:30"],["2026-11-26","14:30"],["2026-11-27","18:16"],["2026-12-11","21:16"]])
+    assert.equal(chart.sessionSeries(series(date,[time],[20]),now),null);
+  const short=series("2026-11-27",["18:15"],[20]);
+  assert.equal(chart.view("day",[],short,now).prior,"2026-11-25");
+  assert.match(chart.view("day",[],short,now).warnings.join(" "),/neuere/);
+});
+test("Gaps never synthesize intraday samples or break the other periods",()=>{
+  for(const raw of [null,{}, {...friday,fetched:now/1000+60}, {...friday,points:friday.points.slice().reverse()},
+    {...friday,points:[friday.points[0],friday.points[0]]},series("2026-12-11",["15:00"],[null])]){
+    const day=chart.view("day",base.history,raw,now);
+    assert.deepEqual(day.points,[]);
+    assert.match(day.warnings[0],/Keine Minuten/);
+  }
+  const history=[4,7,8,9,10,11].map(d=>point("2026-12-"+String(d).padStart(2,"0"),d));
+  for(const [key,n] of [["five",5],["week",5],["all",6]])
+    assert.equal(chart.view(key,history,friday,now).points.length,n);
+  assert.equal(chart.view("day",[],null,now),null);
+});

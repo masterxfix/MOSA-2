@@ -49,10 +49,13 @@
     do { ms-=day; } while(!session(iso(ms)));
     return iso(ms);
   }
-  function expectedClose(now) {
-    const key=ny.format(now), md=key.slice(5);
-    const early=md==="12-24" || md==="07-03" ||
+  function earlyClose(key) {
+    const md=key.slice(5);
+    return md==="12-24" || md==="07-03" ||
       (md.startsWith("11-") && new Date(key).getUTCDay()===5 && +md.slice(3)>=23 && +md.slice(3)<=29);
+  }
+  function expectedClose(now) {
+    const key=ny.format(now), early=earlyClose(key);
     // Allow time for publication and the existing hourly collector.
     return session(key) && nyClock.format(now)>=(early?"14:30":"17:30") ? key : preceding(key);
   }
@@ -124,7 +127,8 @@
       unit:"Pkt.",digits:2,labelFirst:true,tint:true,comparison:"Vortag",stamp:"US-Schluss",
       stats:closeStats,expected:expectedClose,extra:volatilityDetails,hideWithInstrument:true,
       note:"Statistische Orientierung für 30 Tage (VIX × √(30/365)), keine Richtungsprognose. Hoch und Tief beziehen sich auf Schlussstände. Das Perzentil gibt den Anteil der Schlussstände bis zum aktuellen Wert an.",
-      caption:"Tagesschlussstände · Cboe",chartId:"vix-chart",periods:["five","week","all"],autoRange:true}
+      caption:"Tagesschlussstände · Cboe",chartId:"vix-chart",periods:["day","five","week","all"],autoRange:true,
+      sessionChart:{source:"Tallac",url:"https://www.cboe.com/data/quotes/VIX/charts"}}
   ];
   function scale(config) {
     const bounds=[config.min,...config.boundaries,config.max];
@@ -170,7 +174,7 @@
   }
   const combined = {name:"Gemeinsame Einordnung",inputs:["fearGreed","vix"],evaluate:interpret};
   const api={configs,combined,model,scale,markers,position,date,decimal,localStamp,closeStats,
-    expectedClose,session,preceding,interpret,direction};
+    expectedClose,earlyClose,session,preceding,interpret,direction};
   if(typeof module!=="undefined" && module.exports)module.exports=api;
   else window.MosaIndicators=api;
 })();
