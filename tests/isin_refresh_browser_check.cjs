@@ -2,7 +2,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const {E,quoteVersion}=require('./fixtures/isin_dom.cjs');
 for(const file of ['marktdaten.html']){
   const html=fs.readFileSync(__dirname+'/../'+file,'utf8');
-  assert.ok(html.includes('assets/js/isin_quotes.js?v='+quoteVersion),file+' uses the current ISIN script cache version');
+  assert.ok(html.includes('assets/js/isin_bundle.js?v='+quoteVersion),file+' uses the current ISIN script cache version');
   assert.doesNotMatch(html,/data-isin-steps|class="isin-steps"/,file+' has no progress list');
   assert.doesNotMatch(html,/data-isin-clear|Browserliste leeren/,file+' contains no browser clear-all control');
   assert.doesNotMatch(html,/data-isin-details-toggle|Alle Details anzeigen/,file+' contains no details toggle');
@@ -10,7 +10,7 @@ for(const file of ['marktdaten.html']){
   assert.match(html,/<p[^>]*data-isin-error[^>]*role="status"[^>]*hidden/);
 }
 
-assert.doesNotMatch(fs.readFileSync(__dirname+'/../assets/js/isin_quotes.js','utf8'),/data-isin-clear|clearEntries\(/,'Deprecated browser clear-all handler is removed');
+assert.doesNotMatch(fs.readFileSync(__dirname+'/../assets/js/isin_bundle.js','utf8'),/data-isin-clear|clearEntries\(/,'Deprecated browser clear-all handler is removed');
 
 const form=new E('form'),input=new E('input'),submit=new E('button'),refresh=new E('button'),table=new E('tbody');
 table.dataset.isinActions='';
@@ -45,7 +45,7 @@ async function fetch(url,options){
 
 const sandbox={document,localStorage,fetch,AbortController,Intl,Date,JSON,Number,String,Object,Array,Set,Math,Error,setTimeout,clearTimeout,window:{}};sandbox.globalThis=sandbox;
 (async()=>{
-  vm.runInNewContext(fs.readFileSync(__dirname+'/../assets/js/isin_quotes.js','utf8'),sandbox);
+  vm.runInNewContext(fs.readFileSync(__dirname+'/../assets/js/isin_bundle.js','utf8'),sandbox);
   assert.equal(calls.length,0,'No provider request is made on page load');
   assert.equal(typeof refresh.events.click,'function','Refresh button has a click handler');
   await refresh.events.click();
@@ -74,7 +74,7 @@ const sandbox={document,localStorage,fetch,AbortController,Intl,Date,JSON,Number
   assert.equal(storage.get('unrelated-key'),'keep','Single deletion leaves other LocalStorage keys untouched');
   assert.ok(!table.textContent.includes('DroneShield'),'Single deletion updates the table immediately');
 
-  vm.runInNewContext(fs.readFileSync(__dirname+'/../assets/js/isin_quotes.js','utf8'),sandbox);
+  vm.runInNewContext(fs.readFileSync(__dirname+'/../assets/js/isin_bundle.js','utf8'),sandbox);
   assert.equal(JSON.parse(storage.get('mosa2-isin-lookup-v1')).length,1,'Single deletion survives reload');
 
   form.events.submit({preventDefault(){}});
@@ -83,7 +83,7 @@ const sandbox={document,localStorage,fetch,AbortController,Intl,Date,JSON,Number
   assert.equal(calls[2].body.isin,'CNE100000296');
   assert.equal(JSON.parse(storage.get('mosa2-isin-lookup-v1')).length,2,'OK adds the new ISIN without duplicating saved entries');
   const persistedAfterReload=JSON.parse(storage.get('mosa2-isin-lookup-v1'));
-  vm.runInNewContext(fs.readFileSync(__dirname+'/../assets/js/isin_quotes.js','utf8'),sandbox);
+  vm.runInNewContext(fs.readFileSync(__dirname+'/../assets/js/isin_bundle.js','utf8'),sandbox);
   assert.equal(calls.length,3,'Reload does not trigger an automatic provider request');
   assert.equal(JSON.parse(storage.get('mosa2-isin-lookup-v1'))[1].quotes[0].captured_at,persistedAfterReload[1].quotes[0].captured_at,'Stored quotes survive reload');
   while(removeButtons().length){

@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const {E}=require('./fixtures/isin_dom.cjs');
-const script=fs.readFileSync(__dirname+'/../assets/js/isin_quotes.js','utf8');
+const script=fs.readFileSync(__dirname+'/../assets/js/isin_bundle.js','utf8');
 const key='mosa2-isin-lookup-v1', a='DE0007030009', b='DE0005313704';
 const base=Date.parse('2026-11-08T12:00:00Z');
 const initial=[{isin:a,name:'Alpha',quotes:[],errors:[]},{isin:b,name:'Beta',quotes:[],errors:[]}];
@@ -104,6 +104,18 @@ function harness({reducedMotion=false,market=true,entries=initial,lifecycle=fals
   await flush();
   assert.equal(volume.calls.length,1,'No extra volume query without a session');
   assert.equal(volume.table.children[0].cells[10].title,'Keine vergleichbaren Volumendaten');
+  const stable = harness({dbRegistry:true,volume:true,entries:[],registered:session(false),initialItems:[stored[0]]});
+  await flush();
+  const stableRow = stable.table.children[0];
+  const initialAge = stableRow.cells[7].textContent;
+  let volumeWrites = 0;
+  const volumeCell = stableRow.cells[10];
+  const setAttribute = volumeCell.setAttribute.bind(volumeCell);
+  volumeCell.setAttribute = (...args) => { volumeWrites++; setAttribute(...args); };
+  await stable.advance(30000);
+  assert.notEqual(stableRow.cells[7].textContent, initialAge, 'Age advances on an unchanged observation');
+  assert.equal(volumeWrites, 0, 'Unchanged volume is not repainted');
+  assert.deepEqual(stable.calls.map(call => call.url), Array(2).fill('api/market.php?view=registered'));
   volume.setRegistered(session(true));await volume.advance(30000);
   assert.equal(volume.calls.length,3,'First session in the same quarter hour must be rated');
   assert.equal(volume.table.children[0].cells[10].textContent,'Normal');

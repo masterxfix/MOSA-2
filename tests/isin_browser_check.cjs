@@ -15,7 +15,7 @@ async function fetch(url,opts){
   return {ok:true,body:null,json:async()=>({status:'ok',isin:body.isin,name:'PNE AG',records})};
 }
 const sandbox={document,localStorage,fetch,AbortController,Intl,Date,JSON,Number,String,Object,Array,Set,Math,Error,setTimeout,clearTimeout}; sandbox.globalThis=sandbox;
-vm.runInNewContext(fs.readFileSync(__dirname+'/../assets/js/isin_quotes.js','utf8'),sandbox);
+vm.runInNewContext(fs.readFileSync(__dirname+'/../assets/js/isin_bundle.js','utf8'),sandbox);
 assert.equal(calls.length,0,'No automatic provider request on page load');
 form.submit({preventDefault(){}});
 setTimeout(()=>{assert.equal(calls.length,1,'One shared MOSA comparison per click');assert.equal(JSON.parse(calls[0][1].body).provider,'all');assert.equal(counter.textContent,'1');assert.ok(storage.get('mosa2-isin-lookup-v1').includes('PNE AG'));assert.ok(storage.get('mosa2-isin-lookup-v1').includes('yahoo_home_market'));console.log('PASS client click -> four MOSA providers / six quote types; no page-load GET');},30);

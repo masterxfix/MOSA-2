@@ -106,7 +106,11 @@ jobs:
           php -l api/isin_quote.php
           php -l api/market_registry.php
           php -d zend.assertions=1 tests/test_market_registry_model.php
+          python3 -B scripts/build_pages.py --check
           node tests/isin_automation_browser_check.cjs
+          node tests/isin_refresh_browser_check.cjs
+          node tests/isin_details_browser_check.cjs
+          node --test tests/isin_modules.cjs
           php tests/test_nova_chat.php
           php tests/test_nova_chat.php codex
           php -r '$_SERVER=["REQUEST_METHOD"=>"POST","SERVER_NAME"=>"mosa2-test.scharwerk.de","HTTP_HOST"=>"mosa2-test.scharwerk.de:443"]; require "api/isin_quote.php"; \Mosa2\IsinQuote\main(); if (http_response_code()!==403) exit(1);'

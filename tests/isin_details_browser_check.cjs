@@ -2,7 +2,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const {E,quoteVersion}=require('./fixtures/isin_dom.cjs');
 for(const file of ['marktdaten.html','index.html']){
   const html=fs.readFileSync(__dirname+'/../'+file,'utf8');
-  assert.ok(html.includes('assets/js/isin_quotes.js?v='+quoteVersion),file+' uses the current ISIN script cache version');
+  assert.ok(html.includes('assets/js/isin_bundle.js?v='+quoteVersion),file+' uses the current ISIN script cache version');
   assert.ok(!html.includes('data-isin-details-toggle'),file+' no longer has the details control');
 }
 
@@ -40,7 +40,7 @@ const storage=new Map([['mosa2-isin-lookup-v1',JSON.stringify(entries)]]);
 const localStorage={getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)};
 const sandbox={document,localStorage,Intl,Date,JSON,Number,String,Object,Array,Set,Math,Error,AbortController,setTimeout,clearTimeout};sandbox.globalThis=sandbox;
 
-vm.runInNewContext(fs.readFileSync(__dirname+'/../assets/js/isin_quotes.js','utf8'),sandbox);
+vm.runInNewContext(fs.readFileSync(__dirname+'/../assets/js/isin_bundle.js','utf8'),sandbox);
 assert.equal(table.children.length,3,'Standard view renders exactly one row per ISIN');
 for (const [index, label, kind] of [[0,'Aktie','stock'],[2,'ETF','etf']]) {
   const cell=table.children[index].cells[1];
@@ -54,7 +54,7 @@ assert.ok(!table.children[0].textContent.includes('12,00'),'Later capture time d
 assert.ok(table.children[1].textContent.includes('Veraltet'),'Old successful course is marked stale');
 assert.ok(!table.textContent.includes('SOURCE_TIMEOUT')&&!table.textContent.includes('NO_QUOTE'),'Provider errors are hidden by default');
 assert.ok(table.children[2].textContent.includes('Kein erfolgreicher Kurs vorhanden'),'Missing successful course is explicit');
-assert.doesNotMatch(fs.readFileSync(__dirname+'/../assets/js/isin_quotes.js','utf8'),/(?:root|document)\.querySelector(?:All)?\(["']\[data-isin-details-toggle\]/,'No page-wide details control is mounted');
+assert.doesNotMatch(fs.readFileSync(__dirname+'/../assets/js/isin_bundle.js','utf8'),/(?:root|document)\.querySelector(?:All)?\(["']\[data-isin-details-toggle\]/,'No page-wide details control is mounted');
 assert.equal(table.children.length,3,'One row per ISIN is retained');
 const rowNames=()=>table.children.map(row=>row.cells[0].textContent);
 const originalRows=[...table.children];

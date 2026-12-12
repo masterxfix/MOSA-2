@@ -77,7 +77,7 @@ jobs:
                           'scripts/market_collector/actions_acceptance.php',
                           'scripts/market_collector/onboarding.php','api/market_sources.php']),
                       ('web',web.TEST_ROOT+'/', ['api/market_sources.php','api/isin_quote.php',
-                          'assets/js/isin_quotes.js','marktdaten.html'])]:
+                          'assets/js/isin_bundle.js','marktdaten.html'])]:
                       for file in names:
                           expect=Path(file).read_bytes()
                           with sftp.open(root+file,'rb') as handle:

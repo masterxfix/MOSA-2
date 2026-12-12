@@ -1,0 +1,106 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const { test } = require("node:test");
+const { createStore, applySnapshot } = require("../assets/js/isin/store");
+const { createPortfolio } = require("../assets/js/isin/portfolio");
+const { createContributions } = require("../assets/js/isin/contributions");
+const { createChartReader } = require("../assets/js/isin/chartData");
+const { E } = require("./fixtures/isin_dom.cjs");
+
+test("A snapshot is scoped to one visit and removes orphaned ratings", () => {
+  const store = createStore();
+  const isin = "DE0007030009";
+  const assets = store.registeredAssets;
+  applySnapshot(store, {items: [], registered: [{isin, name: "Alpha", has_session_volume: false}]});
+  assert.equal(assets.get(isin).name, "Alpha");
+  assert.equal(store.ratings.get(isin).noSession, true);
+  assert.equal(createStore().registeredAssets.size, 0);
+  applySnapshot(store, {items: [], registered: []});
+  assert.equal(assets.size, 0);
+  assert.equal(store.ratings.size, 0);
+});
+
+test("Portfolio days use the history for the selected snapshot", () => {
+  const store = createStore();
+  store.storedStatus = "ok";
+  store.portfolioOpen = true;
+  store.portfolioPeriod = "five";
+  const portfolio = createPortfolio({store});
+  assert.equal(portfolio.portfolioRequestMode(), "days");
+  applySnapshot(store, {items: [], portfolio_day: {
+    date: "2026-12-11", return: 0.02, history_key: "a", days: {"2026-12-10": -0.01}
+  }});
+  assert.equal(portfolio.portfolioRequestMode(), "");
+  const node = (tag, cls, text) => {
+    const item = new E(tag);
+    item.textContent = text || "";
+    item.style = {};
+    return item;
+  };
+  const body = new E();
+  portfolio.paintPortfolioDays(body, {}, node, 0);
+  assert.equal(body.firstElementChild.children.length, 2);
+  store.portfolioDay.history_key = "b";
+  assert.equal(portfolio.portfolioRequestMode(), "days");
+});
+
+test("Contribution scaling follows the displayed set and skips identical writes", t => {
+  const store = createStore(), plot = new E(), root = new E(), panel = new E();
+  store.storedStatus = "ok";
+  const isin = "DE0007030009";
+  applySnapshot(store, {
+    items: [],
+    registered: [{isin, tracking:"watch", name:"Beta"}],
+    portfolio_day: {positions:{A:{contribution: 0.03}}, watch_returns:{[isin]: -0.02}}
+  });
+  root.map = {"[data-depot-contributions]":panel};
+  panel.map = {".contributions-plot":plot, ".contributions-detail":new E(),
+    "h2":new E(), ".contributions-heading span":new E()};
+  global.window = {};
+  global.document = {createElement(tag) {
+    const button = new E(tag);
+    button.map = {small:new E(), b:new E()};
+    button.style = {setProperty(key, value) { this[key] = value; }};
+    return button;
+  }};
+  t.after(() => { delete global.document; delete global.window; });
+  const view = createContributions({store, root, scope:new AbortController()});
+  const names = new Map([["A","Alpha"],[isin,"Beta"]]);
+  view.paintContributions(names);
+  const label = plot.firstElementChild.querySelector("b");
+  assert.equal(plot.firstElementChild.style["--contribution-share"], "0.75");
+  const writes = label.textWrites;
+  view.paintContributions(names);
+  assert.equal(label.textWrites, writes);
+  store.watchFilter = "watch";
+  view.paintContributions(names);
+  assert.equal(plot.firstElementChild.style["--contribution-share"], "-1");
+  assert.equal(panel.map.h2.textContent, "Beobachtet heute");
+});
+
+test("Chart requests are shared within a snapshot and renewed for new observations", async t => {
+  const scope = new AbortController();
+  const calls = [];
+  let paints = 0;
+  t.mock.method(global, "fetch", async url => {
+    calls.push(url);
+    return {ok:true, json:async () => ({isin:"A", ranges:{day:{count:2}}})};
+  });
+  const reader = createChartReader(scope.signal, () => { paints++; });
+  const quote = {price:"12", market_at:"2026-12-11T12:00:00Z"};
+  const pending = reader.select("A", quote);
+  reader.select(null);
+  assert.equal(reader.select("A", quote), pending);
+  await new Promise(setImmediate);
+  assert.equal(pending.ranges.day.count, 2);
+  assert.equal(paints, 1);
+  reader.select(null);
+  assert.equal(reader.select("A", quote), pending);
+  assert.equal(calls.length, 1);
+  reader.select("A", {...quote, market_at:"2026-12-11T12:01:00Z"});
+  scope.abort();
+  await new Promise(setImmediate);
+  assert.equal(calls.length, 2);
+  assert.equal(paints, 1, "Late results cannot paint a disposed view");
+});

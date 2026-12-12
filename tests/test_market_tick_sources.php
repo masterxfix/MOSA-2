@@ -35,7 +35,7 @@ sameValue(['tradegate_quote','tradegate_trade'],$all['tradegate_bsx']['requests'
 sameValue('tradegate_quote',\Mosa2\MarketSources\singlePreview()['tradegate']['request_key'],'active Tradegate preview uses shared catalog');$n++;
 sameValue('boerse_frankfurt_trade',\Mosa2\MarketSources\singlePreview()['frankfurt']['request_key'],'manual Frankfurt uses shared provider catalog');$n++;
 sameValue(false,str_contains(file_get_contents(dirname(__DIR__).'/api/isin_quote.php'),'const SOURCES ='),'no duplicate PHP preview provider array');$n++;
-sameValue(false,str_contains(file_get_contents(dirname(__DIR__).'/assets/js/isin_quotes.js'),'const providers ='),'no duplicate browser provider array');$n++;
+sameValue(false,str_contains(file_get_contents(dirname(__DIR__).'/assets/js/isin_bundle.js'),'const providers ='),'no duplicate browser provider array');$n++;
 $isin='SE0000115446';
 $tradegate='https://www.tradegatebsx.com/orderbuch.php?isin='.$isin;
 sameValue(true,\Mosa2\IsinQuote\sourceAllowed(['request_key'=>'tradegate_quote','url'=>$tradegate],$isin),'active Tradegate transport scope');$n++;

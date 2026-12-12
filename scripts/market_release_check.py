@@ -138,7 +138,7 @@ def main():
     sha=os.environ['GITHUB_SHA']
     if not re.fullmatch('[a-f0-9]{40}',sha) or os.environ['GITHUB_REF']!='refs/heads/main':
         raise ValueError('reviewed main revision required')
-    files=testsite.selected_files(json.dumps(sorted(testsite.CURRENT_WEB_PACKAGE | {'api/market_sources.php','assets/js/isin_quotes.js','index.html','home.html','marktdaten.html'})))
+    files=testsite.selected_files(json.dumps(sorted(testsite.CURRENT_WEB_PACKAGE | {'api/market_sources.php','assets/js/isin_bundle.js','index.html','home.html','marktdaten.html'})))
     with ssh.ssh_client(testsite.configuration(),{},paramiko) as transport:
         before=run(transport,'/usr/bin/crontab -l')
         active=[line for line in before.splitlines() if not line.lstrip().startswith(b'#') and b'/scripts/market_collector/mosa_tick.php' in line]

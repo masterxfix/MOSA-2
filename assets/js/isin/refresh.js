@@ -1,0 +1,121 @@
+"use strict";
+
+const { applySnapshot } = require("./store");
+
+function createRefresh({ store, root, scope, marketView, paint, refreshVolumeRatings, portfolioRequestMode }) {
+  const { registeredAssets } = store;
+  const storedRoot=root===document ? document.querySelector("[data-isin-stored-quotes]") : root;
+  const countdownLabel=root.querySelector("[data-isin-next-check]");
+  const READ_INTERVAL=30000;
+  const STORED_URL=marketView?"api/market.php?view=registered":"api/market.php?view=best";
+  let storedTimer = null, storedStopped = false, readCount = 0;
+  let countdownTimer=null;
+  let cancelRead = null;
+  const tabVisible=()=>!document.hidden;
+  // One lightweight display clock. It reads the scheduler's exact monotonic
+  // deadline; it never starts an additional network request.
+  function showCountdown() {
+    if(!countdownLabel || scope.signal.aborted)return;
+    let label;
+    if(storedStopped)label="Automatische Aktualisierung angehalten";
+    else if(store.storedRead)label="Daten werden aktualisiert …";
+    else if(!tabVisible())label="Automatische Aktualisierung pausiert (Tab inaktiv)";
+    else if(store.busy)label="Automatische Aktualisierung pausiert";
+    else if(store.nextStoredAt===null)label="Automatische Aktualisierung startet …";
+    else {
+      const remaining=Math.max(0,Math.ceil((store.nextStoredAt-performance.now())/1000));
+      label=remaining>0?"Nächste automatische Aktualisierung in "+remaining+" s"
+        :"Automatische Aktualisierung startet …";
+    }
+    if(countdownLabel.textContent!==label)countdownLabel.textContent=label;
+  }
+  function tickCountdown() {
+    if(countdownTimer!==null){clearTimeout(countdownTimer);countdownTimer=null;}
+    if(scope.signal.aborted || !marketView || !countdownLabel)return;
+    showCountdown();
+    if(!storedStopped && tabVisible() && !store.busy){
+      countdownTimer=setTimeout(()=>{countdownTimer=null;tickCountdown();},1000);
+    }
+  }
+  function scheduleStoredRead() {
+    if(storedTimer!==null){clearTimeout(storedTimer);storedTimer=null;}
+    if(scope.signal.aborted || !marketView || !storedRoot)return;
+    const active=tabVisible();
+    if(storedRoot.dataset.isinTabActive!==String(active))storedRoot.dataset.isinTabActive=String(active);
+    tickCountdown();
+    if(storedStopped || !active || store.busy || store.storedRead)return;
+    storedTimer=setTimeout(()=>{
+      storedTimer=null;
+      loadStoredQuotes();
+    },store.nextStoredAt===null?0:Math.max(0,store.nextStoredAt-performance.now()));
+  }
+  function loadStoredQuotes() {
+    if (store.storedRead) return store.storedRead;
+    if(scope.signal.aborted || !storedRoot || storedStopped || store.busy
+      || (marketView && !tabVisible()))return;
+    const firstRead=store.nextStoredAt===null;
+    store.nextStoredAt=performance.now()+READ_INTERVAL;
+    // MOSA's chart pattern: one same-origin read at a time, separate from provider lookups.
+    const started=performance.now();
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+    cancelRead=()=>{clearTimeout(timer);controller.abort();};
+    store.storedRead=Promise.resolve().then(async()=>{
+      let httpStatus=0;
+      const mode=portfolioRequestMode();
+      try {
+        const url=mode?STORED_URL+"&portfolio_chart="+mode:STORED_URL;
+        const response=await fetch(url,{credentials:"same-origin",cache:"no-store",
+          signal:controller.signal,headers:{Accept:"application/json"}});
+        httpStatus=response.status;
+        if(httpStatus===401 || httpStatus===403)storedStopped=true;
+        if(!response.ok)throw Error("MARKET_READ");
+        const result=await response.json();
+        if(result.status!=="ok" || !Array.isArray(result.items) || (marketView && !Array.isArray(result.registered)))throw Error("MARKET_READ");
+        if (scope.signal.aborted) return;
+        applySnapshot(store, result);
+        store.storedStatus="ok";
+      } catch { store.storedStatus="error"; }
+      finally {
+        clearTimeout(timer);
+        cancelRead=null;
+        store.storedRead=null;
+        if(scope.signal.aborted)return;
+        if(marketView){
+          // Local timings distinguish background requests from initial page readiness.
+          storedRoot.dataset.isinReadCount=String(++readCount);
+          storedRoot.dataset.isinReadStartedMs=String(Math.round(started));
+          storedRoot.dataset.isinReadDurationMs=String(Math.round(performance.now()-started));
+          storedRoot.dataset.isinReadHttp=String(httpStatus);
+        }
+        paint({refreshContributions:true});
+        if(firstRead && marketView)storedRoot.dataset.isinFirstRenderMs=String(Math.round(performance.now()));
+        scheduleStoredRead();
+        const wanted=portfolioRequestMode();
+        if(store.storedStatus==="ok" && wanted && wanted!==mode)loadStoredQuotes();
+        if(store.storedStatus==="ok" && [...registeredAssets.values()].some(asset=>asset.has_session_volume!==false)){
+          await refreshVolumeRatings();
+        }
+        if(firstRead)requestAnimationFrame(()=>requestAnimationFrame(()=>{
+          if(scope.signal.aborted)return;
+          storedRoot.dataset.dataReadyMs=String(Math.round(performance.now()));
+          storedRoot.dataset.dataSuccess=String(store.storedStatus==="ok");
+        }));
+      }
+    });
+    tickCountdown();
+    return store.storedRead;
+  }
+  async function reloadDatabase() {
+    store.nextStoredAt=null;
+    await loadStoredQuotes();
+  }
+  function dispose() {
+    if(storedTimer!==null)clearTimeout(storedTimer);
+    if(countdownTimer!==null)clearTimeout(countdownTimer);
+    cancelRead?.();
+  }
+
+  return { loadStoredQuotes, scheduleStoredRead, reloadDatabase, dispose };
+}
+
+module.exports = { createRefresh };

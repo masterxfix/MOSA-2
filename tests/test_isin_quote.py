@@ -37,7 +37,7 @@ class IsinQuoteTests(unittest.TestCase):
         home = (ROOT / "index.html").read_text(encoding="utf-8")
         market = (ROOT / "marktdaten.html").read_text(encoding="utf-8")
         style = (ROOT / "assets/css/main.css").read_text(encoding="utf-8")
-        js = (ROOT / "assets/js/isin_quotes.js").read_text(encoding="utf-8")
+        js = (ROOT / "assets/js/isin_bundle.js").read_text(encoding="utf-8")
         self.assertNotRegex(home, r'data-isin-(list|form|input|count|clear|table)')
         self.assertNotIn('data-isin-stored-quotes', home)
         self.assertNotIn('Unser Entwicklungsweg', home)
@@ -57,7 +57,7 @@ class IsinQuoteTests(unittest.TestCase):
         self.assertIn('data-isin-sort="1">Typ<', market)
         self.assertIn('data-isin-sort="3">Geld / Brief<', market)
         version = hashlib.sha256(js.encode("utf-8")).hexdigest()[:12]
-        self.assertIn(f'assets/js/isin_quotes.js?v={version}', market)
+        self.assertIn(f'assets/js/isin_bundle.js?v={version}', market)
         self.assertNotIn('assets/js/observations.js', market)
         self.assertIn('--bg: #202327;', style)
         self.assertIn('--accent: #a7bfc6;', style)
@@ -76,7 +76,7 @@ class IsinQuoteTests(unittest.TestCase):
         self.assertIn("https://www.tradegatebsx.com/orderbuch.php?isin=", registry)
         self.assertIn("https://api.live.deutsche-boerse.com/v1/data/price_information/single?isin=", registry)
         self.assertNotIn("const SOURCES =", code)
-        self.assertNotIn("const providers =", (ROOT / "assets/js/isin_quotes.js").read_text(encoding="utf-8"))
+        self.assertNotIn("const providers =", (ROOT / "assets/js/isin_bundle.js").read_text(encoding="utf-8"))
         self.assertIn("api/market_source_engine.php".replace("api/", ""), code)
         original = (ROOT / "api/market_source_engine.php").read_text(encoding="utf-8")
         self.assertIn("fixlabRunMosaMarketSourceLab", original)
@@ -93,7 +93,7 @@ class IsinQuoteTests(unittest.TestCase):
         node = shutil.which("node")
         if node is None:
             self.skipTest("Node.js not installed")
-        result = subprocess.run([node, "--check", str(ROOT / "assets/js/isin_quotes.js")],
+        result = subprocess.run([node, "--check", str(ROOT / "assets/js/isin_bundle.js")],
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         scenario = subprocess.run([node, str(ROOT / "tests/isin_browser_check.cjs")],

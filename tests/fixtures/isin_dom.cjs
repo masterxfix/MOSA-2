@@ -48,6 +48,6 @@ class E {
   getAttribute(name){return this.attributes[name]??null;}
   querySelector(selector){return this.map?.[selector]??null;}
 }
-const script=new TextDecoder('utf-8',{fatal:true}).decode(require('node:fs').readFileSync(__dirname+'/../../assets/js/isin_quotes.js')).replaceAll('\r\n','\n');
+const script=new TextDecoder('utf-8',{fatal:true}).decode(require('node:fs').readFileSync(__dirname+'/../../assets/js/isin_bundle.js')).replaceAll('\r\n','\n');
 const quoteVersion=require('node:crypto').createHash('sha256').update(script).digest('hex').slice(0,12);
 module.exports={E,quoteVersion};

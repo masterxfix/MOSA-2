@@ -1,0 +1,99 @@
+"use strict";
+
+const { fmtPrice, displayUnit, date } = require("./format");
+const { detailFact, paintVenueVolume } = require("./venueVolume");
+
+function createDetails({ store, paintTracking, dbRegistry, trendBalance, contributions, paintFocus, paintFocusFacts }) {
+  const { storedQuotes } = store;
+  function animateDetail(detail,expand) {
+    const openFraction=detail.animation?.effect.getComputedTiming().progress??1;
+    detail.animation?.cancel();
+    if(window.matchMedia("(prefers-reduced-motion: reduce)").matches){
+      if(!expand)detail.row.remove();
+      return;
+    }
+    const fraction=expand?1:openFraction;
+    const frames=[{gridTemplateRows:"0fr",opacity:0},{gridTemplateRows:fraction+"fr",opacity:fraction}];
+    detail.animation=detail.panel.animate(expand?frames:frames.reverse(),{duration:expand?1000:180*fraction,easing:"ease-in-out",fill:expand?"none":"forwards"});
+    if(!expand)detail.animation.finished.then(()=>detail.row.remove(),()=>detail.row.remove());
+  }
+  function closeDetail() {
+    if(!store.openDetail)return;
+    const detail=store.openDetail;
+    store.openDetail=null;
+    contributions.clearCurrent(detail.isin);
+    paintFocus();
+    detail.request.abort();
+    const button=detail.owner.querySelector("[data-isin-details-toggle]");
+    button?.setAttribute("aria-expanded","false");
+    button?.removeAttribute("aria-controls");
+    detail.panel.removeAttribute("id");
+    animateDetail(detail,false);
+  }
+  async function toggleDetail(owner) {
+    const isin=owner.dataset.detailIsin;
+    if(store.openDetail?.isin===isin){closeDetail();return;}
+    closeDetail();
+    const row=document.createElement("tr"),cell=document.createElement("td");
+    const panel=document.createElement("div"), inner=document.createElement("div"), facts=document.createElement("dl");
+    row.className="market-detail-row";
+    row.dataset.isinDetailRow="";
+    cell.colSpan=Array.from(owner.cells).filter(cell=>!cell.hidden).length;
+    panel.className="market-detail-panel";
+    panel.id="market-detail-"+isin;
+    inner.className="market-detail-inner";
+    facts.className="market-detail-facts";
+    panel.append(inner);
+    inner.append(facts);
+    cell.append(panel);
+    row.append(cell);
+    const volume=detailFact(facts,"Tagesvolumen","Wird geladen …");
+    volume.setAttribute("role","status");
+    const quote=storedQuotes.get(isin);
+    const bid=fmtPrice(quote?.bid),ask=fmtPrice(quote?.ask);
+    if(bid!=="—"&&ask!=="—")detailFact(facts,"Geld / Brief",bid+" / "+ask+" "+displayUnit(quote.unit||quote.currency));
+    if(quote?.captured_at)detailFact(facts,"Kurs erfasst",date(quote.captured_at));
+    const request=new AbortController();
+    const detail={isin,owner,row,panel,request};
+    if(dbRegistry){
+      detail.actions=document.createElement("div");
+      detail.actions.className="market-tracking-actions";
+      detail.actions.setAttribute("role","group");
+      detail.actions.setAttribute("aria-label","Beobachtung verwalten");
+      inner.append(detail.actions);
+      paintTracking(detail);
+    }
+    store.portfolioOpen=false;
+    trendBalance?.setAttribute("aria-pressed","false");
+    store.openDetail=detail;
+    contributions.markOpenContribution();
+    paintFocus();
+    const button=owner.querySelector("[data-isin-details-toggle]");
+    button?.setAttribute("aria-expanded","true");
+    button?.setAttribute("aria-controls",panel.id);
+    owner.after(row);
+    animateDetail(detail,true);
+    try {
+      const response=await fetch("api/market.php?view=detail&isin="+encodeURIComponent(isin),{
+        credentials:"same-origin",cache:"no-store",signal:AbortSignal.any([request.signal,AbortSignal.timeout(6000)]),
+        headers:{Accept:"application/json"}
+      });
+      if(!response.ok)throw Error("MARKET_DETAIL");
+      const data=await response.json();
+      if(data.status!=="ok"||data.isin!==isin)throw Error("MARKET_DETAIL");
+      if(store.openDetail!==detail)return;
+      detail.fundamentals=data.fundamentals??null;
+      paintFocusFacts(detail,storedQuotes.get(isin));
+      paintVenueVolume(data, facts, volume);
+    }catch{
+      if(store.openDetail===detail){
+        volume.textContent="Abruf fehlgeschlagen";
+        if(detail.fundamentals===undefined){detail.fundamentals=null;paintFocusFacts(detail,storedQuotes.get(isin));}
+      }
+    }
+  }
+
+  return { toggleDetail, closeDetail };
+}
+
+module.exports = { createDetails };

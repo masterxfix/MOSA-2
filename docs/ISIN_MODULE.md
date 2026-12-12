@@ -1,0 +1,21 @@
+# M2 · ISIN-Module
+
+`assets/js/isin_quotes.js` verbindet die Module aus `assets/js/isin/`. Die Navigation ruft `MosaIsinLookup.mount(root)` auf, wartet auf `ready` und beendet die Ansicht mit `dispose()`.
+
+| Aufgabe | Quelldateien |
+| --- | --- |
+| Gemeinsamer Zustand, validierte Momentaufnahme, lokale Liste | store.js, storage.js |
+| ISIN, Zeitvergleich, manuelle Kurse, Anfragen und Register | quotes.js, manual.js, requests.js, registry.js |
+| Sichtbarkeit, 30-Sekunden-Takt, Abbruch | refresh.js |
+| Stammdaten, Namen, Logos, Zahlen und Berliner Zeit | instruments.js, format.js |
+| Sortierung, Filter, Tabellenmodell, Zeilen und Zellen | filters.js, table.js, rows.js, cells.js |
+| Chart-Abruf und Zeichnung | chartData.js, charts.js |
+| Tagesvolumen, Handelsplätze und Bewertung | venueVolume.js, volume.js |
+| Depot, Tagesverlauf und Beiträge beider Filter | portfolio.js, contributions.js |
+| Watchlist-Aktionen, Detailzeile und Kennzahlen | watchlist.js, details.js, facts.js |
+
+Jeder Aufruf von mount erzeugt einen Store. Nur die Zuordnung eines laufenden manuellen Auftrags überlebt die Navigation. Fachmodule erhalten ihre Abhängigkeiten über CommonJS-Importe und Funktionsparameter. Der periodische Abruf liest gespeicherte Werte. Anbieterabfragen gehören ausschließlich zum manuellen Ablauf.
+
+Der Seitenbau verpackt alle direkt im Modulordner liegenden JS-Dateien und den Controller in `assets/js/isin_bundle.js`. Für Importe untereinander `require("./name")` verwenden. Der SHA-256-Inhaltshash versioniert das Bundle in allen fünf Einstiegsseiten. Änderungen an Quellen mit `python -B scripts/build_pages.py` erzeugen und mit `python -B scripts/build_pages.py --check` prüfen. Auf Dogado das Bundle vor den fünf Seiten übertragen.
+
+Gezielte Tests mit `node --test tests/isin_modules.cjs` und den vier `tests/isin*_browser_check.cjs` ausführen. Für Navigation zusätzlich `node tests/market_ready_check.cjs` und den Wechsel über den Projektüberblick in Chrome prüfen.
