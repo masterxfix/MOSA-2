@@ -50,7 +50,13 @@ if(is_file($health))$out['health']=json_decode(file_get_contents($health),true)[
 $trace=$state.'/quote-audit.json';
 if(is_file($trace) && realpath($trace)===$trace){
     $ticks=json_decode(file_get_contents($trace),true);
-    $out['ticks']=array_slice($ticks,-20);
+    $out['ticks']=[];
+    $bytes=strlen(json_encode($out));
+    foreach(array_reverse($ticks) as $tick){
+        $bytes+=strlen(json_encode($tick))+1;
+        if($bytes>61000) break;
+        array_unshift($out['ticks'],$tick);
+    }
 }
 echo json_encode($out,JSON_THROW_ON_ERROR);
 """
@@ -65,9 +71,20 @@ def main():
             raise ValueError('Expected one M2 scheduler')
         job = jobs[0]
         pin = re.search(rb'/releases/([a-f0-9]{40})/scripts/market_collector/mosa_tick\.php', job)
-        print('M2_PIN', pin[1].decode(), 'every_minute', job.startswith(b'* * * * * '),
+        schedule = job.split()[:5]
+        if all(re.fullmatch(rb'[0-9*/,-]+', field) for field in schedule):
+            print('M2_SCHEDULE', b' '.join(schedule).decode())
+        print('M2_PIN', pin[1].decode(), 'every_minute', schedule in ([b'*'] * 5, [b'*/1'] + [b'*'] * 4),
               'discard_output', b'/dev/null' in job)
         binary, _ = release.remote.capability(transport)
+        directory = release.releases.PERIODIC
+        with release.paramiko.SFTPClient.from_transport(transport) as sftp:
+            for folder in ('', '/state', '/logs'):
+                try:
+                    names = sftp.listdir(directory + folder)
+                except FileNotFoundError:
+                    continue
+                print('M2_LOG_FILES', [n for n in names if re.fullmatch(r'[a-zA-Z0-9_.-]+\.(?:log|jsonl|out)', n)])
         report = release.php(transport, binary, REPORT)
         for key, value in report.items():
             if key == 'quotes':

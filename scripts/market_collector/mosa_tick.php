@@ -47,17 +47,66 @@ function sourceRegistry(PDO $db,bool $internationalAuthorized=false,bool $eodhdA
     return $registry;
 }
 
+/** A bare 403 is local to this exact request. Back off further on consecutive refusals. */
+function localRefusalDelay(?string $previous): int {
+    return match ($previous) {
+        'local_403_900' => 1800,
+        'local_403_1800' => 3600,
+        'local_403_3600', 'local_403_14400' => 14400,
+        default => 900,
+    };
+}
+
 function deferSource(PDO $db,string $sourceId,int $status,mixed $retryAfter,string $resource='scheduled_market_cooldown'): void {
     $now=time();
     $retry=is_string($retryAfter)&&ctype_digit($retryAfter)?$now+min((float)$retryAfter,31536000):
         (is_string($retryAfter)?strtotime($retryAfter):false);
-    $until=max($now+($status===429?60:86400),$retry?:0);
+    $delay=$status===429?60:86400;
+    $reason=$retry?'retry_after':'http_'.$status;
+    if ($resource!=='scheduled_market_cooldown' && $status===403 && !$retry) {
+        $prior=$db->prepare('SELECT cursor_value FROM m2_sync_checkpoints WHERE source_id=? AND stream_key=?');
+        $prior->execute([$sourceId,$resource]);
+        $delay=localRefusalDelay($prior->fetchColumn()?:null);
+        $reason='local_403_'.$delay;
+    }
+    $until=max($now+$delay,$retry?:0);
     $query=$db->prepare("INSERT INTO m2_sync_checkpoints (source_id,stream_key,cursor_value,watermark_at,updated_at)
         VALUES (?,?,?, ?,UTC_TIMESTAMP(6)) ON DUPLICATE KEY UPDATE
         cursor_value=?,watermark_at=GREATEST(COALESCE(watermark_at,UTC_TIMESTAMP(6)),?),updated_at=UTC_TIMESTAMP(6)");
     $stamp=gmdate('Y-m-d H:i:s',(int)$until);
-    $reason=$retry?'retry_after':'http_'.$status;
     $query->execute([$sourceId,$resource,$reason,$stamp,$reason,$stamp]);
+}
+
+/** Convert only the previous scheduler's exact resource-local 24h default.
+ * A provider-wide wait or explicit Retry-After always remains binding. */
+function requestAvailability(PDO $db,array $registry,string $isin): array {
+    $legacy=$db->prepare("UPDATE m2_sync_checkpoints SET watermark_at=updated_at+INTERVAL 15 MINUTE,
+        cursor_value='local_403_900' WHERE source_id=? AND stream_key=? AND cursor_value='http_403'
+        AND watermark_at>UTC_TIMESTAMP(6) AND updated_at<=UTC_TIMESTAMP(6)-INTERVAL 15 MINUTE
+        AND TIMESTAMPDIFF(SECOND,updated_at,watermark_at) BETWEEN 86399 AND 86400");
+    $ready=$db->prepare("SELECT stream_key,cursor_value,watermark_at>UTC_TIMESTAMP(6) AS waiting
+        FROM m2_sync_checkpoints WHERE source_id=? AND stream_key IN ('scheduled_market_cooldown',?)");
+    $allowed=[];
+    $recovering=[];
+    foreach ($registry as $source) {
+        foreach ($source['requests'] as $key) {
+            $parameters=[$source['id'],$key.':'.$isin];
+            $ready->execute($parameters);
+            foreach ($ready->fetchAll(PDO::FETCH_ASSOC) as $wait) {
+                if ($wait['waiting']) {
+                    if ($wait['stream_key']!==$parameters[1] || $wait['cursor_value']!=='http_403') continue 2;
+                    $legacy->execute($parameters);
+                    if ($legacy->rowCount()!==1) continue 2;
+                    $recovering[$key]=$parameters;
+                }
+                if ($wait['stream_key']===$parameters[1] && str_starts_with((string)$wait['cursor_value'],'local_403_')) {
+                    $recovering[$key]=$parameters;
+                }
+            }
+            $allowed[$key]=$source['id'];
+        }
+    }
+    return [$allowed,$recovering];
 }
 
 /** A legacy, locally generated day-long block also disabled the independent ISIN search.
@@ -125,22 +174,14 @@ function eodhdFetch(PDO $db,string $isin,string $sourceId,array $cfg,
 
 function acquire(PDO $db,array $registry,string $isin,string $assetClass,array &$requests,array $units,?array $international=null,?array $eodhd=null): ?array {
     if(isset($registry['lang_schwarz']))recoverInstrumentSearch($db,$registry['lang_schwarz']['id'],$isin,$requests);
-    $ready=$db->prepare("SELECT COUNT(*) FROM m2_sync_checkpoints WHERE source_id=?
-        AND stream_key IN ('scheduled_market_cooldown',?) AND watermark_at>UTC_TIMESTAMP(6)");
-    $allowed=[];
-    foreach ($registry as $source) {
-        foreach ($source['requests'] as $key){
-            $ready->execute([$source['id'],$key.':'.$isin]);
-            if ((int)$ready->fetchColumn()===0)$allowed[$key]=$source['id'];
-        }
-    }
+    [$allowed,$recovering]=requestAvailability($db,$registry,$isin);
     if ($allowed===[]) return ['fact'=>null,'identity'=>[]];
 
     $assetType=\Mosa2\MarketSources\resolvedType($assetClass,[]);
     $requestedAt=new DateTimeImmutable('now',new DateTimeZone('UTC'));
     $captured=[];
     $lab=\fixlabRunMosaMarketSourceLab($isin,\FIXLAB_MOSA_MARKET_SOURCE_LAB_PROVIDER,
-        static function(array $request) use($db,$isin,&$allowed,&$requests,&$captured): array {
+        static function(array $request) use($db,$isin,&$allowed,&$requests,&$captured,$recovering): array {
             $key=$request['request_key'];
             if (!isset($allowed[$key])||!sourceAllowed($request,$isin)) {
                 return ['body'=>'','http_status'=>null,'error_code'=>'provider_not_enabled'];
@@ -148,9 +189,15 @@ function acquire(PDO $db,array $registry,string $isin,string $assetClass,array &
             $response=fetchSource($request,$requests);
             $captured[$key]=(new DateTimeImmutable('now',new DateTimeZone('UTC')))->format('Y-m-d H:i:s.u');
             $status=$response['http_status']??null;
+            if ($status===200 && isset($recovering[$key])) {
+                $reset=$db->prepare("UPDATE m2_sync_checkpoints SET cursor_value='recovered',updated_at=UTC_TIMESTAMP(6)
+                    WHERE source_id=? AND stream_key=? AND watermark_at<=UTC_TIMESTAMP(6)
+                    AND cursor_value IN ('local_403_900','local_403_1800','local_403_3600','local_403_14400')");
+                $reset->execute($recovering[$key]);
+            }
             if (in_array($status,[401,403,429],true)) {
                 $id=$allowed[$key];
-                $local=$status===403&&empty($response['retry_after']);
+                $local=$status===403 && trim((string)($response['retry_after']??''))==='';
                 deferSource($db,$id,$status,$response['retry_after']??null,$local?$key.':'.$isin:'scheduled_market_cooldown');
                 if($local)unset($allowed[$key]);
                 else $allowed=array_filter($allowed,static fn($sourceId)=>$sourceId!==$id);
@@ -219,10 +266,18 @@ function acquire(PDO $db,array $registry,string $isin,string $assetClass,array &
     // One MOSA router and M2 fact contract for every ISIN/asset class.
     // A last trade is eligible only as a validated same-currency fallback.
     $resolvedType=\Mosa2\MarketSources\resolvedType($assetClass,$lab);
+    $offers=[];
+    foreach ($lab['sources'] as $key=>$source) {
+        if (!empty($source['available'])) {
+            $offers[$key]=[$source['quoted_at']??null,$source['bid']??null,$source['ask']??null,
+                $source['price']??null,$source['currency']??null];
+        }
+    }
     return [
         'fact'=>\Mosa2\MarketSources\choose(
             $lab,$isin,$resolvedType,$registry,$captured,new DateTimeImmutable('now',new DateTimeZone('UTC')),$units
         ),
+        'offers'=>$offers,
         'identity'=>\Mosa2\MarketSources\identityEvidence($lab,$isin,$registry),
         'evidence'=>array_intersect_key($lab,array_flip(['instrument','raw_responses'])),
     ];
@@ -465,6 +520,23 @@ function dailyVolumes(PDO $db,string $periodic,string $python,array $registered,
     }finally{if($db->inTransaction())$db->rollBack();}
 }
 
+/** Keep a bounded private trace of automatic decisions. No URLs, headers or response bodies. */
+function recordTick(string $state,array $tick):void {
+    $path=$state.'/quote-audit.json';
+    if (is_link($path)) return;
+    $history=is_file($path)?json_decode((string)file_get_contents($path),true):[];
+    if (!is_array($history)) $history=[];
+    $history[]=$tick;
+    $json=json_encode(array_slice($history,-24),JSON_THROW_ON_ERROR);
+    $temp=tempnam($state,'.quote-');
+    if ($temp===false) return;
+    try {
+        if (dirname($temp)===$state && file_put_contents($temp,$json)===strlen($json)) rename($temp,$path);
+    } finally {
+        if (is_file($temp)) unlink($temp);
+    }
+}
+
 function main(): void {
     if (PHP_SAPI!=='cli'||realpath($_SERVER['SCRIPT_FILENAME']??'')!==__FILE__) exit(1);
     ini_set('display_errors','0');
@@ -513,7 +585,11 @@ function main(): void {
                 'state_contract'=>['schema_version'=>6,'allow_current'=>true,'additive_schema_7'=>true,'allow_market_details'=>true,'allow_session_volumes'=>true],
             ];
             $items=[];$unavailable=[];$requests=[];
+            $tick=['release'=>basename($project),'start'=>gmdate('c'),'items'=>[]];
             foreach ($due as $isin=>$asset) {
+                $offset=count($requests);
+                $acquired=null;
+                $fact=null;
                 try {
                     $acquired=acquire($db,$registry,$isin,$asset['class'],$requests,$unitRegistry,$international,$eodhd);
                     $fact=$acquired['fact']??null;
@@ -548,6 +624,19 @@ function main(): void {
                     $code=$error->getMessage();
                     $items[$isin]=['failure'=>preg_match('/^[a-z0-9_]{1,80}$/D',$code)?$code:'m2_market_write_failed'];
                 }
+                $http=[];
+                foreach (array_slice($requests,$offset) as $request) $http[$request['key']][]=$request['status'];
+                $tick['items'][$isin]=[
+                    'http'=>$http,'offers'=>$acquired['offers']??[],
+                    'choice'=>$fact?[$fact['provider'],$fact['market_at'],$fact['price']]:null,
+                    'result'=>$items[$isin]['failure']??$items[$isin]['readback']??$items[$isin]['writer']??'UNAVAILABLE',
+                ];
+            }
+            $tick['end']=gmdate('c');
+            try {
+                recordTick($periodic.'/state',$tick);
+            } catch (Throwable) {
+                fwrite(STDERR,"quote_trace_failed\n");
             }
             $feedStatus=[];
             foreach($delayedSources as $provider){

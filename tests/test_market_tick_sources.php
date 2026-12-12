@@ -250,4 +250,24 @@ foreach(['fund','other'] as $kind){
     sameValue($kind,\Mosa2\MarketIdentity\qualifiedIdentity($q)['asset_class'],
         'general asset identity class '.$kind);$n++;
 }
+// A transient resource refusal should recover on the regular rotation.
+foreach ([''=>900,'local_403_900'=>1800,'local_403_1800'=>3600,
+          'local_403_3600'=>14400,'local_403_14400'=>14400,'recovered'=>900] as $prior=>$delay) {
+    sameValue($delay,\Mosa2\MosaMarket\localRefusalDelay($prior),'resource backoff '.$prior);$n++;
+}
+$saturday=new DateTimeImmutable('2026-12-12T11:13:00Z');
+$weekend=$quote('lang_schwarz_quote','lang_schwarz',10.10,10.20);
+$weekend['quoted_at']=fixlabMosaMarketSourceLabLocalClock('12:09:00',$saturday);
+$weekend['age_seconds']=240;
+$weekend['freshness']='aging';
+$received=['lang_schwarz_page'=>'2026-12-12 11:12:59.000000'];
+foreach (['stock','etf'] as $kind) {
+    $book=['sources'=>['lang_schwarz_quote'=>$weekend]];
+    $chosen=choose($book,$isin,$kind,$active,$received,$saturday);
+    sameValue('2026-12-12 11:09:00.000000',$chosen['market_at']??null,'weekend Berlin to UTC');$n++;
+    sameValue(null,choose($book,$isin,$kind,$active,$received,$saturday->modify('+61 seconds')),
+        'a stale offer cannot pass as a current quote');$n++;
+    $book['sources']['lang_schwarz_quote']['quoted_at']='2026-12-12T11:13:01Z';
+    sameValue(null,choose($book,$isin,$kind,$active,$received,$saturday),'future market time');$n++;
+}
 echo 'PASS '.$n.'/'.$n." unified M2 market source scenarios\n";
