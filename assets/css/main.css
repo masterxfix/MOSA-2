@@ -805,7 +805,7 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 .prior-label { display:inline-flex; align-items:center; gap:.55rem; margin-inline-start:auto; }
 .prior-label[data-present]::before { content:""; width:.56rem; height:.56rem; box-shadow:0 0 0 1px var(--bg); }
 [data-display="wallstreet"] .prior-label[data-present]::before { box-shadow:0 0 0 1px var(--muted); }
-.indicator-detail { position:fixed; z-index:100; box-sizing:border-box; width:min(24rem,calc(100vw - 20px)); max-height:calc(100dvh - 20px); overflow:auto; overscroll-behavior:contain; padding:.9rem 1rem; background:var(--surface); color:var(--text); border:1px solid var(--line); border-radius:6px; box-shadow:0 8px 26px #0003; font-size:.81rem; line-height:1.45; font-variant-numeric:tabular-nums; }
+.indicator-detail { position:fixed; z-index:100; box-sizing:border-box; width:min(24rem,calc(100% - 20px)); max-height:calc(100dvh - 20px); overflow:auto; overscroll-behavior:contain; padding:.9rem 1rem; background:var(--surface); color:var(--text); border:1px solid var(--line); border-radius:6px; box-shadow:0 8px 26px #0003; font-size:.81rem; line-height:1.45; font-variant-numeric:tabular-nums; }
 .indicator-detail strong { display:block; font-size:.85rem; }
 .indicator-detail dl { display:grid; grid-template-columns:auto 1fr; gap:.32rem .5rem; margin:.65rem 0; }
 .indicator-detail dt,.indicator-detail small { color:var(--muted); }
@@ -817,11 +817,10 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 @container indicators (max-width: 290px) {
   .sentiment-heading strong { flex-basis:100%; }
   .sentiment-scale,.indicator-foot { font-size:.63rem; }
-  .sentiment-scale span { white-space:normal; }
-  .sentiment-scale span:first-child,.sentiment-scale span:last-child { max-width:37%; }
+  .sentiment-scale[data-captioned] { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); gap:.25rem; height:auto; }
+  .sentiment-scale[data-captioned] span { position:static; transform:none; white-space:normal; text-wrap:balance; }
   .sentiment-scale span:last-child { text-align:right; }
-  .sentiment-scale { height:2.7em; }
-  .indicator-foot { margin-top:.45rem; }
+  .indicator-foot { margin-top:.8rem; }
 }
 @media (max-width: 480px) {
   .indicator-detail dl { grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); }

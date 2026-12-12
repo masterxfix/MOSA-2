@@ -70,10 +70,13 @@
       meter.insertBefore(band,marker);
       return band;
     });
+    const ticks=panel.querySelector(".sentiment-scale");
+    ticks.toggleAttribute("data-captioned",config.ticks.length===3 &&
+      config.ticks.every(([n],i)=>position(config,n)===i*50));
     for(const [n,label] of config.ticks) {
       const tick=text("span",label);
       tick.style.left=position(config,n)+"%";
-      panel.querySelector(".sentiment-scale").append(tick);
+      ticks.append(tick);
     }
     focus.before(chart);
     root.querySelector("[data-indicator-list]").append(panel);
@@ -274,11 +277,12 @@
       const rect=trigger.getBoundingClientRect();
       const w=detail.offsetWidth,h=detail.offsetHeight;
       const clamp=(n,max)=>Math.max(10,Math.min(n,max-10));
-      const beside=rect.left>w+20 || innerWidth-rect.right>w+20;
+      const width=document.documentElement.clientWidth;
+      const beside=rect.left>w+20 || width-rect.right>w+20;
       const left=beside?(rect.left>w+20?rect.left-w-10:rect.right+10):rect.left;
       const top=beside ? rect.top+(rect.height-h)/2 :
         rect.top>=h+12?rect.top-h-8:rect.bottom+8;
-      detail.style.left=clamp(left,innerWidth-w)+"px";
+      detail.style.left=clamp(left,width-w)+"px";
       detail.style.top=clamp(top,innerHeight-h)+"px";
     }
     function hide() {
@@ -301,8 +305,10 @@
     function leave() {
       if(!pinned)hideTimer=setTimeout(hide,180);
     }
-    trigger.addEventListener("pointerenter",e=>{if(e.pointerType==="mouse")show();},listeners);
-    trigger.addEventListener("pointerleave",leave,listeners);
+    for(const area of [trigger,value]){
+      area.addEventListener("pointerenter",e=>{if(e.pointerType==="mouse")show();},listeners);
+      area.addEventListener("pointerleave",leave,listeners);
+    }
     detail.addEventListener("pointerenter",()=>clearTimeout(hideTimer),listeners);
     detail.addEventListener("pointerleave",leave,listeners);
     trigger.addEventListener("focus",()=>{if(trigger.matches(":focus-visible"))show();},listeners);
@@ -325,6 +331,7 @@
     window.addEventListener("resize",positionDetail,listeners);
     window.addEventListener("scroll",positionDetail,{...listeners,passive:true});
 
+    let readAt=-Infinity;
     async function refresh() {
       if(pending || controller.signal.aborted)return;
       pending=true;
@@ -344,6 +351,7 @@
           historyFailed=false;
         } else if(next?.time!==last?.time || next?.value!==last?.value) history=null;
         last=next;
+        readAt=performance.now();
         display(false);
         if(!chart.hidden)paintChart();
       } catch {
@@ -359,7 +367,9 @@
     }
     const whenVisible=()=>{if(!document.hidden)void refresh();};
     const timer=setInterval(whenVisible,300000);
-    document.addEventListener("visibilitychange",whenVisible,listeners);
+    document.addEventListener("visibilitychange",()=>{
+      if(performance.now()-readAt>=300000)whenVisible();
+    },listeners);
     return {ready:refresh(),dispose(){hide();observer.disconnect();clearInterval(timer);controller.abort();}};
   }
   function mount(root) {

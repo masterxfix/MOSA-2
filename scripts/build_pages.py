@@ -52,7 +52,7 @@ def render(filename):
     quote_version = hashlib.sha256(quote_script.encode('utf-8')).hexdigest()[:12]
     scripts = ['codex_status.js?v=20261110', 'nova_status.js?v=nova-status-1', 'reader_status.js?v=reader-status-2',
                'nova_chat.js?v=m2-chat-1',
-               'rolling_number.js?v=3', 'market.js?v=page-shell-1', 'market_indicators.js?v=1', 'market_sentiment.js?v=indicator-1',
+               'rolling_number.js?v=3', 'market.js?v=page-shell-1', 'market_indicators.js?v=1', 'market_sentiment.js?v=indicator-2',
                f'isin_quotes.js?v={quote_version}',
                'navigation.js?v=indicator-1']
     scripts = "\n".join(f'  <script src="assets/js/{src}" defer></script>' for src in scripts)
@@ -66,7 +66,7 @@ def render(filename):
   <meta name="color-scheme" content="dark">
   <script src="assets/js/display_mode.js?v=2"></script>
   <title>MOSA 2 · {escape(title)}</title>
-  <link rel="stylesheet" href="assets/css/main.css?v=indicator-1">
+  <link rel="stylesheet" href="assets/css/main.css?v=indicator-2">
 {scripts}
 </head>
 <body{stored} class="{key}-page" data-site-shell>
