@@ -59,14 +59,14 @@ customElements.define("m2-timeline", class extends HTMLElement {
       e.preventDefault();
       buttons[next]?.focus({ preventScroll: true });
     };
-    track.onfocusin = e => {
+    track.addEventListener("focusin", e => {
       const i = buttons.indexOf(e.target);
       if (i < 0) return;
       buttons[selected].tabIndex = -1;
       selected = i;
       buttons[i].tabIndex = 0;
       if (e.target.matches(":focus-visible")) center();
-    };
+    });
 
     // Leave touch panning native. A mouse drag must not activate a step.
     let start, dragged = false;
