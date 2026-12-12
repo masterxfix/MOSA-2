@@ -44,6 +44,32 @@ foreach ($rows as $row){
     }
     $out['quotes'][$isin]=$row;
 }
+// Seven completed Berlin days. Compare coverage of the current route with all
+// matching EUR quotes without exporting holdings, quantities or purchase prices.
+$zone=new DateTimeZone('Europe/Berlin');
+$utc=new DateTimeZone('UTC');
+$end=new DateTimeImmutable('today',$zone);
+$coverage=$db->prepare("SELECT COUNT(DISTINCT a.entity_id) total,
+    COUNT(DISTINCT CASE WHEN o.route_id=c.route_id AND o.source_id=c.source_id THEN c.asset_id END) current_route,
+    COUNT(DISTINCT CASE WHEN r.id IS NOT NULL AND s.id IS NOT NULL THEN c.asset_id END) eligible
+    FROM m2_assets a JOIN m2_entities e ON e.id=a.entity_id AND e.entity_type='asset' AND e.status='active'
+    LEFT JOIN m2_market_current c ON c.asset_id=a.entity_id
+    LEFT JOIN m2_market_observations o ON o.asset_id=c.asset_id AND o.market_at>=? AND o.market_at<?
+        AND o.observation_format_version=2 AND o.quote_unit_key='EUR' AND o.quote_unit_version=1
+        AND o.currency='EUR' AND o.price>0 AND o.observed_at<=UTC_TIMESTAMP(6)
+    LEFT JOIN m2_asset_source_routes r ON r.id=o.route_id AND r.asset_id=o.asset_id AND r.source_id=o.source_id
+        AND r.route_type='quote' AND r.quote_unit_key=o.quote_unit_key AND r.quote_unit_version=o.quote_unit_version
+    LEFT JOIN m2_sources s ON s.id=r.source_id AND s.enabled=1 AND s.source_type='market_data'
+    WHERE a.status='active' AND EXISTS (SELECT 1 FROM m2_asset_identifiers i WHERE i.asset_id=a.entity_id
+        AND i.identifier_type='isin' AND i.scope_key='' AND i.is_primary=1 AND i.valid_to IS NULL)
+    AND COALESCE((SELECT ev.metadata_json->>'$.state' FROM m2_events ev WHERE ev.entity_id=a.entity_id
+        AND ev.event_type='market_tracking' ORDER BY ev.occurred_at DESC,ev.id DESC LIMIT 1),'invested')<>'watch'");
+for($n=0;$n<7;$n++){
+    $start=$end->modify('-1 day');
+    $coverage->execute([$start->setTimezone($utc)->format('Y-m-d H:i:s'),$end->setTimezone($utc)->format('Y-m-d H:i:s')]);
+    $out['portfolio_coverage'][$start->format('Y-m-d')]=$coverage->fetch(PDO::FETCH_ASSOC);
+    $end=$start;
+}
 $db->rollBack();
 $health=$state.'/market-file-health.json';
 if(is_file($health))$out['health']=json_decode(file_get_contents($health),true)['utc']??null;
