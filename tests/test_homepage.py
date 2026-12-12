@@ -1,6 +1,5 @@
-"""Immediate market shell, accessible markup and disclosure guards."""
+"""Project roadmap, accessible markup and disclosure guards."""
 from html.parser import HTMLParser
-import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -18,7 +17,7 @@ SPEC.loader.exec_module(DEPLOY)
 class Markup(HTMLParser):
     """Strict structural checks for this deliberately small HTML vocabulary."""
     VOID = {'meta', 'link', 'br'}
-    ALLOWED = VOID | set('html head title script body a header span main section div h1 h2 h3 p strong time article dl dt dd ol li aside ul footer table caption thead tbody tr th td noscript'.split())
+    ALLOWED = VOID | set('details summary em sup small nav button dialog form label select option textarea html head title script body a header span main section div h1 h2 h3 p strong time article dl dt dd ol li aside ul footer table caption thead tbody tr th td noscript'.split())
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -59,39 +58,35 @@ class HomepageTests(unittest.TestCase):
         visible.feed(cls.html)
         cls.text = ' '.join(' '.join(visible.text).split())
 
-    def test_visible_purpose_and_verified_results(self):
-        for text in ['MOSA 2', 'Marktdaten', 'Gespeicherte Kurse', 'Markt- und Erfassungszeit', 'Erfassungszeit',
-                     'Letzter gespeicherter Stand','Asset','Kurs','Quelle / Handelsplatz','Datenstatus']:
-            with self.subTest(text=text):
-                self.assertIn(text, self.text)
+    def test_roadmap_source_and_order(self):
+        fragment = (ROOT / 'assets/main-overview.html').read_text(encoding='utf-8').strip()
+        self.assertIn(fragment, self.html)
+        self.assertIn('Fundament vor Erweiterung', self.text)
+        self.assertRegex(fragment, r'<time datetime="[0-9]{4}-[0-9]{2}-[0-9]{2}">')
+        self.assertIn('M01 · In Arbeit', fragment)
+        self.assertIn('Nächster Schritt', fragment)
+        stages = re.findall(r'<details class="road-stage">(.*?)</details>', fragment, re.S)
+        self.assertEqual(len(stages), 10)
+        for i, stage in enumerate(stages, 2):
+            for label in (f'>M{i:02}</span>', 'Geplant', '<strong>Ziel</strong>', '<strong>Abschlusskriterium</strong>'):
+                self.assertIn(label, stage)
+        self.assertIn('ausdrücklicher Freigabe', stages[6])
+        self.assertIn('Rücktests', stages[8])
+        self.assertIn('ohne KI-Dienste', stages[9])
 
-    def test_import_result_and_remaining_limits_are_unambiguous(self):
-        for text in ['Keine Produktivfreigabe',
-                     'Marktdaten werden geladen', 'Mit Daten']:
-            with self.subTest(text=text):
-                self.assertIn(text, self.text)
-        for obsolete in ['Echtzeitkurse verfügbar', 'Keine automatische Aktualisierung.',
-                         'ausschließlich gespeicherte Daten', 'Fehlende Angaben bleiben offen',
-                         'keine Echtzeitzusage']:
-            self.assertNotIn(obsolete, self.text)
-
-    def test_original_overview_is_preserved_and_market_follows_results(self):
-        original = re.sub(r'    <section class="market-section".*?</section>\n\n', '', self.html, flags=re.S)
-        original = original.replace('  <script src="assets/js/market.js" defer></script>\n', '')
-        original = original.replace('assets/css/main.css?v=homecopy-20261020', 'assets/css/main.css?v=footer-20261019')
-        original = original.replace('<br>Mit Daten · <span data-data-ready-time aria-label="Datenladezeit wird gemessen">— ms</span>', '')
-        self.assertEqual(hashlib.sha256(original.encode()).hexdigest(), '5c43bb61a926ac9e0c66f24ab8eb725177f506951e292a916bdb18edc5f35122')
-        for removed in ['Finanzen, Depot und Markt verstehen', 'Die Daten liefern die Fakten.', 'Die KI hilft beim Verstehen.', 'class="principles"', 'Der erste PNE-Live-Snapshot ist über eine persistente', 'Gespeicherte Kurse aus kontrollierten Übernahmen.']:
-            self.assertNotIn(removed, self.html)
-        self.assertRegex(self.html, r'<h1 id="projekt-titel">MOSA 2</h1>')
-        order = [self.html.index(value) for value in ['class="results"', 'class="market-section"', 'class="next-step"', 'class="progress-section"']]
-        self.assertEqual(order, sorted(order))
+    def test_results_and_limits(self):
+        for label in ('Live · Samstag', 'Simulation · Chrome', '2,0 s', 'Viertelstundenwechsel',
+                      '23, 50 und 100', 'Abnahme im Börsenbetrieb ist offen', 'Abgeschlossen',
+                      '22 Fachmodule', 'VIX', 'Verbindliche Projektgrundsätze'):
+            self.assertIn(label, self.text)
+        self.assertRegex(self.html, r'<details>\s*<summary>Ideenspeicher <small>Zurückgestellt')
+        self.assertNotIn('data-market-rows', self.html)
 
     def test_public_files_contain_no_internal_or_credential_details(self):
         source = self.html + self.css + self.js
         for pattern in [r'h29077', r'configcenter', r'scharwerk', r'localhost', r'127\.0\.0\.1',
                         r'\b(?:\d{1,3}\.){3}\d{1,3}\b', r'\b(?:3307|8443)\b',
-                        r'\b[a-f0-9]{40,64}\b', r'[A-Z]:[\\/]', r'/var/',
+                        r'\b[a-f0-9]{40,64}\b', r'\b[A-Z]:[\\/]', r'/var/',
                         r'password|secret|token|credential|passwort|zugangsdaten',
                         r'plesk|dogado|KI-Kontrollzentrum|m2_entities', r'pdo|mysql:']:
             with self.subTest(pattern=pattern):
@@ -112,23 +107,17 @@ class HomepageTests(unittest.TestCase):
         self.assertTrue(self.html.lower().startswith('<!doctype html>'))
         self.assertIn('<html lang="de">', self.html)
         self.assertIn('name="viewport"', self.html)
-        self.assertIn('data-market-rows',self.html)
-        self.assertEqual(parser.tags.count('table'),1)
-        self.assertEqual(parser.tags.count('th'),5)
-        self.assertIn('aria-busy="true"',self.html)
+        self.assertEqual(parser.tags.count('details'), parser.tags.count('summary'))
+        self.assertIn('inhalt', parser.ids)
 
-    def test_deferred_local_scripts_and_no_external_dependencies(self):
-        self.assertNotRegex(self.html.lower(), r'<(?:iframe|form|input)\b|\son\w+=')
-        scripts = re.findall(r'<script\b([^>]*)>(.*?)</script\s*>', self.html, re.S | re.I)
-        self.assertEqual(len(scripts), 2)
-        self.assertEqual(scripts[0], (' src="assets/js/page_load_time.js" defer', ''))
-        self.assertEqual(scripts[1], (' src="assets/js/market.js" defer', ''))
-        self.assertNotRegex(self.html + self.css, r'https?://|@import|url\(')
-        self.assertEqual(re.findall(r'<link[^>]+href="([^"]+)"', self.html),
-                         ['assets/css/main.css?v=homecopy-20261020'])
+    def test_shared_shell_and_static_overview(self):
+        main = self.html.split('<main', 1)[1].split('</main>', 1)[0]
+        self.assertNotRegex(main, r'<(?:script|iframe|form|input|img|link)\b|\son\w+=')
+        scripts = re.findall(r'<script src="([^"]+)"', self.html)
+        self.assertTrue(all(path.startswith('assets/js/') for path in scripts))
+        self.assertTrue(any(path.startswith('assets/js/navigation.js?') for path in scripts))
+        self.assertIn('.road-grid summary', self.css)
         self.assertIn('@media (max-width: 600px)', self.css)
-        self.assertIn('@media (max-width: 900px)', self.css)
-        self.assertNotIn('animation:', self.css)
         self.assertIn(':focus-visible', self.css)
 
     def test_footer_fallback_and_responsive_contract(self):
@@ -137,9 +126,9 @@ class HomepageTests(unittest.TestCase):
         self.assertIn('data-page-load-time', footer)
         self.assertIn('>— ms</span>', footer)
         self.assertIn('aria-label="Seitenladezeit wird gemessen"', footer)
-        self.assertIn('MOSA 2 · Auf verlässlichen Grundlagen aufgebaut.', footer)
+        self.assertIn('MOSA<sup>2</sup> · Auf verlässlichen Grundlagen aufgebaut.', footer)
         self.assertIn('Entwicklung · Keine Produktivfreigabe', footer)
-        self.assertIn('grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr)', self.css)
+        self.assertIn('grid-template-columns: 1fr auto 1fr', self.css)
         self.assertIn('font-variant-numeric: tabular-nums', self.css)
         mobile = self.css.split('@media (max-width: 600px)', 1)[1]
         self.assertIn('.footer { grid-template-columns: 1fr;', mobile)

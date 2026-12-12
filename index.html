@@ -8,7 +8,7 @@
   <meta name="color-scheme" content="dark">
   <script src="assets/js/display_mode.js?v=2"></script>
   <title>MOSA 2 · Projektüberblick</title>
-  <link rel="stylesheet" href="assets/css/main.css?v=contribution-heading-1">
+  <link rel="stylesheet" href="assets/css/main.css?v=roadmap-1">
   <script src="assets/js/codex_status.js?v=20261110" defer></script>
   <script src="assets/js/nova_status.js?v=nova-status-1" defer></script>
   <script src="assets/js/reader_status.js?v=reader-status-2" defer></script>
@@ -73,46 +73,129 @@
       </label>
     </nav>
   </header>
-  <main id="inhalt" class="wrap">
-    <section class="hero overview-developed" aria-labelledby="projekt-titel">
-      <p class="eyebrow">Projektüberblick · MOSA 2 · Stand 12.12.2026</p>
-      <h1 id="projekt-titel">Entwicklungsstand<br><em>von MOSA 2.</em></h1>
-      <dl class="overview-status">
-        <div>
-          <dt>NOVA-Status <small class="quiet-label">· Fertiggestellt und getestet</small></dt>
-          <dd>Auf dem Pironman 5 (mosa-pi) läuft OpenClaw 2026.11.3 nach erfolgreicher Migration wieder mit Gateway und OpenAI-Authentifizierung. Im bestätigten Livetest zeigte M2 einen echten NOVA-Auftrag und danach den grauen Ruhezustand.</dd>
-        </div>
-        <div>
-          <dt>Codex-Anbindung <small class="quiet-label">· Fertiggestellt und getestet</small></dt>
-          <dd>Das Codex-Symbol zeigt den Arbeitsstatus über die bestehende MOSA-Anbindung. Beide Agentensymbole bleiben beim Seitenwechsel im gemeinsamen Header sichtbar.</dd>
-        </div>
-        <div>
-          <dt>Marktdaten <small class="quiet-label">· Fertiggestellt und getestet</small></dt>
-          <dd>Die Marktdatenseite verwaltet ISINs und zeigt den Quellenvergleich mit Herkunft und Zeitstempeln. Registrierte Wertpapiere, Kurse und Handelsvolumen werden aus der M2-Datenbank gelesen.</dd>
-        </div>
-        <div>
-          <dt>Kursaktualisierung <small class="quiet-label">· Am Wochenende geprüft</small></dt>
-          <dd>Der M2-Collector prüft die registrierten Aktien und ETFs rund um die Uhr in wechselnden Gruppen. Am 12. Dezember lieferten zwei automatische Umläufe für alle 23 ISINs Samstagskurse. Der aktive Tab liest die Datenbank alle 30 Sekunden neu. „OK“ registriert die ISIN.</dd>
-        </div>
-        <div>
-          <dt>Datenbank <small class="quiet-label">· Schema 9 geprüft</small></dt>
-          <dd>Der DB-Test vom 11. Dezember belegt Schema 9 mit Kursbeobachtungen, aktuellen Kursen und Sitzungsvolumen.</dd>
-        </div>
-        <div>
-          <dt>Quellenverwaltung <small class="quiet-label">· Implementiert, noch nicht vollständig geprüft</small></dt>
-          <dd>Das Schema und der Kursleser unterstützen Quellen, Kursrouten und Herkunftsangaben. Die Freigabe weiterer Routen und die Prüfung für den Regelbetrieb stehen aus.</dd>
-        </div>
-        <div>
-          <dt>Seitenarchitektur <small class="quiet-label">· Fertiggestellt und getestet</small></dt>
-          <dd>Der gemeinsame Header bleibt beim Scrollen sichtbar. Beim Seitenwechsel wird nur der Hauptinhalt ausgetauscht.</dd>
-        </div>
-      </dl>
+  <main id="inhalt" class="wrap roadmap">
+    <section class="road-intro" aria-labelledby="projekt-titel">
+      <div>
+        <p class="eyebrow">MOSA 2 · Projektüberblick · Stand <time datetime="2026-12-12">12.12.2026</time></p>
+        <h1 id="projekt-titel">Fundament <em>vor Erweiterung</em></h1>
+      </div>
+      <p>Wir entwickeln M2 zu einem eigenständigen, robusten, modularen und intelligenten Informationssystem. MOSA bleibt unser unabhängiges Experimentierlabor. Bewährte Erkenntnisse übernehmen wir nach Prüfung.</p>
     </section>
-    <section class="overview-milestone" aria-labelledby="nova-meilenstein">
-      <p class="eyebrow">Nächster Meilenstein · Geplant</p>
-      <h2 id="nova-meilenstein">Performance der Marktdatenseite</h2>
-      <p>Ziel sind maximal zwei Sekunden bis zur vollständig nutzbaren Seite, einschließlich Kursen und Volumenvergleich.</p>
+
+    <section class="road-focus" aria-labelledby="current-goal">
+      <div>
+        <p class="eyebrow">M01 · In Arbeit</p>
+        <h2 id="current-goal">Technische Stabilität und Performance</h2>
+        <h3>Nächster Schritt</h3>
+        <p>Im laufenden Börsenhandel bei 23 Wertpapieren direkt vor und nach einem Viertelstundenwechsel messen. Volumen, Cache-Version und Ladezeit beim ersten und erneuten Aufruf vergleichen.</p>
+      </div>
+      <div>
+        <h3>Messstand der Marktdatenseite</h3>
+        <p><strong>Live · Samstag</strong> 23 Werte in 1,25–1,33 s bei drei Neuladungen ohne laufendes Sitzungsvolumen. Beim ersten Aufruf nach der Auslieferung waren es 1,73 s.</p>
+        <p><strong>Simulation · Chrome</strong> Mit Volumen und leerem Bewertungscache brauchten 23 Werte 1,28 s, 50 Werte 0,59 s und 100 Werte 1,28 s. Der Viertelstundenwechsel bestand den lokalen Test.</p>
+        <p><strong>Abschlusskriterium</strong> Unter realer Last mit 23, 50 und 100 Werten ist die vollständige Seite samt Kursen, Volumen und Indikatoren jeweils in höchstens 2,0 s nutzbar. Daten und Cache wechseln korrekt. Quellenverfügbarkeit, Ausfälle und Fehlerbehandlung sind geprüft.</p>
+      </div>
     </section>
+
+    <div class="road-grid">
+      <section aria-labelledby="plan">
+        <h2 id="plan">Entwicklungsfahrplan</h2>
+        <p>Wir gehen weiter, sobald Qualität und Stabilität nachgewiesen sind. Es gibt keine festen Termine.</p>
+        <details class="road-stage">
+          <summary><span class="road-id">M02</span><span>Systemqualität und Betriebssicherheit</span><small>Geplant</small></summary>
+          <p><strong>Ziel</strong> Datenbankintegrität, Selbstüberwachung, Fehlererkennung und Wiederanlauf absichern.</p>
+          <p><strong>Abschlusskriterium</strong> Ein simulierter Ausfall löst eine Meldung aus. Nach Neustart und Wiederherstellung aus einer Sicherung stimmen Datenbestand und Integritätsprüfung.</p>
+        </details>
+        <details class="road-stage">
+          <summary><span class="road-id">M03</span><span>Marktdatenqualität und Quellenstrategie</span><small>Geplant</small></summary>
+          <p><strong>Ziel</strong> Internationale Kurse nach Quellenpriorität auswählen und Währungen, Zeitstempel und historische Reihen prüfen.</p>
+          <p><strong>Abschlusskriterium</strong> Für jeden freigegebenen Markt belegen Referenzfälle die korrekte Auswahl und Ersatzquelle. Unplausible Werte und historische Lücken sind erkennbar.</p>
+        </details>
+        <details class="road-stage">
+          <summary><span class="road-id">M04</span><span>Transaktions- und Depotverwaltung</span><small>Geplant</small></summary>
+          <p><strong>Ziel</strong> Käufe, Verkäufe, Gebühren, Steuern, Dividenden, Kapitalmaßnahmen und Depotüberträge in einem gemeinsamen Journal erfassen.</p>
+          <p><strong>Abschlusskriterium</strong> Aus dem Journal lassen sich Bestände und Depotentwicklung zu jedem geprüften Stichtag reproduzieren. Alle Vorgangsarten stimmen mit den Abrechnungen überein.</p>
+        </details>
+        <details class="road-stage">
+          <summary><span class="road-id">M05</span><span>Migrationsvorbereitung</span><small>Geplant</small></summary>
+          <p><strong>Ziel</strong> Den MOSA-Bestand inventarisieren, Felder zuordnen und Konsistenzregeln für den Import festlegen.</p>
+          <p><strong>Abschlusskriterium</strong> Alle Datenarten sind zugeordnet oder begründet ausgeschlossen. Zwei Testimporte desselben Bestands ergeben identische Daten ohne Dubletten.</p>
+        </details>
+        <details class="road-stage">
+          <summary><span class="road-id">M06</span><span>Isolierte Probemigration</span><small>Geplant</small></summary>
+          <p><strong>Ziel</strong> Ausgewählte Positionen und unterschiedliche Geschäftsvorfälle in einer getrennten Testumgebung importieren.</p>
+          <p><strong>Abschlusskriterium</strong> Jede Buchung, jeder Saldo und jede Stückzahl der Stichprobe ist mit MOSA und den Originalabrechnungen abgeglichen. Alle Differenzen sind geklärt.</p>
+        </details>
+        <details class="road-stage">
+          <summary><span class="road-id">M07</span><span>Parallelbetrieb und Abnahme</span><small>Geplant</small></summary>
+          <p><strong>Ziel</strong> MOSA und M2 über mehrere Wochen unabhängig betreiben und täglich vergleichen.</p>
+          <p><strong>Abschlusskriterium</strong> Der Vergleich enthält keine ungeklärten Abweichungen. Wiederherstellung und Rückfall auf den vorherigen Stand sind erfolgreich getestet und dokumentiert.</p>
+        </details>
+        <details class="road-stage">
+          <summary><span class="road-id">M08</span><span>Kontrollierte Datenmigration</span><small>Geplant</small></summary>
+          <p><strong>Ziel</strong> Die vereinbarten Daten erst nach Abnahme von M01 bis M07 und ausdrücklicher Freigabe übertragen. MOSA bleibt unabhängig erhalten.</p>
+          <p><strong>Abschlusskriterium</strong> Freigabe und Importprotokoll liegen vor. Der vollständige Abgleich der Buchungen, Salden und Bestände ergibt keine offenen Differenzen.</p>
+        </details>
+        <details class="road-stage">
+          <summary><span class="road-id">M09</span><span>Erweiterte Markt- und Fundamentalanalyse</span><small>Geplant</small></summary>
+          <p><strong>Ziel</strong> Unternehmenskennzahlen, Nachrichten, Branchenindikatoren und Shortpositionen im wirtschaftlichen Zusammenhang darstellen.</p>
+          <p><strong>Abschlusskriterium</strong> Für jede Datenart lässt sich ein Referenzfall mit Quelle und Zeitstand nachvollziehen. Beobachtungen und Deutungen sind getrennt.</p>
+        </details>
+        <details class="road-stage">
+          <summary><span class="road-id">M10</span><span>Intelligente Mustererkennung</span><small>Geplant</small></summary>
+          <p><strong>Ziel</strong> Historische Kurse, Volumen, geschätzten Handelsdruck und Shortpositionen statistisch untersuchen. NEL ASA und Qube Research bilden das erste Forschungsbeispiel für ein universelles Modul.</p>
+          <p><strong>Abschlusskriterium</strong> Vor jedem produktiven Einsatz zeigen reproduzierbare historische Rücktests an unabhängigen Daten, ob die vorab festgelegten Erfolgskriterien gegenüber einem Vergleichsmodell erfüllt sind. Fehlalarme sind ausgewiesen.</p>
+        </details>
+        <details class="road-stage">
+          <summary><span class="road-id">M11</span><span>Kontrollierte KI-Integration</span><small>Geplant</small></summary>
+          <p><strong>Ziel</strong> Codex und NOVA schrittweise für unterstützende Analysen einbinden. M2 bleibt ohne KI-Dienste vollständig funktionsfähig.</p>
+          <p><strong>Abschlusskriterium</strong> Mit beiden Diensten abgeschaltet bestehen alle M2-Funktionstests. Bei Ausfall im Betrieb bleiben Daten und Bedienung intakt. KI-Beiträge sind gekennzeichnet und überprüfbar.</p>
+        </details>
+      </section>
+      <aside aria-label="Projektgrundlagen">
+        <h2>Bereits erreicht</h2>
+        <details open>
+          <summary>Technische Grundlagen <small class="road-done">Abgeschlossen</small></summary>
+          <ul>
+            <li>Eigene M2-Infrastruktur und Datenbank mit geprüftem Schema 9. Der Header bleibt beim dynamischen Seitenwechsel erhalten.</li>
+            <li>Gemeinsames Kursmodul für Aktien und ETFs mit zentralem Collector und automatischer Aktualisierung. Am 12.12. lagen für alle 23 Werte Samstagskurse vor.</li>
+            <li>Depotübersicht, Watchlist und Charts mit Kurshistorie, Handelsplätzen und Quellenvergleich. Marktindikatoren zeigen Fear &amp; Greed und VIX.</li>
+            <li>22 Fachmodule für die ISIN-Verarbeitung. Die Statusanzeigen für Codex und NOVA sind technisch angebunden.</li>
+          </ul>
+        </details>
+        <details>
+          <summary>Volumen und Quellen <small>In Arbeit</small></summary>
+          <p>Volumenbewertung und geschätzter Handelsdruck sind implementiert. Gebündelte Abfragen und versionierte Cache-Einträge reduzieren wiederholte Arbeit. In der Simulation sank die Zahl der Marktdatenabrufe bei 100 Werten von 101 auf einen.</p>
+          <p>Die Abnahme im Börsenbetrieb ist offen. Die bisherigen Kursprüfungen belegen keine vollständige internationale Versorgung.</p>
+        </details>
+        <details>
+          <summary>Verbindliche Projektgrundsätze</summary>
+          <ul>
+            <li>Datenqualität vor Datenmenge</li>
+            <li>Korrektheit vor Geschwindigkeit</li>
+            <li>Modularität vor Sonderlösungen</li>
+            <li>Nachvollziehbarkeit vor Automatisierung</li>
+            <li>Stabilität vor Funktionsumfang</li>
+            <li>Datensicherheit vor Komfort</li>
+            <li>Eigenständigkeit vor Abhängigkeit</li>
+            <li>Wissen und Entscheidungen dauerhaft dokumentieren</li>
+            <li>Eine Aufgabe nach der anderen abschließen</li>
+          </ul>
+        </details>
+        <details>
+          <summary>Ideenspeicher <small>Zurückgestellt</small></summary>
+          <p>Ideen ohne aktuellen Entwicklungsauftrag</p>
+          <ul>
+            <li>Smart Home und openHAB</li>
+            <li>Energie- und PV-Management</li>
+            <li>Netzwerküberwachung</li>
+            <li>Persönliche Gesundheits- und Standortdaten</li>
+            <li>Modellübergreifendes Projektgedächtnis</li>
+            <li>Weitere Forschungs- und Analyseideen</li>
+          </ul>
+        </details>
+      </aside>
+    </div>
   </main>
   <footer class="wrap footer">
     <span>MOSA<sup>2</sup> · Auf verlässlichen Grundlagen aufgebaut.</span>

@@ -282,15 +282,46 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 .market-page .hero { max-width: 950px; padding-bottom: 60px; }
 .market-page .hero .intro { max-width: 600px; }
 .market-page .market-hero { max-width: none; }
-.overview-page .overview-developed { padding-block: clamp(36px, 5vw, 72px) clamp(28px, 4vw, 48px); }
-.overview-page .overview-status { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 32px; margin: 36px 0 0; }
-.overview-page .overview-status > div { border-top: 1px solid var(--line); padding-top: 16px; }
-.overview-page .overview-status dt { font-weight: 600; margin-bottom: 6px; }
-.overview-page .overview-status dd { margin: 0; color: var(--muted); font-size: .88rem; }
-.overview-page .overview-milestone { background: var(--surface); border-left: 2px solid var(--accent); padding: clamp(20px, 4vw, 40px); }
-.overview-page .overview-milestone .eyebrow { margin-bottom: 10px; }
-.overview-page .overview-milestone h2 + p { margin: 12px 0; max-width: 66ch; color: var(--muted); }
-.overview-page .overview-milestone .quiet-label { margin: 0; }
+.roadmap { max-width: 1440px; overflow-wrap: anywhere; }
+.roadmap p, .roadmap ul { color: var(--muted); font-size: .94rem; margin: 0; line-height: 1.55; }
+.roadmap .eyebrow { font-size: .69rem; color: var(--accent); margin-bottom: .65rem; }
+.roadmap h1 { font-size: clamp(2rem, 3.15vw, 3.15rem); letter-spacing: -.05em; margin: 0; }
+.roadmap h2 { font-size: clamp(1.5rem, 2vw, 2rem); }
+.roadmap h3 { font-size: 1rem; margin: 0 0 .45rem; }
+.roadmap h2 + h3 { color: var(--accent); margin-top: 1.25rem; }
+.roadmap strong { color: var(--text); margin-right: .4rem; }
+.roadmap p + p, .roadmap h2 + p { margin-top: .65rem; }
+.road-intro, .road-focus, .road-grid { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(24px, 4vw, 68px); }
+.road-intro { align-items: center; padding-block: clamp(24px, 3vw, 44px); }
+.road-focus { padding: clamp(18px, 2.4vw, 36px); border-left: 3px solid var(--accent); background: var(--surface); }
+.road-focus h2 { font-size: clamp(1.75rem, 2.6vw, 2.5rem); }
+.road-focus > div:first-child > p:last-child { color: var(--text); font-size: 1.04rem; }
+.road-grid { grid-template-columns: 1.6fr 1fr; margin-block: 2rem; }
+.road-grid details { border-bottom: 1px solid var(--line); }
+.road-grid details:first-of-type { margin-top: 1rem; border-top: 1px solid var(--line); }
+.road-grid summary { cursor: pointer; display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 1rem; padding: .85rem 0; font-weight: 600; list-style: none; }
+.road-stage summary { grid-template-columns: auto 1fr auto auto; }
+.road-grid summary::-webkit-details-marker { display: none; }
+.road-grid summary::after { content: ''; grid-column: -2; width: .43rem; height: .43rem; margin: 0 .35rem .2rem; border: solid var(--accent); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.road-grid details[open] summary::after { transform: rotate(225deg); margin-block: .2rem 0; }
+.road-grid summary:hover, .road-id { color: var(--accent); }
+.road-id { font-variant-numeric: tabular-nums; }
+.road-grid small { color: var(--muted); font-weight: 400; }
+.road-grid .road-done { color: var(--positive); }
+.road-grid details > :last-child { margin-bottom: 1rem; }
+.road-grid ul { padding-left: 1.2rem; }
+.road-grid li + li, .road-grid p + ul { margin-top: .45rem; }
+.road-grid li::marker { color: var(--accent); }
+@media (max-width: 1000px) {
+  .road-intro, .road-grid, .road-focus { grid-template-columns: 1fr; }
+  .road-intro { gap: .85rem; }
+}
+@media (max-width: 600px) {
+  .road-grid summary { grid-template-columns: 1fr auto; gap: .2rem .75rem; }
+  .road-stage summary { grid-template-columns: auto 1fr auto; }
+  .road-grid small { grid-row: 2; grid-column: -3; }
+  .road-grid summary::after { grid-row: 1; }
+}
 .market-page .isin-row-action button { justify-self: start; }
 .market-section { margin-bottom: var(--space-section); border-top: 1px solid var(--line); padding-top: 32px; }
 .market-section .section-heading { margin-bottom: 20px; }
@@ -486,7 +517,6 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 }
 @media (max-width: 760px) {
   :root { --site-header-height: 200px; }
-  .overview-page .overview-status { grid-template-columns: 1fr; }
   h1 { font-size: clamp(2.8rem, 9vw, 4.1rem); overflow-wrap: anywhere; }
   .topbar { min-height: 78px; }
   .project-label { max-width: min(155px, calc(50% - 71px)); font-size: .65rem; text-align: right; overflow-wrap: anywhere; }

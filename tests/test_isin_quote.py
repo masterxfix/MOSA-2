@@ -41,7 +41,7 @@ class IsinQuoteTests(unittest.TestCase):
         self.assertNotRegex(home, r'data-isin-(list|form|input|count|clear|table)')
         self.assertNotIn('data-isin-stored-quotes', home)
         self.assertNotIn('Unser Entwicklungsweg', home)
-        self.assertIn('Performance der Marktdatenseite', home)
+        self.assertIn('Technische Stabilität und Performance', home)
         self.assertNotIn('aria-label="Fünf Aktien in der Marktdatenansicht"', home)
         self.assertNotIn('>PNE AG</a>', home)
         self.assertNotIn('data-isin-count', market)
