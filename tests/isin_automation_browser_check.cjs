@@ -9,13 +9,14 @@ const asset=(isin,name,price)=>({isin,name,price,source:'Tradegate',venue:'Trade
   observed_at:'2026-11-08 11:59:10.000000Z',status:'stored'});
 const stored=[asset(a,'Alpha','10.00'),asset(b,'Beta','20.00')];
 const flush=()=>new Promise(setImmediate);
-function harness({reducedMotion=false,market=true,entries=initial,lifecycle=false,actions=false,dbRegistry=false,registered=[],initialItems=stored,clock=base,registerBusy=0,registerConflict=null}={}){
+function harness({reducedMotion=false,market=true,entries=initial,lifecycle=false,actions=false,volume=false,dbRegistry=false,registered=[],initialItems=stored,clock=base,registerBusy=0,registerConflict=null}={}){
   let ms=0,timerId=0,http=200,items=initialItems,hold=false,release,active=0,maxActive=0,writes=0,focused=true,registryAttempts=0;
   const timers=new Map(),calls=[],events={},windowEvents={};
   const storage=new Map([[key,JSON.stringify(entries)],['mosa2-isin-automation-v1','{"enabled":false}']]);
   const form=new E('form'),input=new E('input'),submit=new E('button'),refresh=new E('button');
   const table=new E('tbody'),root=new E('body'),summary=new E('span'),countdown=new E('span');
   if(actions)table.dataset.isinActions='';
+  if(volume)table.dataset.volumeRating='';
   const marketNode=market?new E('section'):null;
   const observationCount=new E('span');
   if(dbRegistry && marketNode)marketNode.dataset.marketRegistry='';
@@ -29,6 +30,7 @@ function harness({reducedMotion=false,market=true,entries=initial,lifecycle=fals
     '[data-isin-stored-quotes]':root,'[data-isin-market-view]':marketNode,
     '[data-isin-next-check]':market?countdown:null,
     '[data-observation-count]':market?observationCount:null,
+    '[data-volume-rating]':volume?table:null,
     '[data-site-shell]':lifecycle?root:null
   }[selector]??null),createTextNode:value=>{const node=new E('#text');node.textContent=value;return node;},createElementNS:(_,tag)=>new E(tag),createElement:tag=>new E(tag),addEventListener:(name,fn)=>{events[name]=fn;}};
   class TestDate extends Date {constructor(...args){super(...(args.length?args:[TestDate.now()]));} static now(){return clock+ms;}}
@@ -65,6 +67,9 @@ function harness({reducedMotion=false,market=true,entries=initial,lifecycle=fals
         if(hold)await new Promise(resolve=>{release=resolve;});
         return {ok:http===200,status:http,json:async()=>({status:'ok',items,registered})};
       }
+      if(volume && url==='api/market.php?view=volume_rating&isin='+a){
+        return {ok:true,status:200,json:async()=>({status:'ok',isin:a,rating:{level:'normal',percent:100,days:4,until:'12:00',venues:['test']}})};
+      }
       assert.equal(url,'api/isin_quote.php');
       assert.equal(opts.method,'POST');
       assert.equal(opts.headers['X-MOSA2-Quote-Intent'],'manual');
@@ -78,7 +83,7 @@ function harness({reducedMotion=false,market=true,entries=initial,lifecycle=fals
   }
   const localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>{writes++;storage.set(k,v);},
     removeItem:k=>{writes++;storage.delete(k);}};
-  const sandbox={document,window:{matchMedia:query=>({matches:reducedMotion && query==="(prefers-reduced-motion: reduce)"}),addEventListener:(name,fn)=>{windowEvents[name]=fn;}},localStorage,fetch,AbortController,
+  const sandbox={document,window:{matchMedia:query=>({matches:reducedMotion && query==="(prefers-reduced-motion: reduce)"}),addEventListener:(name,fn)=>{windowEvents[name]=fn;}},localStorage,fetch,AbortController,AbortSignal,
     Date:TestDate,performance:{now:()=>ms},setTimeout,clearTimeout,requestAnimationFrame:fn=>fn()};
   vm.runInNewContext(fs.readFileSync(__dirname+"/../assets/js/rolling_number.js","utf8"),sandbox);
   vm.runInNewContext(script,sandbox);
@@ -94,6 +99,17 @@ function harness({reducedMotion=false,market=true,entries=initial,lifecycle=fals
 }
 
 (async()=>{
+  const session=has_session_volume=>[{isin:a,name:'Alpha',has_session_volume}];
+  const volume=harness({dbRegistry:true,volume:true,entries:[],registered:session(false),initialItems:[stored[0]]});
+  await flush();
+  assert.equal(volume.calls.length,1,'No extra volume query without a session');
+  assert.equal(volume.table.children[0].cells[10].title,'Keine vergleichbaren Volumendaten');
+  volume.setRegistered(session(true));await volume.advance(30000);
+  assert.equal(volume.calls.length,3,'First session in the same quarter hour must be rated');
+  assert.equal(volume.table.children[0].cells[10].textContent,'Normal');
+  volume.setRegistered(session(false));await volume.advance(30000);
+  assert.equal(volume.calls.length,4);
+  assert.equal(volume.table.children[0].cells[10].title,'Keine vergleichbaren Volumendaten');
   const counts=harness({entries:[],registered:[{isin:a,name:'Alpha'}]});
   await flush();
   assert.equal(counts.observationCount.textContent,'2','Count each visible ISIN once across registry and quotes');

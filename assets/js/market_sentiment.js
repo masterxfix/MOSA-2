@@ -218,12 +218,12 @@
     const whenVisible = () => { if (!document.hidden) void refresh(); };
     const timer = setInterval(whenVisible, 300000);
     document.addEventListener("visibilitychange", whenVisible, {signal: controller.signal});
-    return {deferred: vix, ready: refresh(), dispose() { clearInterval(timer); controller.abort(); }};
+    return {ready: refresh(), dispose() { clearInterval(timer); controller.abort(); }};
   }
   function mount(root) {
     const indexes = [...root.querySelectorAll("[data-sentiment]")].map(panel => mountIndex(root, panel));
     return {
-      ready: Promise.all(indexes.filter(index => !index.deferred).map(index => index.ready)),
+      ready: Promise.all(indexes.map(index => index.ready)),
       dispose() { for (const index of indexes) index.dispose(); }
     };
   }

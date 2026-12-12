@@ -1,4 +1,5 @@
 """ISIN-only UI and provider preview tests. No network, DB or hosting actions."""
+import hashlib
 from pathlib import Path
 import shutil
 import subprocess
@@ -49,14 +50,19 @@ class IsinQuoteTests(unittest.TestCase):
         self.assertEqual(market.count('data-isin-form'), 1)
         self.assertIn('data-isin-input', market)
         self.assertNotIn('data-isin-steps', market)
-        self.assertIn('data-isin-table data-isin-actions', market)
-        self.assertIn('data-isin-clear', market)
-        self.assertIn('<th scope="col">Wertpapier</th><th scope="col">Typ</th>', market)
-        self.assertIn('assets/js/isin_quotes.js?v=market-registry-live-10', market)
+        self.assertIn('data-isin-table data-volume-rating data-hide-market-time data-isin-details', market)
+        self.assertNotIn('data-isin-clear', market)
+        self.assertNotIn('data-isin-db-clear', market)
+        self.assertIn('data-isin-sort="0">Wertpapier<', market)
+        self.assertIn('data-isin-sort="1">Typ<', market)
+        self.assertIn('data-isin-sort="3">Geld / Brief<', market)
+        version = hashlib.sha256(js.encode("utf-8")).hexdigest()[:12]
+        self.assertIn(f'assets/js/isin_quotes.js?v={version}', market)
         self.assertNotIn('assets/js/observations.js', market)
-        self.assertIn('--bg: #10151c;', style)
-        self.assertIn('--accent: #a5c9d9;', style)
-        self.assertIn('font-family: Inter, "Segoe UI", system-ui, sans-serif;', style)
+        self.assertIn('--bg: #202327;', style)
+        self.assertIn('--accent: #a7bfc6;', style)
+        self.assertIn('--display: Bahnschrift, "Segoe UI Variable", "Segoe UI", Arial, sans-serif;', style)
+        self.assertIn('font-family: var(--display);', style)
         self.assertIn('localStorage.getItem(KEY)', js)
         self.assertIn('fetch("api/isin_quote.php"', js)
         self.assertIn('form.addEventListener("submit"', js)

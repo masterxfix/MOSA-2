@@ -33,6 +33,21 @@
     new Promise(resolve => window.addEventListener("load", resolve, {once: true}));
   const paint = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
+  // Post a task from the render callback. It runs after that frame's rendering
+  // steps, even when Chrome throttles the next animation frame to one per second.
+  function marketPaint() {
+    if (typeof MessageChannel !== "function") return paint();
+    return new Promise(resolve => requestAnimationFrame(() => {
+      const {port1, port2} = new MessageChannel();
+      port1.onmessage = () => {
+        port1.close();
+        port2.close();
+        resolve();
+      };
+      port2.postMessage(null);
+    }));
+  }
+
   function mount(started) {
     const id = ++view;
     timing.textContent = "— ms";
@@ -42,7 +57,8 @@
     const sessions = modules.filter(module => module?.mount).map(module => module.mount(main));
     dispose = () => sessions.forEach(session => session.dispose());
     Promise.allSettled([documentReady, ...sessions.map(session => session.ready)]).then(async () => {
-      await paint();
+      if (id !== view) return;
+      await (current.dataset.page === "market" ? marketPaint() : paint());
       if (id !== view) return;
       if (id === 1) alignInitialFragment();
       const ms = Math.round(performance.now() - started);
@@ -91,7 +107,7 @@
     const started = performance.now();
     const timeout = setTimeout(() => controller.abort(), 5000);
     try {
-      const version = "market-sentiment-2";
+      const version = "market-availability-3";
       const asset = new URL("assets/main-" + next.dataset.page + ".html?v=" + version, home.href);
       const response = await fetch(asset, {credentials: "same-origin", cache: "no-cache", signal: controller.signal});
       if (!response.ok || response.redirected) throw Error("Main unavailable");

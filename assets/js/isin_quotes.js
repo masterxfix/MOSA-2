@@ -309,10 +309,7 @@
       for(const [isin,asset] of registeredAssets){
         if(scope.signal.aborted || !tabVisible())break;
         const period=Math.floor(Date.now()/900000);
-        if(asset.has_session_volume===false){
-          ratings.set(isin,{period,rating:null,noSession:true});
-          continue;
-        }
+        if(asset.has_session_volume===false)continue;
         const previous=ratings.get(isin);
         if(previous?.period===period && !previous.noSession && !previous.error)continue;
         try{
@@ -383,8 +380,12 @@
           fresh.set(item.isin,quote);
         }
         registeredAssets.clear();
+        const period=Math.floor(Date.now()/900000);
         for(const asset of result.registered || []) {
           if(!asset || !valid(asset.isin) || typeof asset.name!=="string" || !asset.name.trim())continue;
+          // Known before rendering. Avoid building the whole table again on days without volume.
+          if(asset.has_session_volume===false)ratings.set(asset.isin,{period,rating:null,noSession:true});
+          else if(ratings.get(asset.isin)?.noSession)ratings.delete(asset.isin);
           const instrument_type=({equity:"stock",etf:"etf",fund:"fund",other:"other"})[asset.asset_class] || "unknown";
           registeredAssets.set(asset.isin,{isin:asset.isin,name:asset.name,instrument_type,quotes:[],tracking:asset.tracking,has_session_volume:asset.has_session_volume,isin_country:asset.isin_country,reference_venue:asset.reference_venue,listingHints:result.listing_hints?.[asset.isin]});
         }
@@ -411,7 +412,9 @@
         scheduleStoredRead();
         const wanted=portfolioRequestMode();
         if(storedStatus==="ok" && wanted && wanted!==mode)loadStoredQuotes();
-        if(storedStatus==="ok")await refreshVolumeRatings();
+        if(storedStatus==="ok" && [...registeredAssets.values()].some(asset=>asset.has_session_volume!==false)){
+          await refreshVolumeRatings();
+        }
         if(firstRead)requestAnimationFrame(()=>requestAnimationFrame(()=>{
           if(scope.signal.aborted)return;
           storedRoot.dataset.dataReadyMs=String(Math.round(performance.now()));
