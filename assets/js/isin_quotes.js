@@ -288,7 +288,7 @@
   let assessingVolume=false;
   function paintVolumeCell(cell,isin){
     const item=ratings.get(isin),rating=item?.rating;
-    const value=volumeLevels[rating?.level]??"—";
+    const value=volumeLevels[rating?.level]??(item?.error?"Fehler":item?"\u2014":"L\u00e4dt ...");
     const hint=rating ? rating.percent+" % des Durchschnitts · "+rating.days+" Vergleichstag(e) bis "+rating.until+
       " Uhr · "+rating.venues.join(", ")+" · Normal: 80–120 %" :
       item?.error?"Volumenvergleich derzeit nicht verfügbar":item?"Keine vergleichbaren Volumendaten":"Volumenvergleich wird geladen";
@@ -306,10 +306,15 @@
     if(assessingVolume || !root.querySelector("[data-volume-rating]") || !tabVisible())return;
     assessingVolume=true;
     try{
-      for(const isin of registeredAssets.keys()){
+      for(const [isin,asset] of registeredAssets){
         if(scope.signal.aborted || !tabVisible())break;
         const period=Math.floor(Date.now()/900000);
-        if(ratings.get(isin)?.period===period)continue;
+        if(asset.has_session_volume===false){
+          ratings.set(isin,{period,rating:null,noSession:true});
+          continue;
+        }
+        const previous=ratings.get(isin);
+        if(previous?.period===period && !previous.noSession && !previous.error)continue;
         try{
           const response=await fetch("api/market.php?view=volume_rating&isin="+encodeURIComponent(isin),{
             credentials:"same-origin",cache:"no-store",signal:AbortSignal.any([scope.signal,AbortSignal.timeout(8000)])});
@@ -329,7 +334,7 @@
           paintFocus();
         }
       }
-    }finally{assessingVolume=false;}
+    }finally{assessingVolume=false;if(!scope.signal.aborted)paint();}
   }
   function portfolioRequestMode(){
     if(!portfolioOpen)return "";
@@ -381,7 +386,7 @@
         for(const asset of result.registered || []) {
           if(!asset || !valid(asset.isin) || typeof asset.name!=="string" || !asset.name.trim())continue;
           const instrument_type=({equity:"stock",etf:"etf",fund:"fund",other:"other"})[asset.asset_class] || "unknown";
-          registeredAssets.set(asset.isin,{isin:asset.isin,name:asset.name,instrument_type,quotes:[],tracking:asset.tracking,isin_country:asset.isin_country,reference_venue:asset.reference_venue,listingHints:result.listing_hints?.[asset.isin]});
+          registeredAssets.set(asset.isin,{isin:asset.isin,name:asset.name,instrument_type,quotes:[],tracking:asset.tracking,has_session_volume:asset.has_session_volume,isin_country:asset.isin_country,reference_venue:asset.reference_venue,listingHints:result.listing_hints?.[asset.isin]});
         }
         storedQuotes.clear();
         for(const [isin,quote] of fresh)storedQuotes.set(isin,quote);
@@ -406,7 +411,7 @@
         scheduleStoredRead();
         const wanted=portfolioRequestMode();
         if(storedStatus==="ok" && wanted && wanted!==mode)loadStoredQuotes();
-        if(storedStatus==="ok")void refreshVolumeRatings();
+        if(storedStatus==="ok")await refreshVolumeRatings();
         if(firstRead)requestAnimationFrame(()=>requestAnimationFrame(()=>{
           if(scope.signal.aborted)return;
           storedRoot.dataset.dataReadyMs=String(Math.round(performance.now()));
@@ -1041,9 +1046,10 @@
     const country=registeredAssets.get(isin)?.isin_country;
     const quote=storedQuotes.get(isin);
     const rating=ratings.get(isin)?.rating;
-    const counts={high:0,normal:0,low:0,unknown:0};
+    const counts={high:0,normal:0,low:0,unknown:0,pending:0,error:0};
     if(!isin)for(const code of registeredAssets.keys()){
-      counts[ratings.get(code)?.rating?.level??"unknown"]++;
+      const item=ratings.get(code);
+      counts[item?.rating?.level??(item?.error?"error":item?"unknown":"pending")]++;
     }
     const asset=registeredAssets.get(isin);
     const fullName=asset?.name||quote?.name||isin;
@@ -1123,8 +1129,9 @@
     }
     if(!isin && !portfolioOpen){
       const bar=node("div","focus-bar"),legend=node("div","focus-legend");
-      for(const [key,label] of [["high","Erhöht"],["normal","Normal"],["low","Niedrig"],["unknown","Offen"]]){
+      for(const [key,label] of [["high","Erhöht"],["normal","Normal"],["low","Niedrig"],["unknown","Ohne Vergleich"],["pending","L\u00e4dt"],["error","Fehler"]]){
         const count=counts[key];
+        if(!count && (key==="pending" || key==="error"))continue;
         if(count){
           const segment=node("i","focus-"+key);
           segment.style.flexGrow=String(count);

@@ -324,6 +324,14 @@ function volumeRating(int $current,array $history):?array {
         'current'=>$current,'mean'=>round($mean),'percent'=>(int)round($ratio*100)];
 }
 
+function profileFile(string $folder,string $asset,string $venue,string $day):string {
+    return $folder.'/volume-profiles/'.hash('sha256',$asset.'|'.$venue.'|'.$day).'.json';
+}
+
+function profileVersion(array $row):array {
+    return array_map('strval',[$row['source_id'],$row['observed_at'],$row['pieces'],$row['basis']]);
+}
+
 function rating(PDO $db,string $folder,DateTimeImmutable $now,string $isin):?array {
     $berlin=new DateTimeZone('Europe/Berlin');
     $local=$now->setTimezone($berlin);
@@ -366,7 +374,10 @@ function rating(PDO $db,string $folder,DateTimeImmutable $now,string $isin):?arr
             $cached=false;
             $bins=function_exists('apcu_fetch')?apcu_fetch($key,$cached):null;
             if (!$cached) {
-                $bins=intervals($db,$folder,(string)$r['asset_id'],$isin,$r,true);
+                $file=profileFile($folder,(string)$r['asset_id'],$venue,$date);
+                $profile=is_file($file)?json_decode((string)@file_get_contents($file),true):null;
+                $bins=($profile['version']??null)===profileVersion($r) && is_array($profile['bins']??null)
+                    ? $profile['bins'] : intervals($db,$folder,(string)$r['asset_id'],$isin,$r,true);
                 if (function_exists('apcu_store') && $bins!==null) apcu_store($key,$bins,$date===$today?900:86400);
             }
             if ($bins===null) continue 2;
@@ -472,5 +483,27 @@ function persistSession(PDO $db,string $folder,DateTimeImmutable $now,string $as
         $db->commit();
     } finally {
         if ($db->inTransaction()) $db->rollBack();
+    }
+    $directory=$folder.'/volume-profiles';
+    if (!is_dir($directory) && !@mkdir($directory,0750) && !is_dir($directory)) return;
+    $profiles=$db->prepare('SELECT * FROM m2_market_session_volumes WHERE asset_id=? AND session_date=?');
+    $profiles->execute([$assetId,$day]);
+    foreach ($profiles->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $row['provider']=$venues[$row['venue']]['source']??'';
+        if (!$row['provider']) continue;
+        $file=profileFile($folder,$assetId,$row['venue'],$day);
+        $version=profileVersion($row);
+        $previous=is_file($file)?json_decode((string)@file_get_contents($file),true):null;
+        if (($previous['version']??null)===$version) continue;
+        $bins=intervals($db,$folder,$assetId,$isin,$row,true);
+        if ($bins===null) continue;
+        $temp=tempnam($directory,'profile-');
+        if ($temp===false) continue;
+        try {
+            $json=json_encode(['version'=>$version,'bins'=>$bins],JSON_THROW_ON_ERROR);
+            if (file_put_contents($temp,$json)===strlen($json)) rename($temp,$file);
+        } finally {
+            if (is_file($temp)) unlink($temp);
+        }
     }
 }

@@ -41,7 +41,14 @@ try{
         require_once __DIR__."/market_source_engine.php";
         $venues=require __DIR__."/market_reference_venues.php";
         $unreviewed=[];
+        $day=(new DateTimeImmutable($now,new DateTimeZone('UTC')))->setTimezone(new DateTimeZone('Europe/Berlin'))->format('Y-m-d');
+        $sessionQuery=$pdo->prepare("SELECT DISTINCT i.normalized_value FROM m2_asset_identifiers i
+            JOIN m2_market_session_volumes v ON v.asset_id=i.asset_id AND v.session_date=?
+            WHERE i.identifier_type='isin' AND i.is_primary=1 AND i.scope_key='' AND i.valid_to IS NULL");
+        $sessionQuery->execute([$day]);
+        $hasVolume=array_fill_keys($sessionQuery->fetchAll(PDO::FETCH_COLUMN),true);
         foreach($result["registered"] as $i=>$asset){
+            $result["registered"][$i]["has_session_volume"]=isset($hasVolume[$asset["isin"]]);
             if($asset["asset_class"]==="equity" && isset($venues[$asset["isin"]]))
                 $result["registered"][$i]["reference_venue"]=$venues[$asset["isin"]];
             elseif($asset["asset_class"]==="equity")$unreviewed[]=$asset["isin"];
