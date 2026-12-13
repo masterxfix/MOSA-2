@@ -164,7 +164,7 @@
           <h2 id="zettel-titel">🟨 Gelber Zettel</h2>
           <details>
             <summary><span>Notiz für ChatGPT</span><small><time datetime="2026-12-13">13.12.2026</time></small></summary>
-            <p><strong>M01 bleibt offen.</strong> Die Volumenoptimierung ist auf dem Testserver veröffentlicht (49000921587). Collector 0dbadab ist aktiv. Der automatische Samstagslauf verarbeitete fünf fällige Werte, lieferte aber keine Volumenbewertungen (49001038744).</p>
+            <p><strong>M01 bleibt offen.</strong> Die Volumenoptimierung ist veröffentlicht. Der letzte geprüfte automatische Lauf nutzte wieder Collector 0dbadab (49024585098). Für die neue VIX-Version c48c279 fehlt der Nachweis, dass sie dauerhaft aktiv ist und Minutenwerte liefert.</p>
             <p><strong>Fear &amp; Greed</strong> Alle vier Zeiträume, Maus und Pfeiltasten in Chrome geprüft. Der erste Aufruf der Marktdatenseite dauerte am Sonntag 417 ms. Für den Vergleich stehen bisher vier US-Handelstage vom 8. bis 11. Dezember zur Verfügung.</p>
             <p><strong>Nächste Prüfung</strong> In Chrome zwei vollständige automatische Durchläufe im Handel mit 23 Werten über einen Viertelstundenwechsel prüfen. Kurse, Volumen und Cache-Version abgleichen. Ziel für Erst- und Folgeaufruf jeweils höchstens 2,0 s.</p>
             <p><strong>Research Lab</strong> Zuerst im alten MOSA erproben. Vier Quellen im Vorabtest ausgelesen. Vor einer laufenden Erfassung Nutzungsrechte und verfügbare Historie prüfen. Über M2 erst nach der Auswertung entscheiden. M01 hat weiter Vorrang.</p>
@@ -184,6 +184,7 @@
             <li data-date="2026-12-11" data-event="VIX integriert" data-note="Tageswerte der Cboe">Der zentrale Collector erfasst die Tageswerte der Cboe. Die Marktindikatoren zeigen Fear &amp; Greed und VIX.</li>
             <li data-date="2026-12-12" data-event="22 Fachmodule" data-note="ISIN-Verarbeitung aufgeteilt">Die ISIN-Verarbeitung ist in 22 Fachmodule aufgeteilt.</li>
             <li data-date="2026-12-12" data-event="Volumenaufbau optimiert" data-note="Lokaler Linux-Test">Beim Neuaufbau aus Roharchiven nutzt M2 bereits umgerechnete Handelszeiten erneut. Im lokalen Linux-Test sank die mediane Zeit bis zur vollständigen Volumenanzeige bei 100 Werten von 937 auf 731 ms und bei 250 von 1.748 auf 1.257 ms (9479261, docs/VOLUMENMESSUNG.md).</li>
+            <li data-date="2026-12-12" data-event="Depotvergleich" data-note="Kurslücken sichtbar">Der Tagesvergleich nutzt je Position den letzten gültigen Eurokurs des Berliner Kalendertags, auch nach einem Quellenwechsel. Fehlen Kurse, zeigt M2, wie viele Positionen erfasst sind. Tests und Veröffentlichung auf dem Testserver waren erfolgreich (49025031293).</li>
             <li data-date="2026-12-13" data-event="Fear &amp; Greed" data-note="Zeitverlauf wie beim VIX">Fear &amp; Greed und VIX nutzen denselben interaktiven Chart. Für Fear &amp; Greed zeigt M2 die Uhrzeit jedes Quellenstands in New Yorker Zeit und vergleicht den letzten Wert mit dem letzten gespeicherten Stand des vorherigen US-Handelstags.</li>
             <li>Die Statusanzeigen für Codex und NOVA sind technisch angebunden.</li>
           </ul>
@@ -191,6 +192,7 @@
         <details>
           <summary>Volumen und Quellen <small>In Arbeit</small></summary>
           <p>Der aktive M2-Collector berechnet die Volumenbewertung mit geschätztem Handelsdruck vor. Die Seite erhält die Ergebnisse zusammen mit den Kursen. In der Simulation sank die Zahl der Marktdatenabrufe bei 100 Werten von 101 auf einen.</p>
+          <p><strong>VIX am 12.12.</strong> Die Tagesansicht ist auf dem Testserver verfügbar (49018200740). Ohne Minutenwerte zeichnet sie keine Kurve. Bei der Collector-Umstellung fehlte die automatische Bestätigung der Index- und Kursdaten (49018362800). Die Cboe-Schlusskurse bleiben maßgeblich.</p>
           <p>Die Abnahme im Börsenbetrieb ist offen. Die bisherigen Kursprüfungen belegen keine vollständige internationale Versorgung.</p>
         </details>
         <details>
