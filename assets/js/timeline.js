@@ -40,90 +40,137 @@ function showMilestoneTime(button, start, signal) {
   refresh();
 }
 
+function openTimelineDetail(target) {
+  const details = target.closest("details");
+  if (details) details.open = true;
+  target.tabIndex = -1;
+  target.focus({ preventScroll: true });
+  target.scrollIntoView({ block: "start" });
+}
+
+function timelineArchive(track, past) {
+  if (!past.length) return null;
+  const toggle = document.createElement("button");
+  toggle.className = "archive-toggle";
+  toggle.type = "button";
+  const count = document.createElement("b");
+  count.textContent = past.length;
+  const label = document.createElement("span");
+  label.textContent = "Abgeschlossen";
+  toggle.append(label, count);
+  toggle.setAttribute("aria-label", "Abgeschlossen · " + past.length);
+
+  const panel = document.createElement("div");
+  panel.className = "archive-panel";
+  panel.id = track.id + "-archive";
+  toggle.setAttribute("aria-controls", panel.id);
+  const list = document.createElement("div");
+  list.className = "archive-list";
+  list.setAttribute("role", "group");
+  list.setAttribute("aria-label", "Abgeschlossene Schritte");
+  for (const target of past) {
+    const { date, event, note } = target.dataset;
+    const item = document.createElement("button");
+    item.type = "button";
+    const stamp = document.createElement("time");
+    stamp.dateTime = date;
+    stamp.textContent = date.split("-").reverse().join(".");
+    const title = document.createElement("b");
+    title.textContent = event;
+    item.append(stamp, title);
+    if (note) item.append(document.createTextNode(note));
+    item.onclick = () => openTimelineDetail(target);
+    list.append(item);
+  }
+  panel.append(list);
+  track.append(toggle, panel);
+  function expand(open) {
+    toggle.setAttribute("aria-expanded", String(open));
+    panel.inert = !open;
+    if (open) list.scrollTop = 0;
+  }
+  expand(false);
+  toggle.onclick = () => expand(panel.inert);
+  toggle.onkeydown = e => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (panel.inert) expand(true);
+      list.firstElementChild.focus({ preventScroll: true });
+    }
+  };
+  track.addEventListener("keydown", e => {
+    if (e.key !== "Escape" || panel.inert) return;
+    if (panel.contains(e.target)) toggle.focus({ preventScroll: true });
+    expand(false);
+  });
+  return toggle;
+}
+
 // The detail elements are the source of truth, including after a Main swap.
 customElements.define("m2-timeline", class extends HTMLElement {
   connectedCallback() {
     this.lifecycle = new AbortController();
     const targets = [...this.parentElement.querySelectorAll("[data-event]")];
     const past = targets.filter(t => t.dataset.date)
-      .sort((a, b) => a.dataset.date.localeCompare(b.dataset.date));
-    const steps = [...past, ...targets.filter(t => !t.dataset.date)];
-    const current = past.length;
+      .sort((a, b) => b.dataset.date.localeCompare(a.dataset.date));
+    const steps = targets.filter(t => !t.dataset.date);
     const track = document.createElement("div");
     track.className = "timeline-track";
-    const side = name => {
-      const rail = document.createElement("div");
-      rail.className = "timeline-side " + name;
-      rail.tabIndex = -1;
-      return rail;
-    };
-    const history = side("timeline-history");
-    const plan = side("timeline-plan");
-    track.append(history);
+    track.id = "timeline-" + (this.parentElement.id || "overview");
+    const archive = timelineArchive(track, past);
+    const plan = document.createElement("div");
+    plan.className = "timeline-side timeline-plan";
+    plan.tabIndex = -1;
     const buttons = steps.map((target, i) => {
-      const { date, event, note } = target.dataset;
+      const { event, note } = target.dataset;
       const button = document.createElement("button");
       button.type = "button";
+      button.className = "timeline-step";
       const label = document.createElement("span");
-      const stamp = document.createElement(date ? "time" : "small");
-      if (date) {
-        button.className = "is-past";
-        stamp.dateTime = date;
-        stamp.textContent = date.split("-").reverse().join(".");
-        button.title = [event, note].filter(Boolean).join(" · ");
-        button.setAttribute("aria-label", [stamp.textContent, event, "Abgeschlossen", note].filter(Boolean).join(" · "));
-      } else {
-        const number = target.firstElementChild.textContent.trim().split(" · ")[0];
-        const status = i === current ? "Jetzt" : target.lastElementChild.textContent;
-        stamp.textContent = number + " · " + status;
-        if (i === current) {
-          button.setAttribute("aria-current", "step");
-          const start = target.querySelector("time[id='start-" + number + "']")?.dateTime;
-          showMilestoneTime(button, start, this.lifecycle.signal);
-        }
+      const stamp = document.createElement("small");
+      const number = target.firstElementChild.textContent.trim().split(" · ")[0];
+      const status = i === 0 ? "Jetzt" : target.lastElementChild.textContent;
+      stamp.textContent = number + " · " + status;
+      if (i === 0) {
+        button.setAttribute("aria-current", "step");
+        const start = target.querySelector("time[id='start-" + number + "']")?.dateTime;
+        showMilestoneTime(button, start, this.lifecycle.signal);
       }
-      if ((i - current) % 2) button.classList.add("below");
-      button.tabIndex = i === current ? 0 : -1;
+      if (i % 2) button.classList.add("below");
+      button.tabIndex = i === 0 ? 0 : -1;
       const title = document.createElement("b");
       title.textContent = event;
       label.append(stamp, title);
-      if (note && !date) label.append(document.createTextNode(note));
+      if (note) label.append(document.createTextNode(note));
       button.prepend(label);
-      (i < current ? history : i === current ? track : plan).append(button);
+      (i === 0 ? track : plan).append(button);
       return button;
     });
     track.append(plan);
     this.replaceChildren(track);
-    let selected = current;
-    // Focusing a neighbour scrolls only its side. The current milestone stays fixed.
+    let selected = 0;
     const reveal = () => {
       const button = buttons[selected];
-      if (selected === current) {
-        history.scrollLeft = history.scrollWidth;
-        plan.scrollLeft = 0;
-      } else if (button) {
-        const rail = button.parentElement;
-        rail.scrollLeft = button.offsetLeft + (button.offsetWidth - rail.clientWidth) / 2;
-      }
+      if (selected === 0) plan.scrollLeft = 0;
+      else if (button) plan.scrollLeft = button.offsetLeft + (button.offsetWidth - plan.clientWidth) / 2;
     };
     this.visibility = new IntersectionObserver(entries => {
       for (const entry of entries) {
         entry.target.classList.toggle("clipped", entry.intersectionRatio < .99);
       }
     }, { root: track, threshold: .99 });
-    for (const button of buttons) {
-      if (button !== buttons[current]) this.visibility.observe(button.firstElementChild);
-    }
+    for (const button of buttons.slice(1)) this.visibility.observe(button.firstElementChild);
     this.observer = new ResizeObserver(reveal);
     this.observer.observe(track);
     reveal();
 
     track.onkeydown = e => {
       const i = buttons.indexOf(e.target);
-      const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: buttons.length - 1 }[e.key];
+      if (i < 0 && e.target !== archive) return;
+      const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: archive ? -1 : 0, End: buttons.length - 1 }[e.key];
       if (!Number.isInteger(next)) return;
       e.preventDefault();
-      buttons[next]?.focus({ preventScroll: true });
+      (next === -1 ? archive : buttons[next])?.focus({ preventScroll: true });
     };
     track.addEventListener("focusin", e => {
       const i = buttons.indexOf(e.target);
@@ -153,13 +200,8 @@ customElements.define("m2-timeline", class extends HTMLElement {
     track.onpointerup = track.onpointercancel = () => { start = null; };
     track.onclick = e => {
       if (dragged && e.detail) return;
-      const target = steps[buttons.indexOf(e.target.closest("button"))];
-      if (!target) return;
-      const details = target.closest("details");
-      if (details) details.open = true;
-      target.tabIndex = -1;
-      target.focus({ preventScroll: true });
-      target.scrollIntoView({ block: "start" });
+      const target = steps[buttons.indexOf(e.target.closest(".timeline-step"))];
+      if (target) openTimelineDetail(target);
     };
   }
 

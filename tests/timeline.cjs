@@ -42,3 +42,56 @@ test("next milestone uses its own start, no fabricated date for a planned step",
     assert.equal(timing(start, now), null);
   }
 });
+
+function archiveFixture(items) {
+  function element(tag) {
+    return {
+      tag, children: [], attrs: {},
+      append(...nodes) { this.children.push(...nodes); },
+      setAttribute(key, value) { this.attrs[key] = value; },
+      addEventListener(type, fn) { this["on" + type] = fn; },
+      get firstElementChild() { return this.children[0]; },
+      focus() { this.focused = true; },
+      contains(node) { return this === node || this.children.some(c => c.contains?.(node)); },
+    };
+  }
+  ctx.document = { createElement: element, createTextNode: text => text };
+  const track = element("div");
+  track.id = "timeline-main";
+  const toggle = ctx.timelineArchive(track, items);
+  return { track, toggle, panel: track.children[1] };
+}
+
+test("archive is collapsed, counts individual events and preserves same-day links", () => {
+  const events = ["A", "B"].map(event => ({
+    dataset: { date: "2026-12-12", event, note: "Info " + event },
+    closest: () => null, focus() {}, scrollIntoView() { this.opened = true; }
+  }));
+  const { track, toggle, panel } = archiveFixture(events);
+  assert.equal(toggle.attrs["aria-controls"], panel.id);
+  assert.equal(toggle.attrs["aria-expanded"], "false");
+  assert.equal(toggle.children[1].textContent, 2);
+  assert.equal(panel.inert, true);
+  toggle.onclick();
+  assert.equal(panel.inert, false);
+  assert.equal(toggle.attrs["aria-expanded"], "true");
+  const rows = panel.firstElementChild.children;
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].children[0].textContent, "12.12.2026");
+  assert.equal(rows[1].children[1].textContent, "B");
+  assert.equal(rows[1].children[2], "Info B");
+  rows[1].onclick();
+  assert.equal(events[1].opened, true);
+  assert.equal(events[0].opened, undefined);
+  track.onkeydown({ key: "Escape", target: rows[1] });
+  assert.equal(toggle.focused, true);
+  assert.equal(panel.inert, true);
+  toggle.onkeydown({ key: "ArrowDown", preventDefault() {} });
+  assert.equal(rows[0].focused, true);
+  toggle.onclick();
+  assert.equal(panel.inert, true);
+});
+
+test("no empty archive control when there are no completed entries", () => {
+  assert.equal(archiveFixture([]).track.children.length, 0);
+});
