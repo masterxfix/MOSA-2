@@ -19,6 +19,8 @@ customElements.define("m2-timeline", class extends HTMLElement {
         button.className = "is-past";
         stamp.dateTime = date;
         stamp.textContent = date.split("-").reverse().join(".");
+        button.title = [event, note].filter(Boolean).join(" · ");
+        button.setAttribute("aria-label", [stamp.textContent, event, "Abgeschlossen", note].filter(Boolean).join(" · "));
       } else {
         const number = target.firstElementChild.textContent.trim().split(" · ")[0];
         const status = i === current ? "Jetzt" : target.lastElementChild.textContent;
@@ -30,7 +32,7 @@ customElements.define("m2-timeline", class extends HTMLElement {
       const title = document.createElement("b");
       title.textContent = event;
       label.append(stamp, title);
-      if (note) label.append(document.createTextNode(note));
+      if (note && !date) label.append(document.createTextNode(note));
       button.append(label);
       track.append(button);
       return button;

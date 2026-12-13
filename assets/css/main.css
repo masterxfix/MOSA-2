@@ -286,6 +286,7 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 m2-timeline { display: block; container-type: inline-size; }
 .timeline-track {
   --step: calc(100% / 7.7);
+  --past-step: clamp(3.75rem, 3.2cqw, 4.5rem);
   display: flex;
   align-items: center;
   position: relative;
@@ -311,9 +312,11 @@ m2-timeline { display: block; container-type: inline-size; }
 .timeline-track button:first-child { margin-left: calc(var(--step) * .45); }
 .timeline-track button:last-child { margin-right: calc(var(--step) * .45); }
 .timeline-track button.is-past {
+  flex-basis: var(--past-step);
   color: var(--gain);
   background-image: linear-gradient(currentColor, currentColor);
 }
+.timeline-track button.is-past:first-child { margin-left: calc(var(--past-step) * .45); }
 .timeline-track button[aria-current] {
   color: var(--watch-eye);
   background-image: linear-gradient(to right, var(--gain) 50%, var(--line) 50%);
@@ -330,10 +333,19 @@ m2-timeline { display: block; container-type: inline-size; }
   background: var(--bg);
   box-shadow: 0 0 0 3px var(--bg);
 }
-.timeline-track .is-past::after, .timeline-track button[aria-current]::after {
-  background: currentColor;
+.timeline-track button.is-past::after {
+  content: "✓" / "";
+  display: grid;
+  place-items: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  border: 0;
+  color: var(--bg);
+  background: var(--gain);
+  font: bold .8rem/1 "Segoe UI Symbol", sans-serif;
 }
 .timeline-track button[aria-current]::after {
+  background: currentColor;
   box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px currentColor, 0 0 0 11px color-mix(in srgb, currentColor 22%, var(--bg));
 }
 .timeline-track button::before {
@@ -363,7 +375,9 @@ m2-timeline { display: block; container-type: inline-size; }
 .timeline-track button[aria-current] b { color: var(--watch-eye); }
 .timeline-track span { color: var(--muted); }
 .timeline-track span.clipped { opacity: 0; pointer-events: none; }
-.timeline-track .is-past time { color: var(--gain); }
+.timeline-track .is-past span { left: -40%; width: 180%; }
+.timeline-track .is-past time { color: var(--gain); font-size: .73rem; }
+.timeline-track .is-past b { font-size: .84rem; font-weight: 600; margin-block: .1rem; }
 .timeline-track [aria-current] small { color: var(--watch-eye); }
 .timeline-track button:is(:hover, :focus-visible) b { text-decoration: underline; text-underline-offset: .22em; }
 .timeline-track button:focus-visible { outline-offset: -2px; }
