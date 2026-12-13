@@ -1,6 +1,49 @@
+// Derive the date from the same project clock on every device, even across DST.
+function milestoneTiming(start, now = new Date()) {
+  const zone = "Europe/Berlin";
+  const date = new Date(start);
+  if (!Number.isFinite(date.getTime()) || date > now) return null;
+  const calendar = new Intl.DateTimeFormat("sv-SE", { timeZone: zone });
+  const day = value => Date.parse(calendar.format(value) + "T00:00:00Z");
+  const elapsed = (day(now) - day(date)) / 86400000;
+  const stamp = date.toLocaleDateString("de-DE", { timeZone: zone, dateStyle: "short" });
+  const clock = date.toLocaleTimeString("de-DE", { timeZone: zone, timeStyle: "short" });
+  return { stamp, clock, duration: elapsed + (elapsed === 1 ? " Tag" : " Tage") };
+}
+
+function showMilestoneTime(button, start, signal) {
+  const info = document.createElement("time");
+  info.className = "milestone-time";
+  const days = document.createElement("strong");
+  button.append(info);
+  let timer;
+  function refresh() {
+    clearTimeout(timer);
+    const now = new Date();
+    const timing = milestoneTiming(start, now);
+    if (!timing) {
+      info.textContent = "Start offen";
+      return;
+    }
+    if (!info.dateTime) {
+      info.dateTime = start;
+      info.title = "Start in Berliner Zeit";
+      info.append("Start " + timing.stamp + " · " + timing.clock + " Uhr", days);
+    }
+    if (days.textContent !== timing.duration) days.textContent = timing.duration;
+    // Berlin midnight always falls on a full UTC hour. Recheck on tab resume too.
+    timer = setTimeout(refresh, 3600000 - now.getTime() % 3600000 + 50);
+  }
+  signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+  document.addEventListener("visibilitychange", refresh, { signal });
+  window.addEventListener("pageshow", refresh, { signal });
+  refresh();
+}
+
 // The detail elements are the source of truth, including after a Main swap.
 customElements.define("m2-timeline", class extends HTMLElement {
   connectedCallback() {
+    this.lifecycle = new AbortController();
     const targets = [...this.parentElement.querySelectorAll("[data-event]")];
     const past = targets.filter(t => t.dataset.date)
       .sort((a, b) => a.dataset.date.localeCompare(b.dataset.date));
@@ -8,7 +51,15 @@ customElements.define("m2-timeline", class extends HTMLElement {
     const current = past.length;
     const track = document.createElement("div");
     track.className = "timeline-track";
-    track.tabIndex = -1;
+    const side = name => {
+      const rail = document.createElement("div");
+      rail.className = "timeline-side " + name;
+      rail.tabIndex = -1;
+      return rail;
+    };
+    const history = side("timeline-history");
+    const plan = side("timeline-plan");
+    track.append(history);
     const buttons = steps.map((target, i) => {
       const { date, event, note } = target.dataset;
       const button = document.createElement("button");
@@ -25,34 +76,47 @@ customElements.define("m2-timeline", class extends HTMLElement {
         const number = target.firstElementChild.textContent.trim().split(" · ")[0];
         const status = i === current ? "Jetzt" : target.lastElementChild.textContent;
         stamp.textContent = number + " · " + status;
+        if (i === current) {
+          button.setAttribute("aria-current", "step");
+          const start = target.querySelector("time[id='start-" + number + "']")?.dateTime;
+          showMilestoneTime(button, start, this.lifecycle.signal);
+        }
       }
-      if (i === current) button.setAttribute("aria-current", "step");
       if ((i - current) % 2) button.classList.add("below");
       button.tabIndex = i === current ? 0 : -1;
       const title = document.createElement("b");
       title.textContent = event;
       label.append(stamp, title);
       if (note && !date) label.append(document.createTextNode(note));
-      button.append(label);
-      track.append(button);
+      button.prepend(label);
+      (i < current ? history : i === current ? track : plan).append(button);
       return button;
     });
+    track.append(plan);
     this.replaceChildren(track);
     let selected = current;
-    const center = () => {
+    // Focusing a neighbour scrolls only its side. The current milestone stays fixed.
+    const reveal = () => {
       const button = buttons[selected];
-      if (button) track.scrollLeft = button.offsetLeft + (button.offsetWidth - track.clientWidth) / 2;
+      if (selected === current) {
+        history.scrollLeft = history.scrollWidth;
+        plan.scrollLeft = 0;
+      } else if (button) {
+        const rail = button.parentElement;
+        rail.scrollLeft = button.offsetLeft + (button.offsetWidth - rail.clientWidth) / 2;
+      }
     };
-    // Keep off-screen neighbours from leaking half a word at the edges.
     this.visibility = new IntersectionObserver(entries => {
       for (const entry of entries) {
         entry.target.classList.toggle("clipped", entry.intersectionRatio < .99);
       }
     }, { root: track, threshold: .99 });
-    for (const button of buttons) this.visibility.observe(button.firstElementChild);
-    this.observer = new ResizeObserver(center);
+    for (const button of buttons) {
+      if (button !== buttons[current]) this.visibility.observe(button.firstElementChild);
+    }
+    this.observer = new ResizeObserver(reveal);
     this.observer.observe(track);
-    center();
+    reveal();
 
     track.onkeydown = e => {
       const i = buttons.indexOf(e.target);
@@ -67,15 +131,15 @@ customElements.define("m2-timeline", class extends HTMLElement {
       buttons[selected].tabIndex = -1;
       selected = i;
       buttons[i].tabIndex = 0;
-      if (e.target.matches(":focus-visible")) center();
+      if (e.target.matches(":focus-visible")) reveal();
     });
 
-    // Leave touch panning native. A mouse drag must not activate a step.
     let start, dragged = false;
     track.onpointerdown = e => {
       dragged = false;
-      if (e.pointerType === "mouse" && e.button === 0) {
-        start = { x: e.clientX, left: track.scrollLeft };
+      const rail = e.target.closest(".timeline-side");
+      if (rail && e.pointerType === "mouse" && e.button === 0) {
+        start = { rail, x: e.clientX, left: rail.scrollLeft };
       }
     };
     track.onpointermove = e => {
@@ -83,8 +147,8 @@ customElements.define("m2-timeline", class extends HTMLElement {
       const distance = start.x - e.clientX;
       if (Math.abs(distance) < 5 && !dragged) return;
       dragged = true;
-      track.setPointerCapture(e.pointerId);
-      track.scrollLeft = start.left + distance;
+      start.rail.setPointerCapture(e.pointerId);
+      start.rail.scrollLeft = start.left + distance;
     };
     track.onpointerup = track.onpointercancel = () => { start = null; };
     track.onclick = e => {
@@ -100,6 +164,7 @@ customElements.define("m2-timeline", class extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this.lifecycle.abort();
     this.observer.disconnect();
     this.visibility.disconnect();
   }

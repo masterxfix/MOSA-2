@@ -285,23 +285,39 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 /* Project timeline */
 m2-timeline { display: block; container-type: inline-size; }
 .timeline-track {
-  --step: calc(100% / 7.7);
-  --past-step: clamp(3.75rem, 3.2cqw, 4.5rem);
-  display: flex;
-  align-items: center;
+  --track-height: 15rem;
+  --focus-width: clamp(20%, 18rem, 36%);
+  --past-step: min(52%, clamp(3.75rem, 3.2cqw, 4.5rem));
+  --step: 25%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--focus-width) minmax(0, 1fr);
+  border-top: 1px solid var(--line);
+  margin-bottom: 1rem;
+  user-select: none;
+}
+.timeline-side {
   position: relative;
-  height: 15rem;
-  overflow-x: auto;
+  display: flex;
+  height: var(--track-height);
+  overflow: auto hidden;
   overscroll-behavior-x: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
-  user-select: none;
-  border-top: 1px solid var(--line);
-  margin-bottom: 1rem;
+}
+.timeline-history::before, .timeline-history::after {
+  content: "";
+  flex: 1 0 calc(var(--past-step) * .45);
+}
+.timeline-history::after {
+  flex-grow: 0;
+  background: linear-gradient(var(--gain), var(--gain)) center / 100% 2px no-repeat;
+  height: var(--track-height);
 }
 .timeline-track button {
   position: relative;
   flex: 0 0 var(--step);
+  min-width: 0;
+  margin-top: calc(var(--track-height) / 2 - 1.375rem);
   height: 2.75rem;
   background: linear-gradient(var(--line), var(--line)) center / 100% 2px no-repeat;
   color: var(--muted);
@@ -309,14 +325,11 @@ m2-timeline { display: block; container-type: inline-size; }
   padding: 0;
   cursor: pointer;
 }
-.timeline-track button:first-child { margin-left: calc(var(--step) * .45); }
-.timeline-track button:last-child { margin-right: calc(var(--step) * .45); }
 .timeline-track button.is-past {
   flex-basis: var(--past-step);
   color: var(--gain);
   background-image: linear-gradient(currentColor, currentColor);
 }
-.timeline-track button.is-past:first-child { margin-left: calc(var(--past-step) * .45); }
 .timeline-track button[aria-current] {
   color: var(--watch-eye);
   background-image: linear-gradient(to right, var(--gain) 50%, var(--line) 50%);
@@ -359,8 +372,8 @@ m2-timeline { display: block; container-type: inline-size; }
 .timeline-track button.below::before { top: 50%; }
 .timeline-track span {
   position: absolute;
-  left: -32%;
-  width: 164%;
+  left: 2%;
+  width: 96%;
   bottom: calc(50% + 2rem);
   padding-block: .35rem;
   font-size: .88rem;
@@ -381,18 +394,40 @@ m2-timeline { display: block; container-type: inline-size; }
 .timeline-track [aria-current] small { color: var(--watch-eye); }
 .timeline-track button:is(:hover, :focus-visible) b { text-decoration: underline; text-underline-offset: .22em; }
 .timeline-track button:focus-visible { outline-offset: -2px; }
-@container (max-width: 1080px) {
-  .timeline-track { --step: calc(100% / 5.8); }
+.timeline-track [aria-current] b { font-size: 1.25rem; }
+.timeline-track .milestone-time {
+  position: absolute;
+  top: calc(50% + 2rem);
+  left: 2%;
+  width: 96%;
+  padding: .35rem 0;
+  color: var(--text);
+  font-size: .9rem;
+  line-height: 1.4;
+  text-transform: none;
+  text-wrap: balance;
+  font-variant-numeric: tabular-nums;
+}
+.milestone-time strong { display: block; font-size: 1.05rem; color: var(--watch-eye); }
+.timeline-track button[aria-current]::before { height: 4rem; bottom: calc(50% - 2rem); }
+@container (max-width: 1750px) {
+  .timeline-track { --step: calc(100% / 3); }
+}
+@container (max-width: 1370px) {
+  .timeline-track { --step: 50%; }
+}
+@container (max-width: 940px) {
+  .timeline-track { --step: 100%; }
 }
 @container (max-width: 680px) {
-  .timeline-track { --step: calc(100% / 3.85); height: 16rem; }
-  .timeline-track span { font-size: .78rem; left: -35%; width: 170%; }
+  .timeline-track { --track-height: 17rem; }
+  .timeline-track span, .timeline-track .milestone-time { font-size: .78rem; }
   .timeline-track b { font-size: .94rem; }
+  .timeline-track [aria-current] b { font-size: 1rem; }
   .timeline-track small, .timeline-track time { font-size: .72rem; }
 }
-
 @container (max-width: 370px) {
-  .timeline-track { height: 19rem; }
+  .timeline-track { --track-height: 19rem; }
   .timeline-track b { font-size: .86rem; }
 }
 

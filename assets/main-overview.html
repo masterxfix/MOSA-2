@@ -11,7 +11,7 @@
 
     <section class="road-focus" data-event="Stabilität prüfen" data-note="Volumen im Livehandel" aria-labelledby="current-goal">
       <div>
-        <p class="eyebrow">M01 · In Arbeit</p>
+        <p class="eyebrow">M01 · In Arbeit<time id="start-M01" datetime="2026-12-12T15:27:51+01:00"></time></p>
         <h2 id="current-goal">Technische Stabilität und Performance</h2>
         <h3>Nächster Schritt</h3>
         <p>Im Börsenhandel zwei automatische Durchläufe für 23 Werte vor und nach einem Viertelstundenwechsel prüfen. Kurse, Volumen und Cache-Version müssen zum jeweiligen Zeitfenster passen. Erst- und Folgeaufruf dürfen jeweils höchstens 2,0 s dauern.</p>
@@ -19,7 +19,7 @@
       <div>
         <h3>Messstand der Marktdatenseite</h3>
         <p><strong>Live · Samstag</strong> 23 Werte ohne Sitzungsvolumen in 0,63–1,26 s. Der automatische Lauf um 18:04 Uhr speicherte alle fünf fälligen Werte ohne Fehler.</p>
-        <p><strong>Dogado · Freitagsdaten</strong> Beim erneuten Vergleich für den 11.12. stimmten alle 23 Ergebnisse überein. Beide Verfahren lieferten 14 Bewertungen. Die vorberechnete Variante benötigte 11 ms für die Volumenberechnung, der Vergleichslauf 1.673 ms (Lauf 49001240734).</p>
+        <p><strong>Testserver · Freitagsdaten</strong> Beim erneuten Vergleich für den 11.12. stimmten alle 23 Ergebnisse überein. Beide Verfahren lieferten 14 Bewertungen. Die vorberechnete Variante benötigte 11 ms für die Volumenberechnung, der Vergleichslauf 1.673 ms (Lauf 49001240734).</p>
         <p><strong>Simulation · Chrome</strong> Bei 23, 50 und 100 Werten blieben die Aufrufe mit vorberechneten Bewertungen vor und nach dem Viertelstundenwechsel unter 1,6 s. Ohne vorbereitete Profile dauerte der Neuaufbau bei 100 Werten bis zu 3,85 s.</p>
         <p><strong>Abschlusskriterium</strong> Unter realer Last mit 23, 50 und 100 Werten ist die vollständige Seite samt Kursen, Volumen und Indikatoren jeweils in höchstens 2,0 s nutzbar. Daten und Cache wechseln korrekt. Quellenverfügbarkeit, Ausfälle und Fehlerbehandlung sind geprüft.</p>
       </div>
@@ -87,11 +87,11 @@
           <h2 id="zettel-titel">🟨 Gelber Zettel</h2>
           <details open>
             <summary><span>Notiz für ChatGPT</span><small><time datetime="2026-12-13">13.12.2026</time></small></summary>
-            <p><strong>M01 bleibt offen.</strong> Die Volumenoptimierung ist auf Dogado veröffentlicht (49000921587). Collector 0dbadab ist aktiv. Der automatische Samstagslauf verarbeitete fünf fällige Werte, lieferte aber keine Volumenbewertungen (49001038744).</p>
+            <p><strong>M01 bleibt offen.</strong> Die Volumenoptimierung ist auf dem Testserver veröffentlicht (49000921587). Collector 0dbadab ist aktiv. Der automatische Samstagslauf verarbeitete fünf fällige Werte, lieferte aber keine Volumenbewertungen (49001038744).</p>
             <p><strong>Fear &amp; Greed</strong> Alle vier Zeiträume, Maus und Pfeiltasten in Chrome geprüft. Der erste Aufruf der Marktdatenseite dauerte am Sonntag 417 ms. Für den Vergleich stehen bisher vier US-Handelstage vom 8. bis 11. Dezember zur Verfügung.</p>
             <p><strong>Nächste Prüfung</strong> In Chrome zwei vollständige automatische Durchläufe im Handel mit 23 Werten über einen Viertelstundenwechsel prüfen. Kurse, Volumen und Cache-Version abgleichen. Ziel für Erst- und Folgeaufruf jeweils höchstens 2,0 s.</p>
             <p><strong>Research Lab</strong> Zuerst im alten MOSA erproben. Vier Quellen im Vorabtest ausgelesen. Vor einer laufenden Erfassung Nutzungsrechte und verfügbare Historie prüfen. Über M2 erst nach der Auswertung entscheiden. M01 hat weiter Vorrang.</p>
-            <p><strong>Offen</strong> Lasttest auf Dogado mit 50 und 100 Werten, Windows-Vergleich ohne Tagesprofile nach 9479261, Windows-Test für migration_digest und Wischtest am Smartphone.</p>
+            <p><strong>Offen</strong> Lasttest auf dem Testserver mit 50 und 100 Werten, Windows-Vergleich ohne Tagesprofile nach 9479261, Windows-Test für migration_digest und Wischtest am Smartphone.</p>
           </details>
         </section>
 
