@@ -131,8 +131,13 @@
     if(Number.isFinite(previous)){
       const base=element("span","session-base");
       base.style.top=y(previous)+"%";
-      if(Math.abs(y(previous)-y(points.at(-1)[1]))<10) base.classList.add("session-base-offset");
-      base.append(element("span","","Vortag "+fmt(previous)));
+      const label=element("span","","Vortag "+fmt(previous));
+      if(Math.abs(y(previous)-y(points.at(-1)[1]))<10) {
+        base.classList.add("session-base-offset");
+        // On a fixed week axis the last point can sit inside the plot.
+        if(x(last)>=50 && x(last)<100) label.style.right="calc("+(100-x(last))+"% + 1rem)";
+      }
+      base.append(label);
       graph.append(base);
     }
     const groups=[];
