@@ -95,3 +95,62 @@ test("archive is collapsed, counts individual events and preserves same-day link
 test("no empty archive control when there are no completed entries", () => {
   assert.equal(archiveFixture([]).track.children.length, 0);
 });
+
+test("the next two labels follow the active milestone when it advances", () => {
+  const ids = ["M01", "M02", "M03", "M04", "M05"];
+  const ranks = list => Object.fromEntries(list.map((id, i) => [id, ctx.planRank(i)]));
+  assert.deepEqual(ranks(ids), { M01:"current", M02:"next", M03:"following", M04:"later", M05:"later" });
+  assert.deepEqual(ranks(ids.slice(1)), { M02:"current", M03:"next", M04:"following", M05:"later" });
+});
+
+function planFixture() {
+  const events = () => ({ addEventListener(type, fn) { this["on" + type] = fn; } });
+  const track = events(), plan = events();
+  const buttons = Array.from({length:11}, () => ({
+    classList: new Set(), matches: () => true
+  }));
+  for (const b of buttons) b.classList.remove = b.classList.delete;
+  plan.contains = el => buttons.slice(1).includes(el);
+  const steps = buttons.map(() => ({
+    closest: () => null, focus() {}, scrollIntoView() { this.opened = true; }
+  }));
+  ctx.document = events();
+  ctx.wirePlan(track, plan, buttons, steps, new AbortController().signal);
+  const visible = () => buttons.findIndex(b => b.classList.has("is-preview"));
+  return { buttons, steps, visible, track };
+}
+
+test("all ten planned milestones can preview and reset without opening a detail", () => {
+  const { buttons, steps, visible, track } = planFixture();
+  buttons.slice(1).forEach((b, i) => {
+    b.onpointerenter({pointerType:"mouse"});
+    assert.equal(visible(), i+1);
+    b.onpointerleave({pointerType:"mouse", relatedTarget:null});
+    assert.equal(visible(), -1);
+    b.onfocus();
+    assert.equal(visible(), i+1);
+    track.onkeydown({key:"Escape"});
+    assert.equal(visible(), -1);
+  });
+  assert.equal(steps.some(s => s.opened), false);
+  buttons[10].onclick({pointerType:"mouse"});
+  assert.equal(steps[10].opened, true);
+});
+
+test("touch preview switches targets, second tap opens only the last one", () => {
+  const { buttons, steps, visible } = planFixture();
+  buttons[3].onclick({pointerType:"touch"});
+  assert.equal(visible(), 3);
+  buttons[10].onpointerdown({pointerType:"touch"});
+  buttons[10].onclick({detail:1});
+  assert.equal(visible(), 10);
+  assert.equal(steps.some(s => s.opened), false);
+  buttons[10].onclick({pointerType:"touch"});
+  assert.equal(steps[10].opened, true);
+  assert.equal(visible(), -1);
+  buttons[4].onclick({pointerType:"touch"});
+  ctx.document.onpointerdown({target:buttons[0]});
+  assert.equal(visible(), -1);
+  buttons[4].onclick({detail:0});
+  assert.equal(steps[4].opened, true);
+});

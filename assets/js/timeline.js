@@ -106,6 +106,70 @@ function timelineArchive(track, past) {
   return toggle;
 }
 
+// Rank by distance from the active step, independent of the milestone number.
+function planRank(distance) {
+  return ["current", "next", "following"][distance] || "later";
+}
+
+function wirePlan(track, plan, buttons, steps, signal) {
+  let preview, touched;
+  const show = button => {
+    if (preview === button) return;
+    preview?.classList.remove("is-preview");
+    preview = button;
+    preview?.classList.add("is-preview");
+  };
+  const reset = () => {
+    touched = null;
+    show(null);
+  };
+  for (const [i, button] of buttons.entries()) {
+    if (!i) {
+      button.onclick = () => openTimelineDetail(steps[i]);
+      continue;
+    }
+    // Older touch browsers deliver a MouseEvent without pointerType on click.
+    let pointer;
+    button.onpointerdown = e => { pointer = e.pointerType; };
+    button.onpointerenter = e => {
+      if (e.pointerType === "mouse") {
+        touched = null;
+        show(button);
+      }
+    };
+    button.onpointerleave = e => {
+      if (e.pointerType === "mouse" && !plan.contains(e.relatedTarget)) reset();
+    };
+    button.onfocus = () => {
+      if (button.matches(":focus-visible")) show(button);
+    };
+    button.onclick = e => {
+      // First tap previews, second tap opens the existing roadmap detail.
+      const input = e.pointerType || (e.detail ? pointer : "");
+      pointer = null;
+      if ((input === "touch" || input === "pen") && touched !== button) {
+        touched = button;
+        show(button);
+        return;
+      }
+      reset();
+      openTimelineDetail(steps[i]);
+    };
+  }
+  plan.addEventListener("pointerleave", e => {
+    if (e.pointerType === "mouse" && !plan.contains(e.relatedTarget)) reset();
+  });
+  plan.addEventListener("focusout", e => {
+    if (!plan.contains(e.relatedTarget)) reset();
+  });
+  track.addEventListener("keydown", e => {
+    if (e.key === "Escape") reset();
+  });
+  document.addEventListener("pointerdown", e => {
+    if (!plan.contains(e.target)) reset();
+  }, { signal });
+}
+
 // The detail elements are the source of truth, including after a Main swap.
 customElements.define("m2-timeline", class extends HTMLElement {
   connectedCallback() {
@@ -119,13 +183,14 @@ customElements.define("m2-timeline", class extends HTMLElement {
     track.id = "timeline-" + (this.parentElement.id || "overview");
     const archive = timelineArchive(track, past);
     const plan = document.createElement("div");
-    plan.className = "timeline-side timeline-plan";
-    plan.tabIndex = -1;
+    plan.className = "timeline-plan";
+    const rest = document.createElement("div");
+    rest.className = "plan-rest";
     const buttons = steps.map((target, i) => {
       const { event, note } = target.dataset;
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "timeline-step";
+      button.className = "timeline-step " + planRank(i);
       const label = document.createElement("span");
       const stamp = document.createElement("small");
       const number = target.firstElementChild.textContent.trim().split(" · ")[0];
@@ -136,33 +201,38 @@ customElements.define("m2-timeline", class extends HTMLElement {
         const start = target.querySelector("time[id='start-" + number + "']")?.dateTime;
         showMilestoneTime(button, start, this.lifecycle.signal);
       }
-      if (i % 2) button.classList.add("below");
+      if (i > 0) {
+        button.setAttribute("aria-label", [number, status, event, note].filter(Boolean).join(" · "));
+        const marker = document.createElement("i");
+        marker.setAttribute("aria-hidden", "true");
+        marker.textContent = number.replace(/^M/, "");
+        button.append(marker);
+      }
+      if (i === 1 || i > 2) button.classList.add("below");
       button.tabIndex = i === 0 ? 0 : -1;
       const title = document.createElement("b");
       title.textContent = event;
       label.append(stamp, title);
-      if (note) label.append(document.createTextNode(note));
+      if (note) {
+        const description = document.createElement("em");
+        description.textContent = note;
+        label.append(description);
+      }
+      if (i === 2) {
+        stamp.textContent = number;
+        const state = document.createElement("em");
+        state.textContent = " · " + status;
+        stamp.append(state);
+      }
       button.prepend(label);
-      (i === 0 ? track : plan).append(button);
+      (i === 0 ? track : i === 1 ? plan : rest).append(button);
       return button;
     });
+    if (rest.childElementCount) plan.append(rest);
     track.append(plan);
     this.replaceChildren(track);
     let selected = 0;
-    const reveal = () => {
-      const button = buttons[selected];
-      if (selected === 0) plan.scrollLeft = 0;
-      else if (button) plan.scrollLeft = button.offsetLeft + (button.offsetWidth - plan.clientWidth) / 2;
-    };
-    this.visibility = new IntersectionObserver(entries => {
-      for (const entry of entries) {
-        entry.target.classList.toggle("clipped", entry.intersectionRatio < .99);
-      }
-    }, { root: track, threshold: .99 });
-    for (const button of buttons.slice(1)) this.visibility.observe(button.firstElementChild);
-    this.observer = new ResizeObserver(reveal);
-    this.observer.observe(track);
-    reveal();
+    wirePlan(track, plan, buttons, steps, this.lifecycle.signal);
 
     track.onkeydown = e => {
       const i = buttons.indexOf(e.target);
@@ -178,36 +248,10 @@ customElements.define("m2-timeline", class extends HTMLElement {
       buttons[selected].tabIndex = -1;
       selected = i;
       buttons[i].tabIndex = 0;
-      if (e.target.matches(":focus-visible")) reveal();
     });
-
-    let start, dragged = false;
-    track.onpointerdown = e => {
-      dragged = false;
-      const rail = e.target.closest(".timeline-side");
-      if (rail && e.pointerType === "mouse" && e.button === 0) {
-        start = { rail, x: e.clientX, left: rail.scrollLeft };
-      }
-    };
-    track.onpointermove = e => {
-      if (!start || !(e.buttons & 1)) return;
-      const distance = start.x - e.clientX;
-      if (Math.abs(distance) < 5 && !dragged) return;
-      dragged = true;
-      start.rail.setPointerCapture(e.pointerId);
-      start.rail.scrollLeft = start.left + distance;
-    };
-    track.onpointerup = track.onpointercancel = () => { start = null; };
-    track.onclick = e => {
-      if (dragged && e.detail) return;
-      const target = steps[buttons.indexOf(e.target.closest(".timeline-step"))];
-      if (target) openTimelineDetail(target);
-    };
   }
 
   disconnectedCallback() {
     this.lifecycle.abort();
-    this.observer.disconnect();
-    this.visibility.disconnect();
   }
 });

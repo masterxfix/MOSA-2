@@ -288,26 +288,22 @@ m2-timeline { display: block; container-type: inline-size; }
   --track-height: 15rem;
   --focus-width: clamp(20%, 18rem, 36%);
   --archive-width: min(100%, 12.5rem);
-  --step: 25%;
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--focus-width) minmax(0, 1fr);
   border-top: 1px solid var(--line);
   margin-bottom: 1rem;
   user-select: none;
 }
-.timeline-side {
+.timeline-plan {
   grid-area: 1 / 3;
-  position: relative;
   display: flex;
+  min-width: 0;
   height: var(--track-height);
-  overflow: auto hidden;
-  overscroll-behavior-x: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--line) transparent;
 }
+.plan-rest { display: contents; }
 .timeline-track .timeline-step {
   position: relative;
-  flex: 0 0 var(--step);
+  flex: 1 1 0;
   min-width: 0;
   margin-top: calc(var(--track-height) / 2 - 1.375rem);
   height: 2.75rem;
@@ -364,7 +360,6 @@ m2-timeline { display: block; container-type: inline-size; }
 .timeline-track .timeline-step b { color: var(--text); font-size: 1.08rem; margin-block: .2rem; }
 .timeline-track .timeline-step[aria-current] b { color: var(--watch-eye); }
 .timeline-track .timeline-step span { color: var(--muted); }
-.timeline-track .timeline-step span.clipped { opacity: 0; pointer-events: none; }
 .timeline-track [aria-current] small { color: var(--watch-eye); }
 .timeline-track .timeline-step:is(:hover, :focus-visible) b { text-decoration: underline; text-underline-offset: .22em; }
 .timeline-track .timeline-step:focus-visible { outline-offset: -2px; }
@@ -384,14 +379,116 @@ m2-timeline { display: block; container-type: inline-size; }
 }
 .milestone-time strong { display: block; font-size: 1.05rem; color: var(--watch-eye); }
 .timeline-track .timeline-step[aria-current]::before { height: 4rem; bottom: calc(50% - 2rem); }
-@container (max-width: 1750px) {
-  .timeline-track { --step: calc(100% / 3); }
+/* The next two labels alternate below/above the line. A preview grows
+   outwards from its own slot, leaving the active milestone anchored. */
+.timeline-step em { font-style: normal; }
+.timeline-plan .timeline-step.next { flex-grow: 3.4; }
+.timeline-plan .timeline-step.following { flex-grow: 2.8; }
+.timeline-plan .timeline-step.is-preview { flex-grow: 4.6; color: var(--watch-eye); z-index: 1; }
+.timeline-plan .following:not(.is-preview) em { display: none; }
+.timeline-plan .timeline-step:is(.next, .following) span {
+  width: 11.5rem;
+  left: 50%;
+  transform: translateX(-50%);
 }
-@container (max-width: 1370px) {
-  .timeline-track { --step: 50%; }
+.timeline-plan .timeline-step:not(.later) i { display: none; }
+.timeline-plan .timeline-step.later::after { display: none; }
+.timeline-plan .later:not(.is-preview)::before { display: none; }
+.timeline-plan .timeline-step i {
+  display: grid;
+  place-items: center;
+  position: relative;
+  margin: auto;
+  width: clamp(1.3rem, 1.5cqw, 2rem);
+  aspect-ratio: 1;
+  background: var(--bg);
+  border: 1px solid var(--muted);
+  border-radius: 50%;
+  color: var(--text);
+  font-size: clamp(.67rem, .68cqw, .87rem);
+  font-variant-numeric: tabular-nums;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1;
 }
-@container (max-width: 940px) {
-  .timeline-track { --step: 100%; }
+.timeline-plan .timeline-step.is-preview i,
+.timeline-plan .timeline-step.is-preview::after {
+  border-color: var(--watch-eye);
+  background: var(--watch-eye);
+  color: var(--bg);
+}
+.timeline-plan .timeline-step.is-preview i { transform: scale(1.12); }
+.timeline-plan .timeline-step.is-preview b { color: var(--watch-eye); }
+.timeline-plan .timeline-step.later span {
+  width: min(96%, 13rem);
+  left: 50%;
+  transform: translateX(-50%);
+}
+.timeline-plan .timeline-step.later:not(.is-preview) span {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -.4rem);
+}
+.timeline-plan .timeline-step span::before {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: .75rem;
+}
+.timeline-plan .timeline-step.below span::before { inset: auto 0 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .timeline-plan .timeline-step { transition: flex-grow .21s ease, color .18s; }
+  .timeline-plan .timeline-step i { transition: transform .2s ease, background-color .18s; }
+  .timeline-plan .timeline-step.later span { transition: opacity .16s ease, transform .2s ease; }
+  .timeline-plan .timeline-step.later.is-preview span { transition-delay: .08s; }
+}
+@container (max-width: 1550px) {
+  .timeline-track { --track-height: 16rem; }
+  .timeline-plan .timeline-step span { font-size: .79rem; line-height: 1.22; }
+  .timeline-plan .timeline-step b { font-size: .94rem; }
+  .timeline-plan .timeline-step:is(.next, .following) span { width: 10rem; }
+}
+/* On smaller screens the next step stays beside the current one. The
+   remaining numbers share a wrapping row and one full-width label. */
+@container (max-width: 1160px) {
+  .timeline-plan { display: contents; }
+  .timeline-track { grid-template-rows: var(--track-height) auto auto; }
+  .timeline-plan .timeline-step.next { grid-area: 1 / 3; }
+  .timeline-plan .timeline-step.next span { width: 98%; }
+  .timeline-plan .plan-rest {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    position: relative;
+    grid-area: 3 / 1 / 4 / -1;
+    padding-bottom: 5.25rem;
+    margin-top: .35rem;
+  }
+  .timeline-plan .plan-rest .timeline-step {
+    position: static;
+    margin: 0;
+    flex: 1 0 2.75rem;
+    max-width: 6rem;
+    height: 2.875rem;
+  }
+  .timeline-plan .plan-rest .timeline-step::before,
+  .timeline-plan .plan-rest .timeline-step::after,
+  .timeline-plan .plan-rest .timeline-step span::before { display: none; }
+  .timeline-plan .plan-rest .timeline-step i {
+    display: grid;
+    width: 2rem;
+    font-size: .85rem;
+  }
+  .timeline-plan .plan-rest .timeline-step span {
+    top: auto;
+    bottom: .1rem;
+    width: 100%;
+    height: 4.85rem;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .timeline-plan .plan-rest:has(.later.is-preview) .following span { visibility: hidden; }
 }
 @container (max-width: 680px) {
   .timeline-track { --track-height: 17rem; }
