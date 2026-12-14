@@ -9,24 +9,47 @@ import market_release_check as release
 
 
 def verify_index(transport, binary, baseline):
+    """Require the scheduled release to publish a valid VIX series as well as quote progress."""
     deadline = time.monotonic() + 300
-    state = None
+    sha = os.environ['GITHUB_SHA']
+    root = release.releases.PERIODIC
+    started = int(time.time())
+    status = {}
     while time.monotonic() < deadline:
-        state = release.php(transport, binary, """
-            $file=$mosa_input['path'];
-            $s=is_file($file)?json_decode(file_get_contents($file),true):[];
-            echo json_encode(['error'=>isset($s['transport_version'])?($s['last_error_code']??null):null,'current'=>$s['current']??null]);
-        """, path=release.releases.PERIODIC + "/state/m2_fear_greed.json")
-        if state['error']:
-            raise RuntimeError('Index source: ' + state['error'])
-        point = state['current']
-        if point and len(point['indicators']) == 7:
-            current = release.php(transport, binary, release.PROGRESS)
-            if any(int(current.get(k, 0)) > int(v) for k, v in baseline.items()):
-                print('Automatic quote and index readback', point['source_as_of'], point['value'], point['rating'], flush=True)
-                return
+        status = release.php(transport, binary, r"""
+            require $mosa_input['module'];
+            $dir=$mosa_input['dir'];
+            $read=static fn($name)=>json_decode((string)@file_get_contents($dir.'/'.$name),true);
+            $health=$read('market-file-health.json');
+            $now=time();
+            $session=\Mosa2\MarketVix\minutes($dir.'/m2_vix_minutes.json',$now);
+            $series=$session['points']??[];
+            $fg=$read('m2_fear_greed.json');
+            $ny=(new DateTimeImmutable('now',new DateTimeZone('America/New_York')));
+            $today=$ny->format('Y-m-d');
+            $open=$ny->format('N')<=5 && $ny->format('H:i')>='09:30' && $ny->format('H:i')<='16:15';
+            $daily=\Mosa2\MarketVix\snapshot($dir.'/m2_vix_daily.csv',false);
+            $latest=substr($daily['source_as_of']??'',0,10);
+            $last=$series ? end($series)[0] : 0;
+            echo json_encode([
+                'release'=>$health['release']??null,'start'=>strtotime($health['started']??'')?:0,
+                'minutes'=>$health['feeds']['vix_minutes']['status']??'unknown',
+                'session'=>$session['key']??null,'points'=>count($series),'last'=>$last,
+                'fresh'=>$latest!=='' && ($session['key']??'')>=$latest && ($open ? $now-$last<=1200 : ($session['key']??'')===$latest)
+                    && (!$open || ($session['key']??'')===$today),
+                'sentiment'=>count($fg['current']['indicators']??[])===7 && empty($fg['last_error_code'])
+            ]);
+        """, module=root+'/releases/'+sha+'/api/market_vix.php', dir=root+'/state')
+        if status['release'] == sha and status['start'] >= started:
+            if status['minutes'] == 'not_configured':
+                raise RuntimeError('VIX minutes: Tallac key missing or invalid in scheduled job')
+            if status['minutes'] in ('stored', 'not_due') and status['fresh'] and status['points'] >= 2 and status['sentiment']:
+                current = release.php(transport, binary, release.PROGRESS)
+                if any(int(current.get(k, 0)) > int(v) for k, v in baseline.items()):
+                    print('Verified VIX, sentiment and automatic quote', status, flush=True)
+                    return
         time.sleep(8)
-    raise RuntimeError('Index / automatic quote readback still missing')
+    raise RuntimeError('Index acceptance incomplete: ' + str(status))
 
 
 def verify_nasdaq(transport, binary, baseline):
