@@ -136,3 +136,11 @@ test("Quarter reuse requires a complete batch and never hides a failed or newly 
   assert.equal(applyRatings({status:"unchanged",stamp:"e".repeat(64),errors:0}).errors,2);
   assert.equal(store.volumeStamp,null);
 });
+
+test("Intraday charts preserve endpoints, isolate outages and keep a 30-minute interval", () => {
+  const {daySegments,courseTrend}=require("../assets/js/isin/cells");
+  const history=[[0,10],[1800,8],[3601,11],[5402,9]];
+  assert.deepEqual(daySegments(history,["a","b","c","d"]),[["a","b"],["c"],["d"]]);
+  assert.equal(courseTrend({history}),-1);
+  assert.deepEqual(daySegments([],[]),[]);
+});

@@ -77,6 +77,15 @@ function paintPrice(cell, value, direction) {
   cell.setAttribute("aria-label", value);
   cell.replaceChildren(amount);
 }
+// Do not interpolate across intraday outages beyond the 30-minute freshness window.
+function daySegments(points, coords) {
+  const segments = [];
+  for (let i=0; i<points.length; i++) {
+    if (!i || points[i][0]-points[i-1][0]>1800) segments.push([]);
+    segments.at(-1).push(coords[i]);
+  }
+  return segments;
+}
 function paintHistory(cell, points) {
   const signature = JSON.stringify(points || []);
   if (cell.dataset.history === signature) return;
@@ -98,11 +107,17 @@ function paintHistory(cell, points) {
   svg.setAttribute("width", "64");
   svg.setAttribute("height", "24");
   svg.setAttribute("viewBox", "0 0 64 24");
-  const line = element("polyline");
-  line.setAttribute("points", coords.map(pair => pair.map(value => value.toFixed(2)).join(",")).join(" "));
-  line.setAttribute("fill", "none");
-  line.setAttribute("stroke", "currentColor");
-  line.setAttribute("stroke-width", "1.25");
+  const segments = daySegments(points, coords);
+  for (const segment of segments) {
+    const line = element("polyline");
+    const path = segment.length===1 ? [segment[0], segment[0]] : segment;
+    line.setAttribute("points", path.map(pair => pair.map(value => value.toFixed(2)).join(",")).join(" "));
+    line.setAttribute("fill", "none");
+    line.setAttribute("stroke", "currentColor");
+    line.setAttribute("stroke-width", "1.25");
+    line.setAttribute("stroke-linecap", "round");
+    svg.append(line);
+  }
   const dot = element("circle");
   dot.setAttribute("cx", "62");
   dot.setAttribute("cy", coords[coords.length - 1][1]);
@@ -112,8 +127,8 @@ function paintHistory(cell, points) {
     + " – " + date(new Date(last * 1000).toISOString()) + " · " + fmtPrice(points[0][1]) + " → " + fmtPrice(points.at(-1)[1]);
   svg.setAttribute("role", "img");
   svg.setAttribute("aria-label", cell.title);
-  svg.append(line, dot);
+  svg.append(dot);
   cell.replaceChildren(svg);
 }
 
-module.exports = { courseTrend, paintTrend, paintNumericText, paintPrice, paintHistory };
+module.exports = { daySegments, courseTrend, paintTrend, paintNumericText, paintPrice, paintHistory };

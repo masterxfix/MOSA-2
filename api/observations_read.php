@@ -232,13 +232,15 @@ function read(PDO $p,array $config,string $now,bool $preferCurrent=false,bool $i
         $items=[];
         foreach($published as $entry){
             $r=$entry['route'];$facts->execute([$r['asset_id'],$r['source_id'],$r['route_id']]);
-            $observation=latest($facts->fetchAll(PDO::FETCH_ASSOC),$r,$r['isin'],$now,$stale,$includeRegistry);
+            $observation=latest($facts->fetchAll(PDO::FETCH_ASSOC),$r,$r['isin'],$now,$stale);
             if(!$preferCurrent){$items[]=$observation;continue;}
             $current=$entry['item']+['isin'=>$r['isin']]+sourceDetails($r['source_key']);
             $items[]=($observation['market_at']??'')>=($current['market_at']??'')?$observation:$current;
         }
         $result=['items'=>$items];
         if($includeRegistry){
+            dailyCourses($p,$items,$now);
+            $result['items']=$items;
             $result['registered']=registeredAssets($p);
             $result['portfolio_day']=portfolioDay($p,$result['registered'],$published,$items,$now,$withChart,$withDays);
         }
@@ -267,24 +269,82 @@ function chartSeries(array $points): array {
     return ['points'=>array_values($sample),'count'=>$count];
 }
 
-function chart(PDO $p,string $isin,string $now): array {
-    $query=$p->prepare("SELECT /*+ MAX_EXECUTION_TIME(1500) */ o.market_at,o.price
+/** Reuse the collector's stored selections. Never mix trades, quotes, currencies or denominations. */
+function courseRows(PDO $db,array $isins,string $now,?string $from=null): \Generator {
+    if (!$isins) return;
+    $params=array_values($isins);
+    $marks=implode(',',array_fill(0,count($params),'?'));
+    $params[]=$now;
+    $lower='';
+    if ($from!==null) {
+        $lower=' AND o.market_at>=?';
+        $params[]=$from;
+    }
+    $sql="SELECT /*+ MAX_EXECUTION_TIME(1500) */ i.normalized_value isin,o.market_at,o.price,
+            s.source_key origin,cs.source_key selected
         FROM m2_asset_identifiers i
         JOIN m2_market_current c ON c.asset_id=i.asset_id
-        JOIN m2_market_observations o ON o.asset_id=c.asset_id AND o.route_id=c.route_id AND o.source_id=c.source_id
-            AND o.quote_unit_key=c.quote_unit_key AND o.quote_unit_version=c.quote_unit_version AND o.currency=c.currency
-        WHERE i.identifier_type='isin' AND i.normalized_value=? AND i.scope_key='' AND i.is_primary=1 AND i.valid_to IS NULL
-            AND o.observation_format_version=2 AND o.market_at<=?
-        ORDER BY o.market_at,o.observed_at DESC,o.id DESC");
-    $query->execute([$isin,$now]);
+        JOIN m2_sources cs ON cs.id=c.source_id
+        JOIN m2_market_observations o ON o.asset_id=c.asset_id
+            AND o.quote_unit_key=c.quote_unit_key AND o.quote_unit_version=c.quote_unit_version
+            AND o.currency=c.currency AND o.unit_contract_version=c.unit_contract_version
+            AND o.quantity_basis_unit_key<=>c.quantity_basis_unit_key
+            AND o.quantity_basis_unit_version<=>c.quantity_basis_unit_version
+            AND o.quantity_basis_amount<=>c.quantity_basis_amount
+        JOIN m2_asset_source_routes r ON r.id=o.route_id AND r.asset_id=o.asset_id AND r.source_id=o.source_id
+        JOIN m2_sources s ON s.id=o.source_id AND s.source_type='market_data'
+        WHERE i.identifier_type='isin' AND i.normalized_value IN ($marks) AND i.scope_key=''
+            AND i.is_primary=1 AND i.valid_to IS NULL AND o.observation_format_version=2
+            AND o.price>0 AND o.market_at<=? AND o.market_at<=c.market_at $lower
+        ORDER BY i.normalized_value,o.market_at,(o.id=c.observation_id) DESC,
+            r.priority ASC,o.observed_at DESC,o.id DESC";
+    $q=$db->prepare($sql);
+    $q->execute($params);
+    $types=[];
+    $previous=[];
+    while ($row=$q->fetch(PDO::FETCH_ASSOC)) {
+        $isin=$row['isin'];
+        $origin=$row['origin'];
+        $selected=$row['selected'];
+        if ($origin!==$selected) {
+            $type=$types[$origin]??=sourceDetails($origin)['quote_type'];
+            $current=$types[$selected]??=sourceDetails($selected)['quote_type'];
+            if ($type==='Gespeicherter Kurs'||$type!==$current) continue;
+        }
+        if (($previous[$isin]??null)===$row['market_at']) continue;
+        $previous[$isin]=$row['market_at'];
+        yield $row;
+    }
+}
+
+/** One bounded read for all visible instruments, including the last trading day after midnight. */
+function dailyCourses(PDO $db,array &$items,string $now): void {
+    $berlin=new \DateTimeZone('Europe/Berlin');
+    $utc=new \DateTimeZone('UTC');
+    $starts=[];
+    foreach ($items as $item) {
+        if (empty($item['market_at'])) continue;
+        $starts[$item['isin']]=timestamp(rtrim($item['market_at'],'Z'))->setTimezone($berlin)
+            ->setTime(0,0)->setTimezone($utc)->format('Y-m-d H:i:s.u');
+    }
+    if (!$starts) return;
+    $series=[];
+    foreach (courseRows($db,array_keys($starts),$now,min($starts)) as $row) {
+        $key=$row['isin'];
+        if ($row['market_at']>=$starts[$key])
+            $series[$key][]=[timestamp($row['market_at'])->getTimestamp(),(float)$row['price']];
+    }
+    foreach ($items as &$item) {
+        $key=$item['isin'];
+        if (isset($starts[$key])) $item['history']=chartSeries($series[$key]??[])['points'];
+    }
+}
+
+function chart(PDO $p,string $isin,string $now): array {
     $berlin=new \DateTimeZone('Europe/Berlin');
     $days=[];
-    $previous=null;
-    while($row=$query->fetch(PDO::FETCH_ASSOC)){
-        if($previous===$row['market_at'])continue;
-        $previous=$row['market_at'];
-        if((float)$row['price']<=0)continue;
-        $last=timestamp($previous)->setTimezone($berlin);
+    foreach (courseRows($p,[$isin],$now) as $row) {
+        $last=timestamp($row['market_at'])->setTimezone($berlin);
         $days[$last->format('Y-m-d')][]=[$last->getTimestamp(),(float)$row['price']];
     }
     $week=[];

@@ -2,7 +2,7 @@
 
 const { createChartReader } = require("./chartData");
 const { logoUrls, typeLabel, paintInstrument, instrumentCountryFlag } = require("./instruments");
-const { paintNumericText } = require("./cells");
+const { paintNumericText, daySegments } = require("./cells");
 const { chartDate, axisClock, weekDays, focusPercent, priceFormat, displayUnit, fmtPrice } = require("./format");
 
 function createCharts({ store, root, scope, listeners, portfolio, paintFocusFacts, loadStoredQuotes }) {
@@ -35,7 +35,8 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
     const fullName=asset?.name||quote?.name||isin;
     const name=store.displayNames.get(isin)??fullName;
     const logos=asset?logoUrls(isin,typeLabel(asset),store.logoClientId):[];
-    const chartRequest = reader.select(isin, quote);
+    const useDay = chartPeriod==="day" && Array.isArray(quote?.history);
+    const chartRequest = useDay ? null : reader.select(isin, quote);
     const range=chartRequest?.ranges?.[chartPeriod];
     const period=store.portfolioOpen?store.portfolioPeriod:chartPeriod;
     const multipleDays=store.portfolioOpen && period!=="day";
@@ -207,12 +208,15 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
         const y=high>low?(high-prices[i])/(high-low):0.5;
         return (640*x).toFixed(2)+" "+plotY(y).toFixed(2);
       });
+      const paths=!store.portfolioOpen && chartPeriod==="day" ? daySegments(points,coords) : [coords];
       const line=document.createElementNS(svg.namespaceURI,"path");
-      line.setAttribute("d","M"+coords.join(" L"));
+      line.setAttribute("d",paths.map(path=>"M"+path.join(" L")+(path.length===1?" l0 0":"")).join(" "));
+      line.setAttribute("stroke-linecap","round");
       line.setAttribute("vector-effect","non-scaling-stroke");
       const area=line.cloneNode();
-      area.setAttribute("d",line.getAttribute("d")+" L"+coords.at(-1).split(" ")[0]+" 100 H"+coords[0].split(" ")[0]+" Z");
+      area.setAttribute("d",paths.filter(path=>path.length>1).map(path=>"M"+path.join(" L")+" L"+path.at(-1).split(" ")[0]+" 100 H"+path[0].split(" ")[0]+" Z").join(" "));
       area.setAttribute("class","focus-area");
+      if(paths.length>1)svg.setAttribute("aria-label",svg.getAttribute("aria-label")+" · Datenlücken über 30 Minuten");
       svg.append(area,line);
       const axis=node("div","focus-axis");
       const intervals=Math.min(4,Math.max(1,Math.floor((end-start)/60)));

@@ -42,3 +42,38 @@ expect(Read\registeredAssets($db)[0]['tracking']==='watch');
 expect((string)$db->query("SELECT id FROM m2_market_observations WHERE asset_id=$id AND price=123.45")->fetchColumn()===$observation);
 expect((int)$db->query("SELECT COUNT(*) FROM m2_events WHERE entity_id=$id AND event_type='market_tracking'")->fetchColumn()===4);
 echo "PASS watch, portfolio, archive, idempotency, hidden Current, restore same asset and price history\n";
+
+// Prepare against the real schema first. Legacy v1 fixtures must never enter v2 charts.
+$now='2026-12-14 22:00:00.000000';
+expect(Read\chart($db,$code,$now)['ranges']['day']['count']===0);
+$db->exec("UPDATE m2_sources SET source_key='provider:lang_schwarz' WHERE id=$source");
+foreach (['tradegate_bsx','boerse_frankfurt_api'] as $name) {
+    $db->exec("INSERT INTO m2_sources(source_key,source_type,display_name,enabled,created_at,updated_at)
+      VALUES('provider:$name','market_data','$name',1,NOW(),NOW())");
+    $sid=(int)$db->lastInsertId();
+    $db->exec("INSERT INTO m2_asset_source_routes(asset_id,source_id,route_type,external_key,priority,enabled,created_at,updated_at)
+      VALUES($id,$sid,'quote','$name',$sid,1,NOW(),NOW())");
+    $routes[$name]=[$sid,(int)$db->lastInsertId()];
+}
+// Only the disposable connection sees these temporary tables.
+$fields="asset_id INT, source_id INT, route_id INT, market_at DATETIME(6), currency CHAR(3), quote_unit_key VARCHAR(16) DEFAULT 'EUR',
+ quote_unit_version INT DEFAULT 1, unit_contract_version INT DEFAULT 1, quantity_basis_unit_key INT, quantity_basis_unit_version INT, quantity_basis_amount INT DEFAULT 1";
+$db->exec("CREATE TEMPORARY TABLE m2_market_observations ($fields, id INT PRIMARY KEY AUTO_INCREMENT,
+ observed_at DATETIME(6), price DECIMAL(20,10), observation_format_version INT DEFAULT 2)");
+$db->exec("CREATE TEMPORARY TABLE m2_market_current ($fields, observation_id INT)");
+$db->exec("INSERT INTO m2_market_current(asset_id,source_id,route_id,market_at,currency,observation_id)
+    VALUES($id,$source,$route,'2026-12-14 21:00:00','EUR',6)");
+$add=$db->prepare("INSERT INTO m2_market_observations(asset_id,source_id,route_id,market_at,observed_at,currency,price)
+ VALUES($id,?,?,?,?,?,?)");
+$ls=[$source,$route];
+$tg=$routes['tradegate_bsx'];
+foreach ([[$ls,'06',10],[$tg,'09',8],[$tg,'09',9],[$routes['boerse_frankfurt_api'],'10',1],[$tg,'11',99],[$ls,'21',12]] as $i=>[$pair,$hour,$price]) {
+    $t="2026-12-14 $hour:00:00";
+    $add->execute([...$pair,$t,$t,$i===4?'USD':'EUR',$price]);
+}
+$day=Read\chart($db,$code,$now)['ranges']['day']['points'];
+expect(array_column($day,1)===[10.0,9.0,12.0]);
+$batch=[['isin'=>$code,'market_at'=>'2026-12-14 21:00:00.000000Z']];
+Read\dailyCourses($db,$batch,$now);
+expect($batch[0]['history']===$day);
+echo "PASS chart and daily history across two providers, revision, trade and currency filters\n";
