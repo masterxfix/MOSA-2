@@ -229,35 +229,13 @@
     };
   }
 
-  function needsExternalDay(config,period,state,now=Date.now()) {
-    if(config.id!=="vix" || period!=="day")return false;
+  function missingDay(config,period,state,now=Date.now()) {
+    if(config.sessionChart.snapshots || period!=="day")return false;
     if(!state?.series)return true;
     const today=ny.format(now);
     const expected=m.session(today) && clock.format(now)>="09:30" ? today : m.preceding(today);
     const last=state.points.at(-1)[0];
     return state.key<expected || (time(last)<endTime(state.key) && now-last*1000>1200000);
-  }
-
-  // Isolate the provider from the M2 page. No portfolio, account or page URL is passed.
-  function externalDay(body,url) {
-    const frame=element("iframe","vix-intraday");
-    frame.title="VIX · TradingView · Tagesverlauf";
-    frame.referrerPolicy="no-referrer";
-    frame.setAttribute("sandbox","allow-scripts allow-same-origin allow-popups");
-    frame.style.cssText="display:block;width:100%;height:clamp(285px,35vh,430px);border:0;border-radius:10px;margin:.8rem 0";
-    const options={symbols:[["VIX","TVC:VIX|1D"]],chartOnly:false,width:"100%",height:"100%",
-      locale:"de",colorTheme:document.documentElement.dataset.display==="wallstreet"?"light":"dark",
-      autosize:true,showVolume:false,showMA:false,hideDateRanges:true,hideMarketStatus:false,
-      hideSymbolLogo:true,scalePosition:"right",scaleMode:"Normal",fontFamily:"system-ui, sans-serif",
-      valuesTracking:"1",changeMode:"price-and-percent",chartType:"area",dateRanges:["1d|1"],
-      isTransparent:false};
-    frame.src="https://www.tradingview-widget.com/embed-widget/symbol-overview/?locale=de#"+encodeURIComponent(JSON.stringify(options));
-    const tv=element("a","session-source","VIX auf TradingView ↗");
-    tv.href="https://www.tradingview.com/symbols/TVC-VIX/";
-    const official=element("a","session-source","Cboe ↗");
-    official.href=url;
-    for(const a of [tv,official]){a.target="_blank";a.rel="noopener noreferrer";}
-    body.append(frame,tv,element("span","session-meta"," · Abgeleitete Daten, ggf. verzögert · "),official);
   }
 
   function mount(chart,body,config) {
@@ -269,19 +247,6 @@
     let raw,range;
     function draw(period,history,last,failed) {
       const state=snapshots ? snapshotView(period,last) : view(period,history,raw);
-      if(needsExternalDay(config,period,state)){
-        caption.textContent="Tagesverlauf · TradingView";
-        summary.replaceChildren();
-        const latest=history?.at(-1);
-        if(latest)summary.append(element("div","session-meta",
-          "Cboe · US-Schluss am "+full(iso(latest[0]))+" · "+m.decimal(latest[1],config.digits)+" Pkt."));
-        if(failed)summary.append(element("div","session-note","Cboe-Aktualisierung fehlgeschlagen."));
-        if(!body.querySelector(".vix-intraday")){
-          body.replaceChildren();
-          externalDay(body,url);
-        }
-        return;
-      }
       const focused=body.querySelector(".session-graph:focus");
       summary.replaceChildren();
       body.replaceChildren();
@@ -290,6 +255,20 @@
       if(!state) {
         body.append(element("p","session-note",failed ? "Abruf fehlgeschlagen." :
           history ? "Keine Indexwerte verfügbar." : "Indexverlauf wird geladen …"));
+        return;
+      }
+      if(missingDay(config,period,state)){
+        caption.textContent="Tagesverlauf · New York";
+        chart.dataset.move="flat";
+        const latest=history?.at(-1);
+        if(latest)summary.append(element("div","session-meta",
+          "Letzter US-Schluss · "+full(iso(latest[0]))+" · "+m.decimal(latest[1],config.digits)+" Pkt."));
+        const link=element("a","session-source","Tageschart bei "+config.source+" öffnen ↗");
+        link.href=url;
+        link.target="_blank";
+        link.rel="noopener noreferrer";
+        body.append(element("p","session-note",failed ? "Abruf fehlgeschlagen." :
+          "Für den Tagesverlauf fehlen aktuelle Minutenwerte. Unter „5 Tage“ findest du die letzten Schlusskurse."),link);
         return;
       }
       const {key,prior,value,previous,delta,series,points,warnings,close}=state;
@@ -336,9 +315,12 @@
       }
       if(focused) body.querySelector(".session-graph")?.focus({preventScroll:true});
     }
-    return {draw,update(data){raw=data.intraday;range=data.range;}};
+    return {draw,update(data){raw=data.intraday;range=data.range;},
+      dayUnavailable(history){
+        return !snapshots && missingDay(config,"day",view("day",history,raw));
+      }};
   }
-  const api={mount,needsExternalDay,view,sessionSeries,snapshotView};
+  const api={mount,missingDay,view,sessionSeries,snapshotView};
   if(typeof module!=="undefined" && module.exports) module.exports=api;
   else window.MosaSessionChart=api;
 })(typeof module!=="undefined" && module.exports ? require("./market_indicators.js") : window.MosaIndicators);

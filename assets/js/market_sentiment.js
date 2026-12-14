@@ -77,6 +77,7 @@
     focus.before(chart);
     root.querySelector("[data-indicator-list]").append(panel);
     let period=config.periods[0],history=null,historyFailed=false,pending=false,last=null;
+    let manualPeriod=false;
     let displayedScore="",hideTimer=null,pinned=false;
     const fmt=n=>decimal(n,config.digits)+(config.unit?" "+config.unit:"");
 
@@ -99,6 +100,7 @@
       if(!chart.hidden && clicked && clicked!==title)setChart(false);
     },listeners);
     for(const button of periods)button.addEventListener("click",()=>{
+      manualPeriod=true;
       period=button.dataset.sentimentPeriod;
       for(const item of periods)item.setAttribute("aria-pressed",String(item===button));
       paintChart();
@@ -128,7 +130,12 @@
       config.stamp+" · "+date(data.key);
     function display(readFailed) {
       const state=readFailed?"fetch_failed":last?.status??"unavailable";
-      showStatus(state);
+      const missing=last && !config.sessionChart.snapshots && series.dayUnavailable(history);
+      showStatus(missing && state==="current"?"stale":state);
+      if(missing && state==="current"){
+        status.title="Nur US-Schluss verfügbar · Minutenwerte fehlen";
+        status.setAttribute("aria-label",status.title);
+      }
       shared.values.set(config.id,last && {...last,status:state});
       bands.forEach((b,i)=>b.toggleAttribute("data-active",last?.band===i));
       foot.hidden=!config.stamp && !config.comparison;
@@ -275,6 +282,11 @@
         const next=model(config,data);
         series.update(data);
         history=next?.history??[];
+        if(!manualPeriod && history.length && !config.sessionChart.snapshots){
+          const missing=series.dayUnavailable(history);
+          period=missing ? "five" : config.periods[0];
+          for(const item of periods)item.setAttribute("aria-pressed",String(item.dataset.sentimentPeriod===period));
+        }
         historyFailed=false;
         last=next;
         readAt=performance.now();

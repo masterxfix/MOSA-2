@@ -87,8 +87,8 @@ def render(filename, quote_version):
     stored = " data-isin-stored-quotes" if key == "market" else ""
     scripts = ['codex_status.js?v=20261110', 'nova_status.js?v=nova-status-1', 'reader_status.js?v=reader-status-2',
                'nova_chat.js?v=m2-chat-1',
-               'rolling_number.js?v=3', 'market.js?v=page-shell-1', 'market_indicators.js?v=session-2', 'session_chart.js?v=4',
-               'market_sentiment.js?v=session-2',
+               'rolling_number.js?v=3', 'market.js?v=page-shell-1', 'market_indicators.js?v=session-2', 'session_chart.js?v=5',
+               'market_sentiment.js?v=session-3',
                f'isin_bundle.js?v={quote_version}',
                'timeline.js?v=6', 'navigation.js?v=indicator-1']
     scripts = "\n".join(f'  <script src="assets/js/{src}" defer></script>' for src in scripts)
