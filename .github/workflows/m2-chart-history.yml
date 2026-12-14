@@ -1,0 +1,32 @@
+name: M2 chart history checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/m2-chart-history.yml'
+      - 'api/observations_read.php'
+      - 'tests/test_market_tracking_mysql.php'
+      - 'assets/js/isin/cells.js'
+      - 'assets/js/isin/charts.js'
+permissions: {contents: read}
+jobs:
+  history:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - run: node --test tests/isin_modules.cjs
+      - name: Check tracking and preserved history in isolated MySQL
+        env:
+          MYSQL_PWD: root
+        run: |
+          sudo systemctl start mysql
+          mysql -h127.0.0.1 -uroot -e 'CREATE DATABASE m2_tracking_test'
+          for migration in docs/database/migrations/000{1,2,3}_*.sql; do
+            mysql -h127.0.0.1 -uroot m2_tracking_test < "$migration"
+          done
+          php tests/test_market_tracking_mysql.php
