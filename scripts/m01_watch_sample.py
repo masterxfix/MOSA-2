@@ -28,6 +28,24 @@ $r=\Mosa2\MarketRegistry\connection('read',$root);
 $w=\Mosa2\MarketRegistry\connection('write',$root);
 $count=static fn()=> (int)$r->query("SELECT COUNT(*) FROM m2_asset_identifiers i JOIN m2_assets a ON a.entity_id=i.asset_id AND a.status='active'
  WHERE i.identifier_type='isin' AND i.is_primary=1 AND i.scope_key='' AND i.valid_to IS NULL")->fetchColumn();
+// Retire only the three obsolete, never-priced sample identities, never holdings.
+if (count($mosa_input['pool'])===77) {
+    $q=$r->prepare('SELECT COUNT(*) FROM m2_market_observations WHERE asset_id=?');
+    foreach (['US30231G1022','US4385161066','US5128071082'] as $old) {
+        $prior=\Mosa2\MarketRegistry\identity($r,$old);
+        if (!$prior || $prior['status']==='archived') continue;
+        $q->execute([$prior['entity_id']]);
+        if ($prior['tracking']!=='watch'||(int)$q->fetchColumn()!==0) throw new RuntimeException('Scope changed');
+        try {
+            $archived=\Mosa2\MarketRegistry\changeTracking($w,$old,'archive');
+        } catch (RuntimeException $e) {
+            if ($e->getMessage()!=='COLLECTOR_BUSY') throw $e;
+            echo json_encode(['active'=>$count(),'target'=>100,'busy'=>true]);
+            return;
+        }
+        if (!\Mosa2\MarketRegistry\verify($r,'archive',$old,$archived)) throw new RuntimeException('Archive readback');
+    }
+}
 $todo=[];
 foreach ($mosa_input['pool'] as $isin) {
     $id=\Mosa2\MarketRegistry\identity($r,\Mosa2\MarketRegistry\isin($isin));
@@ -60,7 +78,7 @@ def main(target):
             result = release.php(transport, binary, REGISTER, pool=POOL[:target-23],
                                  module=release.web.TEST_ROOT + '/api/market_registry_model.php')
             print('M01', json.dumps(result), flush=True)
-            if result['active'] == target:
+            if not result.get('busy') and result['active'] == target:
                 return
             time.sleep(2)
         raise TimeoutError('Check collector lock and inventory')
