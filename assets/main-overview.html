@@ -9,19 +9,17 @@
 
     <m2-timeline role="group" aria-label="Projektverlauf und Meilensteine"></m2-timeline>
 
-    <section class="road-focus" data-event="Stabilität prüfen" data-note="Volumen im Livehandel" aria-labelledby="current-goal">
+    <section class="road-focus" data-event="Betrieb absichern" data-note="Ausfall und Wiederanlauf" aria-labelledby="current-goal">
       <div>
-        <p class="eyebrow">M01 · In Arbeit<time id="start-M01" datetime="2026-12-12T15:27:51+01:00"></time></p>
-        <h2 id="current-goal">Technische Stabilität und Performance</h2>
+        <p class="eyebrow">M02 · In Arbeit<time id="start-M02" datetime="2026-12-14T19:17:26+01:00"></time></p>
+        <h2 id="current-goal">Systemqualität und Betriebssicherheit</h2>
         <h3>Nächster Schritt</h3>
-        <p>Die vollständige Marktdatenseite mit 50 und 100 realen Werten auf dem Testserver messen. Für jede Größe den ersten Aufruf und die automatischen Folgeabrufe über einen Viertelstundenwechsel prüfen. Ziel sind jeweils höchstens 2,0 s.</p>
+        <p>Für die Testumgebung dokumentieren, welche Ausfälle M2 bereits erkennt und meldet. Vor dem Ausfalltest eine Sicherung und einen getrennten Ort für die Wiederherstellung prüfen.</p>
       </div>
       <div>
-        <h3>Messstand der Marktdatenseite</h3>
-        <p><strong>Live · 14.12.</strong> Vor und nach 17:45 Uhr erfasste der Collector jeweils alle 23 Werte. M2 speicherte 59 von 59 Kursabrufen. Bei der Volumenprüfung um 17:50 Uhr stimmten alle 23 Ergebnisse überein. Für 14 Werte war ein Vergleich möglich, für neun fehlten vergleichbare Daten.</p>
-        <p><strong>Chrome · 23 Werte</strong> Die vollständige Seite lud vor 18 Uhr in 1,41 s und danach in 1,55 s. Beim ersten automatischen Abruf um 18:00:11 Uhr wechselte die Cache-Version. Sechs Abrufe rund um den Wechsel dauerten 299 bis 417 ms.</p>
-        <p><strong>Simulation · Windows</strong> Mit vorbereiteten Bewertungen benötigte Chrome für 23, 50 und 100 Werte im Median 447, 452 und 491 ms. Ohne Tagesprofile waren es 530, 653 und 851 ms. Ein früherer Erstaufruf mit 23 Werten dauerte 2,017 s. In zwei weiteren Läufen blieb jeder Aufruf unter 2,0 s.</p>
-        <p><strong>Abschlusskriterium</strong> Unter realer Last mit 23, 50 und 100 Werten ist die vollständige Seite samt Kursen, Volumen und Indikatoren jeweils in höchstens 2,0 s nutzbar. Daten und Cache wechseln korrekt. Quellenverfügbarkeit, Ausfälle und Fehlerbehandlung sind geprüft.</p>
+        <h3>Abnahme für M02</h3>
+        <p>Ein simulierter Ausfall löst eine Meldung aus. Nach Neustart und Wiederherstellung aus einer Sicherung stimmen Datenbestand und Integritätsprüfung.</p>
+        <p><strong>M01 abgeschlossen · 14.12.</strong> Mit 23, 50 und 100 echten Werten blieb die Marktdatenseite in Chrome bei den Live-Messungen unter 2,0 s. Die Ergebnisse stehen unter „Bereits erreicht“.</p>
       </div>
     </section>
 
@@ -29,11 +27,6 @@
       <section aria-labelledby="plan">
         <h2 id="plan">Entwicklungsfahrplan</h2>
         <p>Wir gehen weiter, sobald Qualität und Stabilität nachgewiesen sind. Es gibt keine festen Termine.</p>
-        <details class="road-stage">
-          <summary data-event="Betrieb absichern" data-note="Ausfall und Wiederanlauf"><span class="road-id">M02</span><span>Systemqualität und Betriebssicherheit</span><small>Geplant</small></summary>
-          <p><strong>Ziel</strong> Datenbankintegrität, Selbstüberwachung, Fehlererkennung und Wiederanlauf absichern.</p>
-          <p><strong>Abschlusskriterium</strong> Ein simulierter Ausfall löst eine Meldung aus. Nach Neustart und Wiederherstellung aus einer Sicherung stimmen Datenbestand und Integritätsprüfung.</p>
-        </details>
         <details class="road-stage">
           <summary data-event="Kursqualität prüfen" data-note="Quellen und Währungen"><span class="road-id">M03</span><span>Marktdatenqualität und Quellenstrategie</span><small>Geplant</small></summary>
           <p><strong>Ziel</strong> Internationale Kurse nach Quellenpriorität auswählen und Währungen, Zeitstempel und historische Reihen prüfen.</p>
@@ -87,11 +80,11 @@
           <h2 id="zettel-titel">🟨 Gelber Zettel</h2>
           <details>
             <summary><span>Notiz für ChatGPT</span><small><time datetime="2026-12-14">14.12.2026</time></small></summary>
-            <p><strong>M01 bleibt offen.</strong> Für 50 und 100 Werte liegen Simulationen vor. Auf dem Testserver sind 23 Werte registriert. Beim nächsten US-Handelstag den Wechsel der VIX-Tageskurve und den Vergleich zum neuen Cboe-Schluss prüfen.</p>
+            <p><strong>M02 ist aktiv.</strong> Zuerst Meldungen, Sicherungen und Integritätsprüfung erfassen. Der M01-Lasttest ist abgeschlossen. Die 77 zusätzlichen Testwerte sind archiviert. Der ursprüngliche Bestand ist wieder aktiv.</p>
             <p><strong>Fear &amp; Greed</strong> Alle vier Zeiträume, Maus und Pfeiltasten in Chrome geprüft. Der erste Aufruf der Marktdatenseite dauerte am Sonntag 417 ms. Für den Vergleich stehen bisher vier US-Handelstage vom 8. bis 11. Dezember zur Verfügung.</p>
             <p><strong>Geprüft am 14.12.</strong> Unter Windows stimmen die Prüfsummen der SQL-Migrationen nach der Korrektur der Zeilenenden. Der Vergleich ohne Tagesprofile und die Wischtests bei 360 und 390 Pixeln liefen in Chrome. Nach einem simulierten HTTP-Fehler 503 zeigte M2 beim nächsten Abruf wieder alle 23 Werte (Lauf 49338176373).</p>
-            <p><strong>Research Lab</strong> Zuerst im alten MOSA erproben. Vier Quellen im Vorabtest ausgelesen. Vor einer laufenden Erfassung Nutzungsrechte und verfügbare Historie prüfen. Über M2 erst nach der Auswertung entscheiden. M01 hat weiter Vorrang.</p>
-            <p><strong>Offen</strong> Die Lastmessung mit 50 und 100 realen Werten durchführen, den Ausreißer beim ersten Laden ohne Tagesprofile weiter untersuchen und die Wischgesten auf einem echten Smartphone prüfen.</p>
+            <p><strong>Research Lab</strong> Zuerst im alten MOSA erproben. Vier Quellen im Vorabtest ausgelesen. Vor einer laufenden Erfassung Nutzungsrechte und verfügbare Historie prüfen. Über M2 erst nach der Auswertung entscheiden. M02 hat Vorrang.</p>
+            <p><strong>Weiter prüfen</strong> Der Windows-Test ohne Tagesprofile zeigte einmal 2,017 s. In zwei Folgeläufen blieb jeder Aufruf unter 2,0 s. Ursache weiter untersuchen. Wischgesten auf einem echten Smartphone und beim nächsten US-Handelstag die VIX-Tageskurve samt neuem Cboe-Schluss prüfen.</p>
           </details>
         </section>
 
@@ -110,6 +103,7 @@
             <li data-date="2026-12-12" data-event="Depotvergleich" data-note="Kurslücken sichtbar">Der Tagesvergleich nutzt je Position den letzten gültigen Eurokurs des Berliner Kalendertags, auch nach einem Quellenwechsel. Fehlen Kurse, zeigt M2, wie viele Positionen erfasst sind. Tests und Veröffentlichung auf dem Testserver waren erfolgreich (49025031293).</li>
             <li data-date="2026-12-13" data-event="Fear &amp; Greed" data-note="Zeitverlauf wie beim VIX">Fear &amp; Greed und VIX nutzen denselben interaktiven Chart. Für Fear &amp; Greed zeigt M2 die Uhrzeit jedes Quellenstands in Berliner Zeit und vergleicht den letzten Wert mit dem letzten gespeicherten Stand des vorherigen US-Handelstags.</li>
             <li data-date="2026-12-14" data-event="VIX im Tagesverlauf" data-note="Zeitversetzte Messpunkte">M2 liest den VIX aus derselben Antwort wie Fear &amp; Greed. Jeder neue Quellenzeitpunkt ergibt einen Messpunkt. Die Veränderung bezieht sich auf den vorherigen offiziellen US-Schluss.</li>
+            <li data-date="2026-12-14" data-event="M01 abgeschlossen" data-note="100 Werte im Livehandel"><strong>M01 · Technische Stabilität und Performance</strong> Die vollständige Marktdatenseite mit Kursen, Volumen und Indikatoren lud vor und nach dem Cache-Wechsel mit 23 Werten in 1,41 und 1,55 s, mit 50 in 1,43 und 1,55 s und mit 100 in 1,53 und 1,58 s. Der automatische Abruf wechselte um 18:45:09 Uhr bei 50 Werten und um 19:15:00 Uhr bei 100 Werten auf die neue Cache-Version. Die Datenbank bestätigte 50 von 50 und 100 von 100 Kursen (Läufe 49349376077 und 49357810528). Bei 100 Werten waren 14 Volumenvergleiche möglich. Für 86 fehlte die Vergleichsbasis. Die Prüfung ergab keine Abweichung. Bei alten Kennungen ohne aktuellen Kurs zeigte M2 die Lücke an. Nach einem simulierten HTTP-Fehler 503 funktionierte der nächste Abruf wieder.</li>
             <li data-date="2026-12-14" data-event="Volumen geprüft" data-note="23 Werte im Handel">M2 berücksichtigt verspätete Handelsmeldungen im Volumenvergleich und zeigt die Berliner Serverzeit beim Abruf an. Bei einem fehlgeschlagenen Erstabruf erscheint eine Fehlermeldung. M2 versucht den Abruf automatisch erneut.</li>
             <li>Die Statusanzeigen für Codex und NOVA sind technisch angebunden.</li>
           </ul>
