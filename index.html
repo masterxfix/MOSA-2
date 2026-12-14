@@ -90,13 +90,21 @@
       <div>
         <p class="eyebrow">M02 · In Arbeit<time id="start-M02" datetime="2026-12-14T19:17:26+01:00"></time></p>
         <h2 id="current-goal">Systemqualität und Betriebssicherheit</h2>
-        <h3>Nächster Schritt</h3>
-        <p>Für die Testumgebung dokumentieren, welche Ausfälle M2 bereits erkennt und meldet. Vor dem Ausfalltest eine Sicherung und einen getrennten Ort für die Wiederherstellung prüfen.</p>
+        <h3>Nächster Schritt · M02.1</h3>
+        <p>Erfassen, welche Störungen M2 schon erkennt, wo die Meldung erscheint und wie schnell sie eintrifft.</p>
+        <p><strong>Abnahme für M02</strong> Ein simulierter Ausfall löst eine Meldung aus. Nach Neustart und Wiederherstellung aus einer Sicherung stimmen Datenbestand und Integritätsprüfung.</p>
+        <p>Vor dem Ausfalltest prüfen wir die Sicherung und bereiten eine getrennte Testumgebung für die Wiederherstellung vor.</p>
+        <p><strong>M01 abgeschlossen · 14.12.</strong> Mit 23, 50 und 100 Werten blieb die Ladezeit unter 2,0 s. Die Messwerte stehen unter „Bereits erreicht“.</p>
       </div>
       <div>
-        <h3>Abnahme für M02</h3>
-        <p>Ein simulierter Ausfall löst eine Meldung aus. Nach Neustart und Wiederherstellung aus einer Sicherung stimmen Datenbestand und Integritätsprüfung.</p>
-        <p><strong>M01 abgeschlossen · 14.12.</strong> Mit 23, 50 und 100 echten Werten blieb die Marktdatenseite in Chrome bei den Live-Messungen unter 2,0 s. Die Ergebnisse stehen unter „Bereits erreicht“.</p>
+        <h3>Was wir in M02 prüfen</h3>
+        <p><strong>M02.1 · Systemüberwachung</strong> Erkennt und meldet M2 Störungen selbstständig?</p>
+        <p><strong>M02.2 · Datenbankintegrität</strong> Sind die Daten vollständig und widerspruchsfrei?</p>
+        <p><strong>M02.3 · Quellenausfälle</strong> Wechselt M2 zur Ersatzquelle oder zeigt es den letzten gültigen Kurs mit seinem Alter?</p>
+        <p><strong>M02.4 · Collector-Ausfall</strong> Meldet M2 einen Stillstand, auch wenn die Webseite erreichbar bleibt?</p>
+        <p><strong>M02.5 · Automatischer Wiederanlauf</strong> Läuft die Verarbeitung ohne Eingriff und ohne doppelte Einträge weiter?</p>
+        <p><strong>M02.6 · Backup und Wiederherstellung</strong> Lassen sich alle Daten aus der Sicherung in einer getrennten Umgebung wiederherstellen?</p>
+        <p><strong>M02.7 · Dauerbetrieb</strong> Bleiben Ladezeiten, Fehlerraten und Datenalter über mehrere Handelstage stabil?</p>
       </div>
     </section>
 
@@ -104,9 +112,16 @@
       <section aria-labelledby="plan">
         <h2 id="plan">Entwicklungsfahrplan</h2>
         <p>Wir gehen weiter, sobald Qualität und Stabilität nachgewiesen sind. Es gibt keine festen Termine.</p>
-        <details class="road-stage">
+        <details class="road-stage" open="">
           <summary data-event="Kursqualität prüfen" data-note="Quellen und Währungen"><span class="road-id">M03</span><span>Marktdatenqualität und Quellenstrategie</span><small>Geplant</small></summary>
-          <p><strong>Ziel</strong> Internationale Kurse nach Quellenpriorität auswählen und Währungen, Zeitstempel und historische Reihen prüfen.</p>
+          <p><strong>Geplante Prüfungen für M03</strong></p>
+          <ul>
+            <li><strong>M03.1 · Quellenpriorität</strong> Wählt M2 für jeden freigegebenen Markt die vorgesehene Kursquelle?</li>
+            <li><strong>M03.2 · Ersatzquelle</strong> Liefert die Alternative bei einem Ausfall den passenden Kurs für dasselbe Wertpapier?</li>
+            <li><strong>M03.3 · Währungen</strong> Stimmen Währung, Preiseinheit und Umrechnung mit dem Referenzkurs überein?</li>
+            <li><strong>M03.4 · Zeitstempel</strong> Zeigt M2 Handelszeit, Erfassungszeit und Kursalter auch beim Tageswechsel korrekt an?</li>
+            <li><strong>M03.5 · Kurshistorie</strong> Erkennt M2 unplausible Kurse und Lücken in historischen Reihen?</li>
+          </ul>
           <p><strong>Abschlusskriterium</strong> Für jeden freigegebenen Markt belegen Referenzfälle die korrekte Auswahl und Ersatzquelle. Unplausible Werte und historische Lücken sind erkennbar.</p>
         </details>
         <details class="road-stage">
@@ -157,7 +172,7 @@
           <h2 id="zettel-titel">🟨 Gelber Zettel</h2>
           <details>
             <summary><span>Notiz für ChatGPT</span><small><time datetime="2026-12-14">14.12.2026</time></small></summary>
-            <p><strong>M02 ist aktiv.</strong> Zuerst Meldungen, Sicherungen und Integritätsprüfung erfassen. Der M01-Lasttest ist abgeschlossen. Die 77 zusätzlichen Testwerte sind archiviert. Der ursprüngliche Bestand ist wieder aktiv.</p>
+            <p><strong>M02 ist aktiv.</strong> Mit M02.1 beginnen. Beim Wechsel die Prüfliste von M03 übernehmen und die Vorschau für M04 ausarbeiten. Der M01-Lasttest ist abgeschlossen. Die 77 zusätzlichen Testwerte sind archiviert. Der ursprüngliche Bestand ist wieder aktiv.</p>
             <p><strong>Fear &amp; Greed</strong> Alle vier Zeiträume, Maus und Pfeiltasten in Chrome geprüft. Der erste Aufruf der Marktdatenseite dauerte am Sonntag 417 ms. Für den Vergleich stehen bisher vier US-Handelstage vom 8. bis 11. Dezember zur Verfügung.</p>
             <p><strong>Geprüft am 14.12.</strong> Unter Windows stimmen die Prüfsummen der SQL-Migrationen nach der Korrektur der Zeilenenden. Der Vergleich ohne Tagesprofile und die Wischtests bei 360 und 390 Pixeln liefen in Chrome. Nach einem simulierten HTTP-Fehler 503 zeigte M2 beim nächsten Abruf wieder alle 23 Werte (Lauf 49338176373).</p>
             <p><strong>Research Lab</strong> Zuerst im alten MOSA erproben. Vier Quellen im Vorabtest ausgelesen. Vor einer laufenden Erfassung Nutzungsrechte und verfügbare Historie prüfen. Über M2 erst nach der Auswertung entscheiden. M02 hat Vorrang.</p>
