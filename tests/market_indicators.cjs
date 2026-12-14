@@ -192,3 +192,18 @@ test("Only a missing or stale VIX day is marked unavailable",()=>{
   assert.equal(use({...state,points:[[now/1000-1260,22.65]]}),true);
   assert.equal(use({...state,key:"2026-12-11",points:[[Date.parse("2026-12-11T21:15Z")/1000,23.25]]}),true);
 });
+
+test("Timed volatility readings keep the actual seconds, prior close and separate close history",()=>{
+  const t=1797260866, at=(t+2400)*1000;
+  const raw={source:"Feargreedflow",key:"2026-12-14",points:[[t,22.56]],fetched:t+2250};
+  const friday=m.model(vix,base,at);
+  const x=chart.withReading(vix,friday,raw,at);
+  assert.equal(x.time,t*1000);
+  assert.equal(x.value,22.56);
+  assert.equal(x.previous.value,23.25);
+  assert.equal(x.status,"stale");
+  assert.equal(chart.view("five",x.history,raw,at).value,23.25);
+  assert.equal(chart.withReading(vix,friday,raw,at+10800000),friday);
+  assert.equal(chart.withReading(vix,friday,{...raw,key:"2026-12-11"},at),friday);
+  assert.equal(chart.withReading(vix,friday,{...raw,points:[[t,50],[t,50]]},at),friday);
+});

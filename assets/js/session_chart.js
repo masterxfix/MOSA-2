@@ -7,6 +7,7 @@
   const full = key => key.slice(8)+"."+key.slice(5,7)+"."+key.slice(0,4);
   const time = seconds => clock.format(seconds*1000);
   const endTime = key => m.earlyClose(key) ? "13:15" : "16:15";
+  const sampled=series=>series?.source==="Feargreedflow";
   function sessionSeries(raw, now) {
     const {key,points,fetched}=raw??{};
     if(!/^\d{4}-\d\d-\d\d$/.test(key) || !Number.isFinite(Date.parse(key)) || !m.session(key)
@@ -15,7 +16,7 @@
     for(const pair of points) {
       if(!Array.isArray(pair) || pair.length!==2) return null;
       const [t,v]=pair;
-      if(!Number.isInteger(t) || t<=last || t%60 || t>fetched || !Number.isFinite(v) || v<=0 ||
+      if(!Number.isInteger(t) || t<=last || (!sampled(raw) && t%60) || t>fetched || !Number.isFinite(v) || v<=0 ||
         ny.format(t*1000)!==key || time(t)<"09:30" || time(t)>endTime(key)) return null;
       last=t;
     }
@@ -48,9 +49,13 @@
     if(day && series) {
       if(key<expected || key<latest) warnings.push("Letzte verfügbare Sitzung · neuere Minutenwerte fehlen.");
       const last=points.at(-1)[0];
-      if(time(last)<endTime(key) && now-last*1000>1200000) warnings.push("Minutenstand veraltet.");
-      if(time(points[0][0])>"09:31" || points.some(([t],i)=>i && t-points[i-1][0]>60)) warnings.push("Datenlücken im Verlauf.");
-      if(close!=null && time(last)===endTime(key) && Math.abs(close-points.at(-1)[1])>=.005)
+      if(sampled(series)){
+        const age=Math.floor((now-last*1000)/60000);
+        warnings.push("Zeitversetzte Messpunkte · letzter Quellenstand vor "+age+" Min.");
+        if(points.some(([t],i)=>i && t-points[i-1][0]>snapshotGap))warnings.push("Lücken zwischen den Messpunkten.");
+      } else if(time(last)<endTime(key) && now-last*1000>1200000) warnings.push("Minutenstand veraltet.");
+      if(!sampled(series) && (time(points[0][0])>"09:31" || points.some(([t],i)=>i && t-points[i-1][0]>60))) warnings.push("Datenlücken im Verlauf.");
+      if(!sampled(series) && close!=null && time(last)===endTime(key) && Math.abs(close-points.at(-1)[1])>=.005)
         warnings.push("Letzter Minutenwert weicht vom offiziellen Schluss ab.");
       if(points.length===1) warnings.push("Erst ein Messpunkt.");
     }
@@ -142,7 +147,7 @@
     }
     const groups=[];
     points.forEach(([t,v],i)=>{
-      if(!i || (day ? t-points[i-1][0]>(config.sessionChart.snapshots?snapshotGap:60) : m.preceding(iso(t))!==iso(points[i-1][0]))) groups.push([]);
+      if(!i || (day ? t-points[i-1][0]>(config.sessionChart.snapshots || sampled(state.series)?snapshotGap:60) : m.preceding(iso(t))!==iso(points[i-1][0]))) groups.push([]);
       groups.at(-1).push([x(t),y(v)]);
     });
     function dot(a,b,name) {
@@ -235,7 +240,20 @@
     const today=ny.format(now);
     const expected=m.session(today) && clock.format(now)>="09:30" ? today : m.preceding(today);
     const last=state.points.at(-1)[0];
-    return state.key<expected || (time(last)<endTime(state.key) && now-last*1000>1200000);
+    return state.key<expected || (time(last)<endTime(state.key) && now-last*1000>(sampled(state.series)?10800000:1200000));
+  }
+
+  function withReading(config,base,raw,now=Date.now()){
+    if(!base || config.sessionChart.snapshots || !raw)return base;
+    const day=view("day",base.history?.slice(-10),raw,now);
+    if(!day?.series || day.key<=base.key || missingDay(config,"day",day,now))return base;
+    const [t,value]=day.points.at(-1);
+    const previous=day.previous>0 ? {key:day.prior,value:day.previous} : null;
+    return {...base,value,key:day.key,time:t*1000,readingSource:day.series.source||config.sessionChart.source,
+      band:config.boundaries.filter(n=>value>=n).length,previous,
+      change:previous ? value/previous.value-1 : null,
+      status:now-t*1000>1200000?"stale":base.status,
+      stats:{...base.stats,range:value*Math.sqrt(30/365),rank:null}};
   }
 
   function mount(chart,body,config) {
@@ -287,14 +305,14 @@
         quote.append(rating);
       }
       const stamp=snapshots ? config.source+" · "+time(state.stamp)+" Uhr ET" :
-        close!=null ? config.source+" · US-Schluss" : source+" · "+time(points.at(-1)[0])+" Uhr ET";
-      const stand=series && close!=null ? " · Minuten bis "+time(points.at(-1)[0])+" Uhr ET" : "";
+        close!=null ? config.source+" · US-Schluss" : (series.source||source)+" · "+time(points.at(-1)[0])+" Uhr ET";
+      const stand=series && close!=null ? " · Messungen bis "+time(points.at(-1)[0])+" Uhr ET" : "";
       const basis=snapshots?"Vortag · letzter Stand":"Vortagesschluss";
       summary.append(quote,element("div","session-meta",full(key)+" · "+stamp+stand),
         element("div","session-meta",Number.isFinite(previous) ? basis+" "+full(prior)+" · "+fmt(previous) : basis+" fehlt"));
       if(failed || last?.status==="fetch_failed") warnings.unshift("Aktualisierung fehlgeschlagen.");
       else if(last?.status==="stale") warnings.unshift(snapshots?"Quellenstand veraltet.":"Cboe-Schlussstände veraltet.");
-      if(series) caption.textContent=source+" · Minutenwerte · New York (ET)";
+      if(series) caption.textContent=sampled(series) ? series.source+" · Messpunkte · New York (ET)" : source+" · Minutenwerte · New York (ET)";
       if(points.length) plot(body,config,state);
       else if(range && Number.isFinite(range.low) && Number.isFinite(range.high) && range.low<=value && range.high>=value){
         const band=element("div","session-range");
@@ -317,10 +335,10 @@
     }
     return {draw,update(data){raw=data.intraday;range=data.range;},
       dayUnavailable(history){
-        return !snapshots && missingDay(config,"day",view("day",history,raw));
+        return !snapshots && missingDay(config,"day",view("day",history?.slice(-10),raw));
       }};
   }
-  const api={mount,missingDay,view,sessionSeries,snapshotView};
+  const api={mount,withReading,missingDay,view,sessionSeries,snapshotView};
   if(typeof module!=="undefined" && module.exports) module.exports=api;
   else window.MosaSessionChart=api;
 })(typeof module!=="undefined" && module.exports ? require("./market_indicators.js") : window.MosaIndicators);

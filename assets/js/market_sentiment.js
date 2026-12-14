@@ -126,14 +126,14 @@
     const observer=new ResizeObserver(placeMarkers);
     observer.observe(meter);
 
-    const stampLabel=data=>config.sessionChart.snapshots ? localStamp.format(data.time)+" Uhr (Berlin)" :
+    const stampLabel=data=>data.readingSource ? "Verzögert · "+localStamp.format(data.time)+" Uhr (Berlin)" : config.sessionChart.snapshots ? localStamp.format(data.time)+" Uhr (Berlin)" :
       config.stamp+" · "+date(data.key);
     function display(readFailed) {
       const state=readFailed?"fetch_failed":last?.status??"unavailable";
       const missing=last && !config.sessionChart.snapshots && series.dayUnavailable(history);
       showStatus(missing && state==="current"?"stale":state);
       if(missing && state==="current"){
-        status.title="Nur US-Schluss verfügbar · Minutenwerte fehlen";
+        status.title="Nur US-Schluss verfügbar · Tageswerte fehlen";
         status.setAttribute("aria-label",status.title);
       }
       shared.values.set(config.id,last && {...last,status:state});
@@ -190,7 +190,7 @@
           rows.push(["Veränderung",prev?decimal(last.value-prev.value,config.digits,true)+" "+config.unit+
             (last.change===null?"":" · "+percent(last.change)):"Kein Vergleich"]);
         }
-        rows.push(...(config.extra?.(last)??[]));
+        rows.push(...(config.extra?.(last)??[]).filter(([key])=>!last.readingSource || !key.includes("Perzentil")));
         const list=document.createElement("dl");
         for(const [key,val] of rows)list.append(text("dt",key),text("dd",val));
         detail.append(list);
@@ -201,8 +201,8 @@
         detail.append(text("strong",combined.name),text("p",combined.evaluate(...pair)));
         for(const c of configs.filter(c=>combined.inputs.includes(c.id))) {
           const data=shared.values.get(c.id);
-          const stamp=data ? c.stamp && !c.sessionChart.snapshots?c.stamp+" · "+date(data.key):localStamp.format(data.time)+" Uhr (Berlin)" : "Stand fehlt";
-          detail.append(text("small",c.source+" · "+stamp+(data && data.status!=="current"?" · "+states[data.status][1]:"")));
+          const stamp=data ? !data.readingSource && c.stamp && !c.sessionChart.snapshots?c.stamp+" · "+date(data.key):localStamp.format(data.time)+" Uhr (Berlin)" : "Stand fehlt";
+          detail.append(text("small",(data?.readingSource||c.source)+" · "+stamp+(data && data.status!=="current"?" · "+states[data.status][1]:"")));
         }
       } else if(last)detail.append(text("small",config.source+" · "+localStamp.format(last.time)+" (Berlin)"));
     }
@@ -279,7 +279,7 @@
         if(!response.ok)throw Error("Index read failed");
         const data=await response.json();
         if(controller.signal.aborted)return;
-        const next=model(config,data);
+        const next=window.MosaSessionChart.withReading(config,model(config,data),data.intraday);
         series.update(data);
         history=next?.history??[];
         if(!manualPeriod && history.length && !config.sessionChart.snapshots){
