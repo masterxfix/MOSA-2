@@ -16,7 +16,7 @@ class VixActivation(unittest.TestCase):
         self.remote.releases.PERIODIC = '/test'
         with patch.dict(sys.modules, market_release_check=self.remote):
             spec.loader.exec_module(self.mod)
-        self.status = dict(release='rev', start=100, minutes='stored', points=3, fresh=True, sentiment=True)
+        self.status = dict(release='rev', start=100, readings='stored', fetched=100, points=1, fresh=True, sentiment=True)
 
     def verify(self, **changes):
         self.remote.php.side_effect = [dict(self.status, **changes), {'1': 21}]
@@ -26,14 +26,14 @@ class VixActivation(unittest.TestCase):
             self.mod.verify_index(None, None, {'1': 20})
 
     def test_requires_fresh_minutes_and_active_pin(self):
-        for changes in [dict(points=0), dict(fresh=False), dict(start=99),
+        for changes in [dict(points=0), dict(fetched=99), dict(fresh=False), dict(start=99),
                         dict(release='old'), dict(sentiment=False)]:
             with self.subTest(**changes), self.assertRaisesRegex(RuntimeError,'incomplete'):
                 self.verify(**changes)
 
-    def test_missing_key(self):
-        with self.assertRaisesRegex(RuntimeError, 'Tallac key'):
-            self.verify(minutes='not_configured')
+    def test_missing_reading(self):
+        with self.assertRaisesRegex(RuntimeError, 'VIX source readback'):
+            self.verify(readings='invalid')
 
     def test_valid(self):
         self.verify()

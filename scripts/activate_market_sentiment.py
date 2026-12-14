@@ -22,7 +22,7 @@ def verify_index(transport, binary, baseline):
             $read=static fn($name)=>json_decode((string)@file_get_contents($dir.'/'.$name),true);
             $health=$read('market-file-health.json');
             $now=time();
-            $session=\Mosa2\MarketVix\minutes($dir.'/m2_vix_minutes.json',$now);
+            $session=\Mosa2\MarketVix\minutes($dir.'/m2_vix_readings.json',$now,true);
             $series=$session['points']??[];
             $fg=$read('m2_fear_greed.json');
             $ny=(new DateTimeImmutable('now',new DateTimeZone('America/New_York')));
@@ -33,17 +33,17 @@ def verify_index(transport, binary, baseline):
             $last=$series ? end($series)[0] : 0;
             echo json_encode([
                 'release'=>$health['release']??null,'start'=>strtotime($health['started']??'')?:0,
-                'minutes'=>$health['feeds']['vix_minutes']['status']??'unknown',
-                'session'=>$session['key']??null,'points'=>count($series),'last'=>$last,
-                'fresh'=>$latest!=='' && ($session['key']??'')>=$latest && ($open ? $now-$last<=1200 : ($session['key']??'')===$latest)
+                'readings'=>$health['feeds']['vix_readings']['status']??'unknown',
+                'fetched'=>$session['fetched']??0,'session'=>$session['key']??null,'points'=>count($series),'last'=>$last,
+                'fresh'=>$latest!=='' && ($session['key']??'')>=$latest && ($open ? $now-$last<=10800 : ($session['key']??'')===$latest)
                     && (!$open || ($session['key']??'')===$today),
                 'sentiment'=>count($fg['current']['indicators']??[])===7 && empty($fg['last_error_code'])
             ]);
         """, module=root+'/releases/'+sha+'/api/market_vix.php', dir=root+'/state')
         if status['release'] == sha and status['start'] >= started:
-            if status['minutes'] == 'not_configured':
-                raise RuntimeError('VIX minutes: Tallac key missing or invalid in scheduled job')
-            if status['minutes'] in ('stored', 'not_due') and status['fresh'] and status['points'] >= 2 and status['sentiment']:
+            if status['readings'] not in ('stored', 'not_due', 'unchanged'):
+                raise RuntimeError('VIX source readback: ' + str(status))
+            if status['fetched'] >= started and status['fresh'] and status['points'] >= 1 and status['sentiment']:
                 current = release.php(transport, binary, release.PROGRESS)
                 if any(int(current.get(k, 0)) > int(v) for k, v in baseline.items()):
                     print('Verified VIX, sentiment and automatic quote', status, flush=True)

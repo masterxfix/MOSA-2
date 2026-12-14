@@ -10,7 +10,7 @@ use DateTimeZone;
 use Throwable;
 
 const STORE_VERSION='m2_fear_greed_v1';
-const SOURCE_URL='https://fearandgreedgraph.com/api/fear-greed';
+const SOURCE_URL='https://feargreedflow.com/api/fear-greed';
 const STORE_FILE='m2_fear_greed.json';
 const LOCK_FILE='m2_fear_greed.lock';
 const FETCH_INTERVAL_SECONDS=3600;
@@ -200,7 +200,7 @@ function streamTransport():array
     return['ok'=>true,'payload'=>$payload,'error_code'=>null];
 }
 
-function collect(string $root,?callable $transport=null,?DateTimeImmutable $now=null):array
+function collect(string $root,?callable $transport=null,?DateTimeImmutable $now=null,?callable $onPayload=null):array
 {
     $now=($now??new DateTimeImmutable('now',new DateTimeZone('UTC')))->setTimezone(new DateTimeZone('UTC'));
     $base=['ok'=>false,'safe'=>false,'exit_code'=>1,'outcome'=>'failed','external_fetch_executed'=>false,'external_request_count'=>0,'state_written'=>false,'value'=>null,'rating'=>null,'source_as_of'=>null,'collected_at'=>$now->format(DateTimeInterface::ATOM),'error_code'=>null];
@@ -214,12 +214,25 @@ function collect(string $root,?callable $transport=null,?DateTimeImmutable $now=
         // until the corrected transport has recorded its first real attempt.
         $neverRequested = !isset($store['transport_version']) && $store['current'] === null
             && $store['last_error_code'] === 'source_unreachable';
-        if(!$neverRequested && $store['last_attempt_at']!==null){$last=new DateTimeImmutable($store['last_attempt_at']);$age=$now->getTimestamp()-$last->getTimestamp();if($age<FETCH_INTERVAL_SECONDS)return array_replace($base,['ok'=>true,'safe'=>true,'exit_code'=>0,'outcome'=>'skipped_fresh','error_code'=>null]);}
+        $ny=$now->setTimezone(new DateTimeZone('America/New_York'));
+        $interval=$onPayload && $ny->format('N')<=5 && $ny->format('H:i')>='09:30' && $ny->format('H:i')<='18:00' ? 900 : FETCH_INTERVAL_SECONDS;
+        $attempt=$root.'/m2_vix_readings.attempt';
+        $release=basename(dirname(__DIR__,2));
+        $first=$onPayload && (!is_file($attempt) || file_get_contents($attempt)!==$release);
+        if(!$neverRequested && !$first && $store['last_attempt_at']!==null) {
+            $last=new DateTimeImmutable($store['last_attempt_at']);
+            if($now->getTimestamp()-$last->getTimestamp()<$interval)
+                return array_replace($base,['ok'=>true,'safe'=>true,'exit_code'=>0,'outcome'=>'skipped_fresh','error_code'=>null]);
+        }
+        if($first)file_put_contents($attempt,$release,LOCK_EX);
         $base['external_fetch_executed']=true;$base['external_request_count']=1;
         try{$response=$transport === null ? transport() : $transport();}catch(Throwable){$response=['ok'=>false,'payload'=>null,'error_code'=>'source_unreachable'];}
         $store['transport_version']=1;
         $store['last_attempt_at']=$now->format(DateTimeInterface::ATOM);
         if(($response['ok']??false)===true){
+            if($onPayload) {
+                try { $onPayload($response['payload'],$now->getTimestamp()); } catch(Throwable) { /* isolate the companion feed */ }
+            }
             $parsed=parse($response['payload']??null,$now);
             if($parsed['ok']){
                 $current=$parsed['current'];$point=['fetched_at'=>$current['fetched_at'],'source_as_of'=>$current['source_as_of'],'value'=>$current['value'],'rating'=>$current['rating']];

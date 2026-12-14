@@ -163,3 +163,38 @@ function collectMinutes(string $state, string $key, int $now, ?callable $get = n
         if (is_file($stage)) unlink($stage);
     }
 }
+
+// Feargreedflow publishes a VIX reading with its own timestamp, separate from the sentiment score.
+function storeReading(string $state, array $response, int $now): string
+{
+    $item = $response['indicators']['market_volatility_vix'] ?? null;
+    $dates = $item['dates'] ?? null;
+    $values = $item['values'] ?? null;
+    $milliseconds = $item['asOf'] ?? null;
+    if (!is_int($milliseconds) || !is_array($dates) || !array_is_list($dates) || !$dates ||
+        count($dates)>5000 || !is_array($values) || !array_is_list($values) || count($values)!==count($dates)) return 'invalid';
+    $stamp = intdiv($milliseconds,1000);
+    $tz = new \DateTimeZone('America/New_York');
+    $date = (new \DateTimeImmutable('@'.$stamp))->setTimezone($tz);
+    $key = $date->format('Y-m-d');
+    $value = end($values);
+    if ($stamp>$now || $now-$stamp>10800 || end($dates)!==$key || $date->format('N')>5 ||
+        $date->format('H:i')<'09:30' || $date->format('H:i')>'16:15') return 'outside_session';
+    if ((!is_int($value) && !is_float($value)) || !is_finite($value) || $value<=0 || $value>500) return 'invalid';
+    $file = $state.'/m2_vix_readings.json';
+    $old = \Mosa2\MarketVix\minutes($file,$now,true);
+    $points = $old['points'] ?? [];
+    if ($points && end($points)[0]>$stamp) return 'older';
+    if (($old['key']??null)!==$key) $points=[];
+    $repeat=$points && end($points)[0]===$stamp;
+    if ($repeat && (float)end($points)[1]!== (float)$value) return 'conflict';
+    if (!$repeat) $points[]=[$stamp,$value];
+    $json=json_encode(['key'=>$key,'points'=>$points,'fetched'=>$now,'source'=>'Feargreedflow'],JSON_THROW_ON_ERROR);
+    $tmp=tempnam($state,'.vix-reading-');
+    if (!$tmp) return 'write_failed';
+    try {
+        if (dirname($tmp)!==realpath($state) || file_put_contents($tmp,$json)!==strlen($json)
+            || !\Mosa2\MarketVix\minutes($tmp,$now,true) || !rename($tmp,$file)) return 'write_failed';
+        return $repeat ? 'unchanged' : 'stored';
+    } finally { if (is_file($tmp)) unlink($tmp); }
+}

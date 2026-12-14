@@ -679,7 +679,15 @@ function main(): void {
             }
             // Once per hour for the entire market, after the quote and volume writes.
             try {
-                $sentiment = \Mosa2\FearGreed\collect($periodic.'/state');
+                $feedStatus['vix_readings']=['status'=>'not_due'];
+                $sentiment = \Mosa2\FearGreed\collect($periodic.'/state',null,null,
+                    static function(array $payload,int $now) use ($periodic,&$feedStatus):void {
+                        $feedStatus['vix_readings']['status']='invalid';
+                        $feedStatus['vix_readings']['status']=\Mosa2\VixCollector\storeReading($periodic.'/state',$payload,$now);
+                    });
+                if ($sentiment['outcome']==='fetch_failed' && $feedStatus['vix_readings']['status']==='not_due') {
+                    $feedStatus['vix_readings']['status']=$sentiment['error_code'];
+                }
                 $feedStatus['fear_greed'] = ['status' => $sentiment['outcome']];
             } catch (Throwable) {
                 $feedStatus['fear_greed'] = ['status' => 'unavailable'];

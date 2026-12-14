@@ -53,3 +53,27 @@ try {
     rmdir($dir);
 }
 echo "M2 index boundaries, timing, validation and readback passed\n";
+
+require_once __DIR__.'/../scripts/market_collector/vix_daily.php';
+mkdir($dir,0700);
+try {
+    $payload=['indicators'=>['market_volatility_vix'=>[
+        'asOf'=>1797260866000,'dates'=>['2026-12-11','2026-12-14'],'values'=>[23.25,22.56],'score'=>50]]];
+    $store=static fn($p)=>\Mosa2\VixCollector\storeReading($dir,$p,1797261800);
+    expect($store($payload)==='stored');
+    expect($store($payload)==='unchanged');
+    $file=$dir.'/m2_vix_readings.json';
+    expect(\Mosa2\MarketVix\minutes($file,1797261800,true)['points']===[[1797260866,22.56]]);
+    $v=&$payload['indicators']['market_volatility_vix'];
+    $v['values'][1]=22.61;
+    expect($store($payload)==='conflict');
+    $v['asOf']+=900000;
+    expect($store($payload)==='stored');
+    $v['asOf']+=900000;
+    expect($store($payload)==='outside_session');
+    expect(count(\Mosa2\MarketVix\minutes($file,1797261800,true)['points'])===2);
+    echo "VIX source clock, raw value and deduplication passed\n";
+} finally {
+    foreach (glob($dir.'/*') as $path) unlink($path);
+    rmdir($dir);
+}

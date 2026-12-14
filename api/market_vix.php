@@ -75,12 +75,13 @@ function snapshot(string $file, bool $withHistory): array
 }
 
 // Read only the bounded, normalized minute series. Never fetch a provider on page load.
-function minutes(string $file, int $now): ?array
+function minutes(string $file, int $now, bool $readings=false): ?array
 {
     if (!is_file($file) || is_link($file)) return null;
     $raw = @file_get_contents($file, false, null, 0, 32769);
     if (!$raw || strlen($raw) > 32768) return null;
     $data = json_decode($raw, true, 8);
+    if ($readings && ($data['source']??null)!=='Feargreedflow') return null;
     $points = $data['points'] ?? null;
     $key = $data['key'] ?? null;
     $fetched = $data['fetched'] ?? null;
@@ -91,14 +92,14 @@ function minutes(string $file, int $now): ?array
     foreach ($points as $pair) {
         if (!is_array($pair) || !array_is_list($pair) || count($pair) !== 2) return null;
         [$t, $v] = $pair;
-        if (!is_int($t) || $t <= $previous || $t > $fetched || $t % 60 !== 0
+        if (!is_int($t) || $t <= $previous || $t > $fetched || (!$readings && $t % 60 !== 0)
             || (!is_int($v) && !is_float($v)) || !is_finite($v) || $v <= 0) return null;
         $date = (new \DateTimeImmutable('@'.$t))->setTimezone($zone);
         if ($date->format('Y-m-d') !== $key || $date->format('N') > 5
             || $date->format('H:i') < '09:30' || $date->format('H:i') > '16:15') return null;
         $previous = $t;
     }
-    return compact('key', 'points', 'fetched');
+    return compact('key', 'points', 'fetched') + ($readings ? ['source'=>'Feargreedflow'] : []);
 }
 
 if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
@@ -113,6 +114,11 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
     $state = dirname(__DIR__, 2).'/private/mosa2-collector/periodic/state';
     $withHistory = ($_GET['history'] ?? null) === '1';
     $result = snapshot($state.'/m2_vix_daily.csv', $withHistory);
-    if ($withHistory) $result['intraday'] = minutes($state.'/m2_vix_minutes.json', time());
+    if ($withHistory) {
+        $series = minutes($state.'/m2_vix_minutes.json', time());
+        $sample = minutes($state.'/m2_vix_readings.json', time(), true);
+        if ($sample && (!$series || end($sample['points'])[0]>end($series['points'])[0])) $series=$sample;
+        $result['intraday']=$series;
+    }
     echo json_encode($result, JSON_THROW_ON_ERROR);
 }
