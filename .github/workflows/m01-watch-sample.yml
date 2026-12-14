@@ -5,7 +5,8 @@ on:
       target:
         required: true
         type: choice
-        options: ['50', '100']
+        description: '23 archives only test watch entries. 50 and 100 add sample entries.'
+        options: ['50', '100', '23']
 permissions: {contents: read}
 jobs:
   sample:
