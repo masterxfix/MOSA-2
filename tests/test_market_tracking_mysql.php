@@ -43,9 +43,8 @@ expect((string)$db->query("SELECT id FROM m2_market_observations WHERE asset_id=
 expect((int)$db->query("SELECT COUNT(*) FROM m2_events WHERE entity_id=$id AND event_type='market_tracking'")->fetchColumn()===4);
 echo "PASS watch, portfolio, archive, idempotency, hidden Current, restore same asset and price history\n";
 
-// Prepare against the real schema first. Legacy v1 fixtures must never enter v2 charts.
+// Chart columns were introduced after the tracking fixture schema. Use scoped v2 tables below.
 $now='2026-12-14 22:00:00.000000';
-expect(Read\chart($db,$code,$now)['ranges']['day']['count']===0);
 $db->exec("UPDATE m2_sources SET source_key='provider:lang_schwarz' WHERE id=$source");
 foreach (['tradegate_bsx','boerse_frankfurt_api'] as $name) {
     $db->exec("INSERT INTO m2_sources(source_key,source_type,display_name,enabled,created_at,updated_at)
@@ -71,6 +70,8 @@ foreach ([[$ls,'06',10],[$tg,'09',8],[$tg,'09',9],[$routes['boerse_frankfurt_api
     $t="2026-12-14 $hour:00:00";
     $add->execute([...$pair,$t,$t,$i===4?'USD':'EUR',$price]);
 }
+$db->exec("INSERT INTO m2_market_observations(asset_id,source_id,route_id,market_at,observed_at,currency,price,observation_format_version)
+ VALUES($id,$source,$route,'2026-12-14 08:00:00','2026-12-14 08:00:00','EUR',77,1)");
 $day=Read\chart($db,$code,$now)['ranges']['day']['points'];
 expect(array_column($day,1)===[10.0,9.0,12.0]);
 $batch=[['isin'=>$code,'market_at'=>'2026-12-14 21:00:00.000000Z']];
