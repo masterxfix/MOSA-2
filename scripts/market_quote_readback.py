@@ -132,6 +132,48 @@ echo json_encode($selected,JSON_THROW_ON_ERROR);
 """
 
 
+VOLUME_CHECK = release.DB + r"""
+require $mosa_input['module'];
+$folder=$base.'/private/mosa2-collector/periodic/state/market-evidence';
+$db->exec('SET SESSION MAX_EXECUTION_TIME=2500');
+$local=new DateTimeImmutable('now',new DateTimeZone('Europe/Berlin'));
+$assets=$db->query("SELECT i.normalized_value isin FROM m2_asset_identifiers i JOIN m2_assets a ON a.entity_id=i.asset_id
+    WHERE a.status='active' AND i.identifier_type='isin' AND i.is_primary=1 AND i.scope_key='' AND i.valid_to IS NULL
+    ORDER BY i.normalized_value LIMIT 100")->fetchAll();
+$start=hrtime(true);
+$batch=\Mosa2\DayVolume\registeredRatings($db,$folder,$local,$assets);
+$readMs=round((hrtime(true)-$start)/1e6,2);
+$seen=$batch['stamp']??'';
+$again=\Mosa2\DayVolume\registeredRatings($db,$folder,$local,$assets,$seen);
+$info=['time'=>$local->format('c'),'assets'=>count($assets),'errors'=>$batch['errors'],'ms'=>$readMs,
+    'stamp'=>substr($seen,0,12),'repeat'=>$again['status'],'bounds'=>[],'mismatches'=>0,'no_rating'=>0];
+$q=$db->prepare("SELECT i.normalized_value isin,v.venue,v.observed_at FROM m2_market_session_volumes v
+    JOIN m2_asset_identifiers i ON v.asset_id=i.asset_id AND i.identifier_type='isin'
+    AND i.is_primary=1 AND i.scope_key='' AND i.valid_to IS NULL WHERE v.session_date=?");
+$q->execute([$local->format('Y-m-d')]);
+$times=[];
+foreach($q as $r) $times[$r['isin']][$r['venue']]=$r['observed_at'];
+foreach($assets as $asset){
+    $isin=$asset['isin'];
+    $item=$batch['items'][$isin]??[];
+    if(!empty($item['error'])) continue;
+    $rating=$item['rating']??null;
+    if(!$rating){++$info['no_rating'];continue;}
+    $until=$rating['until'];
+    $info['bounds'][$until]=($info['bounds'][$until]??0)+1;
+    $cut=$local->getTimestamp();
+    foreach($rating['venues'] as $mic){
+        $stamp=$times[$isin][$mic]??null;
+        if(!$stamp){++$info['mismatches'];continue 2;}
+        $cut=min($cut,(new DateTimeImmutable($stamp,new DateTimeZone('UTC')))->getTimestamp());
+    }
+    if ($local->setTimestamp(intdiv($cut,900)*900)->format('H:i')!==$until) ++$info['mismatches'];
+}
+$db->rollBack();
+echo json_encode($info,JSON_THROW_ON_ERROR);
+"""
+
+
 def main():
     with release.ssh.ssh_client(release.testsite.configuration(), {}, release.paramiko) as transport:
         cron = release.run(transport, '/usr/bin/crontab -l')
@@ -157,6 +199,8 @@ def main():
                 print('M2_LOG_FILES', folder, [n for n in names if re.fullmatch(r'[a-zA-Z0-9_.-]+\.(?:log|jsonl|out)', n)])
         ticks = release.php(transport, binary, TRACE)
         report = release.php(transport, binary, REPORT)
+        report['volume_check'] = release.php(transport, binary, VOLUME_CHECK,
+                                             module=release.web.TEST_ROOT + '/api/market_volume_batch.php')
         report['ticks'] = ticks
         for key, value in report.items():
             if key == 'quotes':
