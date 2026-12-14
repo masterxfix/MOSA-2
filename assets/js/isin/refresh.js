@@ -10,6 +10,9 @@ function createRefresh({ store, root, scope, marketView, paint, applyRatings, po
   const localClock=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",timeStyle:"medium"});
   const READ_INTERVAL=30000;
   const STORED_URL=marketView?"api/market.php?view=registered":"api/market.php?view=best";
+  // Server as_of is also the time passed to registeredRatings. Do not send a
+  // previous quarter's stamp when the next request crosses a Berlin quarter.
+  let stampDeadline=Infinity;
   let storedTimer = null, storedStopped = false, readCount = 0;
   let countdownTimer=null;
   let cancelRead = null;
@@ -62,12 +65,12 @@ function createRefresh({ store, root, scope, marketView, paint, applyRatings, po
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
     cancelRead=()=>{clearTimeout(timer);controller.abort();};
     store.storedRead=Promise.resolve().then(async()=>{
-      let reused=false;
+      let reused=false,asOf=NaN;
       let httpStatus=0, volume={ok:!withVolume,errors:0};
       const mode=portfolioRequestMode();
       try {
         const url=STORED_URL+(mode?"&portfolio_chart="+mode:"")
-          +(withVolume && store.volumeStamp?"&volume_seen="+store.volumeStamp:"");
+          +(withVolume && store.volumeStamp && started<stampDeadline?"&volume_seen="+store.volumeStamp:"");
         const response=await fetch(url,{credentials:"same-origin",cache:"no-store",
           signal:controller.signal,headers:{Accept:"application/json"}});
         httpStatus=response.status;
@@ -78,7 +81,9 @@ function createRefresh({ store, root, scope, marketView, paint, applyRatings, po
         if (scope.signal.aborted) return;
         applySnapshot(store, result);
         if (withVolume) {
+          asOf=typeof result.as_of==="string" ? Date.parse(result.as_of.replace(" ","T").replace(/(\.\d{3})\d+Z$/,"$1Z")) : NaN;
           volume=applyRatings(result.volume);
+          stampDeadline=Number.isFinite(asOf) ? started+(900000-asOf%900000) : Infinity;
           reused=result.volume?.status==="unchanged";
         }
         store.storedStatus="ok";
@@ -102,7 +107,8 @@ function createRefresh({ store, root, scope, marketView, paint, applyRatings, po
           const ok=store.storedStatus==="ok" && volume.ok;
           const state=!ok ? "Abruf unvollständig" : !store.volumeStamp ? "Kein Sitzungsvolumen" :
             "Volumen "+(reused?"wiederverwendet":"geladen")+" · Cache "+store.volumeStamp.slice(0,12);
-          readInfo.title="Abruf "+readCount+" · "+localClock.format(Date.now())+" Uhr (Berlin) · "+
+          const when=Number.isFinite(asOf) ? "Server "+localClock.format(asOf) : "Browser "+localClock.format(Date.now());
+          readInfo.title="Abruf "+readCount+" · "+when+" Uhr (Berlin) · "+
             Math.round(performance.now()-started)+" ms · "+state;
         }
         if(firstRead && marketView)storedRoot.dataset.isinFirstRenderMs=String(Math.round(performance.now()));
