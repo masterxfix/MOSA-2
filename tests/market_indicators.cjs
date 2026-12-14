@@ -179,3 +179,16 @@ test("No synthetic curve from an older endpoint or from repeated fetches",()=>{
   assert.equal(chart.snapshotView("day",old).points.length,1);
   assert.equal(old.previous,null);
 });
+
+test("Only a missing or stale VIX day uses the external chart",()=>{
+  const now=Date.parse("2026-12-14T15:40:00Z");
+  const config={id:"vix"};
+  const use=(s,p="day")=>chart.needsExternalDay(config,p,s,now);
+  assert.equal(use(null),true);
+  for(const p of ["five","week","all"])assert.equal(use(null,p),false);
+  assert.equal(chart.needsExternalDay({id:"fearGreed"},"day",null,now),false);
+  const state={series:true,key:"2026-12-14",points:[[now/1000-60,22.65]]};
+  assert.equal(use(state),false);
+  assert.equal(use({...state,points:[[now/1000-1260,22.65]]}),true);
+  assert.equal(use({...state,key:"2026-12-11",points:[[Date.parse("2026-12-11T21:15Z")/1000,23.25]]}),true);
+});
