@@ -12,7 +12,8 @@ on:
 permissions: {contents: read}
 jobs:
   sample:
-    if: github.repository == 'masterxfix/MOSA-2' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'M01: Start test watch sample 50')
+    if: >-
+      github.repository == 'masterxfix/MOSA-2' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'M01 - Start test watch sample 50')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
