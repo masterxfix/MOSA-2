@@ -70,8 +70,11 @@ function registeredRatings(PDO $db,string $folder,DateTimeImmutable $now,array &
         return ['status'=>'error','items'=>[],'errors'=>count($assets)];
     }
     foreach ($assets as &$asset) $asset['has_session_volume']=isset($active[$asset['isin']]);
-    // The browser keeps only complete quarters. A new session invalidates the shortcut immediately.
-    $stamp=hash('sha256',json_encode([intdiv($now->getTimestamp(),900),array_keys($active)],JSON_THROW_ON_ERROR));
+    // A venue may cross the cutoff after the first request of a new quarter.
+    // Reuse only the exact source revisions, using the rows already in memory.
+    $versions=[];
+    foreach ($active as $isin=>$venues) $versions[$isin]=ratingRevision($local,$isin,$venues);
+    $stamp=hash('sha256',json_encode(['v2',$versions],JSON_THROW_ON_ERROR));
     if ($active && hash_equals($stamp,$seen)) return ['status'=>'unchanged','stamp'=>$stamp,'errors'=>0];
     $items=batchRatings($db,$folder,$local,$active);
     $errors=count(array_filter($items,static fn($entry)=>isset($entry['error'])));

@@ -141,6 +141,10 @@ foreach ([23,50,100,250] as $n) {
         [$same,$warmQueries,$warmMs]=measure(fn()=>$read($cold['stamp']));
         ensure($same['status']==='unchanged' && $warmQueries===1,'same quarter');
         $now=$now->modify('+1 minute');
+        // The quarter rolls over before the collector receives new venue data.
+        $early=$read($cold['stamp']);
+        ensure($early['status']==='ok' && $early['stamp']!==$cold['stamp'] &&
+            $early['items']['DE0000000001']['rating']['until']==='12:00','delayed venue at boundary');
         $db->exec("UPDATE m2_market_session_volumes SET observed_at='2026-12-11 11:15:00' WHERE session_date='2026-12-11'");
         // The new snapshot changed only the observation time of the Frankfurt profile.
         foreach ($assets as $idx=>$asset) {
@@ -149,7 +153,8 @@ foreach ([23,50,100,250] as $n) {
             $p['version'][1]='2026-12-11 11:15:00';
             file_put_contents($file,json_encode($p));
         }
-        [$next,$nextQueries,$nextMs]=measure(fn()=>$read($cold['stamp']));
+        [$next,$nextQueries,$nextMs]=measure(fn()=>$read($early['stamp']));
+        ensure($next['status']==='ok' && $next['stamp']!==$early['stamp'],'late data in same quarter');
         ensure($nextQueries===2+(int)ceil($n/100) && !$next['errors'] && $next['items']['DE0000000001']['rating']['until']==='12:15' &&
             $next['items']['DE0000000001']['rating']['pressure']['count']===13,'quarter transition');
         $rows=$db->query("SELECT *,SUBSTRING(source_key,10) AS provider FROM m2_market_session_volumes JOIN m2_sources ON source_id=id WHERE session_date='2026-12-11'");
@@ -167,7 +172,7 @@ foreach ([23,50,100,250] as $n) {
         $busyRating=$busy['items']['DE0000000001']['rating'];
         ensure(!$busy['errors'] && $busyRating['pressure']===null && $busyRating['level']==='normal','limit preserves volume');
         $db->exec("UPDATE m2_market_session_volumes SET pieces=1 WHERE asset_id=1 AND session_date='2026-12-11' AND venue='XETR'");
-        $bad=$read();
+        $bad=$read($busy['stamp']);
         ensure($bad['errors']===1 && $bad['status']==='partial' && !$bad['stamp'] && $bad['items']['DE0000000002']==$next['items']['DE0000000002'],'isolation');
         echo "PASS $n SQL/ms cold $queries/$ms warm $warmQueries/$warmMs switch $nextQueries/$nextMs prepared $cachedQueries/$cachedMs\n";
     } finally { clearFixture($folder); }

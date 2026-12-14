@@ -6,6 +6,8 @@ function createRefresh({ store, root, scope, marketView, paint, applyRatings, po
   const withVolume=Boolean(marketView && root.querySelector("[data-volume-rating]"));
   const storedRoot=root===document ? document.querySelector("[data-isin-stored-quotes]") : root;
   const countdownLabel=root.querySelector("[data-isin-next-check]");
+  const readInfo=marketView && root.querySelector("[data-observation-count]");
+  const localClock=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",timeStyle:"medium"});
   const READ_INTERVAL=30000;
   const STORED_URL=marketView?"api/market.php?view=registered":"api/market.php?view=best";
   let storedTimer = null, storedStopped = false, readCount = 0;
@@ -60,6 +62,7 @@ function createRefresh({ store, root, scope, marketView, paint, applyRatings, po
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
     cancelRead=()=>{clearTimeout(timer);controller.abort();};
     store.storedRead=Promise.resolve().then(async()=>{
+      let reused=false;
       let httpStatus=0, volume={ok:!withVolume,errors:0};
       const mode=portfolioRequestMode();
       try {
@@ -74,7 +77,10 @@ function createRefresh({ store, root, scope, marketView, paint, applyRatings, po
         if(result.status!=="ok" || !Array.isArray(result.items) || (marketView && !Array.isArray(result.registered)))throw Error("MARKET_READ");
         if (scope.signal.aborted) return;
         applySnapshot(store, result);
-        if (withVolume) volume=applyRatings(result.volume);
+        if (withVolume) {
+          volume=applyRatings(result.volume);
+          reused=result.volume?.status==="unchanged";
+        }
         store.storedStatus="ok";
       } catch { store.storedStatus="error"; }
       finally {
@@ -92,6 +98,13 @@ function createRefresh({ store, root, scope, marketView, paint, applyRatings, po
         }
         paint({refreshContributions:true});
         if(marketView)storedRoot.dataset.dataSuccess=String(store.storedStatus==="ok" && volume.ok);
+        if(readInfo && withVolume){
+          const ok=store.storedStatus==="ok" && volume.ok;
+          const state=!ok ? "Abruf unvollständig" : !store.volumeStamp ? "Kein Sitzungsvolumen" :
+            "Volumen "+(reused?"wiederverwendet":"geladen")+" · Cache "+store.volumeStamp.slice(0,12);
+          readInfo.title="Abruf "+readCount+" · "+localClock.format(Date.now())+" Uhr (Berlin) · "+
+            Math.round(performance.now()-started)+" ms · "+state;
+        }
         if(firstRead && marketView)storedRoot.dataset.isinFirstRenderMs=String(Math.round(performance.now()));
         scheduleStoredRead();
         const wanted=portfolioRequestMode();

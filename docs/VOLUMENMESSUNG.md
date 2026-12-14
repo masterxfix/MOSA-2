@@ -2,7 +2,7 @@
 
 ## Dogado
 
-Die Marktdatenseite lädt alle Bewertungen mit dem registrierten Kursabruf. Bei fehlerfreier Verarbeitung gilt die Antwortkennung bis zur nächsten Viertelstunde oder bis sich die Menge der Wertpapiere mit Sitzungsvolumen ändert. Eine einzelne fehlende oder beschädigte Bewertung erzeugt einen Teilfehler. M2 zählt diesen Abruf als unvollständig und versucht es beim regulären 30-Sekunden-Abruf erneut.
+Die Marktdatenseite lädt alle Bewertungen mit dem registrierten Kursabruf. Bei fehlerfreier Verarbeitung gilt die Antwortkennung bis zur nächsten Viertelstunde oder bis sich ein Handelsplatz, eine Quelle, ein Erfassungszeitpunkt, die Stückzahl, die Berechnungsbasis oder die Menge der Wertpapiere mit Sitzungsvolumen ändert. Eine einzelne fehlende oder beschädigte Bewertung erzeugt einen Teilfehler. M2 zählt diesen Abruf als unvollständig und versucht es beim regulären 30-Sekunden-Abruf erneut.
 
 Der bestehende Collector berechnet die Bewertungen pro Gruppe und schreibt die geprüften Ergebnisse atomar in den privaten Profilordner. Die Version berücksichtigt Viertelstunde, ISIN, Quelle, Handelsplatz, Datenstand, Stückzahl und Berechnungsbasis. Die Auswertung nutzt die letzte gemeinsame abgeschlossene Berliner Viertelstunde und bis zu zehn vergleichbare Tage im 30-Tage-Fenster. Bei mehr als 512 Dateien für Orderbuch und Ausführungen prüft M2 die Ausführungen getrennt. Fehlt eine belastbare Zuordnung, bleibt die Druckanzeige leer.
 
