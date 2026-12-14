@@ -1,0 +1,33 @@
+name: M2 Windows volume and migration checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m2-windows-volume.yml', 'tests/windows_volume.cjs']
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Locate migration digest checks
+        shell: bash
+        run: |
+          git grep -n -i 'migration_digest' -- tests scripts api | cut -c1-170 | head -60 || true
+          git ls-files --eol 'docs/database/migrations/*.sql' | head -15
+      - uses: shivammathur/setup-php@bf6b4fbd49ca58e4608c9c89fba0b8d90bd2a39f
+        with:
+          php-version: '8.4'
+          extensions: pdo_sqlite
+          coverage: none
+          tools: none
+      - name: Volume cache, rollover and error isolation
+        run: php tests/test_volume_batch.php
+      - name: Browser comparison without external market data
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund --no-save playwright-core@1.55.1
+          node tests/windows_volume.cjs
