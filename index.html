@@ -16,7 +16,7 @@
   <script src="assets/js/rolling_number.js?v=3" defer></script>
   <script src="assets/js/market.js?v=page-shell-1" defer></script>
   <script src="assets/js/market_indicators.js?v=session-2" defer></script>
-  <script src="assets/js/session_chart.js?v=7" defer></script>
+  <script src="assets/js/session_chart.js?v=8" defer></script>
   <script src="assets/js/market_sentiment.js?v=session-5" defer></script>
   <script src="assets/js/isin_bundle.js?v=2985113e355f" defer></script>
   <script src="assets/js/timeline.js?v=6" defer></script>
@@ -164,7 +164,7 @@
           <h2 id="zettel-titel">🟨 Gelber Zettel</h2>
           <details>
             <summary><span>Notiz für ChatGPT</span><small><time datetime="2026-12-14">14.12.2026</time></small></summary>
-            <p><strong>M01 bleibt offen.</strong> Die Volumenoptimierung ist veröffentlicht. Der aktive Collector 1242595 hat am 14.12. einen VIX-Stand von 22,32 Punkten gespeichert (Lauf 49326368884). Die Quelle liefert zeitversetzte Einzelwerte. Beim nächsten Handelstag den Wechsel der Tageskurve und den Vergleich zum neuen Cboe-Schluss prüfen.</p>
+            <p><strong>M01 bleibt offen.</strong> Die Volumenoptimierung ist veröffentlicht. Der aktive Collector 1242595 hat am 14.12. zwei VIX-Stände von 22,32 und 22,38 Punkten gespeichert (Lauf 49326368884). VIX und Fear &amp; Greed zeigen die Quellenzeiten in deutscher Ortszeit. Die Zuordnung zum US-Handelstag bleibt erhalten. Beim nächsten Handelstag den Wechsel der Tageskurve und den Vergleich zum neuen Cboe-Schluss prüfen.</p>
             <p><strong>Fear &amp; Greed</strong> Alle vier Zeiträume, Maus und Pfeiltasten in Chrome geprüft. Der erste Aufruf der Marktdatenseite dauerte am Sonntag 417 ms. Für den Vergleich stehen bisher vier US-Handelstage vom 8. bis 11. Dezember zur Verfügung.</p>
             <p><strong>Nächste Prüfung</strong> In Chrome zwei vollständige automatische Durchläufe im Handel mit 23 Werten über einen Viertelstundenwechsel prüfen. Kurse, Volumen und Cache-Version abgleichen. Ziel für Erst- und Folgeaufruf jeweils höchstens 2,0 s.</p>
             <p><strong>Research Lab</strong> Zuerst im alten MOSA erproben. Vier Quellen im Vorabtest ausgelesen. Vor einer laufenden Erfassung Nutzungsrechte und verfügbare Historie prüfen. Über M2 erst nach der Auswertung entscheiden. M01 hat weiter Vorrang.</p>
@@ -185,7 +185,7 @@
             <li data-date="2026-12-12" data-event="22 Fachmodule" data-note="ISIN-Verarbeitung aufgeteilt">Die ISIN-Verarbeitung ist in 22 Fachmodule aufgeteilt.</li>
             <li data-date="2026-12-12" data-event="Volumenaufbau optimiert" data-note="Lokaler Linux-Test">Beim Neuaufbau aus Roharchiven nutzt M2 bereits umgerechnete Handelszeiten erneut. Im lokalen Linux-Test sank die mediane Zeit bis zur vollständigen Volumenanzeige bei 100 Werten von 937 auf 731 ms und bei 250 von 1.748 auf 1.257 ms (9479261, docs/VOLUMENMESSUNG.md).</li>
             <li data-date="2026-12-12" data-event="Depotvergleich" data-note="Kurslücken sichtbar">Der Tagesvergleich nutzt je Position den letzten gültigen Eurokurs des Berliner Kalendertags, auch nach einem Quellenwechsel. Fehlen Kurse, zeigt M2, wie viele Positionen erfasst sind. Tests und Veröffentlichung auf dem Testserver waren erfolgreich (49025031293).</li>
-            <li data-date="2026-12-13" data-event="Fear &amp; Greed" data-note="Zeitverlauf wie beim VIX">Fear &amp; Greed und VIX nutzen denselben interaktiven Chart. Für Fear &amp; Greed zeigt M2 die Uhrzeit jedes Quellenstands in New Yorker Zeit und vergleicht den letzten Wert mit dem letzten gespeicherten Stand des vorherigen US-Handelstags.</li>
+            <li data-date="2026-12-13" data-event="Fear &amp; Greed" data-note="Zeitverlauf wie beim VIX">Fear &amp; Greed und VIX nutzen denselben interaktiven Chart. Für Fear &amp; Greed zeigt M2 die Uhrzeit jedes Quellenstands in Berliner Zeit und vergleicht den letzten Wert mit dem letzten gespeicherten Stand des vorherigen US-Handelstags.</li>
             <li data-date="2026-12-14" data-event="VIX im Tagesverlauf" data-note="Zeitversetzte Messpunkte">M2 liest den VIX aus derselben Antwort wie Fear &amp; Greed. Jeder neue Quellenzeitpunkt ergibt einen Messpunkt. Die Veränderung bezieht sich auf den vorherigen offiziellen US-Schluss.</li>
             <li>Die Statusanzeigen für Codex und NOVA sind technisch angebunden.</li>
           </ul>
@@ -193,7 +193,7 @@
         <details>
           <summary>Volumen und Quellen <small>In Arbeit</small></summary>
           <p>Der aktive M2-Collector berechnet die Volumenbewertung mit geschätztem Handelsdruck vor. Die Seite erhält die Ergebnisse zusammen mit den Kursen. In der Simulation sank die Zahl der Marktdatenabrufe bei 100 Werten von 101 auf einen.</p>
-          <p><strong>VIX am 14.12.</strong> Während des regulären US-Handels prüft der Collector Feargreedflow alle 15 Minuten. Der erste gespeicherte Stand von 10:23 Uhr New Yorker Zeit lag bei 22,32 Punkten, 4,00 % unter dem Freitagsschluss von 23,25. Die Quelle kann sich verzögern. Für längere Zeiträume gelten die Cboe-Schlusskurse.</p>
+          <p><strong>VIX am 14.12.</strong> Während des regulären US-Handels prüft der Collector Feargreedflow alle 15 Minuten. Der erste gespeicherte Stand von 16:23 Uhr deutscher Zeit lag bei 22,32 Punkten, 4,00 % unter dem Freitagsschluss von 23,25. Die Quelle kann sich verzögern. Für längere Zeiträume gelten die Cboe-Schlusskurse.</p>
           <p>Die Abnahme im Börsenbetrieb ist offen. Die bisherigen Kursprüfungen belegen keine vollständige internationale Versorgung.</p>
         </details>
         <details>

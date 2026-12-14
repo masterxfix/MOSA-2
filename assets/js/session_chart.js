@@ -5,7 +5,12 @@
   const clock = new Intl.DateTimeFormat("de-DE", {timeZone:"America/New_York",hour:"2-digit",minute:"2-digit"});
   const iso = seconds => new Date(seconds*1000).toISOString().slice(0,10);
   const full = key => key.slice(8)+"."+key.slice(5,7)+"."+key.slice(0,4);
-  const time = seconds => clock.format(seconds*1000);
+  const exchangeTime = seconds => clock.format(seconds*1000);
+  const berlinClock = new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",hour:"2-digit",minute:"2-digit"});
+  const berlinDay = new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Berlin"});
+  const displayTime = seconds => berlinClock.format(seconds*1000);
+  const displayDate = seconds => full(berlinDay.format(seconds*1000));
+  const displayStamp = seconds => displayDate(seconds)+" · "+displayTime(seconds)+" Uhr (Berlin)";
   const endTime = key => m.earlyClose(key) ? "13:15" : "16:15";
   const sampled=series=>series?.source==="Feargreedflow";
   function sessionSeries(raw, now) {
@@ -17,7 +22,7 @@
       if(!Array.isArray(pair) || pair.length!==2) return null;
       const [t,v]=pair;
       if(!Number.isInteger(t) || t<=last || (!sampled(raw) && t%60) || t>fetched || !Number.isFinite(v) || v<=0 ||
-        ny.format(t*1000)!==key || time(t)<"09:30" || time(t)>endTime(key)) return null;
+        ny.format(t*1000)!==key || exchangeTime(t)<"09:30" || exchangeTime(t)>endTime(key)) return null;
       last=t;
     }
     return raw;
@@ -53,9 +58,9 @@
         const age=Math.floor((now-last*1000)/60000);
         warnings.push("Zeitversetzte Messpunkte · letzter Quellenstand vor "+age+" Min.");
         if(points.some(([t],i)=>i && t-points[i-1][0]>snapshotGap))warnings.push("Lücken zwischen den Messpunkten.");
-      } else if(time(last)<endTime(key) && now-last*1000>1200000) warnings.push("Minutenstand veraltet.");
-      if(!sampled(series) && (time(points[0][0])>"09:31" || points.some(([t],i)=>i && t-points[i-1][0]>60))) warnings.push("Datenlücken im Verlauf.");
-      if(!sampled(series) && close!=null && time(last)===endTime(key) && Math.abs(close-points.at(-1)[1])>=.005)
+      } else if(exchangeTime(last)<endTime(key) && now-last*1000>1200000) warnings.push("Minutenstand veraltet.");
+      if(!sampled(series) && (exchangeTime(points[0][0])>"09:31" || points.some(([t],i)=>i && t-points[i-1][0]>60))) warnings.push("Datenlücken im Verlauf.");
+      if(!sampled(series) && close!=null && exchangeTime(last)===endTime(key) && Math.abs(close-points.at(-1)[1])>=.005)
         warnings.push("Letzter Minutenwert weicht vom offiziellen Schluss ab.");
       if(points.length===1) warnings.push("Erst ein Messpunkt.");
     }
@@ -178,7 +183,7 @@
       // A long holiday or missing sessions can compress several date labels.
       if(!monday && !day && i && i<count-1 && (x(t)-lastTick<17 || x(t)>83))continue;
       lastTick=x(t);
-      const label=monday ? ["Mo","Di","Mi","Do","Fr"][i] : day ? time(t) : m.date(iso(t));
+      const label=monday ? ["Mo","Di","Mi","Do","Fr"][i] : day ? displayTime(t) : m.date(iso(t));
       const tick=element("span","",label);
       tick.style.left=x(t)+"%";
       if(!monday && count>1) tick.style.transform="translateX("+(-x(t))+"%)";
@@ -200,7 +205,7 @@
       selected=Math.min(points.length-1,Math.max(0,index));
       const [t,v]=points[selected];
       const at=state.times?.[selected];
-      const when=day ? time(t)+" Uhr ET" : full(iso(t))+(at?" · "+time(at)+" Uhr ET":"");
+      const when=day ? displayStamp(t) : at ? displayStamp(at) : full(iso(t));
       const band=config.sessionChart.snapshots ? " · "+config.labels[config.boundaries.filter(n=>v>=n).length] : "";
       const label=when+" · "+fmt(v)+" Pkt."+band;
       info.textContent=show ? label : "Letzter Punkt · "+label;
@@ -240,7 +245,7 @@
     const today=ny.format(now);
     const expected=m.session(today) && clock.format(now)>="09:30" ? today : m.preceding(today);
     const last=state.points.at(-1)[0];
-    return state.key<expected || (time(last)<endTime(state.key) && now-last*1000>(sampled(state.series)?10800000:1200000));
+    return state.key<expected || (exchangeTime(last)<endTime(state.key) && now-last*1000>(sampled(state.series)?10800000:1200000));
   }
 
   function withReading(config,base,raw,now=Date.now()){
@@ -268,15 +273,15 @@
       const focused=body.querySelector(".session-graph:focus");
       summary.replaceChildren();
       body.replaceChildren();
-      caption.textContent=snapshots ? (period==="day"?"Quellenstände":"Letzter Stand je Handelstag")+" · New York (ET)" :
-        period==="day" ? "Tagesansicht · New York" : config.caption;
+      caption.textContent=snapshots ? (period==="day"?"Quellenstände":"Letzter Stand je Handelstag")+" · Berliner Zeit" :
+        period==="day" ? "Tagesansicht · Berliner Zeit" : config.caption;
       if(!state) {
         body.append(element("p","session-note",failed ? "Abruf fehlgeschlagen." :
           history ? "Keine Indexwerte verfügbar." : "Indexverlauf wird geladen …"));
         return;
       }
       if(missingDay(config,period,state)){
-        caption.textContent="Tagesverlauf · New York";
+        caption.textContent="Tagesverlauf · Berliner Zeit";
         chart.dataset.move="flat";
         const latest=history?.at(-1);
         if(latest)summary.append(element("div","session-meta",
@@ -304,15 +309,16 @@
         rating.style.setProperty("--band-color",config.colors[index]);
         quote.append(rating);
       }
-      const stamp=snapshots ? config.source+" · "+time(state.stamp)+" Uhr ET" :
-        close!=null ? config.source+" · US-Schluss" : (series.source||source)+" · "+time(points.at(-1)[0])+" Uhr ET";
-      const stand=series && close!=null ? " · Messungen bis "+time(points.at(-1)[0])+" Uhr ET" : "";
+      const stamp=snapshots ? config.source+" · "+displayStamp(state.stamp) :
+        close!=null ? full(key)+" · "+config.source+" · US-Schluss" :
+        (series.source||source)+" · "+displayStamp(points.at(-1)[0]);
+      const stand=series && close!=null ? " · Messungen bis "+displayTime(points.at(-1)[0])+" Uhr (Berlin)" : "";
       const basis=snapshots?"Vortag · letzter Stand":"Vortagesschluss";
-      summary.append(quote,element("div","session-meta",full(key)+" · "+stamp+stand),
+      summary.append(quote,element("div","session-meta",stamp+stand),
         element("div","session-meta",Number.isFinite(previous) ? basis+" "+full(prior)+" · "+fmt(previous) : basis+" fehlt"));
       if(failed || last?.status==="fetch_failed") warnings.unshift("Aktualisierung fehlgeschlagen.");
       else if((last?.closingStatus??last?.status)==="stale") warnings.unshift(snapshots?"Quellenstand veraltet.":"Cboe-Schlussstände veraltet.");
-      if(series) caption.textContent=sampled(series) ? series.source+" · Messpunkte · New York (ET)" : source+" · Minutenwerte · New York (ET)";
+      if(series) caption.textContent=sampled(series) ? series.source+" · Messpunkte · Berliner Zeit" : source+" · Minutenwerte · Berliner Zeit";
       if(points.length) plot(body,config,state);
       else if(range && Number.isFinite(range.low) && Number.isFinite(range.high) && range.low<=value && range.high>=value){
         const band=element("div","session-range");
@@ -338,7 +344,7 @@
         return !snapshots && missingDay(config,"day",view("day",history?.slice(-10),raw));
       }};
   }
-  const api={mount,withReading,missingDay,view,sessionSeries,snapshotView};
+  const api={displayStamp,mount,withReading,missingDay,view,sessionSeries,snapshotView};
   if(typeof module!=="undefined" && module.exports) module.exports=api;
   else window.MosaSessionChart=api;
 })(typeof module!=="undefined" && module.exports ? require("./market_indicators.js") : window.MosaIndicators);

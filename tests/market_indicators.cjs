@@ -222,3 +222,14 @@ test("Two measured readings advance the card without rewriting the prior close",
   assert.equal(x.value,day.value);
   assert.equal(chart.view("five",friday.history,raw,at).value,23.25);
 });
+
+test("Both index charts display Berlin civil time, including mismatched DST transitions",()=>{
+  for(const [stamp,expected] of [
+    ["2026-12-14T15:23:31Z","14.12.2026 · 16:23"],
+    ["2026-12-14T15:39:00Z","14.12.2026 · 16:39"],
+    ["2026-07-14T13:30:00Z","14.07.2026 · 15:30"],
+    ["2026-03-16T13:30:00Z","16.03.2026 · 14:30"],
+    ["2026-10-28T13:30:00Z","28.10.2026 · 14:30"],
+    ["2026-12-10T23:15:00Z","11.12.2026 · 00:15"]
+  ])assert.equal(chart.displayStamp(Date.parse(stamp)/1000),expected+" Uhr (Berlin)");
+});
