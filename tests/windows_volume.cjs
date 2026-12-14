@@ -25,6 +25,21 @@ async function compare(){
       }
       console.log("M2_WINDOWS",n,mode,samples,"median",samples.slice().sort((a,b)=>a-b)[1]);
     }
+    // Fail the first registered request only. Exercise the normal 30 s retry.
+    const retry=await browser.newPage();
+    let attempts=0;
+    await retry.route("**/*",route=>{
+      const url=new URL(route.request().url());
+      if(url.origin!=="http://127.0.0.1:18763")return route.abort();
+      if(url.searchParams.get("view")==="registered" && ++attempts===1)
+        return route.fulfill({status:503,contentType:"application/json",body:'{"status":"error"}'});
+      return route.continue();
+    });
+    await retry.goto("http://127.0.0.1:18763/new/23/prepared/marktdaten.html");
+    await retry.locator("tbody").getByText("Wertpapiere derzeit nicht verfügbar.",{exact:true}).waitFor({timeout:8000});
+    await retry.waitForFunction(()=>document.querySelectorAll("tbody td[title*='12:00 Uhr']").length===23,null,{timeout:42000});
+    console.log("PASS HTTP 503 on first read, error visible, automatic recovery 23/23",attempts);
+    await retry.close();
   }finally{
     if(browser)await browser.close();
     if(server && server.exitCode===null)await new Promise(resolve=>{server.once("exit",resolve);server.kill();});

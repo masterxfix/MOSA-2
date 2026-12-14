@@ -2099,10 +2099,10 @@ cancelRankAnimations();
 }
 if(!rows.length){
 let message="Noch keine ISIN eingegeben.";
-if(store.watchFilter!=="all"){
-if(store.storedStatus==="loading")message="Wertpapiere werden geladen …";
-else if(store.storedStatus==="error")message="Wertpapiere derzeit nicht verfügbar.";
-else if(store.watchFilter==="watch")message="Keine beobachteten Wertpapiere.";
+if(marketView && store.storedStatus==="loading")message="Wertpapiere werden geladen …";
+else if(marketView && store.storedStatus==="error")message="Wertpapiere derzeit nicht verfügbar.";
+else if(store.watchFilter!=="all"){
+if(store.watchFilter==="watch")message="Keine beobachteten Wertpapiere.";
 else if(allRows.length)message="Alle Wertpapiere werden beobachtet.";
 }
 rows.push(["empty",null,[message]]);
