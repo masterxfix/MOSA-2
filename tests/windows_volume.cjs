@@ -21,6 +21,15 @@ async function compare(){
         await page.goto("http://127.0.0.1:18763/new/"+n+"/"+mode+"/marktdaten.html");
         await page.waitForFunction(count=>[...document.querySelectorAll("tbody td[title]")].filter(c=>c.title.includes("12:00 Uhr")&&c.title.includes("Geschätzt")).length===count,n,{timeout:15000});
         samples.push(await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(Math.round(performance.now())))))));
+        const parts=await page.evaluate(()=>{
+          const req=performance.getEntriesByType("resource").find(r=>r.name.includes("view=registered"));
+          if(!req)throw Error("Missing registered request");
+          return [Math.round(req.startTime),Math.round(req.duration),Math.round(req.responseEnd)];
+        });
+        const record=fs.readFileSync(path.join(folder,"metrics.csv"),"utf8").trim().split("\n").at(-1).split(",");
+        if(record[0]!=="new-"+mode || Number(record[1])!==n)throw Error("Unexpected fixture");
+        console.log("M2_TIMING",JSON.stringify({n,mode,sample:i+1,total:samples.at(-1),start:parts[0],
+          request:parts[1],afterResponse:samples.at(-1)-parts[2],queries:Number(record[3]),php:Number(record[4])}));
         await page.close();
       }
       console.log("M2_WINDOWS",n,mode,samples,"median",samples.slice().sort((a,b)=>a-b)[1]);
