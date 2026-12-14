@@ -207,3 +207,18 @@ test("Timed volatility readings keep the actual seconds, prior close and separat
   assert.equal(chart.withReading(vix,friday,{...raw,key:"2026-12-11"},at),friday);
   assert.equal(chart.withReading(vix,friday,{...raw,points:[[t,50],[t,50]]},at),friday);
 });
+
+test("Two measured readings advance the card without rewriting the prior close",()=>{
+  const t=1797261811, at=(t+1800)*1000;
+  const raw={source:"Feargreedflow",key:"2026-12-14",points:[[1797260866,22.56],[t,22.32]],fetched:t+1790};
+  const friday=m.model(vix,base,at);
+  const x=chart.withReading(vix,friday,raw,at);
+  const day=chart.view("day",friday.history,raw,at);
+  assert.equal(day.points.length,2);
+  assert.equal(day.delta,-0.93);
+  assert.equal(x.closingStatus,"current");
+  assert.equal(x.status,"stale");
+  assert.equal(x.change.toFixed(2),"-0.04");
+  assert.equal(x.value,day.value);
+  assert.equal(chart.view("five",friday.history,raw,at).value,23.25);
+});

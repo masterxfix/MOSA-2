@@ -252,7 +252,7 @@
     return {...base,value,key:day.key,time:t*1000,readingSource:day.series.source||config.sessionChart.source,
       band:config.boundaries.filter(n=>value>=n).length,previous,
       change:previous ? value/previous.value-1 : null,
-      status:now-t*1000>1200000?"stale":base.status,
+      closingStatus:base.status,status:now-t*1000>1200000?"stale":base.status,
       stats:{...base.stats,range:value*Math.sqrt(30/365),rank:null}};
   }
 
@@ -311,7 +311,7 @@
       summary.append(quote,element("div","session-meta",full(key)+" · "+stamp+stand),
         element("div","session-meta",Number.isFinite(previous) ? basis+" "+full(prior)+" · "+fmt(previous) : basis+" fehlt"));
       if(failed || last?.status==="fetch_failed") warnings.unshift("Aktualisierung fehlgeschlagen.");
-      else if(last?.status==="stale") warnings.unshift(snapshots?"Quellenstand veraltet.":"Cboe-Schlussstände veraltet.");
+      else if((last?.closingStatus??last?.status)==="stale") warnings.unshift(snapshots?"Quellenstand veraltet.":"Cboe-Schlussstände veraltet.");
       if(series) caption.textContent=sampled(series) ? series.source+" · Messpunkte · New York (ET)" : source+" · Minutenwerte · New York (ET)";
       if(points.length) plot(body,config,state);
       else if(range && Number.isFinite(range.low) && Number.isFinite(range.high) && range.low<=value && range.high>=value){

@@ -132,11 +132,15 @@
       const state=readFailed?"fetch_failed":last?.status??"unavailable";
       const missing=last && !config.sessionChart.snapshots && series.dayUnavailable(history);
       showStatus(missing && state==="current"?"stale":state);
+      if(last?.readingSource && state==="stale"){
+        status.title="Verzögerter Quellenstand · "+stampLabel(last).split(" · ").at(-1);
+        status.setAttribute("aria-label",status.title);
+      }
       if(missing && state==="current"){
         status.title="Nur US-Schluss verfügbar · Tageswerte fehlen";
         status.setAttribute("aria-label",status.title);
       }
-      shared.values.set(config.id,last && {...last,status:state});
+      shared.values.set(config.id,last && {...last,status:status.dataset.state});
       bands.forEach((b,i)=>b.toggleAttribute("data-active",last?.band===i));
       foot.hidden=!config.stamp && !config.comparison;
       foot.firstElementChild.textContent=config.stamp ?
@@ -175,13 +179,13 @@
         }
         placeMarkers();
       }
-      trigger.setAttribute("aria-label",config.name+" · "+label+" · "+states[state][1]+
+      trigger.setAttribute("aria-label",config.name+" · "+label+" · "+status.title+
         (last?.previous?" · "+prev.textContent:"")+" · Kennzahlen und Einordnung");
       shared.update?.();
     }
 
     function describe() {
-      detail.replaceChildren(text("strong",config.name+" · "+states[status.dataset.state][1]));
+      detail.replaceChildren(text("strong",config.name+" · "+status.title));
       if(last) {
         const rows=[[config.name,fmt(last.value)],["Bewertung",ranges[last.band].label]];
         if(config.comparison) {
