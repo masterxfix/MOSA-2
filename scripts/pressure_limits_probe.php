@@ -59,9 +59,9 @@ function limitsProbe(PDO $db,string $folder):array {
     $focusIds=['DE0007030009'=>'RHM','CA57778R1001'=>'MAX','US76655K1034'=>'RGTI','US67066G1040'=>'NVDA'];
     $requests=[];$keys=[];
     foreach ($sessions as $id=>$days) {
-        if (!isset($focusIds[$id])) continue;
+        $focusIds[$id]??=$labels[$id];
         foreach (array_slice($days,0,2,true) as $date=>$rows) foreach ($rows as $mic=>$r) {
-            if ($r['basis']!=='executions' || ($date!==$day && $focusIds[$id]!=='RHM')) continue;
+            if ($r['basis']!=='executions' || $r['pieces']<=0 || $date!==$day) continue;
             $requests[]=[$id,$r,'all'];
             $keys[]=$labels[$id];
         }
@@ -77,7 +77,7 @@ function limitsProbe(PDO $db,string $folder):array {
         $reference=EMPTY_FLOW;
         $full=probeIntervals($db,$folder,(string)$r['asset_id'],$id,$r,true,$reference,'probe',$files,$times);
         $same=$bins!==null && $bins==$full && $part==$reference;
-        if (!$same) throw new \RuntimeException('different');
+        if (!$same) { $result['mismatch'][]=$focusIds[$id].'/'.$r['venue']; continue; }
         $total=array_sum(array_filter($bins,static fn($k)=>$k<$slot,ARRAY_FILTER_USE_KEY));
         $v=venueFlow($part,$slot,$total,$r['basis']);
         $result['focus'][$focusIds[$id].'/'.$r['venue'].'/'.$r['session_date']]=[count($files),count($filtered),$same,$v['covered'],$v['reason']];
