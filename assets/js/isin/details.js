@@ -1,7 +1,7 @@
 "use strict";
 
 const { fmtPrice, displayUnit, date } = require("./format");
-const { volumeSummary } = require("./volume");
+const { paintComparison } = require("./volume");
 const { detailFact, paintVenueVolume } = require("./venueVolume");
 
 function createDetails({ store, paintTracking, dbRegistry, trendBalance, contributions, paintFocus, paintFocusFacts }) {
@@ -87,12 +87,9 @@ function createDetails({ store, paintTracking, dbRegistry, trendBalance, contrib
       paintFocusFacts(detail,storedQuotes.get(isin));
       paintVenueVolume(data, facts, volume);
       const item=store.ratings.get(isin);
-      if (data.daily_volume && item?.rating && item.markets) {
-        const r=item.rating;
-        const summary=volumeSummary(item);
-        const compare=detailFact(facts,"Volumen bis "+r.until+" Uhr · "+r.venues.join(", "),
-          summary.label+" des Ø · "+r.days+" Vergleichstag"+(r.days===1?"":"e"));
-        compare.title=summary.hint;
+      if (data.daily_volume && item?.markets) {
+        detail.comparison=detailFact(facts,"Volumenvergleich","");
+        paintComparison(detail.comparison,item);
       }
     }catch{
       if(store.openDetail===detail){

@@ -220,7 +220,7 @@ const chartRequest = useDay ? null : reader.select(isin, quote);
 const range=chartRequest?.ranges?.[chartPeriod];
 const period=store.portfolioOpen?store.portfolioPeriod:chartPeriod;
 const multipleDays=store.portfolioOpen && period!=="day";
-const signature=JSON.stringify([store.portfolioOpen,store.portfolioOpen && [store.portfolioDay,store.storedStatus],period,range?.count,chartRequest?.error,isin,name,fullName,logos,country,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,rating,counts,store.openDetail?.fundamentals]);
+const signature=JSON.stringify([store.portfolioOpen,store.portfolioOpen && [store.portfolioDay,store.storedStatus],period,range?.count,chartRequest?.error,isin,name,fullName,logos,country,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,itemForVolume,counts,store.openDetail?.fundamentals]);
 if(signature===focusSignature)return;
 focusSignature=signature;
 for (const panel of root.querySelectorAll("[data-hide-with-instrument]")) {
@@ -431,7 +431,7 @@ if(!body.querySelector(".focus-note"))body.append(node("p","focus-note",missing)
 }
 if(rating){
 const partial=rating.venues.length < itemForVolume.markets?.length;
-const relative=metric((partial?"Teilvolumen bis ":"Volumen bis ")+rating.until,rating.percent+" % des Ø");
+const relative=metric((partial?"Teilvolumen bis ":"Volumen bis ")+rating.until,rating.percent+" % des Ø"+(itemForVolume.delayed?" ⏱":""));
 relative.title="Vergleich mit "+rating.days+(rating.days===1?" Handelstag":" Handelstagen")+" bis zur gleichen Uhrzeit · "+rating.venues.join(", ");
 }
 while(stats.children.length>metricIndex)stats.lastElementChild.remove();
@@ -606,7 +606,7 @@ module.exports = { createContributions };
     "./details": function (module, require) {
 "use strict";
 const { fmtPrice, displayUnit, date } = require("./format");
-const { volumeSummary } = require("./volume");
+const { paintComparison } = require("./volume");
 const { detailFact, paintVenueVolume } = require("./venueVolume");
 function createDetails({ store, paintTracking, dbRegistry, trendBalance, contributions, paintFocus, paintFocusFacts }) {
 const { storedQuotes } = store;
@@ -691,12 +691,9 @@ detail.fundamentals=data.fundamentals??null;
 paintFocusFacts(detail,storedQuotes.get(isin));
 paintVenueVolume(data, facts, volume);
 const item=store.ratings.get(isin);
-if (data.daily_volume && item?.rating && item.markets) {
-const r=item.rating;
-const summary=volumeSummary(item);
-const compare=detailFact(facts,"Volumen bis "+r.until+" Uhr · "+r.venues.join(", "),
-summary.label+" des Ø · "+r.days+" Vergleichstag"+(r.days===1?"":"e"));
-compare.title=summary.hint;
+if (data.daily_volume && item?.markets) {
+detail.comparison=detailFact(facts,"Volumenvergleich","");
+paintComparison(detail.comparison,item);
 }
 }catch{
 if(store.openDetail===detail){
@@ -2354,12 +2351,31 @@ function volumeSummary(item) {
 const r=item.rating;
 const partial=Boolean(r && r.venues.length<item.markets.length);
 const reason=Object.entries(item.excluded??{}).map(([mic,key])=>mic+": "+exclusions[key]).join(" · ");
+const days=r && (r.days===1?"1 Tag":r.days+" Tage");
+const scope=r ? (partial?"Teil ":"")+r.venues.length+"/"+item.markets.length+" Plätze · "+days : "";
+const coverage=partial && item.pieces>0 && Number.isSafeInteger(item.coveredPieces)
+? volumeFormat.format(item.coveredPieces)+" von "+volumeFormat.format(item.pieces)+" heute gemeldeten Stk. an den Vergleichsplätzen"
+: "";
 const info=r ? (partial?"Teilvergleich":"Vergleich")+" bis "+r.until+" Uhr · "+r.venues.join(", ")+
-" · "+volumeFormat.format(r.current)+" Stk. gegenüber Ø "+volumeFormat.format(r.mean)+" Stk. aus "+r.days+" Handelstag(en)" :
+" · "+volumeFormat.format(r.current)+" Stk. gegenüber Ø "+volumeFormat.format(r.mean)+" Stk. aus "+r.days+(r.days===1?" Handelstag":" Handelstagen") :
 item.error?"Vergleichsfehler":item.pieces===0?"Kein Umsatz an den erfassten Plätzen":"Kein belastbarer Zeitvergleich";
-const label=r ? volumeFormat.format(r.percent)+" %"+(partial?" · Teil":"")+(r.days<3?" · "+r.days+" T.":"") :
+const label=r ? volumeFormat.format(r.percent)+" % bis "+r.until :
 item.error?"Fehler":item.pieces===0?"Kein Umsatz":"Ohne Vergleich";
-return {label,hint:["Heute erfasst: "+item.markets.join(", "),info,reason].filter(Boolean).join(" · ")};
+const newer=Object.entries(item.newer??{}).map(([mic,v])=>
+mic+" bis "+v.until+" · "+volumeFormat.format(v.percent)+" % des Ø · "+v.days+(v.days===1?" Tag":" Tage"));
+const delay=item.delayed?"Vergleich mindestens 30 Minuten alt":"";
+return {label,scope,coverage,newer,hint:["Heute erfasst: "+item.markets.join(", "),info,coverage,delay,...newer,reason].filter(Boolean).join(" · ")};
+}
+function paintComparison(target,item) {
+if (!target) return;
+const r=item?.rating;
+if (!r || !item.markets) { target.textContent="Kein Zeitvergleich"; target.title=""; return; }
+const summary=volumeSummary(item);
+target.textContent=(item.delayed?"Älterer Stand · ":"")+r.venues.join(", ")+" bis "+r.until+" Uhr";
+const lines=[volumeFormat.format(r.current)+" Stk. / Ø "+volumeFormat.format(r.mean)+" Stk. · "+
+volumeFormat.format(r.percent)+" % · "+(r.days===1?"1 Tag":r.days+" Tage"),summary.coverage,...summary.newer];
+for (const line of lines) if (line) target.append(document.createElement("br"),line);
+target.title=summary.hint;
 }
 function createVolume({ store }) {
 const { registeredAssets, ratings } = store;
@@ -2380,9 +2396,12 @@ const amount=volumeFormat.format(item.pieces)+" Stk.";
 const comparison=summary.label+(arrow?" "+arrow[0]:"");
 const note=document.createElement("small");
 note.textContent=comparison;
+if (item.delayed) note.textContent+=" ⏱";
+if (summary.scope) note.append(document.createElement("br"),summary.scope);
 cell.textContent=amount;
 cell.append(document.createElement("br"),note);
-cell.dataset.volumeLevel=rating?.level??"unknown";
+cell.dataset.volumeLevel=item.delayed || rating?.days<3 || item.coveredPieces<item.pieces/2
+? "unknown" : rating?.level??"unknown";
 cell.title=summary.hint+(arrow?" · Geschätzt: "+arrow[1]:"");
 cell.setAttribute("aria-label",amount+" · "+comparison+" · "+cell.title);
 return;
@@ -2406,6 +2425,8 @@ ratings.set(isin,{pieces:item?.pieces,markets:item?.markets,error:true});
 errors++;
 }
 }
+const detail=store.openDetail;
+if (detail?.comparison) paintComparison(detail.comparison,ratings.get(detail.isin));
 const ok=!errors && (reuse || batch?.status==="ok") && batch?.errors===0;
 store.volumeStamp=ok && /^[a-f0-9]{64}$/.test(batch.stamp) ? batch.stamp : null;
 return {ok:Boolean(ok),errors};
@@ -2422,7 +2443,7 @@ const p=r.pressure;
 return p==null || (["buy_strong","buy","balanced","sell","sell_strong"].includes(p.level)
 && Number.isInteger(p.count) && p.count>=5 && Number.isFinite(p.covered));
 }
-module.exports = { createVolume, volumeSummary };
+module.exports = { createVolume, volumeSummary, paintComparison };
     },
     "./watchlist": function (module, require) {
 "use strict";

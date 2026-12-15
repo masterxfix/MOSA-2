@@ -137,6 +137,16 @@ $none=venueComparison($clock,$sample,static fn($r)=>[49=>$r['pieces']]);
 ensure($none['rating']===null,'open quarter is not zero');
 $shared=venueComparison($clock,$sample,static fn($r)=>[42=>$r['pieces']]);
 ensure($shared['rating']['current']===400 && $shared['rating']['percent']===200,'shared comparison');
+$lag=$sample;
+$lag['2026-12-11']['BBB']['observed_at']='2026-12-11 10:45:00';
+$readBins=static fn($r)=>[42=>$r['pieces']];
+$main=venueComparison($clock,$lag,$readBins);
+describeComparison($main,$lag['2026-12-11'],$clock);
+$latest=newerVenues($clock,$lag,$main['rating'],$readBins);
+ensure($main['delayed'] && $main['rating']['until']==='11:45' && $main['coveredPieces']===400,'common clock');
+ensure(array_keys($latest)===['AAA'] && $latest['AAA']['until']==='12:15' && $latest['AAA']['current']===200,'newer single venue');
+describeComparison($part,$lag['2026-12-11'],$clock);
+ensure(!$part['delayed'] && $part['coveredPieces']===200,'partial day scope');
 foreach ([23,50,100,250] as $n) {
     $folder=sys_get_temp_dir().'/m2-iso-'.bin2hex(random_bytes(10));
     mkdir($folder,0700);

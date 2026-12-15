@@ -164,6 +164,18 @@ test("Daily pieces survive a missing comparison and a partial ratio states its s
   assert.equal(volumeSummary(item).label,"Ohne Vergleich");
   assert.equal(volumeSummary({...item,pieces:0}).label,"Kein Umsatz");
   const part=volumeSummary({...item,rating:{venues:["XETR"],until:"09:30",percent:150,days:2,current:150,mean:100}});
-  assert.match(part.label,/150 % · Teil · 2 T/);
+  assert.equal(part.label,"150 % bis 09:30");
+  assert.equal(part.scope,"Teil 1/2 Plätze · 2 Tage");
   assert.match(part.hint,/09:30 Uhr · XETR · 150 Stk/);
+});
+
+test("Venue coverage uses reported totals, separate from the comparison cutoff", () => {
+  const {volumeSummary}=require("../assets/js/isin/volume");
+  const r={venues:["XFRA"],days:1,percent:120,current:60,mean:50,until:"09:30"};
+  const s=volumeSummary({pieces:500,coveredPieces:200,markets:["XGAT","XFRA"],rating:r,delayed:true,
+    newer:{XGAT:{...r,venues:["XGAT"],days:4,until:"10:00",percent:80}}});
+  assert.match(s.coverage,/200 von 500/);
+  assert.match(s.hint,/60 Stk\. gegenüber Ø 50 Stk/);
+  assert.match(s.hint,/mindestens 30 Minuten/);
+  assert.equal(s.newer[0],"XGAT bis 10:00 · 80 % des Ø · 4 Tage");
 });

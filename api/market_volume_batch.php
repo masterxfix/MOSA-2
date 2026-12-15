@@ -74,7 +74,7 @@ function registeredRatings(PDO $db,string $folder,DateTimeImmutable $now,array &
     // Reuse only the exact source revisions, using the rows already in memory.
     $versions=[];
     foreach ($active as $isin=>$venues) $versions[$isin]=ratingRevision($local,$isin,$venues);
-    $stamp=hash('sha256',json_encode(['v3',$versions],JSON_THROW_ON_ERROR));
+    $stamp=hash('sha256',json_encode(['v4',$versions],JSON_THROW_ON_ERROR));
     if ($active && hash_equals($stamp,$seen)) return ['status'=>'unchanged','stamp'=>$stamp,'errors'=>0];
     $items=batchRatings($db,$folder,$local,$active);
     enrichVolumes($db,$folder,$local,$active,$items);
@@ -124,6 +124,35 @@ function venueComparison(DateTimeImmutable $local,array $sessions,callable $read
     return ['rating'=>$best,'excluded'=>$reasons];
 }
 
+/** A venue's share refers to its reported day total, not the earlier comparison cutoff. */
+function describeComparison(array &$item,array $venues,DateTimeImmutable $local):void {
+    $rating=$item['rating']??null;
+    if (!$rating) return;
+    $included=array_intersect_key($venues,array_flip($rating['venues']));
+    $item['coveredPieces']=array_sum(array_column($included,'pieces'));
+    $item['delayed']=quarterSlot($local)-comparisonSlot($rating)>=2;
+}
+
+function comparisonSlot(array $rating):int {
+    [$hour,$minute]=array_map('intval',explode(':',$rating['until']));
+    return 4*$hour+intdiv($minute,15);
+}
+
+/** Leave the common benchmark unchanged. Compare newer venues only against themselves. */
+function newerVenues(DateTimeImmutable $local,array $sessions,array $rating,callable $read):array {
+    $newer=[];
+    $base=comparisonSlot($rating);
+    foreach ($sessions[$local->format('Y-m-d')] as $mic=>$row) {
+        $cut=volumeCutoff($local,[$row]);
+        if (!$cut || $cut[0]<=$base || (int)$row['pieces']===0) continue;
+        $single=[];
+        foreach ($sessions as $date=>$rows) if (isset($rows[$mic])) $single[$date]=[$mic=>$rows[$mic]];
+        $part=evaluateSessions($local,$single,static fn($r)=>[$read($r),null]);
+        if ($part) $newer[$mic]=$part;
+    }
+    return $newer;
+}
+
 /** Preserve today's reported quantities even when the relative comparison is unavailable. */
 function enrichVolumes(PDO $db,string $folder,DateTimeImmutable $local,array $active,array &$items):void {
     $today=$local->format('Y-m-d');
@@ -132,7 +161,9 @@ function enrichVolumes(PDO $db,string $folder,DateTimeImmutable $local,array $ac
         $pieces=array_sum(array_column($venues,'pieces'));
         $items[$isin]['pieces']=$pieces;
         $items[$isin]['markets']=array_keys($venues);
-        if (isset($items[$isin]['rating']) || !empty($items[$isin]['error']) || !$pieces || count($venues)<2) continue;
+        describeComparison($items[$isin],$venues,$local);
+        if (!empty($items[$isin]['error']) || !$pieces || count($venues)<2) continue;
+        if (isset($items[$isin]['rating']) && !$items[$isin]['delayed']) continue;
         $ids[(string)reset($venues)['asset_id']]=$isin;
         $pending[$isin]=[$today=>$venues];
     }
@@ -151,14 +182,27 @@ function enrichVolumes(PDO $db,string $folder,DateTimeImmutable $local,array $ac
                 $pending[$isin][$r['session_date']][$mic]=$r;
         }
     } catch (\Throwable) {
-        foreach ($pending as $isin=>$_) $items[$isin]['error']=true;
+        foreach ($pending as $isin=>$_) if (!isset($items[$isin]['rating'])) $items[$isin]['error']=true;
         return;
     }
     foreach ($pending as $isin=>$sessions) {
         try {
-            $fallback=venueComparison($local,$sessions,static fn($r)=>preparedBins($folder,$r));
-            $items[$isin]=array_replace($items[$isin],$fallback);
-        } catch (\Throwable) { $items[$isin]['error']=true; }
+            $cache=[];
+            $read=static function($r)use($folder,&$cache){
+                $key=$r['venue'].'/'.$r['session_date'];
+                if (!array_key_exists($key,$cache)) $cache[$key]=preparedBins($folder,$r);
+                return $cache[$key];
+            };
+            if (!isset($items[$isin]['rating'])) {
+                $items[$isin]=array_replace($items[$isin],venueComparison($local,$sessions,$read));
+                describeComparison($items[$isin],$sessions[$today],$local);
+            }
+            if (!empty($items[$isin]['delayed'])) {
+                $items[$isin]['newer']=newerVenues($local,$sessions,$items[$isin]['rating'],$read);
+            }
+        } catch (\Throwable) {
+            if (!isset($items[$isin]['rating'])) $items[$isin]['error']=true;
+        }
     }
 }
 
