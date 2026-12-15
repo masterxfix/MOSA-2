@@ -1,6 +1,7 @@
 "use strict";
 
 const { compareTimestamp } = require("./quotes");
+const { dailyReturn } = require("./store");
 const { courseTrend } = require("./cells");
 
 function createFilters({ store, root, marketView, listeners, paint }) {
@@ -10,6 +11,7 @@ function createFilters({ store, root, marketView, listeners, paint }) {
   let sortDirection = 1;
   function sortValue(values, quote) {
     switch (store.sortColumn) {
+      case 11: return dailyReturn(store, values[8]);
       case 10: return ({Niedrig:0,Normal:1,Erhöht:2})[values[10]]??null;
       case 2: return quote ? Number(quote.price) : null;
       case 4: return marketView ? courseTrend(quote) : values[4];
@@ -26,7 +28,7 @@ function createFilters({ store, root, marketView, listeners, paint }) {
   function compareSortValues(a, b) {
     if (a === null) return b === null ? 0 : 1;
     if (b === null) return -1;
-    if ((marketView && store.sortColumn === 4) || store.sortColumn === 2 || store.sortColumn === 6 || store.sortColumn === 10) return sortDirection * (a - b);
+    if ((marketView && store.sortColumn === 4) || store.sortColumn === 2 || store.sortColumn === 6 || store.sortColumn === 10 || store.sortColumn === 11) return sortDirection * (a - b);
     if (store.sortColumn >= 5 && store.sortColumn <= 7)
       return sortDirection * (store.sortColumn === 7 ? compareTimestamp(b, a) : compareTimestamp(a, b));
     return sortDirection * sortCollator.compare(a, b);

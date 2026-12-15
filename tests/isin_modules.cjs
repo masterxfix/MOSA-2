@@ -144,3 +144,16 @@ test("Intraday charts preserve endpoints, isolate outages and keep a 30-minute i
   assert.equal(courseTrend({history}),-1);
   assert.deepEqual(daySegments([],[]),[]);
 });
+
+test("Observations use unweighted daily returns and preserve zero and missing values", () => {
+  const { dailyReturn } = require("../assets/js/isin/store");
+  const store = createStore();
+  store.storedStatus = "ok";
+  store.portfolioDay = {
+    positions: { A: { daily_return: -0.02, contribution: -0.001 } },
+    watch_returns: { B: 0.03, C: 0, D: null }
+  };
+  assert.deepEqual(["A","B","C","D","E"].map(id => dailyReturn(store,id)), [-0.02,0.03,0,null,null]);
+  store.storedStatus = "error";
+  assert.equal(dailyReturn(store,"A"), null);
+});

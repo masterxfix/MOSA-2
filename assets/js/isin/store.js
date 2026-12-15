@@ -71,4 +71,12 @@ function applySnapshot(store, result) {
   if(store.portfolioDay?.days)store.portfolioHistory={key:store.portfolioDay.history_key,days:store.portfolioDay.days,coverage:store.portfolioDay.day_coverage};
 }
 
-module.exports = { createStore, applySnapshot };
+// Use the instrument return, never the weighted contribution to the portfolio.
+function dailyReturn(store, isin) {
+  if (store.storedStatus !== "ok") return null;
+  const day = store.portfolioDay;
+  const value = day?.positions?.[isin]?.daily_return ?? day?.watch_returns?.[isin];
+  return Number.isFinite(value) ? value : null;
+}
+
+module.exports = { createStore, applySnapshot, dailyReturn };

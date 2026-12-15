@@ -1,6 +1,7 @@
 "use strict";
 
-const { quoteTerms } = require("./format");
+const { dailyReturn } = require("./store");
+const { quoteTerms, focusPercent } = require("./format");
 const { paintTrend, paintPrice, paintHistory, paintNumericText } = require("./cells");
 const { paintInstrument, paintInstrumentType, logoUrls } = require("./instruments");
 
@@ -46,6 +47,8 @@ function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking,
 
   const lastRender = new WeakMap();
   function reconcileRows(tbody, rows, fullNames) {
+    // Keep the existing model indices and saved sort keys stable.
+    const extra = Number(tbody.dataset.dailyReturn !== undefined);
     const actions=tbody.dataset.isinActions!==undefined;
     const showReference=tbody.dataset.isinReference!==undefined;
     const showDetails=tbody.dataset.isinDetails!==undefined;
@@ -65,10 +68,16 @@ function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking,
           cell.dataset.label=key==="empty"?"ISIN":(headings[i]??"Handelsvolumen");
           const hideMarketTime=tbody.hasAttribute("data-hide-market-time");
           if(hideMarketTime && i===5)cell.hidden=true;
-          if(key==="empty")cell.colSpan=headings.length+Number(tbody.dataset.volumeRating!==undefined)+Number(actions)+Number(showReference)-Number(hideMarketTime);
+          if(key==="empty")cell.colSpan=extra+headings.length+Number(tbody.dataset.volumeRating!==undefined)+Number(actions)+Number(showReference)-Number(hideMarketTime);
           if(i===2)cell.className="market-price";
           if((actions||showDetails) && i===headings.length-1)cell.className="isin-quote-status";
           row.append(cell);
+          if (extra && i === 2) {
+            const daily = document.createElement("td");
+            daily.dataset.label = "Tag %";
+            daily.className = "market-price";
+            row.append(daily);
+          }
         }
         if(showReference && key!=="empty"){
           const cell=document.createElement("td");
@@ -85,23 +94,31 @@ function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking,
       // Include time-sensitive strings, action ownership and all non-text cells.
       // Even if contents match, the row can still have moved after a sort.
       const isin = values[8];
+      const change = extra && isin ? dailyReturn(store, isin) : null;
       const content = values.slice();
       if (marketView && isin) content[7] = null; // Age changes independently of price and date.
       const signature = JSON.stringify([
-        status, content, removeIsin, dbIsin, store.logoClientId, store.openDetail?.isin === dbIsin,
+        status, change, content, removeIsin, dbIsin, store.logoClientId, store.openDetail?.isin === dbIsin,
         registeredAssets.get(isin), fullNames.get(isin), quote?.history, quote?.bid, quote?.ask,
         quote?.currency, quote?.unit, storedQuotes.get(isin)?.direction,
         store.ratings.get(isin)?.rating, store.ratings.get(isin)?.error, store.ratings.has(isin)
       ]);
       if (lastRender.get(row) === signature) {
-        if (marketView && isin) paintNumericText(row.cells[7], values[7], "Min.");
+        if (marketView && isin) paintNumericText(row.cells[7 + extra], values[7], "Min.");
         if (row === next) next = skipDetails(next.nextElementSibling);
         else tbody.insertBefore(row, next);
         continue;
       }
       if(status && row.dataset.status!==status)row.dataset.status=status;
+      if (extra && key !== "empty") {
+        const daily = row.cells[3];
+        const label = change === null ? "—" : focusPercent.format(change);
+        daily.textContent = label;
+        daily.dataset.direction = change === null || label === focusPercent.format(0)
+          ? "neutral" : change > 0 ? "up" : "down";
+      }
       values.forEach((value,i)=>{
-        const cell = row.cells[i];
+        const cell = row.cells[i > 2 ? i + extra : i];
         if (i === 0 && key !== "empty" && tbody.dataset.isinLogos !== undefined)
           paintInstrument(cell, value, logoUrls(values[8], values[1], store.logoClientId),
             dbRegistry && registeredAssets.get(values[8])?.tracking==="watch");
@@ -133,7 +150,7 @@ function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking,
         if(row.cells[0].title!==tooltip)row.cells[0].title=tooltip;
       }
       if(actions && key!=="empty"){
-        const cell=row.cells[values.length];
+        const cell=row.cells[values.length + extra];
         let local=[...cell.children].find(child=>child.dataset.isinRemove!==undefined);
         if(!removeIsin)local?.remove();
         else if(!local){
@@ -158,7 +175,7 @@ function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking,
         }
       }
       if(showReference && key!=="empty"){
-        const cell=row.cells[values.length];
+        const cell=row.cells[values.length + extra];
         const venue=registeredAssets.get(values[8])?.reference_venue;
         if(venue){
           if(cell.dataset.source!==venue.source){
