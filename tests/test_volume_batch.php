@@ -165,9 +165,13 @@ foreach ([23,50,100,250] as $n) {
         }
         $members=volumeGroup($assets);
         $g=$cold['group'];
-        ensure(count($members)===intdiv($n,3) && $g['count']===count($members) && $g['total']===$g['count']
-            && $g['current']===820*$g['count'] && $g['mean']==1300*$g['count']
-            && $g['reported']===880*$g['count'] && $g['counts']['low']===$g['count'],'exclude watch and compare sums');
+        // Every third test asset is watched. The other two trade 100 and 150 pieces per execution.
+        $normal=intdiv($n+2,3);
+        $high=intdiv($n+1,3);
+        $expected=1300*$normal+1900*$high;
+        ensure(count($members)===$n-intdiv($n,3) && $g['count']===count($members) && $g['total']===$g['count']
+            && $g['current']===$expected && $g['mean']==1300*$g['count']
+            && $g['reported']===1400*$normal+2050*$high && $g['counts']['normal']===$normal && $g['counts']['high']===$high,'exclude watch and compare sums');
         [$same,$warmQueries,$warmMs]=measure(fn()=>$read($cold['stamp']));
         ensure($same['status']==='unchanged' && $warmQueries===1,'same quarter');
         $now=$now->modify('+1 minute');
@@ -194,13 +198,13 @@ foreach ([23,50,100,250] as $n) {
         [$cached,$cachedQueries,$cachedMs]=measure($read);
         ensure($cachedQueries===1 && $cached==$next,'collector readback');
         $changed=$assets;
-        $changed[0]['tracking']='depot';
+        $changed[0]['tracking']='watch';
         $groupChange=registeredRatings($db,$folder,$now,$changed,$cached['stamp']);
-        ensure($groupChange['status']==='ok' && $groupChange['group']['total']===count($members)+1,'tracking invalidates group');
+        ensure($groupChange['status']==='ok' && $groupChange['group']['total']===count($members)-1,'tracking invalidates group');
         $mixed=$next['items'];
         $mixed[$members[0]]=$cold['items'][$members[0]];
         $common=groupAtCutoffs($db,$folder,$now->setTimezone(new \DateTimeZone('Europe/Berlin')),$active,$mixed,$members);
-        ensure($common['until']==='12:00' && $common['current']===820*count($members)
+        ensure($common['until']==='12:00' && $common['current']===$expected
             && $common['mean']==1300*count($members),'compare earlier interval for the entire group');
         // A book-heavy session exceeds the original 512-file cap. Still rate the executions.
         $db->exec("UPDATE m2_market_session_volumes SET observed_at='2026-12-11 11:15:01' WHERE asset_id=1 AND session_date='2026-12-11' AND venue='XETR'");
