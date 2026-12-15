@@ -2471,7 +2471,8 @@ const bands=[
 ];
 // Presentation only. Never change instrument identity or the quote provider.
 const compactLabels=new Map([
-["AU000000DRO2","DRO"],["DE0005785604","FRE"],["DE000A0JBPG2","PNE"],
+["CA57778R1001","MaxP"],["IE000YYE6WK5","V.Def"],["GB00B0130H42","ITM"],
+["AU000000DRO2","DRO"],["DE000FRE5EN2","FRE"],["DE000A0JBPG2","PNE"],
 ["DE0007030009","RHM"],["US76655K1034","RGTI"],["US67066G1040","NVDA"],
 ["US68389X1054","ORCL"],["US7739031091","ROK"],["IE00BMYDM794","L&G H₂"]
 ]);
@@ -2547,7 +2548,7 @@ main.append(metric,distribution);
 const entries=[];
 function paintNames(entry,s) {
 const names=s.members.length===s.count?s.members:[];
-const limit=entry.button.clientWidth>=166?12:6;
+const limit=entry.button.clientWidth>=136?12:6;
 const signature=JSON.stringify([limit,names,s.aliases]);
 if(entry.signature===signature)return;
 entry.signature=signature;
