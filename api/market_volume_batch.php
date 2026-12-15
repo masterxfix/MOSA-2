@@ -82,8 +82,9 @@ function groupForTime(DateTimeImmutable $cut,array $sessions,array $items,callab
 }
 
 function sufficientGroup(array $g,array $base):bool {
-    return $base['reported']>0 && $g['mean']>0 && 2*$g['count']>=$base['total']
-        && 5*$g['covered']>=4*$base['reported'];
+    $intraday=$base['reported']-($base['dayOnly']??0);
+    return $intraday>0 && $g['mean']>0 && 2*$g['count']>=$base['total']
+        && 5*$g['covered']>=4*$intraday;
 }
 
 function groupClock(int $slot,int $now):array {
@@ -97,12 +98,21 @@ function groupAtCutoffs(PDO $db,string $folder,DateTimeImmutable $local,array $a
     $now=quarterSlot($local);
     $slots=array_fill_keys(range(max(0,$now-4),$now),true);
     $ratings=$sessions=$ids=[];
-    $reported=$known=0;
+    $reported=$known=$dayOnly=0;
     foreach ($members as $id) {
         $item=$items[$id]??[];
         if (isset($item['pieces'])) { $reported+=$item['pieces']; $known++; }
-        if (empty($active[$id]) || !empty($item['error']) || empty($item['pieces'])) continue;
-        $venues=$active[$id];
+        if (empty($active[$id]) || empty($item['pieces'])) continue;
+        // Match intervals() source capabilities. Missing or late profiles still count toward the gate.
+        $venues=[];
+        foreach ($active[$id] as $mic=>$row) {
+            $supported=$row['basis']==='session_snapshot'
+                ? $row['provider']==='boerse_frankfurt_api'
+                : isset(EXECUTION_FORMATS[$row['provider']]);
+            if ($supported) $venues[$mic]=$row;
+            else $dayOnly+=(int)$row['pieces'];
+        }
+        if (!$venues || !empty($item['error'])) continue;
         $sessions[$id]=[$today=>$venues];
         $ids[(string)reset($venues)['asset_id']]=$id;
         foreach ($venues as $row) {
@@ -110,9 +120,9 @@ function groupAtCutoffs(PDO $db,string $folder,DateTimeImmutable $local,array $a
             if ($cut) $slots[$cut[0]]=true;
         }
         $r=$item['rating']??null;
-        if ($r && comparisonSlot($r)===$now && count($r['venues'])===count($venues)) $ratings[$id]=$r;
+        if ($r && comparisonSlot($r)===$now && count($r['venues'])===count($venues) && !array_diff($r['venues'],array_keys($venues))) $ratings[$id]=$r;
     }
-    $base=['total'=>count($members),'known'=>$known,'reported'=>$reported];
+    $base=['total'=>count($members),'known'=>$known,'reported'=>$reported,'dayOnly'=>$dayOnly];
     $levels=array_fill_keys($members,'unknown');
     if (!$sessions) return $base+['levels'=>$levels];
     if (count($ratings)===count($sessions)) {
@@ -195,7 +205,7 @@ function registeredRatings(PDO $db,string $folder,DateTimeImmutable $now,array &
     $versions=[];
     foreach ($active as $isin=>$venues) $versions[$isin]=ratingRevision($local,$isin,$venues);
     $members=volumeGroup($assets);
-    $stamp=hash('sha256',json_encode(['v8',$members,$versions],JSON_THROW_ON_ERROR));
+    $stamp=hash('sha256',json_encode(['v9',$members,$versions],JSON_THROW_ON_ERROR));
     if ($active && hash_equals($stamp,$seen)) return ['status'=>'unchanged','stamp'=>$stamp,'errors'=>0];
     // HTTP reads must never decompress the trade archive while the collector is catching up.
     $ready=true;

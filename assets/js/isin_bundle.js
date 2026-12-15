@@ -2373,8 +2373,9 @@ module.exports = { detailFact, paintVenueVolume };
     "./volume": function (module, require) {
 "use strict";
 const { volumeFormat } = require("./format");
+const intradayPieces=g=>g.reported-(g.dayOnly??0);
 function groupVerdict(g) {
-if (!g?.count || g.expired || !g.mean || !g.total || g.count*2<g.total || g.covered<g.reported*0.8) return null;
+if (!g?.count || g.expired || !g.mean || !g.total || g.count*2<g.total || !(intradayPieces(g)>0) || 5*g.covered<4*intradayPieces(g)) return null;
 const ratio=g.current/g.mean;
 const level=ratio<0.8?"low":ratio>1.2?"high":"normal";
 return {level,label:{high:"Erhöht",normal:"Normal",low:"Niedrig"}[level],
@@ -2512,14 +2513,15 @@ pairs.append(line);
 };
 const pieces=n=>volumeFormat.format(n)+" Stk.";
 row("Heute gemeldet",g.known?pieces(g.reported):"—");
+if (g.dayOnly>0) row("Davon nur Tagesstand",pieces(g.dayOnly));
 if (g.count) {
 row("Vergleich bis "+g.until+(g.expired?" · veraltet":g.delayed?" · verzögert":""),pieces(g.current));
 row("Üblich bis "+g.until,pieces(g.mean));
 }
-metric.title="Summe der vergleichbaren Stückzahlen geteilt durch die Summe der historischen Mittelwerte bis zur selben Uhrzeit (Berlin). Normal: 80–120 %. Mindestabdeckung: die Hälfte der Titel und 80 % der gemeldeten Stücke. Der jüngste ausreichend abgedeckte Vergleich zählt. Verzögert ab 30 Minuten, kein aktuelles Urteil ab 60 Minuten. Die Abdeckung bezieht sich auf die heute gemeldeten Stücke an den einbezogenen Plätzen.";
+metric.title="Summe der vergleichbaren Stückzahlen geteilt durch die Summe der historischen Mittelwerte bis zur selben Uhrzeit (Berlin). Normal: 80–120 %. Mindestabdeckung: die Hälfte der Titel und 80 % des gemeldeten Volumens an Plätzen mit Intraday-Daten. Der jüngste ausreichend abgedeckte Vergleich zählt. Verzögert ab 30 Minuten, kein aktuelles Urteil ab 60 Minuten. Reine Tagesstände zählen nur zur Tagesmenge. Verspätete Intraday-Daten senken die Abdeckung.";
 if (main.parentNode!==body) body.append(main);
 const notes=[(g.count||0)+" von "+g.total+" Titeln im Vergleich"];
-if (g.reported>0 && g.count) notes.push((g.covered/g.reported).toLocaleString("de-DE",{style:"percent",maximumFractionDigits:1})+" Volumenabdeckung");
+if (intradayPieces(g)>0 && g.count) notes.push((g.covered/intradayPieces(g)).toLocaleString("de-DE",{style:"percent",maximumFractionDigits:1})+" Intraday-Abdeckung");
 if (g.partial) notes.push(g.partial+" mit Teilvergleich");
 if (g.short) notes.push(g.short+" mit weniger als 3 Tagen");
 if (g.known<g.total) notes.push("Stückzahlen für "+g.known+" Titel");
