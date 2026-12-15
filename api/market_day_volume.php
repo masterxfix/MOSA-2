@@ -84,6 +84,27 @@ const EXECUTION_FORMATS = [
     ],
 ];
 
+const WEB_ARCHIVE_LIMIT=512;
+const COLLECTOR_ARCHIVE_LIMIT=2048;
+
+function archiveLimit(bool $collector):int {
+    return $collector && PHP_SAPI==='cli' ? COLLECTOR_ARCHIVE_LIMIT : WEB_ARCHIVE_LIMIT;
+}
+
+/** Narrow the provider's first capture to the feed for this MIC before ranking files. */
+function venueArchivePattern(string $source,string $mic,bool $books=false):string {
+    $format=EXECUTION_FORMATS[$source]??null;
+    if (!$format) return '^$';
+    foreach ($format['venues'] as $feed=>$aliases) {
+        if (!in_array($mic,$aliases,true)) continue;
+        $group='('.implode('|',array_keys($format['venues'])).')';
+        $pattern=str_replace($group,'('.$feed.')',$format['pattern'],$replacements);
+        if ($replacements!==1) throw new \LogicException('venue_archive_pattern');
+        return $books?str_replace('posttrade','(pretrade|posttrade)',$pattern):$pattern;
+    }
+    return '^$';
+}
+
 function execution(array $row,string $isin,string $source,string $parser,DateTimeImmutable $observed,?array &$times=null):?array {
     $format = EXECUTION_FORMATS[$source] ?? null;
     if (!$format || !preg_match('/'.$format['pattern'].'/D', $parser, $match)) return null;
@@ -347,7 +368,7 @@ function tradeFlow(array $trades,array $books,?array &$audit=null):array {
 }
 
 /** Fifteen-minute Berlin clock intervals from the archived reports used by this venue. */
-function intervals(PDO $db,string $folder,string $asset,string $isin,array $row,bool $includeOpeningSnapshot=false,?array &$flow=null,?string $before=null,?array $files=null,?array &$times=null):?array {
+function intervals(PDO $db,string $folder,string $asset,string $isin,array $row,bool $includeOpeningSnapshot=false,?array &$flow=null,?string $before=null,?array $files=null,?array &$times=null,bool $collector=false):?array {
     if ($row['pieces'] == 0) return [];
     $snapshot=$row['basis']==='session_snapshot';
     $source=$row['provider'];
@@ -357,19 +378,20 @@ function intervals(PDO $db,string $folder,string $asset,string $isin,array $row,
     $utc=new DateTimeZone('UTC');
     $start=new DateTimeImmutable($row['session_date'],$zone);
     $estimate=$flow!==null && $before!==null && isset(EXECUTION_FORMATS[$source]) && !$snapshot;
+    $limit=archiveLimit($collector && $files!==null);
     if ($files===null) {
+        $sentinel=$limit+1;
         $filter=$snapshot ? 'f.parser_key=?' : 'f.parser_key REGEXP ?';
-        $parser=$snapshot ? 'market_response_boerse_frankfurt_trade' : EXECUTION_FORMATS[$source]['pattern'];
+        $parser=$snapshot ? 'market_response_boerse_frankfurt_trade' : venueArchivePattern($source,$row['venue'],$estimate);
         $q=$db->prepare("SELECT f.parser_key,d.storage_key,LOWER(HEX(d.sha256)) AS sha,MAX(f.observed_at) AS seen
             FROM m2_provider_fetches f JOIN m2_files d ON d.id=f.file_id AND d.entity_id=f.asset_id AND d.source_id=f.source_id
             WHERE f.asset_id=? AND f.source_id=? AND $filter AND f.http_status=200
             AND f.observed_at BETWEEN ? AND ? AND d.storage_backend='dogado_private_market_ndjson_gzip_v1'
-            AND d.byte_size BETWEEN 1 AND 65536 GROUP BY f.parser_key,d.storage_key,d.sha256 LIMIT 513");
-        if ($estimate) $parser=str_replace('posttrade','(pretrade|posttrade)',$parser);
+            AND d.byte_size BETWEEN 1 AND 65536 GROUP BY f.parser_key,d.storage_key,d.sha256 LIMIT $sentinel");
         $q->execute([$asset,$row['source_id'],$parser,$start->setTimezone($utc)->format('Y-m-d H:i:s'),$row['observed_at']]);
         $files=$q->fetchAll(PDO::FETCH_ASSOC);
     }
-    if (count($files)>512) return null;
+    if (count($files)>$limit) return null;
     $samples=[];$trades=[];$books=[];
     foreach ($files as $file) {
         try {

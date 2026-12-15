@@ -32,7 +32,7 @@ function volumeCutoff(DateTimeImmutable $local,array $venues):?array {
 /** Match the exact session revision. No partial result may become a cache hit. */
 function ratingRevision(DateTimeImmutable $local,string $isin,array $venues):string {
     ksort($venues);
-    return hash('sha256',json_encode(['v3',intdiv($local->getTimestamp(),900),$isin,
+    return hash('sha256',json_encode(['v4',intdiv($local->getTimestamp(),900),$isin,
         array_map(static fn($r)=>[(string)$r['asset_id'],$r['provider'],profileVersion($r)],$venues)],JSON_THROW_ON_ERROR));
 }
 
@@ -444,13 +444,14 @@ function loadProfiles(PDO $db,string $folder,DateTimeImmutable $local,array $pen
                     $file=profileFile($folder,(string)$row['asset_id'],$venue,$date);
                     $profile=is_file($file)?json_decode((string)@file_get_contents($file),true):null;
                     $same=($profile['version']??null)===profileVersion($row);
-                    if ($same && ($profile['limit']??false)) {
+                    $currentBudget=($profile['archiveLimit']??null)===archiveLimit($publish);
+                    if ($same && ($profile['limit']??false) && (!$publish || $currentBudget)) {
                         $out[$isin][$date][$venue]=[null,null];
                         $comparable=false;
                         continue;
                     }
                     if (!$same || !is_array($profile['bins']??null)
-                        || ($pressure && (($profile['before']??null)!==$before || !isset($profile['flow']['slots'],$profile['flow']['audit'])))) {
+                        || ($pressure && (($publish && !$currentBudget) || ($profile['before']??null)!==$before || !isset($profile['flow']['slots'],$profile['flow']['audit'])))) {
                         if ((int)$row['pieces']===0) { $out[$isin][$date][$venue]=[[],null]; continue; }
                         $missing[]=[$isin,$row,$pressure?$before:null];
                         $comparable=false;
@@ -470,14 +471,16 @@ function loadProfiles(PDO $db,string $folder,DateTimeImmutable $local,array $pen
 /** Keep the original distinction between insufficient pressure coverage and missing volume. */
 function rebuildProfiles(PDO $db,string $folder,array $missing,array $out,bool $publish):array {
     $volumeOnly=$times=[];
-    foreach (array_chunk($missing,100) as $chunk) {
-        try { $files=archiveBatch($db,$chunk); }
+    $budget=archiveLimit($publish);
+    // Keep collector memory and query latency bounded on a cold quarter.
+    foreach (array_chunk($missing,$publish?4:100) as $chunk) {
+        try { $files=archiveBatch($db,$chunk,$publish); }
         catch (\Throwable) { continue; }
         foreach ($chunk as $k=>$request) {
             [$isin,$row,$before]=$request;
             try {
                 $reports=$files[$k]??[];
-                $limit=count($reports)>512;
+                $limit=count($reports)>$budget;
                 if ($limit && $before!==null) {
                     // A book-heavy session can still have a complete set of executions.
                     $volumeOnly[]=[$isin,$row,null,$before];
@@ -494,11 +497,11 @@ function rebuildProfiles(PDO $db,string $folder,array $missing,array $out,bool $
                     $out[$isin][$date][$venue]=[$ready,null];
                     continue;
                 }
-                $bins=$limit?null:intervals($db,$folder,$asset,$isin,$row,true,$part,$before,$reports,$times);
+                $bins=$limit?null:intervals($db,$folder,$asset,$isin,$row,true,$part,$before,$reports,$times,$publish);
                 if (!$limit && $bins===null) continue;
                 if ($publish) {
                     publishVolume(profileFile($folder,$asset,$venue,$date),[
-                        'version'=>profileVersion($row),'bins'=>$bins,'limit'=>$limit,
+                        'version'=>profileVersion($row),'bins'=>$bins,'limit'=>$limit,'archiveLimit'=>$budget,
                         'before'=>$request[3]??$before,'flow'=>$part,
                     ]);
                 }
@@ -510,15 +513,15 @@ function rebuildProfiles(PDO $db,string $folder,array $missing,array $out,bool $
     return $volumeOnly?rebuildProfiles($db,$folder,$volumeOnly,$out,$publish):$out;
 }
 
-/** Preserve the 512-file limit per profile, including when a whole quarter is cold. */
-function archiveBatch(PDO $db,array $chunk):array {
+/** One extra row detects overflow. Never evaluate a truncated archive. */
+function archiveBatch(PDO $db,array $chunk,bool $collector=false):array {
+    $sentinel=archiveLimit($collector)+1;
     $utc=new DateTimeZone('UTC');
     $zone=new DateTimeZone('Europe/Berlin');
     $parts=$params=$files=[];
     foreach ($chunk as $k=>[, $row,$before]) {
         $parts[]="SELECT $k AS idx, ? AS asset, ? AS src, ? AS first_seen, ? AS last_seen, ? AS pattern";
-        $parser=$row['basis']==='session_snapshot'?'^market_response_boerse_frankfurt_trade$':EXECUTION_FORMATS[$row['provider']]['pattern'];
-        if ($before!==null) $parser=str_replace('posttrade','(pretrade|posttrade)',$parser);
+        $parser=$row['basis']==='session_snapshot'?'^market_response_boerse_frankfurt_trade$':venueArchivePattern($row['provider'],$row['venue'],$before!==null);
         $start=(new DateTimeImmutable($row['session_date'],$zone))->setTimezone($utc);
         array_push($params,$row['asset_id'],$row['source_id'],$start->format('Y-m-d H:i:s'),$row['observed_at'],$parser);
     }
@@ -531,7 +534,7 @@ function archiveBatch(PDO $db,array $chunk):array {
         WHERE f.parser_key REGEXP w.pattern AND f.http_status=200 AND f.observed_at BETWEEN w.first_seen AND w.last_seen
         AND d.storage_backend='dogado_private_market_ndjson_gzip_v1' AND d.byte_size BETWEEN 1 AND 65536
         GROUP BY w.idx,f.parser_key,d.storage_key,d.sha256)
-        SELECT idx,parser_key,storage_key,sha,seen FROM ranked WHERE rn<=513");
+        SELECT idx,parser_key,storage_key,sha,seen FROM ranked WHERE rn<=$sentinel");
     $query->execute($params);
     foreach ($query as $r) $files[$r['idx']][]=$r;
     return $files;

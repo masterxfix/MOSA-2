@@ -312,10 +312,35 @@ try {
     $bins=$cold[$isin]['XETR']['bins'];
     publishVolume(profileFile($folder,'1','XETR',$date),['version'=>profileVersion($row),'bins'=>$bins]);
     $insert=$db->prepare("INSERT INTO m2_provider_fetches VALUES(1,1,?,200,'2026-12-11 11:13:00',?)");
-    for ($i=0;$i<512;$i++) $insert->execute(['mifir_DETR-posttrade-'.$i,2]);
-    $out=rebuildProfiles($db,$folder,[[$isin,$row,'2026-12-11T11:00:00']],[],true);
-    ensure($out[$isin][$date]['XETR']===[$bins,null] && preparedBins($folder,$row)===$bins,'busy venue retains exact volume without pressure');
+    foreach (EXECUTION_FORMATS as $source=>$format) {
+        foreach ($format['venues'] as $feed=>$aliases) foreach ($aliases as $mic) {
+            $pattern=venueArchivePattern($source,$mic,true);
+            foreach ($format['venues'] as $other=>$_) {
+                $parser='mifir_'.$other.($source==='euronext_delayed'?'-EQUITIES-':'-pretrade-').'test';
+                ensure((bool)preg_match('/'.$pattern.'/D',$parser)===($feed===$other),'venue alias routing');
+            }
+        }
+    }
+    $request=[[$isin,$row,'2026-12-11T11:00:00']];
+    for ($i=0;$i<520;$i++) $insert->execute(['mifir_DGAT-posttrade-'.$i,2]);
+    ensure(count(archiveBatch($db,$request,true)[0])===2,'Tradegate excluded before Xetra ranking');
+    ensure(array_sum(intervals($db,$folder,'1',$isin,$row,true))===1300,'cross-venue traffic does not exhaust web limit');
+    for ($i=0;$i<511;$i++) $insert->execute(['mifir_DETR-posttrade-'.$i,2]);
+    ensure(array_sum(intervals($db,$folder,'1',$isin,$row,true))===1300,'web accepts exactly 512 files');
+    for ($i=511;$i<2046;$i++) $insert->execute(['mifir_DETR-posttrade-'.$i,2]);
     ensure(intervals($db,$folder,'1',$isin,$row,true)===null,'direct request stays bounded');
+    ensure(count(archiveBatch($db,$request)[0])===513,'web sentinel');
+    ensure(count(archiveBatch($db,$request,true)[0])===2048,'collector accepts 2048 including book');
+    $out=rebuildProfiles($db,$folder,$request,[],true);
+    ensure($out[$isin][$date]['XETR'][1]['slots'][44]['count']>0,'book-based pressure at limit');
+    $insert->execute(['mifir_DETR-posttrade-2046',2]);
+    ensure(count(archiveBatch($db,$request,true)[0])===2049,'collector sentinel');
+    $out=rebuildProfiles($db,$folder,$request,[],true);
+    ensure(isset($out[$isin][$date]['XETR'][1]['audit']) && array_sum($out[$isin][$date]['XETR'][0])===1300,'execution-only retry');
+    $insert->execute(['mifir_DETR-posttrade-2047',2]);
+    $out=rebuildProfiles($db,$folder,$request,[],true);
+    ensure($out[$isin][$date]['XETR']===[$bins,null] && preparedBins($folder,$row)===$bins,'busy venue retains exact volume without pressure');
+    echo "PASS venue routing and 512/2048 archive boundaries with both fallbacks\n";
     $row['pieces']++;
     ensure(preparedBins($folder,$row)===null,'stale profile');
     echo "PASS incremental execution profiles, replay, busy venues and cancellations\n";
