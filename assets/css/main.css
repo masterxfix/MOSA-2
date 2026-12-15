@@ -805,9 +805,9 @@ m2-timeline { display: block; container-type: inline-size; }
 .market-price[data-direction="down"] { color: var(--loss); }
 .market-price[data-direction="neutral"] { color: var(--text); }
 .market-placeholder { height: 180px; color: var(--muted); }
-.market-table tr[data-status="stale"] td:is(:last-child:not(.isin-row-action,[data-volume-level]), .isin-quote-status) { color: var(--warning); font-weight: 600; }
-.market-table tr[data-status="missing"] td:is(:last-child:not(.isin-row-action,[data-volume-level]), .isin-quote-status) { color: var(--muted); }
-.market-table tr[data-status="stored"] td:is(:last-child:not(.isin-row-action,[data-volume-level]), .isin-quote-status) { color: var(--positive); }
+.market-table tr[data-status="stale"] td:is(:last-child:not(.isin-row-action,[data-volume-level],[data-pressure]), .isin-quote-status) { color: var(--warning); font-weight: 600; }
+.market-table tr[data-status="missing"] td:is(:last-child:not(.isin-row-action,[data-volume-level],[data-pressure]), .isin-quote-status) { color: var(--muted); }
+.market-table tr[data-status="stored"] td:is(:last-child:not(.isin-row-action,[data-volume-level],[data-pressure]), .isin-quote-status) { color: var(--positive); }
 .observation-table { font-size: .72rem; }
 .observation-table [data-isin-sort] {
   display: inline-flex; align-items: center; gap: .3rem;
@@ -1054,6 +1054,10 @@ m2-timeline { display: block; container-type: inline-size; }
 .market-table td[data-trend] > span { margin-inline-start: .3em; color: var(--muted); font-weight: 600; }
 .market-table td[data-trend="Bullisch"] > span { color: var(--gain); }
 .market-table td[data-trend="Bärisch"] > span { color: var(--loss); }
+.market-table td[data-pressure] { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.market-table td[data-pressure="unknown"] { color:var(--muted); }
+.market-table td[data-pressure="up"] { color:var(--gain); }
+.market-table td[data-pressure="down"] { color:var(--loss); }
 .market-table td[data-volume-level] { white-space:nowrap; }
 .market-table td[data-volume-level="high"] { color:#ffad4d; }
 .market-table td[data-volume-level="low"] { color:#aeb7c0; }

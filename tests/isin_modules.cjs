@@ -223,3 +223,20 @@ test("Volume arcs use common-cutoff membership, including empty and unknown band
   assert.deepEqual(s[0].members,["Alpha","Beta"]);
   assert.deepEqual(s[3].members,["Delta"]);
 });
+
+test("Pressure is a separate estimate, sorted by buy share, with explicit missing data",()=>{
+  const {paintPressure,pressureShare}=require("../assets/js/isin/volume");
+  const cell=new E();
+  for(const [level,buy,label] of [["sell_strong",20,"↓ 80 %"],["sell",40,"↘ 60 %"],["balanced",50,"→ 50 % Kauf"],["buy",55,"↗ 55 %"],["buy_strong",70,"↑ 70 %"]]){
+    const item={rating:{until:"10:15",venues:["XETR"],current:200,pressure:{level,buy,sell:100-buy,count:5,covered:50,ticks:100}}};
+    paintPressure(cell,item);
+    assert.equal(cell.textContent,label);
+    assert.equal(pressureShare(item),buy/100);
+    paintPressure(cell,item,true);
+    assert.match(cell.textContent,/10:15 Uhr · XETR · Preisfolge/);
+    item.rating.pressure.count=4;
+    assert.equal(pressureShare(item),null);
+    paintPressure(cell,item);
+    assert.equal(cell.textContent,"—");
+  }
+});

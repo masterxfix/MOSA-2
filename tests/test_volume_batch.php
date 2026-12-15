@@ -221,3 +221,15 @@ foreach ([23,50,100,250] as $n) {
         echo "PASS $n SQL/ms cold $queries/$ms warm $warmQueries/$warmMs switch $nextQueries/$nextMs prepared $cachedQueries/$cachedMs\n";
     } finally { clearFixture($folder); }
 }
+
+$prints=[];
+foreach ([10,11,11,10,9,10,11] as $i=>$price) {
+    $time=sprintf("2026-12-11T09:%02d:00",$i);
+    $prints[]=['slot'=>40,'stamp'=>$time.'.000000000','price'=>$price,'pieces'=>20,'book_key'=>'EUR'.$time];
+}
+$bins=tradeFlow(array_reverse($prints),[]);
+ensure($bins[40]===['buy'=>80,'sell'=>40,'count'=>6,'ticks'=>120],'ordered ticks and unchanged price');
+$prints[]=['slot'=>41,'stamp'=>'2026-12-11T09:18:00.000000000','price'=>12,'pieces'=>40,'book_key'=>'EUR2026-12-11T09:18:00'];
+ensure(tradeFlow($prints,[])===$bins,'long gap resets tick');
+$prints[]=array_replace($prints[1],['price'=>12]);
+ensure(tradeFlow($prints,[])[40]['count']===4,'ambiguous simultaneous trades');

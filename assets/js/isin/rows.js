@@ -1,5 +1,6 @@
 "use strict";
 
+const { paintPressure } = require("./volume");
 const { dailyReturn } = require("./store");
 const { quoteTerms, focusPercent } = require("./format");
 const { paintTrend, paintPrice, paintHistory, paintNumericText } = require("./cells");
@@ -49,6 +50,9 @@ function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking,
   function reconcileRows(tbody, rows, fullNames) {
     // Keep the existing model indices and saved sort keys stable.
     const extra = Number(tbody.dataset.dailyReturn !== undefined);
+    const pressure=tbody.dataset.pressure!==undefined;
+    // The model keeps its ISIN key at 8. Display status, volume and pressure instead.
+    const column=i=>pressure && i>=8 ? [9,10,8][i-8] : i;
     const actions=tbody.dataset.isinActions!==undefined;
     const showReference=tbody.dataset.isinReference!==undefined;
     const showDetails=tbody.dataset.isinDetails!==undefined;
@@ -63,9 +67,10 @@ function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking,
         row=document.createElement("tr");
         row.dataset.isinRow=key;
         if(key==="empty")row.className="market-placeholder";
-        for(let i=0;i<values.length;i++){
+        for(let j=0;j<values.length;j++){
+          const i=column(j);
           const cell=document.createElement("td");
-          cell.dataset.label=key==="empty"?"ISIN":(headings[i]??"Handelsvolumen");
+          cell.dataset.label=key==="empty"?"ISIN":pressure && i===8?"Handelsdruck":pressure && i===9?"Datenstatus":(headings[i]??"Handelsvolumen");
           const hideMarketTime=tbody.hasAttribute("data-hide-market-time");
           if(hideMarketTime && i===5)cell.hidden=true;
           if(key==="empty")cell.colSpan=extra+headings.length+Number(tbody.dataset.volumeRating!==undefined)+Number(actions)+Number(showReference)-Number(hideMarketTime);
@@ -117,8 +122,10 @@ function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking,
         daily.dataset.direction = change === null || label === focusPercent.format(0)
           ? "neutral" : change > 0 ? "up" : "down";
       }
-      values.forEach((value,i)=>{
-        const cell = row.cells[i > 2 ? i + extra : i];
+      values.forEach((_,j)=>{
+        const i=column(j),value=values[i];
+        const cell = row.cells[j > 2 ? j + extra : j];
+        if (pressure && i===8) return paintPressure(cell,store.ratings.get(isin));
         if (i === 0 && key !== "empty" && tbody.dataset.isinLogos !== undefined)
           paintInstrument(cell, value, logoUrls(values[8], values[1], store.logoClientId),
             dbRegistry && registeredAssets.get(values[8])?.tracking==="watch");

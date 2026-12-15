@@ -588,7 +588,7 @@ module.exports = { createContributions };
     "./details": function (module, require) {
 "use strict";
 const { fmtPrice, displayUnit, date } = require("./format");
-const { paintComparison } = require("./volume");
+const { paintComparison, paintPressure } = require("./volume");
 const { detailFact, paintVenueVolume } = require("./venueVolume");
 function createDetails({ store, paintTracking, dbRegistry, trendBalance, contributions, paintFocus, paintFocusFacts }) {
 const { storedQuotes } = store;
@@ -642,6 +642,11 @@ if(bid!=="—"&&ask!=="—")detailFact(facts,"Geld / Brief",bid+" / "+ask+" "+di
 if(quote?.captured_at)detailFact(facts,"Kurs erfasst",date(quote.captured_at));
 const request=new AbortController();
 const detail={isin,owner,row,panel,request};
+if(owner.parentElement?.dataset.pressure!==undefined){
+detailFact(facts,"ISIN",isin);
+detail.pressure=detailFact(facts,"Handelsdruck","");
+paintPressure(detail.pressure,store.ratings.get(isin),true);
+}
 if(dbRegistry){
 detail.actions=document.createElement("div");
 detail.actions.className="market-tracking-actions";
@@ -802,6 +807,7 @@ module.exports = { createFacts };
     "./filters": function (module, require) {
 "use strict";
 const { compareTimestamp } = require("./quotes");
+const { pressureShare } = require("./volume");
 const { dailyReturn } = require("./store");
 const { courseTrend } = require("./cells");
 function createFilters({ store, root, marketView, listeners, paint }) {
@@ -811,6 +817,7 @@ const sortCollator = new Intl.Collator("de-DE", {numeric:true, sensitivity:"base
 let sortDirection = 1;
 function sortValue(values, quote) {
 switch (store.sortColumn) {
+case 12: return pressureShare(store.ratings.get(values[8]));
 case 11: return dailyReturn(store, values[8]);
 case 10: return store.ratings.get(values[8])?.rating?.percent ?? null;
 case 2: return quote ? Number(quote.price) : null;
@@ -828,7 +835,7 @@ default: return values[store.sortColumn] === "—" ? null : values[store.sortCol
 function compareSortValues(a, b) {
 if (a === null) return b === null ? 0 : 1;
 if (b === null) return -1;
-if ((marketView && store.sortColumn === 4) || store.sortColumn === 2 || store.sortColumn === 6 || store.sortColumn === 10 || store.sortColumn === 11) return sortDirection * (a - b);
+if ((marketView && store.sortColumn === 4) || store.sortColumn === 2 || store.sortColumn === 6 || store.sortColumn === 10 || store.sortColumn === 11 || store.sortColumn === 12) return sortDirection * (a - b);
 if (store.sortColumn >= 5 && store.sortColumn <= 7)
 return sortDirection * (store.sortColumn === 7 ? compareTimestamp(b, a) : compareTimestamp(a, b));
 return sortDirection * sortCollator.compare(a, b);
@@ -1695,6 +1702,7 @@ module.exports = { createRequests };
     },
     "./rows": function (module, require) {
 "use strict";
+const { paintPressure } = require("./volume");
 const { dailyReturn } = require("./store");
 const { quoteTerms, focusPercent } = require("./format");
 const { paintTrend, paintPrice, paintHistory, paintNumericText } = require("./cells");
@@ -1741,6 +1749,9 @@ const lastRender = new WeakMap();
 function reconcileRows(tbody, rows, fullNames) {
 // Keep the existing model indices and saved sort keys stable.
 const extra = Number(tbody.dataset.dailyReturn !== undefined);
+const pressure=tbody.dataset.pressure!==undefined;
+// The model keeps its ISIN key at 8. Display status, volume and pressure instead.
+const column=i=>pressure && i>=8 ? [9,10,8][i-8] : i;
 const actions=tbody.dataset.isinActions!==undefined;
 const showReference=tbody.dataset.isinReference!==undefined;
 const showDetails=tbody.dataset.isinDetails!==undefined;
@@ -1755,9 +1766,10 @@ if(!row){
 row=document.createElement("tr");
 row.dataset.isinRow=key;
 if(key==="empty")row.className="market-placeholder";
-for(let i=0;i<values.length;i++){
+for(let j=0;j<values.length;j++){
+const i=column(j);
 const cell=document.createElement("td");
-cell.dataset.label=key==="empty"?"ISIN":(headings[i]??"Handelsvolumen");
+cell.dataset.label=key==="empty"?"ISIN":pressure && i===8?"Handelsdruck":pressure && i===9?"Datenstatus":(headings[i]??"Handelsvolumen");
 const hideMarketTime=tbody.hasAttribute("data-hide-market-time");
 if(hideMarketTime && i===5)cell.hidden=true;
 if(key==="empty")cell.colSpan=extra+headings.length+Number(tbody.dataset.volumeRating!==undefined)+Number(actions)+Number(showReference)-Number(hideMarketTime);
@@ -1809,8 +1821,10 @@ daily.textContent = label;
 daily.dataset.direction = change === null || label === focusPercent.format(0)
 ? "neutral" : change > 0 ? "up" : "down";
 }
-values.forEach((value,i)=>{
-const cell = row.cells[i > 2 ? i + extra : i];
+values.forEach((_,j)=>{
+const i=column(j),value=values[i];
+const cell = row.cells[j > 2 ? j + extra : j];
+if (pressure && i===8) return paintPressure(cell,store.ratings.get(isin));
 if (i === 0 && key !== "empty" && tbody.dataset.isinLogos !== undefined)
 paintInstrument(cell, value, logoUrls(values[8], values[1], store.logoClientId),
 dbRegistry && registeredAssets.get(values[8])?.tracking==="watch");
@@ -2500,6 +2514,41 @@ mic+" bis "+v.until+" · "+volumeFormat.format(v.percent)+" % des Ø · "+v.days
 const delay=item.delayed?"Vergleich mindestens 30 Minuten alt":"";
 return {label,scope,coverage,newer,hint:["Heute erfasst: "+item.markets.join(", "),info,coverage,delay,...newer,reason].filter(Boolean).join(" · ")};
 }
+const pressureLabels={
+buy_strong:["↑","Starker Kaufdruck","up"],buy:["↗","Kaufdruck","up"],
+balanced:["→","Ausgeglichen","neutral"],sell:["↘","Verkaufsdruck","down"],
+sell_strong:["↓","Starker Verkaufsdruck","down"]
+};
+function pressureShare(item) {
+const p=item?.rating?.pressure;
+if (!p || !Object.hasOwn(pressureLabels,p.level) || !Number.isSafeInteger(p.buy) ||
+!Number.isSafeInteger(p.sell) || p.buy<0 || p.sell<0 || p.count<5 || p.covered<50 ||
+p.buy+p.sell<=0 || p.buy+p.sell>item.rating.current) return null;
+return p.buy/(p.buy+p.sell);
+}
+function paintPressure(cell,item,detail=false) {
+const r=item?.rating,p=r?.pressure,share=pressureShare(item);
+let title=item?.error?"Auswertung nicht verfügbar":!r?"Kein vergleichbares Volumen":
+"Bis "+r.until+" Uhr nicht bestimmbar · Mindestens 5 zugeordnete Abschlüsse und 50 % Volumenabdeckung erforderlich";
+let label="—",direction="unknown";
+if (share!==null) {
+const [arrow,name,color]=pressureLabels[p.level];
+direction=color;
+const ratio=color==="neutral" ? share : Math.max(share,1-share);
+const percent=volumeFormat.format(Math.round(100*ratio))+" %";
+const side=color==="neutral"?" Kaufanteil":color==="up"?" Kauf":" Verkauf";
+label=arrow+" "+percent+(color==="neutral"?" Kauf":"")+(item.delayed?" ⏱":"");
+const method=p.ticks===0?"Geld/Brief":p.ticks===p.buy+p.sell?"Preisfolge":"Geld/Brief und Preisfolge";
+title=name+" · "+percent+side+" · geschätzt bis "+r.until+" Uhr · "+r.venues.join(", ")+
+" · "+method+" · Kauf "+volumeFormat.format(p.buy)+" Stk. · Verkauf "+volumeFormat.format(p.sell)+
+" Stk. · "+volumeFormat.format(p.count)+" Abschlüsse · "+p.covered.toLocaleString("de-DE")+" % des Vergleichsvolumens zugeordnet"+
+(item.delayed?" · Älterer Stand":"");
+}
+cell.dataset.pressure=direction;
+cell.textContent=detail?title:label;
+cell.title=title;
+cell.setAttribute("aria-label",title);
+}
 function paintComparison(target,item) {
 if (!target) return;
 const r=item?.rating;
@@ -2521,24 +2570,19 @@ const value=volumeLevels[rating?.level]??(item?.error?"Fehler":item?"\u2014":"L\
 const hint=rating ? rating.percent+" % des Durchschnitts · "+rating.days+" Vergleichstag(e) bis "+rating.until+
 " Uhr · "+rating.venues.join(", ")+" · Normal: 80–120 %" :
 item?.error?"Volumenvergleich derzeit nicht verfügbar":item?"Keine vergleichbaren Volumendaten":"Volumenvergleich wird geladen";
-const arrows={buy_strong:["↑","starker Kaufdruck"],buy:["↗","Kaufdruck"],balanced:["→","ausgeglichen"],
-sell:["↘","Verkaufsdruck"],sell_strong:["↓","starker Verkaufsdruck"]};
-const pressure=rating?.pressure,arrow=arrows[pressure?.level];
-const display=arrow?value+" "+arrow[0]:value;
 if (Number.isSafeInteger(item?.pieces) && Array.isArray(item.markets)) {
 const amount=volumeFormat.format(item.pieces)+" Stk.";
-cell.textContent=amount+(arrow?" "+arrow[0]:"");
+cell.textContent=amount;
 cell.dataset.volumeLevel=item.delayed || rating?.days<3 || item.coveredPieces<item.pieces/2
 ? "unknown" : rating?.level??"unknown";
-cell.title=arrow?"Geschätzt: "+arrow[1]:"";
-cell.setAttribute("aria-label",arrow?amount+" · "+cell.title:amount);
+cell.title="";
+cell.setAttribute("aria-label",amount);
 return;
 }
-if(cell.textContent!==display)cell.textContent=display;
+if(cell.textContent!==value)cell.textContent=value;
 cell.dataset.volumeLevel=rating?.level??"unknown";
-cell.title=hint+(arrow?" · Geschätzt: "+arrow[1]+" · "+pressure.count+" Abschlüsse, "+pressure.covered+" % des Volumens":
-rating?" · Handelsrichtung: zu wenige zuordenbare Abschlüsse":"");
-cell.setAttribute("aria-label",arrow?value+" · Geschätzte Handelsrichtung: "+arrow[1]:value);
+cell.title=hint;
+cell.setAttribute("aria-label",value);
 }
 function applyRatings(batch) {
 let errors=0;
@@ -2555,6 +2599,7 @@ errors++;
 }
 }
 const detail=store.openDetail;
+if (detail?.pressure) paintPressure(detail.pressure,ratings.get(detail.isin),true);
 if (detail?.comparison) paintComparison(detail.comparison,ratings.get(detail.isin));
 const ok=!errors && (reuse || batch?.status==="ok") && batch?.errors===0;
 store.volumeStamp=ok && /^[a-f0-9]{64}$/.test(batch.stamp) ? batch.stamp : null;
@@ -2572,7 +2617,7 @@ const p=r.pressure;
 return p==null || (["buy_strong","buy","balanced","sell","sell_strong"].includes(p.level)
 && Number.isInteger(p.count) && p.count>=5 && Number.isFinite(p.covered));
 }
-module.exports = { volumeSlices, groupVerdict, paintVolumeGroup, createVolume, volumeSummary, paintComparison };
+module.exports = { paintPressure, pressureShare, volumeSlices, groupVerdict, paintVolumeGroup, createVolume, volumeSummary, paintComparison };
     },
     "./watchlist": function (module, require) {
 "use strict";

@@ -1,7 +1,7 @@
 "use strict";
 
 const { fmtPrice, displayUnit, date } = require("./format");
-const { paintComparison } = require("./volume");
+const { paintComparison, paintPressure } = require("./volume");
 const { detailFact, paintVenueVolume } = require("./venueVolume");
 
 function createDetails({ store, paintTracking, dbRegistry, trendBalance, contributions, paintFocus, paintFocusFacts }) {
@@ -56,6 +56,11 @@ function createDetails({ store, paintTracking, dbRegistry, trendBalance, contrib
     if(quote?.captured_at)detailFact(facts,"Kurs erfasst",date(quote.captured_at));
     const request=new AbortController();
     const detail={isin,owner,row,panel,request};
+    if(owner.parentElement?.dataset.pressure!==undefined){
+      detailFact(facts,"ISIN",isin);
+      detail.pressure=detailFact(facts,"Handelsdruck","");
+      paintPressure(detail.pressure,store.ratings.get(isin),true);
+    }
     if(dbRegistry){
       detail.actions=document.createElement("div");
       detail.actions.className="market-tracking-actions";

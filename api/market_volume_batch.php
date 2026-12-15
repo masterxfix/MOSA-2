@@ -11,7 +11,7 @@ require_once __DIR__.'/market_day_volume.php';
 const EMPTY_FLOW=['buy'=>0,'sell'=>0,'count'=>0];
 
 function needsPressure(array $row,?string $before):bool {
-    return $before!==null && $row['basis']==='executions' && $row['provider']==='deutsche_boerse_delayed';
+    return $before!==null && $row['basis']==='executions' && isset(EXECUTION_FORMATS[$row['provider']]);
 }
 
 function volumeCutoff(DateTimeImmutable $local,array $venues):?array {
@@ -32,7 +32,7 @@ function volumeCutoff(DateTimeImmutable $local,array $venues):?array {
 /** Match the exact session revision. No partial result may become a cache hit. */
 function ratingRevision(DateTimeImmutable $local,string $isin,array $venues):string {
     ksort($venues);
-    return hash('sha256',json_encode(['v1',intdiv($local->getTimestamp(),900),$isin,
+    return hash('sha256',json_encode(['v2',intdiv($local->getTimestamp(),900),$isin,
         array_map(static fn($r)=>[(string)$r['asset_id'],$r['provider'],profileVersion($r)],$venues)],JSON_THROW_ON_ERROR));
 }
 
@@ -174,7 +174,7 @@ function registeredRatings(PDO $db,string $folder,DateTimeImmutable $now,array &
 }
 
 /** Read only version-matched collector profiles. No archive scans on the fallback path. */
-function preparedBins(string $folder,array $row):?array {
+function preparedBins(string $folder,array $row,?array &$flow=null):?array {
     if ((int)$row['pieces']===0) return [];
     $path=profileFile($folder,(string)$row['asset_id'],$row['venue'],$row['session_date']);
     $p=is_file($path)?json_decode((string)@file_get_contents($path),true):null;
@@ -182,7 +182,9 @@ function preparedBins(string $folder,array $row):?array {
     foreach ($p['bins'] as $slot=>$qty) {
         if (!is_int($slot) || $slot<0 || $slot>=96 || !is_int($qty) || $qty<0) return null;
     }
-    return array_sum($p['bins'])===(int)$row['pieces']?$p['bins']:null;
+    if (array_sum($p['bins'])!==(int)$row['pieces']) return null;
+    if (isset($p['flow']['slots'])) $flow=$p['flow'];
+    return $p['bins'];
 }
 
 /** Start with the largest comparable venue. Expand only with a common clock and shared dates. */
@@ -194,7 +196,12 @@ function venueComparison(DateTimeImmutable $local,array $sessions,callable $read
     $best=null;
     $resolve=static function($row)use(&$profiles,$read){
         $day=$row['session_date']; $mic=$row['venue'];
-        return $profiles[$day][$mic]??=[$read($row),null];
+        if (!isset($profiles[$day][$mic])) {
+            $flow=null;
+            $bins=$read($row,$flow);
+            $profiles[$day][$mic]=[$bins,$flow];
+        }
+        return $profiles[$day][$mic];
     };
     foreach ($venues as $mic=>$row) {
         $cut=volumeCutoff($local,[$row]);
@@ -279,10 +286,15 @@ function enrichVolumes(PDO $db,string $folder,DateTimeImmutable $local,array $ac
     foreach ($pending as $isin=>$sessions) {
         try {
             $cache=[];
-            $read=static function($r)use($folder,&$cache){
+            $read=static function($r,?array &$flow=null)use($folder,&$cache){
                 $key=$r['venue'].'/'.$r['session_date'];
-                if (!array_key_exists($key,$cache)) $cache[$key]=preparedBins($folder,$r);
-                return $cache[$key];
+                if (!isset($cache[$key])) {
+                    $part=null;
+                    $bins=preparedBins($folder,$r,$part);
+                    $cache[$key]=[$bins,$part];
+                }
+                $flow=$cache[$key][1];
+                return $cache[$key][0];
             };
             if (!isset($items[$isin]['rating'])) {
                 $items[$isin]=array_replace($items[$isin],venueComparison($local,$sessions,$read));
@@ -375,7 +387,7 @@ function loadProfiles(PDO $db,string $folder,DateTimeImmutable $local,array $pen
                         continue;
                     }
                     if (!$same || !is_array($profile['bins']??null)
-                        || ($pressure && (($profile['before']??null)!==$before || !array_key_exists('flow',$profile)))) {
+                        || ($pressure && (($profile['before']??null)!==$before || !isset($profile['flow']['slots'])))) {
                         if ((int)$row['pieces']===0) { $out[$isin][$date][$venue]=[[],null]; continue; }
                         $missing[]=[$isin,$row,$pressure?$before:null];
                         $comparable=false;
@@ -408,6 +420,7 @@ function rebuildProfiles(PDO $db,string $folder,array $missing,array $out,bool $
                     $volumeOnly[]=[$isin,$row,null,$before];
                     continue;
                 }
+                $before=$request[3]??$before;
                 $part=$before!==null?EMPTY_FLOW:null;
                 $asset=(string)$row['asset_id'];
                 $date=$row['session_date'];
