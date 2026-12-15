@@ -315,6 +315,7 @@ function createVolume({ store }) {
       }
     }
     const detail=store.openDetail;
+    detail?.refreshVolume?.(ratings.get(detail.isin));
     if (detail?.pressure) paintPressure(detail.pressure,ratings.get(detail.isin),true);
     if (detail?.comparison) paintComparison(detail.comparison,ratings.get(detail.isin));
     const ok=!errors && (reuse || batch?.status==="ok") && batch?.errors===0;

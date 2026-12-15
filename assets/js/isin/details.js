@@ -78,29 +78,48 @@ function createDetails({ store, paintTracking, dbRegistry, trendBalance, contrib
     button?.setAttribute("aria-controls",panel.id);
     owner.after(row);
     animateDetail(detail,true);
-    try {
-      const response=await fetch("api/market.php?view=detail&isin="+encodeURIComponent(isin),{
-        credentials:"same-origin",cache:"no-store",signal:AbortSignal.any([request.signal,AbortSignal.timeout(6000)]),
-        headers:{Accept:"application/json"}
-      });
-      if(!response.ok)throw Error("MARKET_DETAIL");
-      const data=await response.json();
-      if(data.status!=="ok"||data.isin!==isin)throw Error("MARKET_DETAIL");
-      if(store.openDetail!==detail)return;
-      detail.fundamentals=data.fundamentals??null;
-      paintFocusFacts(detail,storedQuotes.get(isin));
-      paintVenueVolume(data, facts, volume);
-      const item=store.ratings.get(isin);
-      if (data.daily_volume && item?.markets) {
-        detail.comparison=detailFact(facts,"Volumenvergleich","");
-        paintComparison(detail.comparison,item);
-      }
-    }catch{
-      if(store.openDetail===detail){
-        volume.textContent="Abruf fehlgeschlagen";
-        if(detail.fundamentals===undefined){detail.fundamentals=null;paintFocusFacts(detail,storedQuotes.get(isin));}
+    let shown=null,loading=false;
+    async function readVolume(initial=false) {
+      if(loading || store.openDetail!==detail)return;
+      loading=true;
+      try {
+        const response=await fetch("api/market.php?view=detail&isin="+encodeURIComponent(isin),{
+          credentials:"same-origin",cache:"no-store",signal:AbortSignal.any([request.signal,AbortSignal.timeout(6000)]),
+          headers:{Accept:"application/json"}
+        });
+        if(!response.ok)throw Error("MARKET_DETAIL");
+        const data=await response.json();
+        if(data.status!=="ok"||data.isin!==isin)throw Error("MARKET_DETAIL");
+        if(store.openDetail!==detail)return;
+        if (!initial) {
+          // Refresh the open chart only. Monthly facts are already attached to this row.
+          paintVenueVolume({...data,nasdaq_monthly:null},facts,volume);
+        } else {
+          detail.fundamentals=data.fundamentals??null;
+          paintFocusFacts(detail,storedQuotes.get(isin));
+          paintVenueVolume(data, facts, volume);
+        }
+        shown=data.daily_volume?.pieces??null;
+        const item=store.ratings.get(isin);
+        if (!detail.comparison && data.daily_volume && item?.markets) {
+          detail.comparison=detailFact(facts,"Volumenvergleich","");
+          paintComparison(detail.comparison,item);
+        }
+      }catch{
+        if(initial && store.openDetail===detail){
+          volume.textContent="Abruf fehlgeschlagen";
+          if(detail.fundamentals===undefined){detail.fundamentals=null;paintFocusFacts(detail,storedQuotes.get(isin));}
+        }
+      } finally {
+        loading=false;
       }
     }
+    detail.refreshVolume=item=>{
+      if(!item || item.error || document.hidden)return;
+      const pieces=item.noSession?null:item.pieces;
+      if((item.noSession || Number.isFinite(pieces)) && pieces!==shown)void readVolume();
+    };
+    await readVolume(true);
   }
 
   return { toggleDetail, closeDetail };
