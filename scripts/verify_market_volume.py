@@ -48,16 +48,20 @@ $q->execute([$today->modify('-30 days')->format('Y-m-d'),$today->format('Y-m-d')
 $days=[];
 foreach ($q as $r) {
     if (!isset(\Mosa2\DayVolume\EXECUTION_FORMATS[$r['provider']]) && $r['provider']!=='boerse_frankfurt_api') continue;
+    // Historical comparisons only consume verified interval bins. Rebuilding
+    // old pressure books duplicates the nightly job and can exceed the SSH timeout.
+    if (\Mosa2\DayVolume\preparedBins($folder,$r)!==null) continue;
     $days[$r['session_date']][$r['isin']][$r['session_date']][$r['venue']]=$r;
 }
 $db->rollBack();
 $db->exec('SET SESSION TRANSACTION READ ONLY');
 $out=[];
 foreach ($days as $date=>$session) {
-    $time=new DateTimeImmutable($date.' 23:59:00',$tz);
     $counts=['profiles'=>0,'limit'=>0,'errors'=>0];
     foreach (array_chunk($session,6,true) as $group) {
-        $profiles=\Mosa2\DayVolume\loadProfiles($db,$folder,$time,$group,true);
+        $missing=[];
+        foreach ($group as $isin=>$data) foreach ($data[$date] as $row) $missing[]=[$isin,$row,null];
+        $profiles=\Mosa2\DayVolume\rebuildProfiles($db,$folder,$missing,[],true);
         foreach ($group as $isin=>$data) foreach ($data[$date] as $venue=>$row) {
             $p=$profiles[$isin][$date][$venue]??null;
             $counts[$p===null?'errors':($p[0]===null?'limit':'profiles')]++;

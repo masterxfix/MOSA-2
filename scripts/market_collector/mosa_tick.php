@@ -459,12 +459,15 @@ function dailyVolumes(PDO $db,string $periodic,string $python,array $registered,
         LEFT JOIN m2_sync_checkpoints c ON c.source_id=? AND c.stream_key=CONCAT('volume:',i.normalized_value)
         WHERE i.identifier_type='isin' AND i.is_primary=1 AND i.scope_key='' AND i.valid_to IS NULL
           AND i.normalized_value IN ($marks) AND m.cursor_value='mapped' AND m.updated_at>=UTC_TIMESTAMP()-INTERVAL 8 DAY
-          AND (c.id IS NULL OR (c.watermark_at<=UTC_TIMESTAMP() AND c.cursor_value<>?)
+          AND (c.id IS NULL OR (c.watermark_at<=UTC_TIMESTAMP() AND (c.cursor_value<>?
+               OR EXISTS (SELECT 1 FROM m2_market_session_volumes v
+                   WHERE v.asset_id=i.asset_id AND v.venue='XHKG' AND v.source_id=c.source_id
+                     AND v.session_date=? AND v.basis='session_snapshot' AND v.coverage='partial')))
                OR (c.cursor_value='no_listing' AND m.updated_at>c.updated_at))
           AND NOT EXISTS (SELECT 1 FROM m2_sync_checkpoints throttle WHERE throttle.source_id=?
               AND throttle.stream_key='scheduled_market_cooldown' AND throttle.watermark_at>UTC_TIMESTAMP())
         ORDER BY c.updated_at,i.normalized_value LIMIT 12");
-    $due->execute([$mappingSource,$source,...array_keys($registered),'seen:'.$dayDue,$source]);
+    $due->execute([$mappingSource,$source,...array_keys($registered),'seen:'.$dayDue,$dayDue,$source]);
     $isins=$due->fetchAll(PDO::FETCH_COLUMN);
     if (!$isins) return ['status'=>'up_to_date'];
     $listings=\Mosa2\ListingHints\lookup($db,$periodic.'/state/market-evidence',$isins,
