@@ -1427,7 +1427,7 @@ m2-timeline { display: block; container-type: inline-size; }
 
 /* Handelsvolumen · Ohne Beobachtete */
 .market-focus [data-focus-body] { container-type:inline-size; }
-.volume-group,.volume-distribution,.volume-pair,.volume-verdict,.volume-key > div { display:flex; align-items:center; }
+.volume-group,.volume-distribution,.volume-pair,.volume-verdict,.volume-key > button { display:flex; align-items:center; }
 .volume-group { gap:clamp(18px,4cqw,42px); flex-wrap:wrap; margin-top:1.35rem; }
 .volume-total { flex:1 1 17rem; min-width:0; }
 .volume-verdict { flex-wrap:wrap; gap:.3rem .8rem; font-size:1.55rem; font-weight:600; line-height:1.15; padding-bottom:.65rem; border-bottom:1px solid var(--line); margin-bottom:.45rem; }
@@ -1440,6 +1440,31 @@ m2-timeline { display: block; container-type: inline-size; }
 .volume-center { background:var(--bg); width:74%; aspect-ratio:1; display:flex; flex-direction:column; justify-content:center; align-items:center; border-radius:50%; font-size:.8rem; color:var(--muted); line-height:1.25; }
 .volume-center strong { font-size:clamp(1.35rem,4cqw,2rem); color:var(--text); }
 .volume-key { flex:1; font-size:.86rem; }
-.volume-key > div { gap:.52rem; padding:.15rem 0; }
+.volume-key > button { gap:.52rem; padding:.15rem 0; }
 .volume-key i { flex:none; width:.6rem; height:.6rem; border-radius:50%; }
 .volume-key strong { margin-inline-start:auto; }
+
+.volume-distribution,.volume-ring { position:relative; }
+.volume-ring svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+.volume-ring circle { stroke-width:4.16; cursor:pointer; pointer-events:visiblePainted; }
+.volume-center { position:relative; width:65%; pointer-events:none; }
+.volume-key > button { border:0; margin:0; background:none; color:inherit; font:inherit; width:100%; text-align:left; border-radius:.25rem; }
+.volume-key > button:enabled { cursor:pointer; }
+.volume-key > button:disabled { opacity:1; }
+.volume-key > button.selected { background:var(--surface); }
+.volume-distribution.inspecting circle:not(.selected) { opacity:.58; }
+.volume-ring circle.selected { stroke-width:5.35; filter:brightness(1.15); }
+.volume-members:not([hidden]) { display:grid; position:absolute; z-index:5; inset:calc(100% + .35rem) 0 auto; padding:.6rem .8rem; gap:.2rem; background:var(--surface); border:1px solid var(--line); border-radius:.5rem; box-shadow:0 6px 20px #0003; font-size:.8rem; line-height:1.45; overflow-wrap:anywhere; pointer-events:none; }
+.volume-verdict[data-level="high"] { color:#ffad4d; }
+.volume-verdict[data-level="low"] { color:#97acc9; }
+.volume-verdict[data-level="normal"] { color:var(--accent); }
+.volume-verdict[data-level] strong { color:inherit; }
+@property --volume-sweep { syntax:"<angle>"; initial-value:360deg; inherits:false; }
+@keyframes volume-sweep { from { --volume-sweep:0deg; } to { --volume-sweep:360deg; } }
+@media (prefers-reduced-motion:no-preference) {
+  .volume-ring svg { mask-image:conic-gradient(black var(--volume-sweep),transparent 0); animation:volume-sweep 800ms ease-out; }
+  .volume-ring circle { transition:stroke-dasharray 650ms ease-in-out,stroke-dashoffset 650ms ease-in-out,stroke-width 150ms,opacity 150ms,filter 150ms; }
+  .volume-verdict { transition:color 480ms ease; }
+  .volume-verdict .rolling-digit > span { animation-duration:650ms; }
+  .volume-key > button { transition:background-color 150ms; }
+}

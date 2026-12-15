@@ -213,3 +213,13 @@ test("Group volume uses summed pieces with inclusive 80–120 percent and suffic
   applyRatings({status:"error",errors:1});
   assert.equal(store.volumeGroup,null);
 });
+
+test("Volume arcs use common-cutoff membership, including empty and unknown bands",()=>{
+  const {volumeSlices}=require("../assets/js/isin/volume");
+  const names=new Map([["a","Beta"],["b","Alpha"],["c","Gamma"],["d","Delta"]]);
+  const s=volumeSlices({levels:{a:"high",b:"high",c:"low",d:"unknown"},total:4,count:3,
+    counts:{high:2,normal:0,low:1}},names);
+  assert.deepEqual(s.map(x=>[x.start,x.length]),[[0,50],[50,0],[50,25],[75,25]]);
+  assert.deepEqual(s[0].members,["Alpha","Beta"]);
+  assert.deepEqual(s[3].members,["Delta"]);
+});

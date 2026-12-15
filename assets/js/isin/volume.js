@@ -11,24 +11,137 @@ function groupVerdict(g) {
     percent:ratio.toLocaleString("de-DE",{style:"percent",maximumFractionDigits:1})};
 }
 
-function paintVolumeGroup(body,note,node,g,status) {
+const bands=[
+  ["high","Erhöht","#ffad4d"],["normal","Normal","var(--accent)"],
+  ["low","Niedrig","#79869d"],["unknown","Ohne Vergleich","var(--line)"]
+];
+
+function volumeSlices(g,names) {
+  let start=0;
+  return bands.map(([key,label,color])=>{
+    const count=key==="unknown"?g.total-(g.count||0):g.counts?.[key]??0;
+    const members=Object.entries(g.levels??{}).filter(([,level])=>level===key)
+      .map(([id])=>names.get(id)||id).sort((a,b)=>a.localeCompare(b,"de"));
+    const length=count/g.total*100;
+    const slice={label,color,count,start,length,members};
+    start+=length;
+    return slice;
+  });
+}
+
+// Keep the same four SVG arcs across polls, including zero-length segments.
+const views=new WeakMap();
+function createGroupView(body,node) {
+  const main=node("div","volume-group"),metric=node("div","volume-total");
+  const title=node("div","volume-verdict"),label=node("span",""),percent=node("strong","");
+  title.append(label,percent);
+  const pairs=node("div","");
+  metric.append(title,pairs);
+  const ring=node("div","volume-ring"),center=node("div","volume-center"),total=node("strong","");
+  ring.setAttribute("aria-hidden","true");
+  center.append(total,node("span","","Titel"));
+  const svg=tag=>document.createElementNS("http://www.w3.org/2000/svg",tag);
+  const chart=svg("svg");
+  chart.setAttribute("viewBox","0 0 40 40");
+  ring.append(chart,center);
+  const key=node("div","volume-key"),tip=node("div","volume-members");
+  const distribution=node("div","volume-distribution");
+  distribution.append(ring,key,tip);
+  main.append(metric,distribution);
+  const entries=[];
+  let active=-1,pinned=-1;
+  function show(index) {
+    active=index;
+    tip.hidden=index<0;
+    distribution.classList.toggle("inspecting",index>=0);
+    entries.forEach(({arc,button},i)=>{
+      arc.classList.toggle("selected",i===index);
+      button.classList.toggle("selected",i===index);
+      button.setAttribute("aria-pressed",String(i===pinned));
+    });
+    if (index>=0) {
+      const {label,members,count}=entries[index].slice;
+      tip.replaceChildren(node("strong","",label+" · "+count),node("span","",members.join(" · ")));
+    }
+  }
+  for(const [i,[,name,color]] of bands.entries()){
+    const arc=svg("circle");
+    for(const [attr,value] of Object.entries({cx:20,cy:20,r:16,pathLength:100,fill:"none",stroke:color,transform:"rotate(-90 20 20)"}))
+      arc.setAttribute(attr,String(value));
+    chart.append(arc);
+    const button=node("button",""),dot=node("i",""),amount=node("strong","");
+    button.type="button";
+    dot.style.backgroundColor=color;
+    button.append(dot,node("span","",name),amount);
+    key.append(button);
+    entries.push({arc,button,amount});
+    for (const control of [arc,button]) {
+      control.addEventListener("pointerenter",e=>{if(e.pointerType!=="touch" && !button.disabled)show(i);});
+      control.addEventListener("pointerleave",()=>show(pinned));
+      control.addEventListener("click",()=>{
+        if (button.disabled) return;
+        button.focus({preventScroll:true});
+        pinned=pinned===i?-1:i;
+        show(pinned);
+      });
+    }
+    button.addEventListener("focus",()=>show(i));
+    button.addEventListener("blur",()=>{pinned=-1;show(-1);});
+  }
+  distribution.addEventListener("keydown",event=>{
+    if(event.key==="Escape"){pinned=-1;show(-1);}
+  });
+  const update=(slices,verdict)=>{
+    slices.forEach((s,i)=>{
+      const entry=entries[i],{arc,button,amount}=entry;
+      if (!entry.slice || entry.slice.length!==s.length || entry.slice.start!==s.start) {
+        arc.style.strokeDasharray=s.length+" 100";
+        arc.style.strokeDashoffset=String(-s.start);
+      }
+      entry.slice=s;
+      amount.textContent=String(s.count);
+      button.disabled=!s.count || s.members.length!==s.count;
+      button.setAttribute("aria-label",[s.label,s.count,...s.members].join(" · "));
+    });
+    if (active>=0 && entries[active].button.disabled) active=pinned=-1;
+    show(active);
+    label.textContent=verdict?.label??"Kein Gesamturteil";
+    title.dataset.level=verdict?.level??"unknown";
+    const next=verdict?.percent.replace(/\s*%$/,"")??"";
+    const prior=percent.dataset.value??"";
+    if (prior!==next) {
+      percent.dataset.value=next;
+      percent.replaceChildren();
+      if (next) {
+        if (window.MosaRollingNumber) window.MosaRollingNumber.number(percent,next,prior);
+        else percent.textContent=next;
+        percent.append(" % des Ø");
+      }
+    }
+  };
+  return {main,metric,pairs,total,update};
+}
+
+function paintVolumeGroup(body,note,node,g,status,names) {
   if (status!=="ok" || !g || g.error || !g.total) {
+    body.replaceChildren();
     note.textContent=status==="loading"?"Volumen wird geladen …":g?.total===0?"Keine Titel ohne Beobachtung.":"Volumendaten derzeit nicht verfügbar.";
     return;
   }
-  const main=node("div","volume-group");
-  const metric=node("div","volume-total");
-  const verdict=groupVerdict(g);
-  const title=node("div","volume-verdict",verdict?.label??"Kein Gesamturteil");
-  if (verdict) {
-    title.dataset.level=verdict.level;
-    title.append(node("strong","",verdict.percent+" des Ø"));
+  let view=views.get(body);
+  if (!view || view.main.parentNode!==body) {
+    view=createGroupView(body,node);
+    views.set(body,view);
   }
-  metric.append(title);
+  const {main,metric,pairs,total,update}=view;
+  const verdict=groupVerdict(g);
+  total.textContent=String(g.total);
+  update(volumeSlices(g,names),verdict);
+  pairs.replaceChildren();
   const row=(name,value)=>{
     const line=node("div","volume-pair");
     line.append(node("span","",name),node("strong","",value));
-    metric.append(line);
+    pairs.append(line);
   };
   const pieces=n=>volumeFormat.format(n)+" Stk.";
   row("Heute gemeldet",g.known?pieces(g.reported):"—");
@@ -37,30 +150,7 @@ function paintVolumeGroup(body,note,node,g,status) {
     row("Üblich bis "+g.until,pieces(g.mean));
   }
   metric.title="Summe der vergleichbaren Stückzahlen geteilt durch die Summe der historischen Mittelwerte bis zur selben Uhrzeit (Berlin). Normal: 80–120 %. Mindestabdeckung: die Hälfte der Titel und 80 % der gemeldeten Stücke. ⏱ = mindestens 30 Minuten alt.";
-  const ring=node("div","volume-ring");
-  ring.setAttribute("aria-hidden","true");
-  const center=node("div","volume-center");
-  center.append(node("strong","",String(g.total)),node("span","","Titel"));
-  ring.append(center);
-  const key=node("div","volume-key");
-  const slices=[];
-  let start=0;
-  for (const [label,color,count] of [
-    ["Erhöht","#ffad4d",g.counts?.high??0],["Normal","var(--accent)",g.counts?.normal??0],
-    ["Niedrig","#79869d",g.counts?.low??0],["Ohne Vergleich","var(--line)",g.total-(g.count||0)]]) {
-    const end=start+count/g.total*360;
-    if (count) slices.push(color+" "+start+"deg "+end+"deg");
-    start=end;
-    const entry=node("div",""),dot=node("i","");
-    dot.style.backgroundColor=color;
-    entry.append(dot,node("span","",label),node("strong","",String(count)));
-    key.append(entry);
-  }
-  ring.style.background="conic-gradient("+slices.join(",")+")";
-  const distribution=node("div","volume-distribution");
-  distribution.append(ring,key);
-  main.append(metric,distribution);
-  body.append(main);
+  if (main.parentNode!==body) body.append(main);
   const notes=[(g.count||0)+" von "+g.total+" Titeln im Vergleich"];
   if (g.partial) notes.push(g.partial+" mit Teilvergleich");
   if (g.short) notes.push(g.short+" mit weniger als 3 Tagen");
@@ -168,4 +258,4 @@ function validRating(r) {
     && Number.isInteger(p.count) && p.count>=5 && Number.isFinite(p.covered));
 }
 
-module.exports = { groupVerdict, paintVolumeGroup, createVolume, volumeSummary, paintComparison };
+module.exports = { volumeSlices, groupVerdict, paintVolumeGroup, createVolume, volumeSummary, paintComparison };

@@ -37,7 +37,7 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
     const range=chartRequest?.ranges?.[chartPeriod];
     const period=store.portfolioOpen?store.portfolioPeriod:chartPeriod;
     const multipleDays=store.portfolioOpen && period!=="day";
-    const signature=JSON.stringify([store.portfolioOpen,store.portfolioOpen && [store.portfolioDay,store.storedStatus],period,range?.count,chartRequest?.error,isin,name,fullName,logos,country,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,itemForVolume,!isin && !store.portfolioOpen && [store.volumeGroup,store.storedStatus],store.openDetail?.fundamentals]);
+    const signature=JSON.stringify([store.portfolioOpen,store.portfolioOpen && [store.portfolioDay,store.storedStatus],period,range?.count,chartRequest?.error,isin,name,fullName,logos,country,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,itemForVolume,!isin && !store.portfolioOpen && [store.volumeGroup,store.storedStatus,[...store.displayNames]],store.openDetail?.fundamentals]);
     if(signature===focusSignature)return;
     focusSignature=signature;
     for (const panel of root.querySelectorAll("[data-hide-with-instrument]")) {
@@ -72,7 +72,7 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
       const flag=instrumentCountryFlag(country);
       if(flag)caption.append(flag);
     }
-    const focusMode=isin ? "instrument:"+isin : store.portfolioOpen && !multipleDays ? "portfolio-day" : "";
+    const focusMode=isin ? "instrument:"+isin : !store.portfolioOpen ? "volume" : !multipleDays ? "portfolio-day" : "";
     if(!focusMode || body.dataset.focusMode!==focusMode) body.replaceChildren();
     body.dataset.focusMode=focusMode;
     let controls=focus.querySelector("[data-chart-periods]");
@@ -108,7 +108,7 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
       return;
     }
     if(!isin && !store.portfolioOpen){
-      paintVolumeGroup(body,note,node,store.volumeGroup,store.storedStatus);
+      paintVolumeGroup(body,note,node,store.volumeGroup,store.storedStatus,store.displayNames);
       return;
     }
     const unit=store.portfolioOpen?"%":quote?displayUnit(quote.unit||quote.currency):"";

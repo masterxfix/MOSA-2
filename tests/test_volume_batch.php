@@ -165,6 +165,7 @@ foreach ([23,50,100,250] as $n) {
         }
         $members=volumeGroup($assets);
         $g=$cold['group'];
+        ensure(count($g["levels"])===count($members) && !isset($g["levels"][$assets[2]["isin"]]) && $g["levels"][$members[0]]==="normal","group membership");
         // Every third test asset is watched. The other two trade 100 and 150 pieces per execution.
         $normal=intdiv($n+2,3);
         $high=intdiv($n+1,3);

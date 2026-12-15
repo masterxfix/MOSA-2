@@ -72,7 +72,8 @@ function groupAtCutoffs(PDO $db,string $folder,DateTimeImmutable $local,array $a
         $times[$r['until']]=true;
     }
     $base=['total'=>count($members),'known'=>$known,'reported'=>$reported];
-    if (!$ratings) return $base;
+    $levels=array_fill_keys($members,'unknown');
+    if (!$ratings) return $base+['levels'=>$levels];
     krsort($times,SORT_STRING);
     $first=min(array_keys($times));
     foreach ($ratings as $id=>$r) {
@@ -117,22 +118,25 @@ function groupAtCutoffs(PDO $db,string $folder,DateTimeImmutable $local,array $a
         if (!$best || [$summary['covered'],$summary['count']]>[$best['covered'],$best['count']])
             $best=$summary+['until'=>$time,'delayed'=>quarterSlot($local)-quarterSlot($cut)>=2];
     }
+    $best['levels']+=$levels;
     return $base+$best;
 }
 
 function sumGroup(array $parts,array $items):array {
+    $levels=[];
     $counts=['high'=>0,'normal'=>0,'low'=>0];
     $current=$mean=$covered=$short=$partial=0;
     foreach ($parts as $id=>$r) {
         $current+=$r['current'];
         $mean+=$r['mean'];
         $covered+=$items[$id]['coveredPieces'];
+        $levels[$id]=$r['level'];
         $counts[$r['level']]++;
         if ($r['days']<3) $short++;
         if (count($r['venues'])<count($items[$id]['markets'])) $partial++;
     }
     $count=count($parts);
-    return compact('current','mean','covered','counts','count','short','partial');
+    return compact('current','mean','covered','counts','levels','count','short','partial');
 }
 
 /** Enrich the registered response, retaining the existing has_session_volume contract. */
@@ -159,7 +163,7 @@ function registeredRatings(PDO $db,string $folder,DateTimeImmutable $now,array &
     $versions=[];
     foreach ($active as $isin=>$venues) $versions[$isin]=ratingRevision($local,$isin,$venues);
     $members=volumeGroup($assets);
-    $stamp=hash('sha256',json_encode(['v5',$members,$versions],JSON_THROW_ON_ERROR));
+    $stamp=hash('sha256',json_encode(['v6',$members,$versions],JSON_THROW_ON_ERROR));
     if ($active && hash_equals($stamp,$seen)) return ['status'=>'unchanged','stamp'=>$stamp,'errors'=>0];
     $items=batchRatings($db,$folder,$local,$active);
     enrichVolumes($db,$folder,$local,$active,$items);
