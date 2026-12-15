@@ -7,6 +7,15 @@ require_once __DIR__.'/../scripts/market_collector/session_close.php';
 function expect(bool $ok,string $case):void { if (!$ok) throw new \RuntimeException($case); }
 $tz=new DateTimeZone('Europe/Berlin');
 $now=new DateTimeImmutable('2026-12-15 18:52',$tz);
+require_once __DIR__.'/../scripts/market_collector/hong_kong_volume.php';
+foreach (['2026-12-14 09:59 UTC'=>'2026-12-11','2026-12-14 10:00 UTC'=>'2026-12-14',
+          '2026-12-13 12:00 UTC'=>'2026-12-11','2026-06-15 12:00 Europe/Berlin'=>'2026-06-15'] as $time=>$expected) {
+    expect(\Mosa2\HongKongVolume\dueDate(new DateTimeImmutable($time))===$expected,'HK '.$time);
+}
+foreach (\Mosa2\DayVolume\EXECUTION_FORMATS as $provider=>$format)
+    foreach ($format['venues'] as $channel=>$aliases) foreach ($aliases as $alias)
+        expect(feedFor($provider,$alias)===$channel,'feed '.$alias);
+expect(!eligible('XXXX',$now->setTime(23,0)),'unknown venue');
 $isin='DE0000000001';
 $mic='XOSL';
 $feed='OSL-EQUITIES';

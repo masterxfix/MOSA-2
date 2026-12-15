@@ -31,6 +31,7 @@ EXTRAS = (
     "scripts/market_collector/gettex_delayed.py",
     "scripts/market_collector/mosa_tick.php",
     "scripts/market_collector/session_close.php",
+    "scripts/market_collector/hong_kong_volume.php",
     "scripts/market_collector/fear_greed.php",
     "scripts/market_collector/vix_daily.php",
     "api/market_vix.php",

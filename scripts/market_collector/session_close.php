@@ -10,8 +10,13 @@ require_once dirname(__DIR__,2).'/api/market_volume_batch.php';
 
 // A time gate permits verification, never certification by itself. Use Berlin
 // civil time (also on DST transitions). No early-close guesses on holidays.
-const EU=['XOSL'=>'OSL','XAMS'=>'AMS','XBRU'=>'BRU','XPAR'=>'PAR','XMIL'=>'MIL'];
-const DE=['XETR'=>'DETR','XETA'=>'DETR','XGAT'=>'DGAT','XGRM'=>'DGAT','TGAT'=>'DGAT'];
+// Use the very same venue aliases as the execution parser. Unknown MICs stay ineligible.
+function feedFor(string $provider,string $mic):?string {
+    foreach (\Mosa2\DayVolume\EXECUTION_FORMATS[$provider]['venues']??[] as $feed=>$aliases) {
+        if (in_array($mic,$aliases,true)) return $feed;
+    }
+    return null;
+}
 
 function path(string $root,string $stream):string {
     return $root.'/session-'.hash('sha256',$stream).'.json';
@@ -27,8 +32,8 @@ function eligible(string $mic,DateTimeImmutable $now):bool {
     if ((int)$clock->format('N')>5) return false;
     $after=match(true) {
         $mic==='XOSL'=>'17:00',
-        isset(EU[$mic])=>'18:30',
-        isset(DE[$mic]),$mic==='XFRA'=>'22:30',
+        feedFor('euronext_delayed',$mic)!==null=>'18:30',
+        feedFor('deutsche_boerse_delayed',$mic)!==null,$mic==='XFRA'=>'22:30',
         default=>null,
     };
     return $after!==null && $clock->format('H:i')>=$after;
@@ -101,8 +106,8 @@ function due(\PDO $db,string $folder,array $assets,DateTimeImmutable $now):?stri
     $due=[];
     foreach ($q as $r) {
         $mic=$r['venue'];
-        if (!isset(EU[$mic],$assets[$r['isin']]) || !eligible($mic,$now)) continue;
-        $feed=EU[$mic].'-'.($assets[$r['isin']]['class']==='etf'?'ETFS_FUNDS':'EQUITIES');
+        if (feedFor('euronext_delayed',$mic)===null || !isset($assets[$r['isin']]) || !eligible($mic,$now)) continue;
+        $feed=feedFor('euronext_delayed',$mic).'-'.($assets[$r['isin']]['class']==='etf'?'ETFS_FUNDS':'EQUITIES');
         $last=state($folder,$feed)['attempt']??0;
         if ($last+1800<=$now->getTimestamp()) $due[$feed]=$last;
     }
@@ -141,14 +146,14 @@ function confirmed(string $folder,DateTimeImmutable $now,string $asset,string $i
         return $seen->getTimestamp()-$prior['first']>=60;
     }
     if (!$trades || $v['kind']!=='archived_trades_sum') return false;
-    if (isset(DE[$mic]) && $v['source']==='deutsche_boerse_delayed') {
-        $stream=state($folder,DE[$mic].'-posttrade');
+    if (feedFor('deutsche_boerse_delayed',$mic)!==null && $v['source']==='deutsche_boerse_delayed') {
+        $stream=state($folder,feedFor('deutsche_boerse_delayed',$mic).'-posttrade');
         return covered($stream,$isin.'-'.$asset,$now)
             && (new DateTimeImmutable($v['market_at']))->getTimestamp()<=$stream['last'];
     }
-    if (!isset(EU[$mic]) || $v['source']!=='euronext_delayed') return false;
+    if (feedFor('euronext_delayed',$mic)===null || $v['source']!=='euronext_delayed') return false;
     foreach (['EQUITIES','ETFS_FUNDS'] as $segment) {
-        $feed=EU[$mic].'-'.$segment;
+        $feed=feedFor('euronext_delayed',$mic).'-'.$segment;
         $proof=state($folder,$feed);
         $entry=$proof['assets'][$isin]??null;
         if (!$entry || $proof['day']!==$v['session_date'] || $proof['through']>$now->getTimestamp()
