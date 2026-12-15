@@ -69,24 +69,18 @@ function limitsProbe(PDO $db,string $folder):array {
     $all=inGroups($db,$requests,8193);
     foreach ($requests as $k=>[$id,$r]) {
         $files=$all[$k]??[];
-        $post=array_values(array_filter($files,static fn($f)=>!str_contains($f['parser_key'],'-pretrade-')));
-        $prefix=match($r['venue']){'XETA','XETR'=>'mifir_DETR-',default=>'mifir_DGAT-'};
-        $own=count(array_filter($files,static fn($f)=>str_starts_with($f['parser_key'],$prefix)));
-        $ownPost=count(array_filter($post,static fn($f)=>str_starts_with($f['parser_key'],$prefix)));
         $slot=$r['session_date']===$day?volumeCutoff($now,[$r])[0]:96;
-        $entry=[$keys[$k],count($files),count($post),$own,$ownPost,$slot];
-        if(count($files)>=8193)throw new \RuntimeException('count');
-        foreach ([512,1024,2048,4096] as $cap) {
-            $reports=count($files)>$cap?$post:$files;
-            if (count($reports)>$cap) { $entry[]='limit'; continue; }
-            $part=EMPTY_FLOW;$times=[];
-            $bins=probeIntervals($db,$folder,(string)$r['asset_id'],$id,$r,true,$part,'probe',$reports,$times);
-            if ($bins===null) { $entry[]='mismatch'; continue; }
-            $total=array_sum(array_filter($bins,static fn($k)=>$k<$slot,ARRAY_FILTER_USE_KEY));
-            $v=venueFlow($part,$slot,$total,$r['basis']);
-            $entry[]=[$v['count'],$v['trades'],$v['covered'],$v['buy'],$v['sell'],$v['ticks'],$v['reason']];
-        }
-        $result['focus'][$focusIds[$id].'/'.$r['venue'].'/'.$r['session_date']]=$entry;
+        if (count($files)>4096 || archiveLimit(true)!==2048 || archiveLimit(false)!==512) throw new \RuntimeException('budget');
+        $filtered=archiveBatch($db,[$requests[$k]],true)[0]??[];
+        $part=EMPTY_FLOW; $times=[];
+        $bins=intervals($db,$folder,(string)$r['asset_id'],$id,$r,true,$part,'probe',$filtered,$times,true);
+        $reference=EMPTY_FLOW;
+        $full=probeIntervals($db,$folder,(string)$r['asset_id'],$id,$r,true,$reference,'probe',$files,$times);
+        $same=$bins!==null && $bins==$full && $part==$reference;
+        if (!$same) throw new \RuntimeException('different');
+        $total=array_sum(array_filter($bins,static fn($k)=>$k<$slot,ARRAY_FILTER_USE_KEY));
+        $v=venueFlow($part,$slot,$total,$r['basis']);
+        $result['focus'][$focusIds[$id].'/'.$r['venue'].'/'.$r['session_date']]=[count($files),count($filtered),$same,$v['covered'],$v['reason']];
     }
     return $result;
 }
