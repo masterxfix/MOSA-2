@@ -257,6 +257,10 @@ foreach ([23,50,100,250] as $n) {
             ensure($old['until']==='12:15' && $old['delayed'] && !$old['expired'],'warn at 30 minutes');
             $expired=groupAtCutoffs($db,$folder,$berlin->modify('+60 minutes'),$active,$next['items'],$members);
             ensure($expired['until']==='12:15' && $expired['expired'],'expired at 60 minutes');
+            $recent=$expired['recentCoverage'];
+            ensure($recent['until']==='13:15' && $recent['covered']===0 && $recent['count']===0
+                && array_sum($recent['excludedPieces'])===$expired['reported']
+                && $recent['excludedPieces']['XFRA']===100*count($members),'explain expired group with excluded day totals');
             $base=['reported'=>1000,'total'=>14];
             ensure(sufficientGroup(['mean'=>10,'count'=>7,'covered'=>800],$base)
                 && !sufficientGroup(['mean'=>10,'count'=>7,'covered'=>799],$base)

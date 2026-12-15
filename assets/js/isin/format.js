@@ -6,6 +6,7 @@ const dateFormat=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",dateS
 const clockFormat=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",timeStyle:"medium"});
 const berlinDay=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Berlin",year:"numeric",month:"2-digit",day:"2-digit"});
 const fmtPrice = p => {
+  if (typeof p==="number") return Number.isFinite(p) && p>=0 ? priceFormat.format(p) : "—";
   const num=Number(p);
   return typeof p==="string" && /^\d+(?:\.\d{1,12})?$/.test(p) && Number.isFinite(num)
     ? priceFormat.format(num) : "—";

@@ -239,6 +239,19 @@ function createGroupView(body,node) {
   return {main,metric,pairs,total,update};
 }
 
+function groupCoverageHint(g) {
+  const c=g.recentCoverage??g;
+  const total=intradayPieces(g);
+  if (!c.until || !(total>0) || !Number.isFinite(c.covered)) return "";
+  const share=(c.covered/total).toLocaleString("de-DE",{style:"percent",maximumFractionDigits:2});
+  const excluded=Object.entries(c.excludedPieces??{}).map(([mic,n])=>
+    pressureVenue(mic)+" ("+mic+") "+volumeFormat.format(n)+" Stk.");
+  return [c.until+" Uhr · "+c.count+" von "+g.total+" Titeln · "+share+" Intraday-Abdeckung",
+    volumeFormat.format(c.covered)+" von "+volumeFormat.format(total)+" gemeldeten Stk. an Plätzen mit Intraday-Daten",
+    excluded.length?"Davon nicht einbezogen (Tagesmengen) · "+excluded.join(" · "):"",
+    "Der Ring zeigt die Einzelbewertungen je Titel."].filter(Boolean).join("\n")+"\n\n";
+}
+
 function paintVolumeGroup(body,note,node,g,status,names) {
   if (status!=="ok" || !g || g.error || !g.total) {
     body.replaceChildren();
@@ -273,7 +286,7 @@ function paintVolumeGroup(body,note,node,g,status,names) {
     // Preserve both row heights above the ring in stacked layouts.
     for(let i=0;i<2;i++)row("—","—").style.visibility="hidden";
   }
-  metric.title="Summe der vergleichbaren Stückzahlen geteilt durch die Summe der historischen Mittelwerte bis zur selben Uhrzeit (Berlin). Normal: 80–120 %. Mindestabdeckung: die Hälfte der Titel und 80 % des gemeldeten Volumens an Plätzen mit Intraday-Daten. Der jüngste ausreichend abgedeckte Vergleich zählt. Verzögert ab 30 Minuten, kein aktuelles Urteil ab 60 Minuten. Reine Tagesstände zählen nur zur Tagesmenge. Verspätete Intraday-Daten senken die Abdeckung.";
+  metric.title=groupCoverageHint(g)+"Summe der vergleichbaren Stückzahlen geteilt durch die Summe der historischen Mittelwerte bis zur selben Uhrzeit (Berlin). Normal: 80–120 %. Mindestabdeckung: die Hälfte der Titel und 80 % des gemeldeten Volumens an Plätzen mit Intraday-Daten. Der jüngste ausreichend abgedeckte Vergleich zählt. Verzögert ab 30 Minuten, kein aktuelles Urteil ab 60 Minuten. Reine Tagesstände zählen nur zur Tagesmenge. Verspätete Intraday-Daten senken die Abdeckung.";
   if (main.parentNode!==body) body.append(main);
   const notes=[];
   if (g.short) notes.push(g.short+" mit weniger als 3 Tagen");
@@ -469,4 +482,4 @@ function validRating(r) {
     && Number.isInteger(p.count) && p.count>=5 && Number.isFinite(p.covered));
 }
 
-module.exports = { currentRating, comparisonIssue, ringDistribution, volumeAliases, paintPressure, pressureShare, volumeSlices, groupVerdict, paintVolumeGroup, createVolume, volumeSummary, paintComparison };
+module.exports = { groupCoverageHint, currentRating, comparisonIssue, ringDistribution, volumeAliases, paintPressure, pressureShare, volumeSlices, groupVerdict, paintVolumeGroup, createVolume, volumeSummary, paintComparison };

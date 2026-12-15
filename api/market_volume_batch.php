@@ -62,7 +62,7 @@ function volumeGroup(array $assets):array {
 /** Compare the same venues and Berlin cutoff on both sides, using prepared profiles only. */
 function groupForTime(DateTimeImmutable $cut,array $sessions,array $items,callable $read):array {
     $day=$cut->format('Y-m-d');
-    $parts=[];
+    $parts=$missing=[];
     $time=$cut->format('H:i');
     foreach ($sessions as $id=>$days) {
         $eligible=[];
@@ -70,15 +70,22 @@ function groupForTime(DateTimeImmutable $cut,array $sessions,array $items,callab
             $end=volumeCutoff($cut,[$row]);
             if ($end && $end[0]===quarterSlot($cut)) $eligible[$mic]=$row;
         }
-        if (!$eligible) continue;
+        $all=$days[$day];
         $days[$day]=$eligible;
-        $rating=venueComparison($cut,$days,$read)['rating'];
-        if (!$rating || $rating['until']!==$time) continue;
-        $parts[$id]=$rating;
-        $included=array_intersect_key($eligible,array_flip($rating['venues']));
-        $items[$id]['coveredPieces']=array_sum(array_column($included,'pieces'));
+        $rating=$eligible ? venueComparison($cut,$days,$read)['rating'] : null;
+        $included=[];
+        if ($rating && $rating['until']===$time) {
+            $parts[$id]=$rating;
+            $included=array_intersect_key($eligible,array_flip($rating['venues']));
+            $items[$id]['coveredPieces']=array_sum(array_column($included,'pieces'));
+        }
+        // Excluded day totals describe the coverage gate, never the trading volume at the cutoff.
+        foreach (array_diff_key($all,$included) as $mic=>$row) {
+            if ($row['pieces']>0) $missing[$mic]=($missing[$mic]??0)+(int)$row['pieces'];
+        }
     }
-    return sumGroup($parts,$items);
+    arsort($missing,SORT_NUMERIC);
+    return sumGroup($parts,$items)+['excludedPieces'=>$missing];
 }
 
 function sufficientGroup(array $g,array $base):bool {
@@ -153,13 +160,18 @@ function groupAtCutoffs(PDO $db,string $folder,DateTimeImmutable $local,array $a
         return $cache[$key];
     };
     krsort($slots,SORT_NUMERIC);
-    $best=null;
+    $best=$recent=null;
     foreach (array_keys($slots) as $slot) {
         $cut=$local->setTime(intdiv($slot,4),($slot%4)*15);
         $g=groupForTime($cut,$sessions,$items,$read)+groupClock($slot,$now);
+        if ($now-$slot<2 && (!$recent || $g['covered']>$recent['covered'])) {
+            $recent=array_intersect_key($g,array_flip(['until','covered','count','excludedPieces']));
+        }
+        unset($g['excludedPieces']);
         if (sufficientGroup($g,$base)) { $best=$g; break; }
         if (!$best || $g['covered']>$best['covered']) $best=$g;
     }
+    if ($recent && $best['until']!==$recent['until']) $best['recentCoverage']=$recent;
     $best['levels']+=$levels;
     return $base+$best;
 }
@@ -205,7 +217,7 @@ function registeredRatings(PDO $db,string $folder,DateTimeImmutable $now,array &
     $versions=[];
     foreach ($active as $isin=>$venues) $versions[$isin]=ratingRevision($local,$isin,$venues);
     $members=volumeGroup($assets);
-    $stamp=hash('sha256',json_encode(['v10',$members,$versions],JSON_THROW_ON_ERROR));
+    $stamp=hash('sha256',json_encode(['v11',$members,$versions],JSON_THROW_ON_ERROR));
     if ($active && hash_equals($stamp,$seen)) return ['status'=>'unchanged','stamp'=>$stamp,'errors'=>0];
     // HTTP reads must never decompress the trade archive while the collector is catching up.
     $ready=true;

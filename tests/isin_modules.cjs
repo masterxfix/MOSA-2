@@ -403,3 +403,26 @@ test("Ring and list share individual ratings, aggregate and cache retain their o
     }
   }
 });
+
+test("History titles show numeric endpoints and keep missing values distinct from zero", t=>{
+  const {paintHistory}=require("../assets/js/isin/cells");
+  const {fmtPrice}=require("../assets/js/isin/format");
+  const prior=global.document;
+  t.after(()=>{global.document=prior;});
+  global.document={createElementNS:(_,tag)=>new E(tag)};
+  const cell=new E();
+  paintHistory(cell,[[1700000000,0.1734],[1700000300,1.2]]);
+  assert.match(cell.title,/0,1734 → 1,20$/);
+  assert.equal(cell.firstElementChild.getAttribute("aria-label"),cell.title);
+  for(const p of [null,undefined,NaN,Infinity,-1,"",false,"4x"])assert.equal(fmtPrice(p),"—");
+  assert.equal(fmtPrice("1.2345"),"1,2345");
+});
+
+test("Coverage hint separates recent reported amounts from stale comparison and daily-only venues",()=>{
+  const {groupCoverageHint}=require("../assets/js/isin/volume");
+  const g={until:"16:45",reported:11000,dayOnly:10000,total:14,covered:1000,count:14,
+    recentCoverage:{until:"18:00",covered:750,count:10,excludedPieces:{XOSL:250}}};
+  assert.match(groupCoverageHint(g),/18:00 Uhr · 10 von 14 Titeln · 75\s%/);
+  assert.match(groupCoverageHint(g),/750 von 1.000 .*\n.*Oslo \(XOSL\) 250 Stk./);
+  assert.equal(groupCoverageHint({reported:0}),"");
+});
