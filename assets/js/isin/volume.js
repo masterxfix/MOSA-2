@@ -45,13 +45,17 @@ function volumeAliases(levels,names) {
 function volumeSlices(g,names) {
   const aliases=volumeAliases(g.levels??{},names);
   let start=0;
-  return bands.map(([key,label,color])=>{
+  return bands.map(([key,label,color],index)=>{
     const count=key==="unknown"?g.total-(g.count||0):g.counts?.[key]??0;
     const ids=Object.entries(g.levels??{}).filter(([,level])=>level===key)
       .map(([id])=>id).sort((a,b)=>(names.get(a)||a).localeCompare(names.get(b)||b,"de"));
     const members=ids.map(id=>names.get(id)||id);
     const length=count/g.total*100;
-    const slice={label,color,count,start,length,members,aliases:ids.map(id=>aliases.get(id))};
+    // A lower group can use the vacant slot above it. Keep the arc order.
+    let slot=index;
+    if(key==="low" && g.total===g.count)slot=3;
+    if(key==="normal" && !g.counts?.high)slot=0;
+    const slice={label,color,count,start,length,slot,members,aliases:ids.map(id=>aliases.get(id))};
     start+=length;
     return slice;
   });
@@ -83,14 +87,17 @@ function createGroupView(body,node) {
   ring.before(links);
   // Only draw leaders inside their own quadrant. Very uneven distributions
   // retain matching colour keys without pointing to another category.
-  function leader(i,s,path) {
+  function leader(s,path) {
+    const i=s.slot;
     const x=i<2?1:-1,y=i===0||i===3?-1:1;
     const a=Math.max(i*25+1,s.start+.15),b=Math.min(i*25+24,s.start+s.length-.15);
     if(a>b){path.removeAttribute("d");return;}
-    const ideal=[12,28,72,88][i];
+    const ideal=[12,32,68,88][i];
     const r=Math.max(a,Math.min(b,ideal))*Math.PI/50;
     const u=96*Math.sin(r),v=-96*Math.cos(r);
-    const target=y<0?-Math.round(90*distribution.clientHeight/(ring.clientWidth||200)):24;
+    const diameter=ring.clientWidth||200;
+    const unit=distribution.clientHeight/21;
+    const target=y<0?-7*unit*200/diameter:24+2.5*unit*200/diameter;
     const bend=Math.min(115,Math.abs(u)+Math.abs(target-v));
     path.setAttribute("d","M"+u+","+v+" L"+(x*bend)+","+target+" H"+(124*x));
   }
@@ -115,8 +122,8 @@ function createGroupView(body,node) {
     entry.list.style.setProperty("--rows",Math.ceil(items.length/2));
   }
   const observer=new ResizeObserver(()=>{
-    for(const [i,e] of entries.entries())if(e.slice) {
-      leader(i,e.slice,e.path);
+    for(const e of entries)if(e.slice) {
+      leader(e.slice,e.path);
       paintNames(e,e.slice);
     }
   });
@@ -170,8 +177,9 @@ function createGroupView(body,node) {
   const update=(slices,verdict,expired)=>{
     slices.forEach((s,i)=>{
       const entry=entries[i],{arc,button,amount}=entry;
-      if (!entry.slice || entry.slice.length!==s.length || entry.slice.start!==s.start) {
-        leader(i,s,entry.path);
+      if (!entry.slice || entry.slice.length!==s.length || entry.slice.start!==s.start || entry.slice.slot!==s.slot) {
+        button.classList.toggle("volume-raised",s.slot!==i);
+        leader(s,entry.path);
         arc.style.strokeDasharray=s.length+" 100";
         arc.style.strokeDashoffset=String(-s.start);
       }

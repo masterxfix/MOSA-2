@@ -364,3 +364,14 @@ test("Volume labels stay unique across bands and retain complete names",()=>{
   const changed=volumeSlices({...group,levels:{...group.levels,b:"normal",c:"high"}},names);
   assert.deepEqual(changed[1].aliases,slices[0].aliases);
 });
+
+test("Volume labels move up on their own side only when the upper slot is empty",()=>{
+  const {volumeSlices}=require("../assets/js/isin/volume");
+  const places=(high,normal,low,unknown)=>volumeSlices({
+    total:high+normal+low+unknown,count:high+normal+low,counts:{high,normal,low}
+  },new Map()).filter(s=>s.count).map(s=>s.slot);
+  assert.deepEqual(places(5,2,7,0),[0,1,3]);
+  assert.deepEqual(places(0,2,7,0),[0,3]);
+  assert.deepEqual(places(0,2,7,1),[0,2,3]);
+  assert.deepEqual(places(1,8,7,1),[0,1,2,3]);
+});
