@@ -32,7 +32,7 @@ function volumeCutoff(DateTimeImmutable $local,array $venues):?array {
 /** Match the exact session revision. No partial result may become a cache hit. */
 function ratingRevision(DateTimeImmutable $local,string $isin,array $venues):string {
     ksort($venues);
-    return hash('sha256',json_encode(['v2',intdiv($local->getTimestamp(),900),$isin,
+    return hash('sha256',json_encode(['v3',intdiv($local->getTimestamp(),900),$isin,
         array_map(static fn($r)=>[(string)$r['asset_id'],$r['provider'],profileVersion($r)],$venues)],JSON_THROW_ON_ERROR));
 }
 
@@ -396,7 +396,7 @@ function loadProfiles(PDO $db,string $folder,DateTimeImmutable $local,array $pen
                         continue;
                     }
                     if (!$same || !is_array($profile['bins']??null)
-                        || ($pressure && (($profile['before']??null)!==$before || !isset($profile['flow']['slots'])))) {
+                        || ($pressure && (($profile['before']??null)!==$before || !isset($profile['flow']['slots'],$profile['flow']['audit'])))) {
                         if ((int)$row['pieces']===0) { $out[$isin][$date][$venue]=[[],null]; continue; }
                         $missing[]=[$isin,$row,$pressure?$before:null];
                         $comparable=false;

@@ -245,3 +245,20 @@ test("Pressure is a separate estimate, sorted by buy share, with explicit missin
     assert.equal(cell.textContent,"—");
   }
 });
+
+test("Venue pressure is labelled, sortable and never uses the full-market denominator",()=>{
+  const {paintPressure,pressureShare}=require("../assets/js/isin/volume");
+  const cell=new E();
+  const v={level:"buy_strong",mic:"XGAT",total:19919,buy:12000,sell:5000,count:7,ticks:9000,covered:85.3,unknown:2919};
+  const item={rating:{pressure:null,venuePressure:v,venues:["XFRA","XGAT"],current:37492,until:"11:45",
+    pressureVenues:{XGAT:v,XFRA:{reason:"snapshot",total:17573,unknown:17573}}}};
+  paintPressure(cell,item);
+  assert.equal(cell.textContent,"↑ 71 % ◌ Tradegate");
+  assert.match(cell.title,/Frankfurt .*nur Tagesstand/);
+  assert.match(cell.title,/Offen 2.919 Stk/);
+  assert.equal(pressureShare(item),12/17);
+  item.rating.venuePressure=null;
+  paintPressure(cell,item);
+  assert.equal(cell.textContent,"—");
+  assert.match(cell.title,/Tradegate/);
+});

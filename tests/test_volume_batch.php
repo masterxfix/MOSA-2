@@ -237,3 +237,16 @@ $prints[]=['slot'=>41,'stamp'=>'2026-12-11T09:18:00.000000000','price'=>12,'piec
 ensure(tradeFlow($prints,[])===$bins,'long gap resets tick');
 $prints[]=array_replace($prints[1],['price'=>12]);
 ensure(tradeFlow($prints,[])[40]['count']===4,'ambiguous simultaneous trades');
+
+$diag=[];
+$flow=tradeFlow($prints,[],$diag);
+$v=venueFlow(['slots'=>$flow,'audit'=>$diag],41,160,'executions');
+ensure($v['trades']===8 && $v['count']===4 && $v['noTick']===80 && $v['reason']==='count','audit cutoff and ties');
+$one=venueFlow(['slots'=>[40=>['buy'=>12000,'sell'=>5000,'count'=>7,'ticks'=>9000]]],41,19919,'executions');
+$other=venueFlow(null,41,17573,'session_snapshot');
+$p=pressureSummary(['XFRA'=>$other,'XGAT'=>$one],37492);
+ensure($p['pressure']===null && $p['venuePressure']['mic']==='XGAT' && $one['unknown']===2919 &&
+    $other['reason']==='snapshot' && $p['venuePressure']['covered']==85.3,'independent venue denominator');
+$p=pressureSummary(['XGAT'=>$one,'XFRA'=>venueFlow(null,41,14081,'session_snapshot')],34000);
+ensure($p['pressure']['limited'] && $p['venuePressure']===null,'overall threshold inclusive');
+ensure(pressureSummary(['XGAT'=>$v],160)['venuePressure']===null,'never lower trade threshold');

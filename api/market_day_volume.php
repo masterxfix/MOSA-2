@@ -241,10 +241,17 @@ function pressureLevel(array $flow,int $volume):?array {
 
 // Keep each venue and currency separate. A unique, preceding book takes priority.
 // For missing books use a recent price change only. Never order conflicting simultaneous prints.
-function tradeFlow(array $trades,array $books):array {
+function tradeFlow(array $trades,array $books,?array &$audit=null):array {
     $groups=$bins=[];
     foreach ($trades as $t) {
-        if (!isset($t['pieces'],$t['stamp'],$t['slot']) || $t['price']<=0) continue;
+        if (!isset($t['pieces'],$t['slot'])) continue;
+        $k=$t['slot'];
+        $audit[$k]??=['trades'=>0,'noPrice'=>0,'offQuote'=>0,'noTick'=>0];
+        $audit[$k]['trades']++;
+        if (!isset($t['stamp']) || $t['price']<=0) {
+            $audit[$k]['noPrice']+=$t['pieces'];
+            continue;
+        }
         $groups[substr($t['book_key'],0,3)][$t['stamp']][]=$t;
     }
     foreach ($groups as $series) {
@@ -268,9 +275,9 @@ function tradeFlow(array $trades,array $books):array {
                 if ($quoted) {
                     if ($t['price']===$book['ask']) $side='buy';
                     elseif ($t['price']===$book['bid']) $side='sell';
-                    else continue;
+                    else { $audit[$t['slot']]['offQuote']+=$t['pieces']; continue; }
                 } elseif ($tick && $second-$changed<=300) $side=$tick;
-                else continue;
+                else { $audit[$t['slot']]['noTick']+=$t['pieces']; continue; }
                 $k=$t['slot'];
                 $bins[$k]??=EMPTY_FLOW+['ticks'=>0];
                 $bins[$k][$side]+=$t['pieces'];
@@ -329,6 +336,7 @@ function intervals(PDO $db,string $folder,string $asset,string $isin,array $row,
             $item=$snapshot ? pieces($doc,$isin,$start,$seen) : execution($doc,$isin,$source,$file['parser_key'],$seen,$times);
             if (!$item || $item['mic']!==$row['venue'] || $item['session_date']!==$row['session_date']) continue;
             if ($estimate) {
+                $item['slot']??=quarterSlot((new DateTimeImmutable($item['market_at']))->setTimezone($zone));
                 $euro=$source==='euronext_delayed';
                 $currency=$doc[$euro?'MifidPriceCurrency':'priceCurrency']??'';
                 $price=$doc[$euro?'MifidPrice':'price']??null;
@@ -338,7 +346,6 @@ function intervals(PDO $db,string $folder,string $asset,string $isin,array $row,
                     $item['book_key']=$currency.$m[1];
                     $item['stamp']=$m[1].'.'.str_pad($m[2]??'',9,'0');
                     $item['price']=(float)$price;
-                    $item['slot']??=quarterSlot((new DateTimeImmutable($item['market_at']))->setTimezone($zone));
                 }
             }
             if (!$snapshot) {includeExecution($trades,$item);continue;}
@@ -347,7 +354,11 @@ function intervals(PDO $db,string $folder,string $asset,string $isin,array $row,
             $samples[$stamp]=$item['pieces'];
         }
     }
-    if ($estimate) $flow=['slots'=>tradeFlow($trades,$books)];
+    if ($estimate) {
+        $audit=[];
+        $slots=tradeFlow($trades,$books,$audit);
+        $flow=compact('slots','audit');
+    }
     return intervalQuantities($snapshot,$samples,$trades,(int)$row['pieces'],$includeOpeningSnapshot);
 }
 
@@ -412,6 +423,53 @@ function comparableRows(array $rows,array $venues,string $date,int $slot,DateTim
     return true;
 }
 
+// A venue-only estimate never replaces the full comparison or changes its denominator.
+function venueFlow(?array $part,int $slot,int $total,string $basis):array {
+    $data=EMPTY_FLOW+['ticks'=>0,'trades'=>0,'noPrice'=>0,'offQuote'=>0,'noTick'=>0];
+    foreach (['slots','audit'] as $group) foreach ($part[$group]??[] as $k=>$bucket) {
+        if ($k>=$slot) continue;
+        foreach ($bucket as $field=>$value) if (isset($data[$field])) $data[$field]+=$value;
+    }
+    $matched=$data['buy']+$data['sell'];
+    $reason=match(true) {
+        $total===0=>'empty',
+        $basis==='session_snapshot'=>'snapshot',
+        $part===null=>'pending',
+        $matched>$total=>'invalid',
+        $data['count']<5=>'count',
+        $matched*2<$total=>'coverage',
+        default=>null,
+    };
+    return $data+['total'=>$total,'unknown'=>max(0,$total-$matched),
+        'covered'=>$total?round(100*$matched/$total,1):0,'reason'=>$reason,
+        'tradesKnown'=>isset($part['audit'])];
+}
+
+function pressureSummary(array $venues,int $total):array {
+    $all=EMPTY_FLOW+['ticks'=>0];
+    $best=null;
+    $largest=0;
+    $contributors=[];
+    ksort($venues);
+    foreach ($venues as $mic=>$entry) {
+        if ($entry['reason']==='invalid') return ['pressure'=>null,'venuePressure'=>null];
+        foreach ($all as $key=>$v) $all[$key]+=$entry[$key];
+        $matched=$entry['buy']+$entry['sell'];
+        if ($matched) $contributors[]=$mic;
+        if ($entry['reason']!==null || $matched<=$largest) continue;
+        $candidate=pressureLevel($entry,$entry['total']);
+        if (!$candidate) continue;
+        $largest=$matched;
+        $best=$candidate+['mic'=>$mic];
+    }
+    $full=pressureLevel($all,$total);
+    if ($full) {
+        $full['contributors']=$contributors;
+        $full['limited']=($all['buy']+$all['sell'])*5<$total*4;
+    }
+    return ['pressure'=>$full,'venuePressure'=>$full?null:$best];
+}
+
 /** All venues must be comparable up to the oldest observation, in Berlin time. */
 function evaluateSessions(DateTimeImmutable $local,array $sessions,callable $profile):?array {
     $berlin=$local->getTimezone();
@@ -421,7 +479,7 @@ function evaluateSessions(DateTimeImmutable $local,array $sessions,callable $pro
     $time=volumeCutoff($local,$venues);
     if ($time===null) return null;
     [$slot]=$time;
-    $flow=EMPTY_FLOW+['ticks'=>0];
+    $byVenue=[];
     $totals=[];
     foreach ($sessions as $date=>$rows) {
         // Sessions are newest first. Historical profiles need a comparable value today.
@@ -431,14 +489,12 @@ function evaluateSessions(DateTimeImmutable $local,array $sessions,callable $pro
         $sum=0;
         foreach ($rows as $r) {
             [$bins,$part]=$profile($r);
-            if ($date===$today) foreach (($part['slots']??[]) as $k=>$bucket) {
-                if ($k>=$slot) continue;
-                foreach ($flow as $field=>$value) $flow[$field]+=$bucket[$field];
-            }
             if ($bins===null) continue 2;
             $early=array_filter($bins,static fn($k)=>$k<$slot,ARRAY_FILTER_USE_KEY);
             if (!$early && (int)$r['pieces']>0) continue 2;
-            $sum+=array_sum($early);
+            $amount=array_sum($early);
+            if ($date===$today) $byVenue[$r['venue']]=venueFlow($part,$slot,$amount,$r['basis']);
+            $sum+=$amount;
         }
         $totals[$date]=$sum;
     }
@@ -446,7 +502,8 @@ function evaluateSessions(DateTimeImmutable $local,array $sessions,callable $pro
     $current=$totals[$today];unset($totals[$today]);
     $rating=volumeRating($current,$totals);
     if ($rating!==null) {
-        $rating['pressure']=pressureLevel($flow,$current);
+        $rating+=pressureSummary($byVenue,$current);
+        $rating['pressureVenues']=$byVenue;
         $rating['until']=sprintf('%02d:%02d',intdiv($slot,4),($slot%4)*15);
         $rating['venues']=array_keys($venues);
     }
