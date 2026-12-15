@@ -1,4 +1,5 @@
 "use strict";
+const { marketNow } = require("./store");
 const { impulse, paintImpulse } = require("./impulse");
 
 const { fmtPrice, displayUnit, date } = require("./format");
@@ -60,7 +61,7 @@ function createDetails({ store, paintTracking, dbRegistry, trendBalance, contrib
     if(owner.parentElement?.dataset.impulse!==undefined){
       detail.impulse=detailFact(facts,"Kursimpuls","");
       detail.impulse.className="impulse-windows";
-      paintImpulse(owner.cells[4],impulse(quote),detail.impulse);
+      paintImpulse(owner.cells[4],impulse(quote,marketNow(store)),detail.impulse);
     }
     if(owner.parentElement?.dataset.pressure!==undefined){
       detail.pressure=detailFact(facts,"Handelsdruck","");

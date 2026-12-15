@@ -11,8 +11,8 @@ const fmtPrice = p => {
   return typeof p==="string" && /^\d+(?:\.\d{1,12})?$/.test(p) && Number.isFinite(num)
     ? priceFormat.format(num) : "—";
 };
-function todayInBerlin() {
-  return berlinDay.format(Date.now());
+function todayInBerlin(now=Date.now()) {
+  return berlinDay.format(now);
 }
 function date(value, today = todayInBerlin()) {
   const stamp=Date.parse(value);
@@ -22,9 +22,9 @@ function date(value, today = todayInBerlin()) {
   const sameBerlinDay=berlinDay.format(stamp)===today;
   return (sameBerlinDay?clockFormat:dateFormat).format(stamp)+" Uhr";
 }
-function age(quote) {
+function age(quote, now=Date.now()) {
   const stamp=Date.parse(quote.market_at);
-  return Number.isFinite(stamp) ? String(Math.max(0,Math.round((Date.now()-stamp)/60000)))+" Min." : "—";
+  return Number.isFinite(stamp) ? String(Math.max(0,Math.round((now-stamp)/60000)))+" Min." : "—";
 }
 const displayUnit = unit => unit === "EUR" ? "€" : unit;
 const spreadPercentFormat = new Intl.NumberFormat("de-DE",{maximumFractionDigits:2});

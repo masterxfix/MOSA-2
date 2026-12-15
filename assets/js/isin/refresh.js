@@ -81,7 +81,7 @@ function createRefresh({ store, root, scope, marketView, paint, applyRatings, po
         if (scope.signal.aborted) return;
         applySnapshot(store, result);
         if (withVolume) {
-          asOf=typeof result.as_of==="string" ? Date.parse(result.as_of.replace(" ","T").replace(/(\.\d{3})\d+Z$/,"$1Z")) : NaN;
+          asOf=store.marketClock?.asOf??NaN;
           volume=applyRatings(result.volume);
           stampDeadline=Number.isFinite(asOf) ? started+(900000-asOf%900000) : Infinity;
           reused=result.volume?.status==="unchanged";

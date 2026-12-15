@@ -442,3 +442,18 @@ test("Bid and ask sort numerically in both directions, missing quotes remain las
   button.events.click();
   assert.deepEqual(order(),[3,2,4,1,0]);
 });
+
+test("Table and details use the server clock across local drift, expiry and future timestamps",()=>{
+  const {marketNow}=require("../assets/js/isin/store");
+  const {impulse}=require("../assets/js/isin/impulse");
+  const {age}=require("../assets/js/isin/format");
+  const store=createStore();
+  applySnapshot(store,{items:[],as_of:"2026-12-15 17:10:11.123456Z"});
+  const tick=store.marketClock.tick;
+  const quote={market_at:"2026-12-15T17:10:03Z",price:"101",history:[[Date.parse("2026-12-15T17:05:11Z")/1000,100]]};
+  assert.equal(marketNow(store,tick),Date.parse("2026-12-15T17:10:11.123Z"));
+  assert.equal(impulse(quote,marketNow(store,tick)).grade,3);
+  assert.equal(age(quote,marketNow(store,tick+60000)),"1 Min.");
+  assert.equal(impulse(quote,marketNow(store,tick+471877)).reason,"Letzter Kurs zu alt");
+  assert.equal(impulse({...quote,market_at:"2026-12-15T17:10:12Z"},marketNow(store,tick)).reason,"Kein gültiger Kurs");
+});

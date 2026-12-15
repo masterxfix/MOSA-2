@@ -28,6 +28,12 @@ function createStore(busy = false) {
   };
 }
 
+// Advance the server's UTC snapshot monotonically between reads, even if the device clock differs.
+function marketNow(store, tick=performance.now()) {
+  const clock=store.marketClock;
+  return clock ? clock.asOf+Math.max(0,tick-clock.tick) : Date.now();
+}
+
 function applySnapshot(store, result) {
   const { storedQuotes, registeredAssets, ratings } = store;
   const fresh=new Map();
@@ -59,6 +65,8 @@ function applySnapshot(store, result) {
       reference_venue:asset.reference_venue,listingHints:result.listing_hints?.[asset.isin]});
   }
   // Publish only after validating the complete response. Keep shared Map references.
+  const asOf=typeof result.as_of==="string" ? Date.parse(result.as_of.replace(" ","T").replace(/(\.\d{3})\d+Z$/,"$1Z")) : NaN;
+  store.marketClock=Number.isFinite(asOf) ? {asOf,tick:performance.now()} : null;
   registeredAssets.clear();
   for (const isin of ratings.keys()) if (!assets.has(isin)) ratings.delete(isin);
   for (const [isin, asset] of assets) {
@@ -80,4 +88,4 @@ function dailyReturn(store, isin) {
   return Number.isFinite(value) ? value : null;
 }
 
-module.exports = { createStore, applySnapshot, dailyReturn };
+module.exports = { marketNow, createStore, applySnapshot, dailyReturn };

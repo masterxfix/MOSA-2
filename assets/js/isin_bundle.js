@@ -599,6 +599,7 @@ module.exports = { createContributions };
     },
     "./details": function (module, require) {
 "use strict";
+const { marketNow } = require("./store");
 const { impulse, paintImpulse } = require("./impulse");
 const { fmtPrice, displayUnit, date } = require("./format");
 const { paintComparison, paintPressure } = require("./volume");
@@ -658,7 +659,7 @@ const detail={isin,owner,row,panel,request};
 if(owner.parentElement?.dataset.impulse!==undefined){
 detail.impulse=detailFact(facts,"Kursimpuls","");
 detail.impulse.className="impulse-windows";
-paintImpulse(owner.cells[4],impulse(quote),detail.impulse);
+paintImpulse(owner.cells[4],impulse(quote,marketNow(store)),detail.impulse);
 }
 if(owner.parentElement?.dataset.pressure!==undefined){
 detail.pressure=detailFact(facts,"Handelsdruck","");
@@ -966,8 +967,8 @@ const num=Number(p);
 return typeof p==="string" && /^\d+(?:\.\d{1,12})?$/.test(p) && Number.isFinite(num)
 ? priceFormat.format(num) : "—";
 };
-function todayInBerlin() {
-return berlinDay.format(Date.now());
+function todayInBerlin(now=Date.now()) {
+return berlinDay.format(now);
 }
 function date(value, today = todayInBerlin()) {
 const stamp=Date.parse(value);
@@ -977,9 +978,9 @@ if(!Number.isFinite(stamp))return "—";
 const sameBerlinDay=berlinDay.format(stamp)===today;
 return (sameBerlinDay?clockFormat:dateFormat).format(stamp)+" Uhr";
 }
-function age(quote) {
+function age(quote, now=Date.now()) {
 const stamp=Date.parse(quote.market_at);
-return Number.isFinite(stamp) ? String(Math.max(0,Math.round((Date.now()-stamp)/60000)))+" Min." : "—";
+return Number.isFinite(stamp) ? String(Math.max(0,Math.round((now-stamp)/60000)))+" Min." : "—";
 }
 const displayUnit = unit => unit === "EUR" ? "€" : unit;
 const spreadPercentFormat = new Intl.NumberFormat("de-DE",{maximumFractionDigits:2});
@@ -1543,7 +1544,7 @@ if(result.status!=="ok" || !Array.isArray(result.items) || (marketView && !Array
 if (scope.signal.aborted) return;
 applySnapshot(store, result);
 if (withVolume) {
-asOf=typeof result.as_of==="string" ? Date.parse(result.as_of.replace(" ","T").replace(/(\.\d{3})\d+Z$/,"$1Z")) : NaN;
+asOf=store.marketClock?.asOf??NaN;
 volume=applyRatings(result.volume);
 stampDeadline=Number.isFinite(asOf) ? started+(900000-asOf%900000) : Infinity;
 reused=result.volume?.status==="unchanged";
@@ -2145,6 +2146,11 @@ logoClientId: null,
 openDetail: null
 };
 }
+// Advance the server's UTC snapshot monotonically between reads, even if the device clock differs.
+function marketNow(store, tick=performance.now()) {
+const clock=store.marketClock;
+return clock ? clock.asOf+Math.max(0,tick-clock.tick) : Date.now();
+}
 function applySnapshot(store, result) {
 const { storedQuotes, registeredAssets, ratings } = store;
 const fresh=new Map();
@@ -2176,6 +2182,8 @@ has_session_volume:asset.has_session_volume,isin_country:asset.isin_country,
 reference_venue:asset.reference_venue,listingHints:result.listing_hints?.[asset.isin]});
 }
 // Publish only after validating the complete response. Keep shared Map references.
+const asOf=typeof result.as_of==="string" ? Date.parse(result.as_of.replace(" ","T").replace(/(\.\d{3})\d+Z$/,"$1Z")) : NaN;
+store.marketClock=Number.isFinite(asOf) ? {asOf,tick:performance.now()} : null;
 registeredAssets.clear();
 for (const isin of ratings.keys()) if (!assets.has(isin)) ratings.delete(isin);
 for (const [isin, asset] of assets) {
@@ -2195,10 +2203,11 @@ const day = store.portfolioDay;
 const value = day?.positions?.[isin]?.daily_return ?? day?.watch_returns?.[isin];
 return Number.isFinite(value) ? value : null;
 }
-module.exports = { createStore, applySnapshot, dailyReturn };
+module.exports = { marketNow, createStore, applySnapshot, dailyReturn };
     },
     "./table": function (module, require) {
 "use strict";
+const { marketNow } = require("./store");
 const { currentRating } = require("./volume");
 const { impulse } = require("./impulse");
 const { todayInBerlin, age, date, displayUnit, fmtPrice } = require("./format");
@@ -2209,10 +2218,10 @@ const { registeredAssets, storedQuotes, ratings } = store;
 const { sortValue, compareSortValues, filterTableRows } = filters;
 const { reconcileRows, cancelRankAnimations, animateRanks } = rowsView;
 const observationCount=root.querySelector("[data-observation-count]");
-function old(quote) {
+function old(quote,now) {
 const stamp=Date.parse(quote.market_at);
 return Boolean(quote.refresh_failed_at) || (quote.provider==="stored" && store.storedStatus==="error")
-|| !Number.isFinite(stamp) || Date.now()-stamp>1800000;
+|| !Number.isFinite(stamp) || now-stamp>1800000;
 }
 function availableQuotes(entry) {
 return [...entry.quotes, storedQuotes.get(entry.isin)].filter(quote=>validQuote(quote,entry.isin));
@@ -2252,15 +2261,15 @@ previousNames = namesKey;
 }
 if(refreshContributions)paintContributions(store.displayNames);
 paintTrendBalance();
-const now=Date.now();
-const today = todayInBerlin();
+const now=marketNow(store);
+const today = todayInBerlin(now);
 for (const tbody of root.querySelectorAll("[data-isin-table]")) {
 const allRows=[];
 for(const entry of displayed){
 const main=entry.isin+":main";
 const latest=(marketView?storedQuotes.get(entry.isin):null) || best(entry);
 const name=store.displayNames.get(entry.isin);
-const row=latest?quoteRow(main,entry,latest,name,today):missingRow(main,entry,name);
+const row=latest?quoteRow(main,entry,latest,name,today,now):missingRow(main,entry,name);
 if(tbody.dataset.volumeRating!==undefined)row[2].push(volumeLevels[currentRating(ratings.get(entry.isin))?.level]??"—");
 if(ownIsins.has(entry.isin))row[3]=entry.isin;
 if(dbRegistry && registeredAssets.has(entry.isin))row[4]=entry.isin;
@@ -2306,8 +2315,8 @@ if(label.textContent!==summary)label.textContent=summary;
 paintFocus();
 syncDeleteButtons();
 }
-function quoteRow(key,entry,quote,name,today) {
-const stale=old(quote);
+function quoteRow(key,entry,quote,name,today,now) {
+const stale=old(quote,now);
 const unit=displayUnit(quote.unit||quote.currency);
 const denomination=quote.unit && quote.unit!==quote.currency ? displayUnit(quote.currency)+" / "+unit : unit;
 let status=quote.provider==="stored"?"Gespeichert":quote.unchanged?"Unverändert":"Kurs abgerufen";
@@ -2316,7 +2325,7 @@ status+=store.storedStatus==="ok"?" · Kein neuer gespeicherter Kurs":" · Hinte
 return [key,stale?"stale":"stored",[
 name,typeLabel(entry),fmtPrice(quote.price)+" "+unit,
 marketView && denomination==="€" ? quote.quote_type : denomination+" · "+quote.quote_type,
-quote.source,date(quote.market_at,today),date(quote.captured_at,today),age(quote),entry.isin,(stale?"Veraltet · ":"")+status
+quote.source,date(quote.market_at,today),date(quote.captured_at,today),age(quote,now),entry.isin,(stale?"Veraltet · ":"")+status
 ]];
 }
 function missingRow(key,entry,name) {

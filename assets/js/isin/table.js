@@ -1,4 +1,5 @@
 "use strict";
+const { marketNow } = require("./store");
 const { currentRating } = require("./volume");
 const { impulse } = require("./impulse");
 
@@ -11,10 +12,10 @@ function createTable({ store, root, scope, marketView, dbRegistry, filters, rows
   const { sortValue, compareSortValues, filterTableRows } = filters;
   const { reconcileRows, cancelRankAnimations, animateRanks } = rowsView;
   const observationCount=root.querySelector("[data-observation-count]");
-  function old(quote) {
+  function old(quote,now) {
     const stamp=Date.parse(quote.market_at);
     return Boolean(quote.refresh_failed_at) || (quote.provider==="stored" && store.storedStatus==="error")
-      || !Number.isFinite(stamp) || Date.now()-stamp>1800000;
+      || !Number.isFinite(stamp) || now-stamp>1800000;
   }
   function availableQuotes(entry) {
     return [...entry.quotes, storedQuotes.get(entry.isin)].filter(quote=>validQuote(quote,entry.isin));
@@ -54,15 +55,15 @@ function createTable({ store, root, scope, marketView, dbRegistry, filters, rows
     }
     if(refreshContributions)paintContributions(store.displayNames);
     paintTrendBalance();
-    const now=Date.now();
-    const today = todayInBerlin();
+    const now=marketNow(store);
+    const today = todayInBerlin(now);
     for (const tbody of root.querySelectorAll("[data-isin-table]")) {
       const allRows=[];
       for(const entry of displayed){
         const main=entry.isin+":main";
         const latest=(marketView?storedQuotes.get(entry.isin):null) || best(entry);
         const name=store.displayNames.get(entry.isin);
-        const row=latest?quoteRow(main,entry,latest,name,today):missingRow(main,entry,name);
+        const row=latest?quoteRow(main,entry,latest,name,today,now):missingRow(main,entry,name);
         if(tbody.dataset.volumeRating!==undefined)row[2].push(volumeLevels[currentRating(ratings.get(entry.isin))?.level]??"—");
         if(ownIsins.has(entry.isin))row[3]=entry.isin;
         if(dbRegistry && registeredAssets.has(entry.isin))row[4]=entry.isin;
@@ -108,8 +109,8 @@ function createTable({ store, root, scope, marketView, dbRegistry, filters, rows
     paintFocus();
     syncDeleteButtons();
   }
-  function quoteRow(key,entry,quote,name,today) {
-    const stale=old(quote);
+  function quoteRow(key,entry,quote,name,today,now) {
+    const stale=old(quote,now);
     const unit=displayUnit(quote.unit||quote.currency);
     const denomination=quote.unit && quote.unit!==quote.currency ? displayUnit(quote.currency)+" / "+unit : unit;
     let status=quote.provider==="stored"?"Gespeichert":quote.unchanged?"Unverändert":"Kurs abgerufen";
@@ -118,7 +119,7 @@ function createTable({ store, root, scope, marketView, dbRegistry, filters, rows
     return [key,stale?"stale":"stored",[
       name,typeLabel(entry),fmtPrice(quote.price)+" "+unit,
       marketView && denomination==="€" ? quote.quote_type : denomination+" · "+quote.quote_type,
-      quote.source,date(quote.market_at,today),date(quote.captured_at,today),age(quote),entry.isin,(stale?"Veraltet · ":"")+status
+      quote.source,date(quote.market_at,today),date(quote.captured_at,today),age(quote,now),entry.isin,(stale?"Veraltet · ":"")+status
     ]];
   }
   function missingRow(key,entry,name) {
