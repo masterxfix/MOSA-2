@@ -643,7 +643,6 @@ if(quote?.captured_at)detailFact(facts,"Kurs erfasst",date(quote.captured_at));
 const request=new AbortController();
 const detail={isin,owner,row,panel,request};
 if(owner.parentElement?.dataset.pressure!==undefined){
-detailFact(facts,"ISIN",isin);
 detail.pressure=detailFact(facts,"Handelsdruck","");
 paintPressure(detail.pressure,store.ratings.get(isin),true);
 }
@@ -2529,8 +2528,8 @@ return p.buy/(p.buy+p.sell);
 function paintPressure(cell,item,detail=false) {
 const r=item?.rating,p=r?.pressure,share=pressureShare(item);
 let title=item?.error?"Auswertung nicht verfügbar":!r?"Kein vergleichbares Volumen":
-"Bis "+r.until+" Uhr nicht bestimmbar · Mindestens 5 zugeordnete Abschlüsse und 50 % Volumenabdeckung erforderlich";
-let label="—",direction="unknown";
+"Bis "+r.until+" Uhr nicht bestimmbar";
+let label="—",direction="unknown",summary=title;
 if (share!==null) {
 const [arrow,name,color]=pressureLabels[p.level];
 direction=color;
@@ -2538,6 +2537,7 @@ const ratio=color==="neutral" ? share : Math.max(share,1-share);
 const percent=volumeFormat.format(Math.round(100*ratio))+" %";
 const side=color==="neutral"?" Kaufanteil":color==="up"?" Kauf":" Verkauf";
 label=arrow+" "+percent+(color==="neutral"?" Kauf":"")+(item.delayed?" ⏱":"");
+summary=(color==="neutral"?"Ausgeglichen":percent+side)+" · bis "+r.until+(item.delayed?" ⏱":"");
 const method=p.ticks===0?"Geld/Brief":p.ticks===p.buy+p.sell?"Preisfolge":"Geld/Brief und Preisfolge";
 title=name+" · "+percent+side+" · geschätzt bis "+r.until+" Uhr · "+r.venues.join(", ")+
 " · "+method+" · Kauf "+volumeFormat.format(p.buy)+" Stk. · Verkauf "+volumeFormat.format(p.sell)+
@@ -2545,7 +2545,7 @@ title=name+" · "+percent+side+" · geschätzt bis "+r.until+" Uhr · "+r.venues
 (item.delayed?" · Älterer Stand":"");
 }
 cell.dataset.pressure=direction;
-cell.textContent=detail?title:label;
+cell.textContent=detail?summary:label;
 cell.title=title;
 cell.setAttribute("aria-label",title);
 }

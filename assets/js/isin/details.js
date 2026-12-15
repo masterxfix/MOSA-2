@@ -57,7 +57,6 @@ function createDetails({ store, paintTracking, dbRegistry, trendBalance, contrib
     const request=new AbortController();
     const detail={isin,owner,row,panel,request};
     if(owner.parentElement?.dataset.pressure!==undefined){
-      detailFact(facts,"ISIN",isin);
       detail.pressure=detailFact(facts,"Handelsdruck","");
       paintPressure(detail.pressure,store.ratings.get(isin),true);
     }

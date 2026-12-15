@@ -233,7 +233,12 @@ test("Pressure is a separate estimate, sorted by buy share, with explicit missin
     assert.equal(cell.textContent,label);
     assert.equal(pressureShare(item),buy/100);
     paintPressure(cell,item,true);
-    assert.match(cell.textContent,/10:15 Uhr · XETR · Preisfolge/);
+    assert.match(cell.textContent,/ · bis 10:15$/);
+    assert.ok(cell.textContent.length<30);
+    assert.match(cell.title,/10:15 Uhr · XETR · Preisfolge/);
+    paintPressure(cell,{rating:{until:"10:15"}},true);
+    assert.equal(cell.textContent,"Bis 10:15 Uhr nicht bestimmbar");
+    assert.equal(cell.title,cell.textContent);
     item.rating.pressure.count=4;
     assert.equal(pressureShare(item),null);
     paintPressure(cell,item);
