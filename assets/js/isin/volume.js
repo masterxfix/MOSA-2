@@ -141,8 +141,8 @@ function paintVolumeGroup(body,note,node,g,status,names) {
   update(volumeSlices(g,names),verdict,g.expired);
   metric.dataset.age=g.expired?"expired":g.delayed?"delayed":"current";
   pairs.replaceChildren();
-  const row=(name,value)=>{
-    const line=node("div","volume-pair");
+  const row=(name,value,isCutoff=false)=>{
+    const line=node("div",isCutoff?"volume-pair volume-cutoff":"volume-pair");
     line.append(node("span","",name),node("strong","",value));
     pairs.append(line);
   };
@@ -150,7 +150,7 @@ function paintVolumeGroup(body,note,node,g,status,names) {
   row("Heute gemeldet",g.known?pieces(g.reported):"—");
   if (g.dayOnly>0) row("Davon nur Tagesstand",pieces(g.dayOnly));
   if (g.count) {
-    row("Vergleich bis "+g.until+(g.expired?" · veraltet":g.delayed?" · verzögert":""),pieces(g.current));
+    row("Vergleich bis "+g.until+(g.expired?" · veraltet":g.delayed?" · verzögert":""),pieces(g.current),true);
     row("Üblich bis "+g.until,pieces(g.mean));
   }
   metric.title="Summe der vergleichbaren Stückzahlen geteilt durch die Summe der historischen Mittelwerte bis zur selben Uhrzeit (Berlin). Normal: 80–120 %. Mindestabdeckung: die Hälfte der Titel und 80 % des gemeldeten Volumens an Plätzen mit Intraday-Daten. Der jüngste ausreichend abgedeckte Vergleich zählt. Verzögert ab 30 Minuten, kein aktuelles Urteil ab 60 Minuten. Reine Tagesstände zählen nur zur Tagesmenge. Verspätete Intraday-Daten senken die Abdeckung.";
