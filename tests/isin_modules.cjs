@@ -197,3 +197,19 @@ test("Observations keep the time comparison and venue counts in the expanded vie
     assert.match(detail.textContent,/2\/2 Plätze · 6 Tage/);
   } finally { global.document=old; }
 });
+
+test("Group volume uses summed pieces with inclusive 80–120 percent and sufficient coverage", () => {
+  const {groupVerdict}=require("../assets/js/isin/volume");
+  const g={total:4,count:2,mean:1000,reported:2000,covered:1600,current:800};
+  for (const [current,key] of [[799,"low"],[800,"normal"],[1200,"normal"],[1201,"high"]])
+    assert.equal(groupVerdict({...g,current}).level,key);
+  for (const change of [{mean:0},{count:1},{covered:1599}]) assert.equal(groupVerdict({...g,...change}),null);
+  const store=createStore();
+  const {applyRatings}=createVolume({store});
+  const stamp="f".repeat(64);
+  applyRatings({group:g,items:{},errors:0,status:"ok",stamp});
+  applyRatings({status:"unchanged",errors:0,stamp});
+  assert.equal(store.volumeGroup,g);
+  applyRatings({status:"error",errors:1});
+  assert.equal(store.volumeGroup,null);
+});

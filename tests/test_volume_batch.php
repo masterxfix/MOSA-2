@@ -163,6 +163,11 @@ foreach ([23,50,100,250] as $n) {
                 $rating['level']===['normal','high','low'][$i%3] && $rating['pressure']['count']===12 &&
                 $rating['pressure']['level']===($i%2?'sell_strong':'buy_strong'),'rating or pressure');
         }
+        $members=volumeGroup($assets);
+        $g=$cold['group'];
+        ensure(count($members)===intdiv($n,3) && $g['count']===count($members) && $g['total']===$g['count']
+            && $g['current']===820*$g['count'] && $g['mean']==1300*$g['count']
+            && $g['reported']===880*$g['count'] && $g['counts']['low']===$g['count'],'exclude watch and compare sums');
         [$same,$warmQueries,$warmMs]=measure(fn()=>$read($cold['stamp']));
         ensure($same['status']==='unchanged' && $warmQueries===1,'same quarter');
         $now=$now->modify('+1 minute');
@@ -188,6 +193,15 @@ foreach ([23,50,100,250] as $n) {
         batchRatings($db,$folder,$now->setTimezone(new \DateTimeZone('Europe/Berlin')),$active,true);
         [$cached,$cachedQueries,$cachedMs]=measure($read);
         ensure($cachedQueries===1 && $cached==$next,'collector readback');
+        $changed=$assets;
+        $changed[0]['tracking']='depot';
+        $groupChange=registeredRatings($db,$folder,$now,$changed,$cached['stamp']);
+        ensure($groupChange['status']==='ok' && $groupChange['group']['total']===count($members)+1,'tracking invalidates group');
+        $mixed=$next['items'];
+        $mixed[$members[0]]=$cold['items'][$members[0]];
+        $common=groupAtCutoffs($db,$folder,$now->setTimezone(new \DateTimeZone('Europe/Berlin')),$active,$mixed,$members);
+        ensure($common['until']==='12:00' && $common['current']===820*count($members)
+            && $common['mean']==1300*count($members),'compare earlier interval for the entire group');
         // A book-heavy session exceeds the original 512-file cap. Still rate the executions.
         $db->exec("UPDATE m2_market_session_volumes SET observed_at='2026-12-11 11:15:01' WHERE asset_id=1 AND session_date='2026-12-11' AND venue='XETR'");
         for ($j=0;$j<512;$j++) {

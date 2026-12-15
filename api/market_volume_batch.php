@@ -51,6 +51,90 @@ function publishVolume(string $file,array $payload):void {
     }
 }
 
+/** Same group as the table's "other" filter, independent of the currently displayed rows. */
+function volumeGroup(array $assets):array {
+    $members=[];
+    foreach ($assets as $a) if (($a['tracking']??null)!=='watch') $members[]=$a['isin'];
+    sort($members,SORT_STRING);
+    return $members;
+}
+
+/** Re-evaluate only later benchmarks. No archive reads or price/provider calls here. */
+function groupAtCutoffs(PDO $db,string $folder,DateTimeImmutable $local,array $active,array $items,array $members):array {
+    $today=$local->format('Y-m-d');
+    $times=$ratings=$sessions=$ids=[];
+    $reported=$known=0;
+    foreach ($members as $id) {
+        $item=$items[$id]??[];
+        if (isset($item['pieces'])) { $reported+=$item['pieces']; $known++; }
+        if (!isset($item['rating']) || !empty($item['error'])) continue;
+        $r=$ratings[$id]=$item['rating'];
+        $times[$r['until']]=true;
+    }
+    $base=['total'=>count($members),'known'=>$known,'reported'=>$reported];
+    if (!$ratings) return $base;
+    krsort($times,SORT_STRING);
+    $first=min(array_keys($times));
+    foreach ($ratings as $id=>$r) {
+        if ($r['until']===$first) continue;
+        $venues=array_intersect_key($active[$id],array_flip($r['venues']));
+        if (!$venues || count($venues)!==count($r['venues'])) continue;
+        $sessions[$id]=[$today=>$venues];
+        $ids[(string)reset($venues)['asset_id']]=$id;
+    }
+    if ($ids) {
+        $marks=implode(',',array_fill(0,count($ids),'?'));
+        $q=$db->prepare("SELECT asset_id,venue,source_id,session_date,pieces,observed_at,basis
+            FROM m2_market_session_volumes WHERE asset_id IN ($marks) AND session_date>=? AND session_date<?
+            ORDER BY session_date DESC");
+        $q->execute([...array_keys($ids),$local->modify('-30 days')->format('Y-m-d'),$today]);
+        foreach ($q as $r) {
+            $id=$ids[$r['asset_id']];
+            $mic=$r['venue'];
+            $row=$sessions[$id][$today][$mic]??null;
+            if ($row && $row['source_id']==$r['source_id'] && $row['basis']===$r['basis'])
+                $sessions[$id][$r['session_date']][$mic]=$r;
+        }
+    }
+    $cache=[];
+    $profile=static function($r)use($folder,&$cache){
+        $key=$r['asset_id'].'/'.$r['venue'].'/'.$r['session_date'];
+        return $cache[$key]??=[preparedBins($folder,$r),null];
+    };
+    $best=null;
+    foreach (array_keys($times) as $time) {
+        $cut=$local->setTime((int)substr($time,0,2),(int)substr($time,3,2));
+        $parts=[];
+        foreach ($ratings as $id=>$r) {
+            if ($r['until']===$time) $parts[$id]=$r;
+            elseif ($r['until']>$time && isset($sessions[$id])) {
+                $part=evaluateSessions($cut,$sessions[$id],$profile);
+                if ($part && $part['until']===$time) $parts[$id]=$part;
+            }
+        }
+        $summary=sumGroup($parts,$items);
+        // Prefer coverage of reported pieces, then breadth, then the latest common cutoff.
+        if (!$best || [$summary['covered'],$summary['count']]>[$best['covered'],$best['count']])
+            $best=$summary+['until'=>$time,'delayed'=>quarterSlot($local)-quarterSlot($cut)>=2];
+    }
+    return $base+$best;
+}
+
+function sumGroup(array $parts,array $items):array {
+    $counts=['high'=>0,'normal'=>0,'low'=>0];
+    $current=$mean=$covered=$short=$partial=0;
+    foreach ($parts as $id=>$r) {
+        $current+=$r['current'];
+        $mean+=$r['mean'];
+        $covered+=$items[$id]['coveredPieces'];
+        $counts[$r['level']]++;
+        if ($r['days']<3) $short++;
+        if (count($r['venues'])<count($items[$id]['markets'])) $partial++;
+    }
+    $count=count($parts);
+    return compact('current','mean','covered','counts','count','short','partial');
+}
+
 /** Enrich the registered response, retaining the existing has_session_volume contract. */
 function registeredRatings(PDO $db,string $folder,DateTimeImmutable $now,array &$assets,string $seen=''):array {
     $local=$now->setTimezone(new DateTimeZone('Europe/Berlin'));
@@ -74,12 +158,15 @@ function registeredRatings(PDO $db,string $folder,DateTimeImmutable $now,array &
     // Reuse only the exact source revisions, using the rows already in memory.
     $versions=[];
     foreach ($active as $isin=>$venues) $versions[$isin]=ratingRevision($local,$isin,$venues);
-    $stamp=hash('sha256',json_encode(['v4',$versions],JSON_THROW_ON_ERROR));
+    $members=volumeGroup($assets);
+    $stamp=hash('sha256',json_encode(['v5',$members,$versions],JSON_THROW_ON_ERROR));
     if ($active && hash_equals($stamp,$seen)) return ['status'=>'unchanged','stamp'=>$stamp,'errors'=>0];
     $items=batchRatings($db,$folder,$local,$active);
     enrichVolumes($db,$folder,$local,$active,$items);
-    $errors=count(array_filter($items,static fn($entry)=>isset($entry['error'])));
-    return ['status'=>$errors?'partial':'ok','items'=>$items,'errors'=>$errors,'stamp'=>$active && !$errors?$stamp:null];
+    try { $group=groupAtCutoffs($db,$folder,$local,$active,$items,$members); }
+    catch (\Throwable) { $group=['error'=>true]; }
+    $errors=(int)!empty($group['error'])+count(array_filter($items,static fn($entry)=>isset($entry['error'])));
+    return ['status'=>$errors?'partial':'ok','items'=>$items,'group'=>$group,'errors'=>$errors,'stamp'=>$active && !$errors?$stamp:null];
 }
 
 /** Read only version-matched collector profiles. No archive scans on the fallback path. */

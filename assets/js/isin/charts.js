@@ -1,5 +1,6 @@
 "use strict";
 
+const { paintVolumeGroup } = require("./volume");
 const { createChartReader } = require("./chartData");
 const { logoUrls, typeLabel, paintInstrument, instrumentCountryFlag } = require("./instruments");
 const { paintNumericText, daySegments } = require("./cells");
@@ -27,11 +28,6 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
     const quote=storedQuotes.get(isin);
     const itemForVolume=ratings.get(isin);
     const rating=itemForVolume?.rating;
-    const counts={high:0,normal:0,low:0,unknown:0,pending:0,error:0};
-    if(!isin)for(const code of registeredAssets.keys()){
-      const item=ratings.get(code);
-      counts[item?.rating?.level??(item?.error?"error":item?"unknown":"pending")]++;
-    }
     const asset=registeredAssets.get(isin);
     const fullName=asset?.name||quote?.name||isin;
     const name=store.displayNames.get(isin)??fullName;
@@ -41,7 +37,7 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
     const range=chartRequest?.ranges?.[chartPeriod];
     const period=store.portfolioOpen?store.portfolioPeriod:chartPeriod;
     const multipleDays=store.portfolioOpen && period!=="day";
-    const signature=JSON.stringify([store.portfolioOpen,store.portfolioOpen && [store.portfolioDay,store.storedStatus],period,range?.count,chartRequest?.error,isin,name,fullName,logos,country,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,itemForVolume,counts,store.openDetail?.fundamentals]);
+    const signature=JSON.stringify([store.portfolioOpen,store.portfolioOpen && [store.portfolioDay,store.storedStatus],period,range?.count,chartRequest?.error,isin,name,fullName,logos,country,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,itemForVolume,!isin && !store.portfolioOpen && [store.volumeGroup,store.storedStatus],store.openDetail?.fundamentals]);
     if(signature===focusSignature)return;
     focusSignature=signature;
     for (const panel of root.querySelectorAll("[data-hide-with-instrument]")) {
@@ -68,7 +64,7 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
       heading.textContent=multipleDays?"Depot im Tagesvergleich":store.portfolioOpen?"Depot heute":"Volumen im Vergleich";
     }
     const caption=focus.querySelector("[data-focus-caption]");
-    const captionText=isin?"Kursverlauf · "+isin:multipleDays?"Tagesperformance · "+({"five":"5 Tage","week":"1 Woche","all":"Gesamt"})[period]:store.portfolioOpen?"Tagesperformance · 5 Minuten":"Handelsvolumen · Übersicht";
+    const captionText=isin?"Kursverlauf · "+isin:multipleDays?"Tagesperformance · "+({"five":"5 Tage","week":"1 Woche","all":"Gesamt"})[period]:store.portfolioOpen?"Tagesperformance · 5 Minuten":"Handelsvolumen · Ohne Beobachtete";
     const captionKey=JSON.stringify([captionText,country]);
     if(caption.dataset.captionKey!==captionKey){
       caption.dataset.captionKey=captionKey;
@@ -112,21 +108,7 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
       return;
     }
     if(!isin && !store.portfolioOpen){
-      const bar=node("div","focus-bar"),legend=node("div","focus-legend");
-      for(const [key,label] of [["high","Erhöht"],["normal","Normal"],["low","Niedrig"],["unknown","Ohne Vergleich"],["pending","L\u00e4dt"],["error","Fehler"]]){
-        const count=counts[key];
-        if(!count && (key==="pending" || key==="error"))continue;
-        if(count){
-          const segment=node("i","focus-"+key);
-          segment.style.flexGrow=String(count);
-          bar.append(segment);
-        }
-        const item=node("span","");
-        item.append(node("i","focus-"+key),node("strong","",String(count))," "+label);
-        legend.append(item);
-      }
-      body.append(bar,legend);
-      note.textContent="Öffne eine Wertpapierzeile für den Kursverlauf.";
+      paintVolumeGroup(body,note,node,store.volumeGroup,store.storedStatus);
       return;
     }
     const unit=store.portfolioOpen?"%":quote?displayUnit(quote.unit||quote.currency):"";

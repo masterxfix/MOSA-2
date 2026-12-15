@@ -1424,3 +1424,22 @@ m2-timeline { display: block; container-type: inline-size; }
   .session-plot { margin-right:3rem; font-size:.69rem; }
   .session-times span:nth-child(even):not(:last-child) { display:none; }
 }
+
+/* Handelsvolumen · Ohne Beobachtete */
+.market-focus [data-focus-body] { container-type:inline-size; }
+.volume-group,.volume-distribution,.volume-pair,.volume-verdict,.volume-key > div { display:flex; align-items:center; }
+.volume-group { gap:clamp(18px,4cqw,42px); flex-wrap:wrap; margin-top:1.35rem; }
+.volume-total { flex:1 1 17rem; min-width:0; }
+.volume-verdict { flex-wrap:wrap; gap:.3rem .8rem; font-size:1.55rem; font-weight:600; line-height:1.15; padding-bottom:.65rem; border-bottom:1px solid var(--line); margin-bottom:.45rem; }
+.volume-verdict strong { font-size:1.05rem; color:var(--accent); }
+.volume-verdict[data-level="high"] strong { color:#ffad4d; }
+.volume-pair { justify-content:space-between; color:var(--muted); font-size:.86rem; gap:.6rem; flex-wrap:wrap; }
+.volume-pair strong { color:var(--text); font-weight:550; }
+.volume-distribution { flex:1 1 18rem; gap:clamp(14px,3cqw,28px); }
+.volume-ring { width:clamp(92px,19cqw,148px); flex:none; aspect-ratio:1; border-radius:50%; display:grid; place-items:center; }
+.volume-center { background:var(--bg); width:74%; aspect-ratio:1; display:flex; flex-direction:column; justify-content:center; align-items:center; border-radius:50%; font-size:.8rem; color:var(--muted); line-height:1.25; }
+.volume-center strong { font-size:clamp(1.35rem,4cqw,2rem); color:var(--text); }
+.volume-key { flex:1; font-size:.86rem; }
+.volume-key > div { gap:.52rem; padding:.15rem 0; }
+.volume-key i { flex:none; width:.6rem; height:.6rem; border-radius:50%; }
+.volume-key strong { margin-inline-start:auto; }

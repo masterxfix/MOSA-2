@@ -2,6 +2,74 @@
 
 
 const { volumeFormat } = require("./format");
+
+function groupVerdict(g) {
+  if (!g?.count || !g.mean || !g.total || g.count*2<g.total || g.covered<g.reported*0.8) return null;
+  const ratio=g.current/g.mean;
+  const level=ratio<0.8?"low":ratio>1.2?"high":"normal";
+  return {level,label:{high:"Erhöht",normal:"Normal",low:"Niedrig"}[level],
+    percent:ratio.toLocaleString("de-DE",{style:"percent",maximumFractionDigits:1})};
+}
+
+function paintVolumeGroup(body,note,node,g,status) {
+  if (status!=="ok" || !g || g.error || !g.total) {
+    note.textContent=status==="loading"?"Volumen wird geladen …":g?.total===0?"Keine Titel ohne Beobachtung.":"Volumendaten derzeit nicht verfügbar.";
+    return;
+  }
+  const main=node("div","volume-group");
+  const metric=node("div","volume-total");
+  const verdict=groupVerdict(g);
+  const title=node("div","volume-verdict",verdict?.label??"Kein Gesamturteil");
+  if (verdict) {
+    title.dataset.level=verdict.level;
+    title.append(node("strong","",verdict.percent+" des Ø"));
+  }
+  metric.append(title);
+  const row=(name,value)=>{
+    const line=node("div","volume-pair");
+    line.append(node("span","",name),node("strong","",value));
+    metric.append(line);
+  };
+  const pieces=n=>volumeFormat.format(n)+" Stk.";
+  row("Heute gemeldet",g.known?pieces(g.reported):"—");
+  if (g.count) {
+    row("Vergleich bis "+g.until+(g.delayed?" ⏱":""),pieces(g.current));
+    row("Üblich bis "+g.until,pieces(g.mean));
+  }
+  metric.title="Summe der vergleichbaren Stückzahlen geteilt durch die Summe der historischen Mittelwerte bis zur selben Uhrzeit (Berlin). Normal: 80–120 %. Mindestabdeckung: die Hälfte der Titel und 80 % der gemeldeten Stücke. ⏱ = mindestens 30 Minuten alt.";
+  const ring=node("div","volume-ring");
+  ring.setAttribute("aria-hidden","true");
+  const center=node("div","volume-center");
+  center.append(node("strong","",String(g.total)),node("span","","Titel"));
+  ring.append(center);
+  const key=node("div","volume-key");
+  const slices=[];
+  let start=0;
+  for (const [label,color,count] of [
+    ["Erhöht","#ffad4d",g.counts?.high??0],["Normal","var(--accent)",g.counts?.normal??0],
+    ["Niedrig","#79869d",g.counts?.low??0],["Ohne Vergleich","var(--line)",g.total-(g.count||0)]]) {
+    const end=start+count/g.total*360;
+    if (count) slices.push(color+" "+start+"deg "+end+"deg");
+    start=end;
+    const entry=node("div",""),dot=node("i","");
+    dot.style.backgroundColor=color;
+    entry.append(dot,node("span","",label),node("strong","",String(count)));
+    key.append(entry);
+  }
+  ring.style.background="conic-gradient("+slices.join(",")+")";
+  const distribution=node("div","volume-distribution");
+  distribution.append(ring,key);
+  main.append(metric,distribution);
+  body.append(main);
+  const notes=[(g.count||0)+" von "+g.total+" Titeln im Vergleich"];
+  if (g.partial) notes.push(g.partial+" mit Teilvergleich");
+  if (g.short) notes.push(g.short+" mit weniger als 3 Tagen");
+  if (g.known<g.total) notes.push("Stückzahlen für "+g.known+" Titel");
+  if (!verdict) notes.push("Datenbasis zu klein");
+  note.textContent=notes.join(" · ");
+}
+
+
 const exclusions = {profile:"kein passendes Viertelstundenprofil", interval:"noch kein vollständiges Intervall mit Umsatz", history:"kein gemeinsamer historischer Vergleich"};
 
 function volumeSummary(item) {
@@ -68,6 +136,7 @@ function createVolume({ store }) {
   function applyRatings(batch) {
     let errors=0;
     const reuse=batch?.status==="unchanged" && store.volumeStamp && batch.stamp===store.volumeStamp;
+    if (!reuse) store.volumeGroup=batch?.group??null;
     for (const [isin,asset] of registeredAssets) {
       if (asset.has_session_volume===false) continue;
       const item=reuse ? ratings.get(isin) : batch?.items?.[isin];
@@ -99,4 +168,4 @@ function validRating(r) {
     && Number.isInteger(p.count) && p.count>=5 && Number.isFinite(p.covered));
 }
 
-module.exports = { createVolume, volumeSummary, paintComparison };
+module.exports = { groupVerdict, paintVolumeGroup, createVolume, volumeSummary, paintComparison };

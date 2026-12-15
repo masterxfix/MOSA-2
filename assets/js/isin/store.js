@@ -11,6 +11,7 @@ function createStore(busy = false) {
     registeredAssets: new Map(),
     ratings: new Map(),
     volumeStamp: null,
+    volumeGroup: null,
     displayNames: new Map(),
     storedStatus: "loading",
     storedRead: null,
