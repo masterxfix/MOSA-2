@@ -1,0 +1,75 @@
+name: M2 pressure limit replay (read only)
+on:
+  push:
+    branches: ['probe/pressure-limits-20261215']
+    paths: ['scripts/pressure_limits_probe.php', '.github/workflows/pressure-limits-probe.yml']
+permissions: {contents: read}
+concurrency: m2-pressure-probe
+jobs:
+  compare:
+    if: github.repository == 'masterxfix/MOSA-2' && github.ref == 'refs/heads/probe/pressure-limits-20261215'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
+      - run: php -l scripts/pressure_limits_probe.php
+      - name: Measure read-only executions and pressure
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+        run: |
+          python3 -B - <<'PY'
+          import json,sys
+          sys.path.insert(0,'scripts')
+          import collector_actions as ssh, collector_db_locality as remote, deploy_test_sftp as dep
+          import paramiko
+          from pathlib import Path
+          code=Path("scripts/pressure_limits_probe.php").read_text().split("<?php",1)[1]
+          day=Path("api/market_day_volume.php").read_text()
+          batch=Path("api/market_volume_batch.php").read_text()
+          intervals=day[day.index("function intervals("):day.index("function intervalQuantities(")]
+          archive=batch[batch.index("function archiveBatch("):]
+          assert intervals.count("count($files)>512")==1 and archive.count("rn<=513")==1
+          code+=intervals.replace("function intervals(","function probeIntervals(").replace("count($files)>512","count($files)>4096")
+          code+=archive.replace("function archiveBatch(PDO $db,array $chunk)","function probeArchives(PDO $db,array $chunk,int $sentinel)").replace("rn<=513","rn<=$sentinel")
+          import subprocess
+          subprocess.run(["php","-l"],input=("<?php "+code).encode(),check=True)
+          src = code + r"""
+          $cfg=require '/var/www/vhosts/web213.server10.configcenter.info/mosa2-market-read-private/access.php';
+          $dsn='mysql:host=127.0.0.1;port=3307;dbname=h29077_mosa2_test;charset=utf8mb4';
+          if(($cfg['user']??null)!=='h29077_mosa2_read'||($cfg['dsn']??null)!==$dsn)
+              throw new \RuntimeException('DB_READER_ACCOUNT');
+          $db=new PDO($dsn,$cfg['user'],$cfg['password'],[
+              PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,
+              PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
+          unset($cfg);
+          $db->exec('SET SESSION TRANSACTION READ ONLY');
+          $db->beginTransaction();
+          if($db->query('SELECT DATABASE()')->fetchColumn()!=='h29077_mosa2_test'
+              ||(int)$db->query('SELECT @@session.transaction_read_only')->fetchColumn()!==1)
+              throw new \RuntimeException('DB_READER_READONLY');
+          $db->exec('SET SESSION MAX_EXECUTION_TIME=1800');
+          $base='/var/www/vhosts/web213.server10.configcenter.info';
+          require_once $base.'/mosa2-test.scharwerk.de/api/market_volume_batch.php';
+          $folder=$base.'/private/mosa2-collector/periodic/state/market-evidence';
+          if(realpath($folder.'/volume-profiles')!==$folder.'/volume-profiles') throw new \RuntimeException('profile_dir');
+          require_once $base.'/mosa2-test.scharwerk.de/api/observations_read.php';
+          try { $stats=limitsProbe($db,$folder); }
+          catch (\Throwable $e) { $stats=['failure'=>get_class($e),'line'=>$e->getLine(),'code'=>$e->getCode()]; }
+          $db->rollBack();
+          echo json_encode($stats,JSON_THROW_ON_ERROR);
+          """
+          with ssh.ssh_client(dep.configuration(),{},paramiko) as transport:
+              phpbin,_=remote.capability(transport)
+              rc,out,err,_=remote.remote_call(transport,remote.command(phpbin,remote.BOOTSTRAP),json.dumps({'source':src}).encode(),timeout=230)
+              if rc or err:raise RuntimeError('M2 pressure check failed')
+              data=json.loads(out)
+              print("M2_PRESSURE_TEST",json.dumps(data,separators=(",",":")))
+              if len(data.get('runs',[]))<4:raise RuntimeError('Incomplete pressure comparison')
+          PY
