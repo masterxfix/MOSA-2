@@ -211,7 +211,7 @@ foreach ([23,50,100,250] as $n) {
         $berlin=$now->setTimezone(new \DateTimeZone('Europe/Berlin'));
         $common=groupAtCutoffs($db,$folder,$berlin,$active,$mixed,$members);
         ensure($common['until']==='12:15' && $common['current']===$g['reported']
-            && $common['mean']===1400*count($members),'use new profiles despite an older rating');
+            && $common['mean']===1400.0*count($members),'use new profiles despite an older rating');
         if ($n===23) {
             $stale=$active;
             foreach ($members as $id) {
@@ -221,7 +221,7 @@ foreach ([23,50,100,250] as $n) {
             $fresh=groupAtCutoffs($db,$folder,$berlin,$stale,$mixed,$members);
             ensure($fresh['until']==='12:15' && $fresh['partial']===count($members)
                 && $fresh['covered']===$g['reported']-100*count($members)
-                && $fresh['mean']===1300*count($members),'exclude late venue on both sides');
+                && $fresh['mean']===1300.0*count($members),'exclude late venue on both sides');
             $old=groupAtCutoffs($db,$folder,$berlin->modify('+30 minutes'),$active,$next['items'],$members);
             ensure($old['until']==='12:15' && $old['delayed'] && !$old['expired'],'warn at 30 minutes');
             $expired=groupAtCutoffs($db,$folder,$berlin->modify('+60 minutes'),$active,$next['items'],$members);
