@@ -230,16 +230,22 @@ function read(PDO $p,array $config,string $now,bool $preferCurrent=false,bool $i
         $facts=$p->prepare('SELECT /*+ MAX_EXECUTION_TIME(1500) */ id,'.implode(',',FIELDS).',observation_format_version,HEX(dedupe_key) AS dedupe_hex
             FROM m2_market_observations WHERE asset_id=? AND source_id=? AND route_id=? ORDER BY market_at DESC,id DESC LIMIT 101');
         $items=[];
+        $newer=[];
         foreach($published as $entry){
             $r=$entry['route'];$facts->execute([$r['asset_id'],$r['source_id'],$r['route_id']]);
             $observation=latest($facts->fetchAll(PDO::FETCH_ASSOC),$r,$r['isin'],$now,$stale);
             if(!$preferCurrent){$items[]=$observation;continue;}
             $current=$entry['item']+['isin'=>$r['isin']]+sourceDetails($r['source_key']);
+            // Current can trail a validated observation for one collector cycle.
+            // Admit only that specific winner beyond the usual history boundary.
+            if (isset($observation['observation_id'],$current['market_at'])
+                && $observation['market_at']>$current['market_at'])
+                $newer[]=$observation['observation_id'];
             $items[]=($observation['market_at']??'')>=($current['market_at']??'')?$observation:$current;
         }
         $result=['items'=>$items];
         if($includeRegistry){
-            dailyCourses($p,$items,$now);
+            dailyCourses($p,$items,$now,$newer);
             $result['items']=$items;
             $result['registered']=registeredAssets($p);
             $result['portfolio_day']=portfolioDay($p,$result['registered'],$published,$items,$now,$withChart,$withDays);
@@ -270,11 +276,16 @@ function chartSeries(array $points): array {
 }
 
 /** Reuse the collector's stored selections. Never mix trades, quotes, currencies or denominations. */
-function courseRows(PDO $db,array $isins,string $now,?string $from=null): \Generator {
+function courseRows(PDO $db,array $isins,string $now,?string $from=null,array $newer=[]): \Generator {
     if (!$isins) return;
     $params=array_values($isins);
     $marks=implode(',',array_fill(0,count($params),'?'));
     $params[]=$now;
+    $ceiling='o.market_at<=c.market_at';
+    if ($from!==null && $newer) {
+        $ceiling='('.$ceiling.' OR o.id IN ('.implode(',',array_fill(0,count($newer),'?')).'))';
+        array_push($params,...$newer);
+    }
     $lower='';
     if ($from!==null) {
         $lower=' AND o.market_at>=?';
@@ -295,7 +306,7 @@ function courseRows(PDO $db,array $isins,string $now,?string $from=null): \Gener
         JOIN m2_sources s ON s.id=o.source_id AND s.source_type='market_data'
         WHERE i.identifier_type='isin' AND i.normalized_value IN ($marks) AND i.scope_key=''
             AND i.is_primary=1 AND i.valid_to IS NULL AND o.observation_format_version=2
-            AND o.price>0 AND o.market_at<=? AND o.market_at<=c.market_at $lower
+            AND o.price>0 AND o.market_at<=? AND $ceiling $lower
         ORDER BY i.normalized_value,o.market_at,(o.id=c.observation_id) DESC,
             r.priority ASC,o.observed_at DESC,o.id DESC";
     $q=$db->prepare($sql);
@@ -318,7 +329,7 @@ function courseRows(PDO $db,array $isins,string $now,?string $from=null): \Gener
 }
 
 /** One bounded read for all visible instruments, including the last trading day after midnight. */
-function dailyCourses(PDO $db,array &$items,string $now): void {
+function dailyCourses(PDO $db,array &$items,string $now,array $newer=[]): void {
     $berlin=new \DateTimeZone('Europe/Berlin');
     $utc=new \DateTimeZone('UTC');
     $starts=[];
@@ -329,7 +340,7 @@ function dailyCourses(PDO $db,array &$items,string $now): void {
     }
     if (!$starts) return;
     $series=[];
-    foreach (courseRows($db,array_keys($starts),$now,min($starts)) as $row) {
+    foreach (courseRows($db,array_keys($starts),$now,min($starts),$newer) as $row) {
         $key=$row['isin'];
         if ($row['market_at']>=$starts[$key])
             $series[$key][]=[timestamp($row['market_at'])->getTimestamp(),(float)$row['price']];
