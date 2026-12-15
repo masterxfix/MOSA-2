@@ -74,11 +74,92 @@ function registeredRatings(PDO $db,string $folder,DateTimeImmutable $now,array &
     // Reuse only the exact source revisions, using the rows already in memory.
     $versions=[];
     foreach ($active as $isin=>$venues) $versions[$isin]=ratingRevision($local,$isin,$venues);
-    $stamp=hash('sha256',json_encode(['v2',$versions],JSON_THROW_ON_ERROR));
+    $stamp=hash('sha256',json_encode(['v3',$versions],JSON_THROW_ON_ERROR));
     if ($active && hash_equals($stamp,$seen)) return ['status'=>'unchanged','stamp'=>$stamp,'errors'=>0];
     $items=batchRatings($db,$folder,$local,$active);
+    enrichVolumes($db,$folder,$local,$active,$items);
     $errors=count(array_filter($items,static fn($entry)=>isset($entry['error'])));
     return ['status'=>$errors?'partial':'ok','items'=>$items,'errors'=>$errors,'stamp'=>$active && !$errors?$stamp:null];
+}
+
+/** Read only version-matched collector profiles. No archive scans on the fallback path. */
+function preparedBins(string $folder,array $row):?array {
+    if ((int)$row['pieces']===0) return [];
+    $path=profileFile($folder,(string)$row['asset_id'],$row['venue'],$row['session_date']);
+    $p=is_file($path)?json_decode((string)@file_get_contents($path),true):null;
+    if (($p['version']??null)!==profileVersion($row) || !is_array($p['bins']??null)) return null;
+    foreach ($p['bins'] as $slot=>$qty) {
+        if (!is_int($slot) || $slot<0 || $slot>=96 || !is_int($qty) || $qty<0) return null;
+    }
+    return array_sum($p['bins'])===(int)$row['pieces']?$p['bins']:null;
+}
+
+/** Start with the largest comparable venue. Expand only with a common clock and shared dates. */
+function venueComparison(DateTimeImmutable $local,array $sessions,callable $read):array {
+    $today=$local->format('Y-m-d');
+    $venues=$sessions[$today];
+    uasort($venues,static fn($a,$b)=>(int)$b['pieces']<=>(int)$a['pieces']);
+    $chosen=$profiles=$reasons=[];
+    $best=null;
+    $resolve=static function($row)use(&$profiles,$read){
+        $day=$row['session_date']; $mic=$row['venue'];
+        return $profiles[$day][$mic]??=[$read($row),null];
+    };
+    foreach ($venues as $mic=>$row) {
+        $cut=volumeCutoff($local,[$row]);
+        $bins=$resolve($row)[0];
+        if ($bins===null) { $reasons[$mic]='profile'; continue; }
+        if (!$cut || ((int)$row['pieces']>0 && (!$bins || min(array_keys($bins))>=$cut[0]))) {
+            $reasons[$mic]='interval'; continue;
+        }
+        if (!$chosen && (int)$row['pieces']===0) { $reasons[$mic]='interval'; continue; }
+        $candidate=$chosen+[$mic=>$row];
+        $subset=[];
+        foreach ($sessions as $date=>$rows) $subset[$date]=array_intersect_key($rows,$candidate);
+        $rating=evaluateSessions($local,$subset,$resolve);
+        if (!$rating) { $reasons[$mic]='history'; continue; }
+        $chosen=$candidate;
+        $best=$rating;
+    }
+    return ['rating'=>$best,'excluded'=>$reasons];
+}
+
+/** Preserve today's reported quantities even when the relative comparison is unavailable. */
+function enrichVolumes(PDO $db,string $folder,DateTimeImmutable $local,array $active,array &$items):void {
+    $today=$local->format('Y-m-d');
+    $ids=$pending=[];
+    foreach ($active as $isin=>$venues) {
+        $pieces=array_sum(array_column($venues,'pieces'));
+        $items[$isin]['pieces']=$pieces;
+        $items[$isin]['markets']=array_keys($venues);
+        if (isset($items[$isin]['rating']) || !empty($items[$isin]['error']) || !$pieces || count($venues)<2) continue;
+        $ids[(string)reset($venues)['asset_id']]=$isin;
+        $pending[$isin]=[$today=>$venues];
+    }
+    if (!$pending) return;
+    try {
+        $marks=implode(',',array_fill(0,count($ids),'?'));
+        $q=$db->prepare("SELECT asset_id,venue,source_id,session_date,pieces,observed_at,basis
+            FROM m2_market_session_volumes WHERE asset_id IN ($marks) AND session_date>=? AND session_date<?
+            ORDER BY session_date DESC");
+        $q->execute([...array_keys($ids),$local->modify('-30 days')->format('Y-m-d'),$today]);
+        foreach ($q as $r) {
+            $isin=$ids[$r['asset_id']];
+            $mic=$r['venue'];
+            $now=$active[$isin][$mic]??null;
+            if ($now && $now['source_id']==$r['source_id'] && $now['basis']===$r['basis'])
+                $pending[$isin][$r['session_date']][$mic]=$r;
+        }
+    } catch (\Throwable) {
+        foreach ($pending as $isin=>$_) $items[$isin]['error']=true;
+        return;
+    }
+    foreach ($pending as $isin=>$sessions) {
+        try {
+            $fallback=venueComparison($local,$sessions,static fn($r)=>preparedBins($folder,$r));
+            $items[$isin]=array_replace($items[$isin],$fallback);
+        } catch (\Throwable) { $items[$isin]['error']=true; }
+    }
 }
 
 function batchRatings(PDO $db,string $folder,DateTimeImmutable $local,array $active,bool $publish=false):array {

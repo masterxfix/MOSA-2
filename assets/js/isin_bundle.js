@@ -204,7 +204,8 @@ if(!focus)return;
 const isin=store.openDetail?.isin;
 const country=registeredAssets.get(isin)?.isin_country;
 const quote=storedQuotes.get(isin);
-const rating=ratings.get(isin)?.rating;
+const itemForVolume=ratings.get(isin);
+const rating=itemForVolume?.rating;
 const counts={high:0,normal:0,low:0,unknown:0,pending:0,error:0};
 if(!isin)for(const code of registeredAssets.keys()){
 const item=ratings.get(code);
@@ -429,8 +430,9 @@ const missing=store.portfolioOpen && store.storedStatus==="ok" && !store.portfol
 if(!body.querySelector(".focus-note"))body.append(node("p","focus-note",missing));
 }
 if(rating){
-const relative=metric("Volumen bis "+rating.until,rating.percent+" % des Ø");
-relative.title="Vergleich mit "+rating.days+(rating.days===1?" Handelstag":" Handelstagen")+" bis zur gleichen Uhrzeit";
+const partial=rating.venues.length < itemForVolume.markets?.length;
+const relative=metric((partial?"Teilvolumen bis ":"Volumen bis ")+rating.until,rating.percent+" % des Ø");
+relative.title="Vergleich mit "+rating.days+(rating.days===1?" Handelstag":" Handelstagen")+" bis zur gleichen Uhrzeit · "+rating.venues.join(", ");
 }
 while(stats.children.length>metricIndex)stats.lastElementChild.remove();
 }
@@ -604,6 +606,7 @@ module.exports = { createContributions };
     "./details": function (module, require) {
 "use strict";
 const { fmtPrice, displayUnit, date } = require("./format");
+const { volumeSummary } = require("./volume");
 const { detailFact, paintVenueVolume } = require("./venueVolume");
 function createDetails({ store, paintTracking, dbRegistry, trendBalance, contributions, paintFocus, paintFocusFacts }) {
 const { storedQuotes } = store;
@@ -687,6 +690,14 @@ if(store.openDetail!==detail)return;
 detail.fundamentals=data.fundamentals??null;
 paintFocusFacts(detail,storedQuotes.get(isin));
 paintVenueVolume(data, facts, volume);
+const item=store.ratings.get(isin);
+if (data.daily_volume && item?.rating && item.markets) {
+const r=item.rating;
+const summary=volumeSummary(item);
+const compare=detailFact(facts,"Volumen bis "+r.until+" Uhr · "+r.venues.join(", "),
+summary.label+" des Ø · "+r.days+" Vergleichstag"+(r.days===1?"":"e"));
+compare.title=summary.hint;
+}
 }catch{
 if(store.openDetail===detail){
 volume.textContent="Abruf fehlgeschlagen";
@@ -822,7 +833,7 @@ let sortDirection = 1;
 function sortValue(values, quote) {
 switch (store.sortColumn) {
 case 11: return dailyReturn(store, values[8]);
-case 10: return ({Niedrig:0,Normal:1,Erhöht:2})[values[10]]??null;
+case 10: return store.ratings.get(values[8])?.rating?.percent ?? null;
 case 2: return quote ? Number(quote.price) : null;
 case 4: return marketView ? courseTrend(quote) : values[4];
 case 5: return quote?.market_at ?? null;
@@ -1803,7 +1814,7 @@ const signature = JSON.stringify([
 status, change, content, removeIsin, dbIsin, store.logoClientId, store.openDetail?.isin === dbIsin,
 registeredAssets.get(isin), fullNames.get(isin), quote?.history, quote?.bid, quote?.ask,
 quote?.currency, quote?.unit, storedQuotes.get(isin)?.direction,
-store.ratings.get(isin)?.rating, store.ratings.get(isin)?.error, store.ratings.has(isin)
+store.ratings.get(isin)
 ]);
 if (lastRender.get(row) === signature) {
 if (marketView && isin) paintNumericText(row.cells[7 + extra], values[7], "Min.");
@@ -2262,15 +2273,6 @@ item.className=cls;
 if(text!=null)item.textContent=text;
 return item;
 };
-function appendChange(amount, current, previous) {
-if (!Number.isFinite(current) || !Number.isFinite(previous) || previous <= 0) return;
-const percent = 100 * (current - previous) / previous;
-const formatted = percent.toLocaleString("de-DE", {maximumFractionDigits: 2, signDisplay: "exceptZero"});
-const change = el("span", "volume-change", formatted + " %");
-change.dataset.direction = current > previous ? "up" : current < previous ? "down" : "flat";
-change.title = "Gegenüber dem angezeigten Tagesvolumen am " + days[1].session_date.split("-").reverse().join(".");
-amount.append(change);
-}
 const frame=el("div","volume-comparison"),legend=el("div","volume-days");
 for(const [side,day] of days.entries()){
 const label=el("div",side?"volume-before":"volume-now");
@@ -2280,12 +2282,6 @@ dot.title=day.closed?"Handelstag beendet":"Laufender Handelstag";
 label.append(dot," ");
 }
 const amount=el("strong","",day?volumeFormat.format(day.pieces)+" Stk.":"—");
-if (!side && today && days[1]) {
-const venuesToday = Object.keys(today.venues);
-const sameVenues = venuesToday.length === Object.keys(days[1].venues).length &&
-venuesToday.every(mic => Object.hasOwn(days[1].venues, mic));
-if (sameVenues) appendChange(amount, today.pieces, days[1].pieces);
-}
 label.append(el("small","",(side?"↓ ":"↑ ")+(day?.session_date.split("-").reverse().join(".")??"—")),amount);
 legend.append(label);
 }
@@ -2320,7 +2316,6 @@ const peak=Math.max(1,...series.flatMap(bins=>Object.values(bins??{})));
 for(const [side,bins] of series.entries()){
 const value=days[side]?.venues?.[mic];
 const amount=el("small",side?"volume-before":"volume-now",value==null?"—":volumeFormat.format(value));
-if (!side) appendChange(amount, value, days[1]?.venues?.[mic]);
 if(value>0 && !Object.keys(bins??{}).length)amount.append(" · nur Tagesstand");
 if(side && slots.length)venue.append(chart);
 venue.append(amount);
@@ -2353,6 +2348,19 @@ module.exports = { detailFact, paintVenueVolume };
     },
     "./volume": function (module, require) {
 "use strict";
+const { volumeFormat } = require("./format");
+const exclusions = {profile:"kein passendes Viertelstundenprofil", interval:"noch kein vollständiges Intervall mit Umsatz", history:"kein gemeinsamer historischer Vergleich"};
+function volumeSummary(item) {
+const r=item.rating;
+const partial=Boolean(r && r.venues.length<item.markets.length);
+const reason=Object.entries(item.excluded??{}).map(([mic,key])=>mic+": "+exclusions[key]).join(" · ");
+const info=r ? (partial?"Teilvergleich":"Vergleich")+" bis "+r.until+" Uhr · "+r.venues.join(", ")+
+" · "+volumeFormat.format(r.current)+" Stk. gegenüber Ø "+volumeFormat.format(r.mean)+" Stk. aus "+r.days+" Handelstag(en)" :
+item.error?"Vergleichsfehler":item.pieces===0?"Kein Umsatz an den erfassten Plätzen":"Kein belastbarer Zeitvergleich";
+const label=r ? volumeFormat.format(r.percent)+" %"+(partial?" · Teil":"")+(r.days<3?" · "+r.days+" T.":"") :
+item.error?"Fehler":item.pieces===0?"Kein Umsatz":"Ohne Vergleich";
+return {label,hint:["Heute erfasst: "+item.markets.join(", "),info,reason].filter(Boolean).join(" · ")};
+}
 function createVolume({ store }) {
 const { registeredAssets, ratings } = store;
 const volumeLevels={low:"Niedrig",normal:"Normal",high:"Erhöht"};
@@ -2366,6 +2374,19 @@ const arrows={buy_strong:["↑","starker Kaufdruck"],buy:["↗","Kaufdruck"],bal
 sell:["↘","Verkaufsdruck"],sell_strong:["↓","starker Verkaufsdruck"]};
 const pressure=rating?.pressure,arrow=arrows[pressure?.level];
 const display=arrow?value+" "+arrow[0]:value;
+if (Number.isSafeInteger(item?.pieces) && Array.isArray(item.markets)) {
+const summary=volumeSummary(item);
+const amount=volumeFormat.format(item.pieces)+" Stk.";
+const comparison=summary.label+(arrow?" "+arrow[0]:"");
+const note=document.createElement("small");
+note.textContent=comparison;
+cell.textContent=amount;
+cell.append(document.createElement("br"),note);
+cell.dataset.volumeLevel=rating?.level??"unknown";
+cell.title=summary.hint+(arrow?" · Geschätzt: "+arrow[1]:"");
+cell.setAttribute("aria-label",amount+" · "+comparison+" · "+cell.title);
+return;
+}
 if(cell.textContent!==display)cell.textContent=display;
 cell.dataset.volumeLevel=rating?.level??"unknown";
 cell.title=hint+(arrow?" · Geschätzt: "+arrow[1]+" · "+pressure.count+" Abschlüsse, "+pressure.covered+" % des Volumens":
@@ -2381,7 +2402,7 @@ const item=reuse ? ratings.get(isin) : batch?.items?.[isin];
 if (item && !item.error && !item.noSession && validRating(item.rating)) {
 ratings.set(isin,item);
 } else {
-ratings.set(isin,{error:true});
+ratings.set(isin,{pieces:item?.pieces,markets:item?.markets,error:true});
 errors++;
 }
 }
@@ -2401,7 +2422,7 @@ const p=r.pressure;
 return p==null || (["buy_strong","buy","balanced","sell","sell_strong"].includes(p.level)
 && Number.isInteger(p.count) && p.count>=5 && Number.isFinite(p.covered));
 }
-module.exports = { createVolume };
+module.exports = { createVolume, volumeSummary };
     },
     "./watchlist": function (module, require) {
 "use strict";

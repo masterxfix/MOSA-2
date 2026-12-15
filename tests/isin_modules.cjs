@@ -157,3 +157,13 @@ test("Observations use unweighted daily returns and preserve zero and missing va
   store.storedStatus = "error";
   assert.equal(dailyReturn(store,"A"), null);
 });
+
+test("Daily pieces survive a missing comparison and a partial ratio states its scope", () => {
+  const {volumeSummary}=require("../assets/js/isin/volume");
+  const item={pieces:300,markets:["XETR","XFRA"],rating:null};
+  assert.equal(volumeSummary(item).label,"Ohne Vergleich");
+  assert.equal(volumeSummary({...item,pieces:0}).label,"Kein Umsatz");
+  const part=volumeSummary({...item,rating:{venues:["XETR"],until:"09:30",percent:150,days:2,current:150,mean:100}});
+  assert.match(part.label,/150 % · Teil · 2 T/);
+  assert.match(part.hint,/09:30 Uhr · XETR · 150 Stk/);
+});

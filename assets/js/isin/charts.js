@@ -25,7 +25,8 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
 
     const country=registeredAssets.get(isin)?.isin_country;
     const quote=storedQuotes.get(isin);
-    const rating=ratings.get(isin)?.rating;
+    const itemForVolume=ratings.get(isin);
+    const rating=itemForVolume?.rating;
     const counts={high:0,normal:0,low:0,unknown:0,pending:0,error:0};
     if(!isin)for(const code of registeredAssets.keys()){
       const item=ratings.get(code);
@@ -250,8 +251,9 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
       if(!body.querySelector(".focus-note"))body.append(node("p","focus-note",missing));
     }
     if(rating){
-      const relative=metric("Volumen bis "+rating.until,rating.percent+" % des Ø");
-      relative.title="Vergleich mit "+rating.days+(rating.days===1?" Handelstag":" Handelstagen")+" bis zur gleichen Uhrzeit";
+      const partial=rating.venues.length < itemForVolume.markets?.length;
+      const relative=metric((partial?"Teilvolumen bis ":"Volumen bis ")+rating.until,rating.percent+" % des Ø");
+      relative.title="Vergleich mit "+rating.days+(rating.days===1?" Handelstag":" Handelstagen")+" bis zur gleichen Uhrzeit · "+rating.venues.join(", ");
 
     }
     while(stats.children.length>metricIndex)stats.lastElementChild.remove();

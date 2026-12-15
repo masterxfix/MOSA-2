@@ -12,7 +12,7 @@ function createFilters({ store, root, marketView, listeners, paint }) {
   function sortValue(values, quote) {
     switch (store.sortColumn) {
       case 11: return dailyReturn(store, values[8]);
-      case 10: return ({Niedrig:0,Normal:1,Erhöht:2})[values[10]]??null;
+      case 10: return store.ratings.get(values[8])?.rating?.percent ?? null;
       case 2: return quote ? Number(quote.price) : null;
       case 4: return marketView ? courseTrend(quote) : values[4];
       case 5: return quote?.market_at ?? null;

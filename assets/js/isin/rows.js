@@ -101,7 +101,7 @@ function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking,
         status, change, content, removeIsin, dbIsin, store.logoClientId, store.openDetail?.isin === dbIsin,
         registeredAssets.get(isin), fullNames.get(isin), quote?.history, quote?.bid, quote?.ask,
         quote?.currency, quote?.unit, storedQuotes.get(isin)?.direction,
-        store.ratings.get(isin)?.rating, store.ratings.get(isin)?.error, store.ratings.has(isin)
+        store.ratings.get(isin)
       ]);
       if (lastRender.get(row) === signature) {
         if (marketView && isin) paintNumericText(row.cells[7 + extra], values[7], "Min.");

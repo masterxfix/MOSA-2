@@ -1,6 +1,21 @@
 "use strict";
 
 
+const { volumeFormat } = require("./format");
+const exclusions = {profile:"kein passendes Viertelstundenprofil", interval:"noch kein vollständiges Intervall mit Umsatz", history:"kein gemeinsamer historischer Vergleich"};
+
+function volumeSummary(item) {
+  const r=item.rating;
+  const partial=Boolean(r && r.venues.length<item.markets.length);
+  const reason=Object.entries(item.excluded??{}).map(([mic,key])=>mic+": "+exclusions[key]).join(" · ");
+  const info=r ? (partial?"Teilvergleich":"Vergleich")+" bis "+r.until+" Uhr · "+r.venues.join(", ")+
+    " · "+volumeFormat.format(r.current)+" Stk. gegenüber Ø "+volumeFormat.format(r.mean)+" Stk. aus "+r.days+" Handelstag(en)" :
+    item.error?"Vergleichsfehler":item.pieces===0?"Kein Umsatz an den erfassten Plätzen":"Kein belastbarer Zeitvergleich";
+  const label=r ? volumeFormat.format(r.percent)+" %"+(partial?" · Teil":"")+(r.days<3?" · "+r.days+" T.":"") :
+    item.error?"Fehler":item.pieces===0?"Kein Umsatz":"Ohne Vergleich";
+  return {label,hint:["Heute erfasst: "+item.markets.join(", "),info,reason].filter(Boolean).join(" · ")};
+}
+
 function createVolume({ store }) {
   const { registeredAssets, ratings } = store;
   const volumeLevels={low:"Niedrig",normal:"Normal",high:"Erhöht"};
@@ -14,6 +29,19 @@ function createVolume({ store }) {
       sell:["↘","Verkaufsdruck"],sell_strong:["↓","starker Verkaufsdruck"]};
     const pressure=rating?.pressure,arrow=arrows[pressure?.level];
     const display=arrow?value+" "+arrow[0]:value;
+    if (Number.isSafeInteger(item?.pieces) && Array.isArray(item.markets)) {
+      const summary=volumeSummary(item);
+      const amount=volumeFormat.format(item.pieces)+" Stk.";
+      const comparison=summary.label+(arrow?" "+arrow[0]:"");
+      const note=document.createElement("small");
+      note.textContent=comparison;
+      cell.textContent=amount;
+      cell.append(document.createElement("br"),note);
+      cell.dataset.volumeLevel=rating?.level??"unknown";
+      cell.title=summary.hint+(arrow?" · Geschätzt: "+arrow[1]:"");
+      cell.setAttribute("aria-label",amount+" · "+comparison+" · "+cell.title);
+      return;
+    }
     if(cell.textContent!==display)cell.textContent=display;
     cell.dataset.volumeLevel=rating?.level??"unknown";
     cell.title=hint+(arrow?" · Geschätzt: "+arrow[1]+" · "+pressure.count+" Abschlüsse, "+pressure.covered+" % des Volumens":
@@ -29,7 +57,7 @@ function createVolume({ store }) {
       if (item && !item.error && !item.noSession && validRating(item.rating)) {
         ratings.set(isin,item);
       } else {
-        ratings.set(isin,{error:true});
+        ratings.set(isin,{pieces:item?.pieces,markets:item?.markets,error:true});
         errors++;
       }
     }
@@ -52,4 +80,4 @@ function validRating(r) {
     && Number.isInteger(p.count) && p.count>=5 && Number.isFinite(p.covered));
 }
 
-module.exports = { createVolume };
+module.exports = { createVolume, volumeSummary };

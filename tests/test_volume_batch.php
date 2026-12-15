@@ -122,6 +122,21 @@ function clearFixture(string $folder):void {
 }
 
 if (PHP_SAPI!=='cli' || realpath($_SERVER['SCRIPT_FILENAME'])!==__FILE__) return;
+$clock=new DateTimeImmutable('2026-12-11 12:16',new \DateTimeZone('Europe/Berlin'));
+$sample=[];
+foreach (['2026-12-11','2026-12-10'] as $date) {
+    foreach (['AAA','BBB'] as $mic) {
+        $sample[$date][$mic]=['venue'=>$mic,'source_id'=>1,'basis'=>'executions','session_date'=>$date,
+            'observed_at'=>$date.' 11:15:00','pieces'=>$date==='2026-12-11'?200:100];
+    }
+}
+$part=venueComparison($clock,$sample,static fn($r)=>$r['venue']==='BBB'?null:[42=>$r['pieces']]);
+ensure($part['rating']['venues']===['AAA'] && $part['rating']['percent']===200 &&
+    $part['rating']['current']===200 && $part['excluded']['BBB']==='profile','partial venue scope');
+$none=venueComparison($clock,$sample,static fn($r)=>[49=>$r['pieces']]);
+ensure($none['rating']===null,'open quarter is not zero');
+$shared=venueComparison($clock,$sample,static fn($r)=>[42=>$r['pieces']]);
+ensure($shared['rating']['current']===400 && $shared['rating']['percent']===200,'shared comparison');
 foreach ([23,50,100,250] as $n) {
     $folder=sys_get_temp_dir().'/m2-iso-'.bin2hex(random_bytes(10));
     mkdir($folder,0700);
