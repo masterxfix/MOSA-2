@@ -2651,6 +2651,7 @@ return {main,metric,pairs,total,update};
 function paintVolumeGroup(body,note,node,g,status,names) {
 if (status!=="ok" || !g || g.error || !g.total) {
 body.replaceChildren();
+note.hidden=false;
 note.textContent=status==="loading"?"Volumen wird geladen …":g?.total===0?"Keine Titel ohne Beobachtung.":"Volumendaten derzeit nicht verfügbar.";
 return;
 }
@@ -2679,14 +2680,13 @@ row("Üblich bis "+g.until,pieces(g.mean));
 }
 metric.title="Summe der vergleichbaren Stückzahlen geteilt durch die Summe der historischen Mittelwerte bis zur selben Uhrzeit (Berlin). Normal: 80–120 %. Mindestabdeckung: die Hälfte der Titel und 80 % des gemeldeten Volumens an Plätzen mit Intraday-Daten. Der jüngste ausreichend abgedeckte Vergleich zählt. Verzögert ab 30 Minuten, kein aktuelles Urteil ab 60 Minuten. Reine Tagesstände zählen nur zur Tagesmenge. Verspätete Intraday-Daten senken die Abdeckung.";
 if (main.parentNode!==body) body.append(main);
-const notes=[(g.count||0)+" von "+g.total+" Titeln im Vergleich"];
-if (intradayPieces(g)>0 && g.count) notes.push((g.covered/intradayPieces(g)).toLocaleString("de-DE",{style:"percent",maximumFractionDigits:1})+" Intraday-Abdeckung");
-if (g.partial) notes.push(g.partial+" mit Teilvergleich");
+const notes=[];
 if (g.short) notes.push(g.short+" mit weniger als 3 Tagen");
 if (g.known<g.total) notes.push("Stückzahlen für "+g.known+" Titel");
 if (g.expired && g.count) notes.push("Stand mindestens 60 Min. alt");
 else if (!verdict) notes.push("Datenbasis zu klein");
 note.textContent=notes.join(" · ");
+note.hidden=!notes.length;
 }
 const exclusions = {profile:"kein passendes Viertelstundenprofil", interval:"noch kein vollständiges Intervall mit Umsatz", history:"kein gemeinsamer historischer Vergleich"};
 function volumeSummary(item) {
