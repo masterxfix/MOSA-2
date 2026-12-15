@@ -205,12 +205,12 @@ test("Venue coverage uses reported totals, separate from the comparison cutoff",
 
 test("Observations keep the time comparison and venue counts in the expanded view", () => {
   const {paintComparison}=require("../assets/js/isin/volume");
-  const item={pieces:2300,markets:["XETA","XGAT"],rating:{level:"high",percent:1016,until:"10:15",
+  const item={pieces:2300,coveredPieces:2300,markets:["XETA","XGAT"],rating:{level:"high",percent:1016,until:"10:15",
     current:2032,mean:200,venues:["XETA","XGAT"],days:6}};
   const cell=new E();
   createVolume({store:{ratings:new Map([["A",item]])}}).paintVolumeCell(cell,"A");
   assert.equal(cell.textContent,"2.300 Stk.");
-  assert.equal(cell.title,"");
+  assert.match(cell.title,/Erhöht.*10:15/);
   const detail={append(...nodes){this.textContent+=nodes.filter(n=>typeof n==="string").join(" ")}};
   const old=global.document;
   try {
@@ -374,4 +374,32 @@ test("Volume labels move up on their own side only when the upper slot is empty"
   assert.deepEqual(places(0,2,7,0),[0,3]);
   assert.deepEqual(places(0,2,7,1),[0,2,3]);
   assert.deepEqual(places(1,8,7,1),[0,1,2,3]);
+});
+
+test("Ring and list share individual ratings, aggregate and cache retain their own cutoff",()=>{
+  const {volumeSlices,currentRating}=require("../assets/js/isin/volume");
+  const store=createStore();
+  const ids=["A","B","C","D","E","F"];
+  for(const id of ids)store.registeredAssets.set(id,{has_session_volume:true});
+  const {applyRatings,paintVolumeCell}=createVolume({store});
+  const base={pieces:200,coveredPieces:100,markets:["X","Y"],delayed:false,
+    rating:{current:150,mean:100,until:"17:30",percent:150,days:3,venues:["X"],level:"high"}};
+  const items={A:base,B:{...base,delayed:true},C:{...base,coveredPieces:99},
+    D:{...base,rating:{...base.rating,days:2}},E:{...base,rating:null},F:{...base,rating:{...base.rating,level:"low",percent:55}}};
+  const group={until:"16:45",total:6,count:6,expired:true,levels:Object.fromEntries(ids.map(id=>[id,"normal"])),counts:{normal:6}};
+  const stamp="a".repeat(64);
+  assert.ok(applyRatings({items,group,stamp,status:"ok",errors:0}).ok);
+  for(const batch of [null,{status:"unchanged",stamp,errors:0}]){
+    if(batch)applyRatings(batch);
+    assert.equal(store.volumeGroup.until,"16:45");
+    assert.equal(store.volumeGroup.count,6);
+    const dist=store.volumeGroup.distribution;
+    assert.deepEqual(volumeSlices(dist,new Map()).map(s=>s.count),[1,0,1,4]);
+    for(const id of ids){
+      const cell=new E();
+      paintVolumeCell(cell,id);
+      assert.equal(cell.dataset.volumeLevel,dist.levels[id]);
+      assert.equal(currentRating(items[id])?.level??"unknown",dist.levels[id]);
+    }
+  }
 });

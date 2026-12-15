@@ -42,6 +42,34 @@ function volumeAliases(levels,names) {
   }
   return aliases;
 }
+// Single eligibility rule for table colour, ring, sorting and detail views.
+function comparisonIssue(item) {
+  if(!item?.rating || item.error)return "Kein belastbarer Zeitvergleich";
+  if(item.delayed)return "Stand mindestens 30 Minuten alt";
+  if(item.rating.days<3)return "Weniger als drei Vergleichstage";
+  if(Number.isSafeInteger(item.pieces) && (item.pieces<=0 ||
+      !Number.isSafeInteger(item.coveredPieces) || 2*item.coveredPieces<item.pieces))
+    return "Weniger als 50 % des Tagesvolumens abgedeckt";
+  return "";
+}
+
+function currentRating(item) {
+  return comparisonIssue(item)?null:item.rating;
+}
+
+// The aggregate retains its common cutoff. Never sum per-title comparisons here.
+function ringDistribution(group,ratings) {
+  if(!group?.levels)return group;
+  const levels={},counts={high:0,normal:0,low:0};
+  let count=0;
+  for(const id of Object.keys(group.levels)){
+    const level=currentRating(ratings.get(id))?.level??"unknown";
+    levels[id]=level;
+    if(level!=="unknown"){counts[level]++;count++;}
+  }
+  return {...group,levels,counts,count};
+}
+
 function volumeSlices(g,names) {
   const aliases=volumeAliases(g.levels??{},names);
   let start=0;
@@ -102,6 +130,7 @@ function createGroupView(body,node) {
     path.setAttribute("d","M"+u+","+v+" L"+(x*bend)+","+target+" H"+(124*x));
   }
   main.append(metric,distribution);
+  ring.title="Einstufung je Titel wie in der Liste. Die Summe links verwendet eine gemeinsame Uhrzeit.";
   const entries=[];
   function paintNames(entry,s) {
     const names=s.members.length===s.count?s.members:[];
@@ -225,7 +254,7 @@ function paintVolumeGroup(body,note,node,g,status,names) {
   const {main,metric,pairs,total,update}=view;
   const verdict=groupVerdict(g);
   total.textContent=String(g.total);
-  update(volumeSlices(g,names),verdict,g.expired);
+  update(volumeSlices(g.distribution??g,names),verdict,g.expired);
   metric.dataset.age=g.expired?"expired":g.delayed?"delayed":"current";
   pairs.replaceChildren();
   const row=(name,value,isCutoff=false)=>{
@@ -367,17 +396,20 @@ function paintComparison(target,item) {
   const summary=volumeSummary(item);
   target.title=summary.hint;
   if (!r) { target.textContent=summary.hint; return; }
-  target.textContent=(item.delayed?"Älterer Stand · ":"")+summary.label;
+  const issue=comparisonIssue(item);
+  target.textContent=(issue?"Ohne Vergleich · "+issue+" · letzter Wert ":volumeLevels[r.level]+" · ")+summary.label;
   const lines=[summary.scope+" · "+r.venues.join(", "),
     volumeFormat.format(r.current)+" Stk. / Ø "+volumeFormat.format(r.mean)+" Stk.",summary.coverage,...summary.newer];
   for (const line of lines) if (line) target.append(document.createElement("br"),line);
 }
 
+const volumeLevels={low:"Niedrig",normal:"Normal",high:"Erhöht"};
+
 function createVolume({ store }) {
   const { registeredAssets, ratings } = store;
-  const volumeLevels={low:"Niedrig",normal:"Normal",high:"Erhöht"};
+
   function paintVolumeCell(cell,isin){
-    const item=ratings.get(isin),rating=item?.rating;
+    const item=ratings.get(isin),rating=currentRating(item);
     const value=volumeLevels[rating?.level]??(item?.error?"Fehler":item?"\u2014":"L\u00e4dt ...");
     const hint=rating ? rating.percent+" % des Durchschnitts · "+rating.days+" Vergleichstag(e) bis "+rating.until+
       " Uhr · "+rating.venues.join(", ")+" · Normal: 80–120 %" :
@@ -385,9 +417,8 @@ function createVolume({ store }) {
     if (Number.isSafeInteger(item?.pieces) && Array.isArray(item.markets)) {
       const amount=volumeFormat.format(item.pieces)+" Stk.";
       cell.textContent=amount;
-      cell.dataset.volumeLevel=item.delayed || rating?.days<3 || item.coveredPieces<item.pieces/2
-        ? "unknown" : rating?.level??"unknown";
-      cell.title="";
+      cell.dataset.volumeLevel=rating?.level??"unknown";
+      cell.title=rating ? value+" · "+hint : "Ohne Vergleich · "+comparisonIssue(item);
       cell.setAttribute("aria-label",amount);
       return;
     }
@@ -409,6 +440,11 @@ function createVolume({ store }) {
         ratings.set(isin,{pieces:item?.pieces,markets:item?.markets,error:true});
         errors++;
       }
+    }
+    if(!reuse && store.volumeGroup?.levels){
+      const g=store.volumeGroup;
+      const {levels,counts,count}=ringDistribution(g,ratings);
+      store.volumeGroup={...g,distribution:{levels,counts,count,total:g.total}};
     }
     const detail=store.openDetail;
     detail?.refreshVolume?.(ratings.get(detail.isin));
@@ -433,4 +469,4 @@ function validRating(r) {
     && Number.isInteger(p.count) && p.count>=5 && Number.isFinite(p.covered));
 }
 
-module.exports = { volumeAliases, paintPressure, pressureShare, volumeSlices, groupVerdict, paintVolumeGroup, createVolume, volumeSummary, paintComparison };
+module.exports = { currentRating, comparisonIssue, ringDistribution, volumeAliases, paintPressure, pressureShare, volumeSlices, groupVerdict, paintVolumeGroup, createVolume, volumeSummary, paintComparison };

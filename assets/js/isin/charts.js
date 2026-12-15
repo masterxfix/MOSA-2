@@ -1,6 +1,6 @@
 "use strict";
 
-const { paintVolumeGroup } = require("./volume");
+const { paintVolumeGroup, currentRating } = require("./volume");
 const { createChartReader } = require("./chartData");
 const { logoUrls, typeLabel, paintInstrument, instrumentCountryFlag } = require("./instruments");
 const { paintNumericText, daySegments } = require("./cells");
@@ -27,7 +27,7 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
     const country=registeredAssets.get(isin)?.isin_country;
     const quote=storedQuotes.get(isin);
     const itemForVolume=ratings.get(isin);
-    const rating=itemForVolume?.rating;
+    const rating=currentRating(itemForVolume);
     const asset=registeredAssets.get(isin);
     const fullName=asset?.name||quote?.name||isin;
     const name=store.displayNames.get(isin)??fullName;

@@ -1,4 +1,5 @@
 "use strict";
+const { currentRating } = require("./volume");
 const { impulse } = require("./impulse");
 
 const { todayInBerlin, age, date, displayUnit, fmtPrice } = require("./format");
@@ -62,7 +63,7 @@ function createTable({ store, root, scope, marketView, dbRegistry, filters, rows
         const latest=(marketView?storedQuotes.get(entry.isin):null) || best(entry);
         const name=store.displayNames.get(entry.isin);
         const row=latest?quoteRow(main,entry,latest,name,today):missingRow(main,entry,name);
-        if(tbody.dataset.volumeRating!==undefined)row[2].push(volumeLevels[ratings.get(entry.isin)?.rating?.level]??"—");
+        if(tbody.dataset.volumeRating!==undefined)row[2].push(volumeLevels[currentRating(ratings.get(entry.isin))?.level]??"—");
         if(ownIsins.has(entry.isin))row[3]=entry.isin;
         if(dbRegistry && registeredAssets.has(entry.isin))row[4]=entry.isin;
         if(tbody.dataset.impulse!==undefined)row[7]=impulse(latest,now);

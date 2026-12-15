@@ -205,7 +205,7 @@ function registeredRatings(PDO $db,string $folder,DateTimeImmutable $now,array &
     $versions=[];
     foreach ($active as $isin=>$venues) $versions[$isin]=ratingRevision($local,$isin,$venues);
     $members=volumeGroup($assets);
-    $stamp=hash('sha256',json_encode(['v9',$members,$versions],JSON_THROW_ON_ERROR));
+    $stamp=hash('sha256',json_encode(['v10',$members,$versions],JSON_THROW_ON_ERROR));
     if ($active && hash_equals($stamp,$seen)) return ['status'=>'unchanged','stamp'=>$stamp,'errors'=>0];
     // HTTP reads must never decompress the trade archive while the collector is catching up.
     $ready=true;
@@ -239,7 +239,7 @@ function preparedBins(string $folder,array $row,?array &$flow=null):?array {
 }
 
 /** Start with the largest comparable venue. Expand only with a common clock and shared dates. */
-function venueComparison(DateTimeImmutable $local,array $sessions,callable $read):array {
+function venueComparison(DateTimeImmutable $local,array $sessions,callable $read,int $minDays=1):array {
     $today=$local->format('Y-m-d');
     $venues=$sessions[$today];
     uasort($venues,static fn($a,$b)=>(int)$b['pieces']<=>(int)$a['pieces']);
@@ -266,7 +266,7 @@ function venueComparison(DateTimeImmutable $local,array $sessions,callable $read
         $subset=[];
         foreach ($sessions as $date=>$rows) $subset[$date]=array_intersect_key($rows,$candidate);
         $rating=evaluateSessions($local,$subset,$resolve);
-        if (!$rating) { $reasons[$mic]='history'; continue; }
+        if (!$rating || $rating['days']<$minDays) { $reasons[$mic]='history'; continue; }
         $chosen=$candidate;
         $best=$rating;
     }
@@ -349,6 +349,34 @@ function newerVenues(DateTimeImmutable $local,array $sessions,array $rating,call
     return $newer;
 }
 
+/** Only a qualified comparison may replace the broader historical context.
+ * Check closed quarters newest first, never pool different end times.
+ * The denominator includes daily-only venues, just as in the table.
+ */
+function freshComparison(DateTimeImmutable $local,array $sessions,callable $read,array $item):?array {
+    $day=$local->format('Y-m-d');
+    $now=quarterSlot($local);
+    $prior=$item['rating']??null;
+    $floor=$prior && $prior['days']>=3 && 2*$item['coveredPieces'] >= $item['pieces']
+        ? comparisonSlot($prior) : -1;
+    for ($slot=$now;$slot>=max(0,$now-1) && $slot>$floor;$slot--) {
+        $cut=$local->setTime(intdiv($slot,4),15*($slot%4));
+        $eligible=[];
+        foreach ($sessions[$day] as $mic=>$row) {
+            $end=volumeCutoff($local,[$row]);
+            if ($end && $end[0]>=$slot) $eligible[$mic]=$row;
+        }
+        if (!$eligible || 2*array_sum(array_column($eligible,'pieces'))<$item['pieces']) continue;
+        $candidate=$sessions;
+        $candidate[$day]=$eligible;
+        $part=venueComparison($cut,$candidate,$read,3);
+        if (!$part['rating'] || comparisonSlot($part['rating'])!==$slot) continue;
+        describeComparison($part,$sessions[$day],$local);
+        if (2*$part['coveredPieces'] >= $item['pieces']) return $part;
+    }
+    return null;
+}
+
 /** Preserve today's reported quantities even when the relative comparison is unavailable. */
 function enrichVolumes(PDO $db,string $folder,DateTimeImmutable $local,array $active,array &$items):void {
     $today=$local->format('Y-m-d');
@@ -361,7 +389,9 @@ function enrichVolumes(PDO $db,string $folder,DateTimeImmutable $local,array $ac
         $pendingProfile=!empty($items[$isin]['pending']);
         unset($items[$isin]['pending']);
         if (!empty($items[$isin]['error']) || !$pieces || (count($venues)<2 && !$pendingProfile)) continue;
-        if (isset($items[$isin]['rating']) && !$items[$isin]['delayed']) continue;
+        $r=$items[$isin]['rating']??null;
+        if ($r && $r['days']>=3 && 2*$items[$isin]['coveredPieces'] >= $pieces
+            && comparisonSlot($r)===quarterSlot($local)) continue;
         $ids[(string)reset($venues)['asset_id']]=$isin;
         $pending[$isin]=[$today=>$venues];
     }
@@ -400,6 +430,8 @@ function enrichVolumes(PDO $db,string $folder,DateTimeImmutable $local,array $ac
                 $items[$isin]=array_replace($items[$isin],venueComparison($local,$sessions,$read));
                 describeComparison($items[$isin],$sessions[$today],$local);
             }
+            $fresh=freshComparison($local,$sessions,$read,$items[$isin]);
+            if ($fresh) $items[$isin]=array_replace($items[$isin],$fresh);
             if (!empty($items[$isin]['delayed'])) {
                 $items[$isin]['newer']=newerVenues($local,$sessions,$items[$isin]['rating'],$read);
             }

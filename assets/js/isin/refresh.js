@@ -105,7 +105,7 @@ function createRefresh({ store, root, scope, marketView, paint, applyRatings, po
         if(marketView)storedRoot.dataset.dataSuccess=String(store.storedStatus==="ok" && volume.ok);
         if(readInfo && withVolume){
           const ok=store.storedStatus==="ok" && volume.ok;
-          const state=!ok ? "Abruf unvollständig" : !store.volumeStamp ? "Kein Sitzungsvolumen" :
+          const state=!ok ? "Abruf unvollständig" : !store.volumeStamp ? "Volumen ohne Cache-Freigabe" :
             "Volumen "+(reused?"wiederverwendet":"geladen")+" · Cache "+store.volumeStamp.slice(0,12);
           const when=Number.isFinite(asOf) ? "Server "+localClock.format(asOf) : "Browser "+localClock.format(Date.now());
           readInfo.title="Abruf "+readCount+" · "+when+" Uhr (Berlin) · "+

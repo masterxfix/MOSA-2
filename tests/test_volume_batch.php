@@ -147,6 +147,21 @@ ensure($main['delayed'] && $main['rating']['until']==='11:45' && $main['coveredP
 ensure(array_keys($latest)===['AAA'] && $latest['AAA']['until']==='12:15' && $latest['AAA']['current']===200,'newer single venue');
 describeComparison($part,$lag['2026-12-11'],$clock);
 ensure(!$part['delayed'] && $part['coveredPieces']===200,'partial day scope');
+// A stale secondary venue must not block a timely, sufficiently broad comparison.
+$history=$lag;
+foreach (['2026-12-09','2026-12-08'] as $date) {
+    foreach ($sample['2026-12-10'] as $mic=>$row) {
+        $history[$date][$mic]=array_replace($row,['observed_at'=>$date.' 11:15:00','session_date'=>$date]);
+    }
+}
+$trial=freshComparison($clock,$history,$readBins,['pieces'=>400]+$main);
+ensure($trial && $trial['rating']['until']==='12:15' && $trial['rating']['days']===3 &&
+    $trial['rating']['venues']===['AAA'] && !$trial['delayed'] && $trial['coveredPieces']===200,'fresh half at same cutoff');
+ensure(!freshComparison($clock,$history,$readBins,['pieces'=>401]+$main),'do not use a minority venue');
+ensure(!freshComparison($clock,$lag,$readBins,['pieces'=>400]+$main),'one comparison day is insufficient');
+ensure(!freshComparison($clock->modify('+30 minutes'),$history,$readBins,['pieces'=>400]+$main),'reject stale profiles');
+ensure(freshComparison($clock->modify('+15 minutes'),$history,$readBins,['pieces'=>400]+$main)['rating']['until']==='12:15','previous quarter is allowed');
+echo "PASS fresh partial comparison, age, coverage and history boundaries\n";
 foreach ([23,50,100,250] as $n) {
     $folder=sys_get_temp_dir().'/m2-iso-'.bin2hex(random_bytes(10));
     mkdir($folder,0700);

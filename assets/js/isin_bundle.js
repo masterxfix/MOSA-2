@@ -181,7 +181,7 @@ module.exports = { createChartReader };
     },
     "./charts": function (module, require) {
 "use strict";
-const { paintVolumeGroup } = require("./volume");
+const { paintVolumeGroup, currentRating } = require("./volume");
 const { createChartReader } = require("./chartData");
 const { logoUrls, typeLabel, paintInstrument, instrumentCountryFlag } = require("./instruments");
 const { paintNumericText, daySegments } = require("./cells");
@@ -206,7 +206,7 @@ const isin=store.openDetail?.isin;
 const country=registeredAssets.get(isin)?.isin_country;
 const quote=storedQuotes.get(isin);
 const itemForVolume=ratings.get(isin);
-const rating=itemForVolume?.rating;
+const rating=currentRating(itemForVolume);
 const asset=registeredAssets.get(isin);
 const fullName=asset?.name||quote?.name||isin;
 const name=store.displayNames.get(isin)??fullName;
@@ -843,7 +843,7 @@ module.exports = { createFacts };
     "./filters": function (module, require) {
 "use strict";
 const { compareTimestamp } = require("./quotes");
-const { pressureShare } = require("./volume");
+const { pressureShare, currentRating } = require("./volume");
 const { dailyReturn } = require("./store");
 const { courseTrend } = require("./cells");
 function createFilters({ store, root, marketView, listeners, paint }) {
@@ -856,7 +856,7 @@ switch (store.sortColumn) {
 case 13: return movement?.strength ?? null;
 case 12: return pressureShare(store.ratings.get(values[8]));
 case 11: return dailyReturn(store, values[8]);
-case 10: return store.ratings.get(values[8])?.rating?.percent ?? null;
+case 10: return currentRating(store.ratings.get(values[8]))?.percent ?? null;
 case 2: return quote ? Number(quote.price) : null;
 case 4: return marketView ? courseTrend(quote) : values[4];
 case 5: return quote?.market_at ?? null;
@@ -1551,7 +1551,7 @@ paint({refreshContributions:true});
 if(marketView)storedRoot.dataset.dataSuccess=String(store.storedStatus==="ok" && volume.ok);
 if(readInfo && withVolume){
 const ok=store.storedStatus==="ok" && volume.ok;
-const state=!ok ? "Abruf unvollständig" : !store.volumeStamp ? "Kein Sitzungsvolumen" :
+const state=!ok ? "Abruf unvollständig" : !store.volumeStamp ? "Volumen ohne Cache-Freigabe" :
 "Volumen "+(reused?"wiederverwendet":"geladen")+" · Cache "+store.volumeStamp.slice(0,12);
 const when=Number.isFinite(asOf) ? "Server "+localClock.format(asOf) : "Browser "+localClock.format(Date.now());
 readInfo.title="Abruf "+readCount+" · "+when+" Uhr (Berlin) · "+
@@ -2183,6 +2183,7 @@ module.exports = { createStore, applySnapshot, dailyReturn };
     },
     "./table": function (module, require) {
 "use strict";
+const { currentRating } = require("./volume");
 const { impulse } = require("./impulse");
 const { todayInBerlin, age, date, displayUnit, fmtPrice } = require("./format");
 const { validQuote, compareTimestamp } = require("./quotes");
@@ -2244,7 +2245,7 @@ const main=entry.isin+":main";
 const latest=(marketView?storedQuotes.get(entry.isin):null) || best(entry);
 const name=store.displayNames.get(entry.isin);
 const row=latest?quoteRow(main,entry,latest,name,today):missingRow(main,entry,name);
-if(tbody.dataset.volumeRating!==undefined)row[2].push(volumeLevels[ratings.get(entry.isin)?.rating?.level]??"—");
+if(tbody.dataset.volumeRating!==undefined)row[2].push(volumeLevels[currentRating(ratings.get(entry.isin))?.level]??"—");
 if(ownIsins.has(entry.isin))row[3]=entry.isin;
 if(dbRegistry && registeredAssets.has(entry.isin))row[4]=entry.isin;
 if(tbody.dataset.impulse!==undefined)row[7]=impulse(latest,now);
@@ -2493,6 +2494,31 @@ aliases.set(id,value);
 }
 return aliases;
 }
+// Single eligibility rule for table colour, ring, sorting and detail views.
+function comparisonIssue(item) {
+if(!item?.rating || item.error)return "Kein belastbarer Zeitvergleich";
+if(item.delayed)return "Stand mindestens 30 Minuten alt";
+if(item.rating.days<3)return "Weniger als drei Vergleichstage";
+if(Number.isSafeInteger(item.pieces) && (item.pieces<=0 ||
+!Number.isSafeInteger(item.coveredPieces) || 2*item.coveredPieces<item.pieces))
+return "Weniger als 50 % des Tagesvolumens abgedeckt";
+return "";
+}
+function currentRating(item) {
+return comparisonIssue(item)?null:item.rating;
+}
+// The aggregate retains its common cutoff. Never sum per-title comparisons here.
+function ringDistribution(group,ratings) {
+if(!group?.levels)return group;
+const levels={},counts={high:0,normal:0,low:0};
+let count=0;
+for(const id of Object.keys(group.levels)){
+const level=currentRating(ratings.get(id))?.level??"unknown";
+levels[id]=level;
+if(level!=="unknown"){counts[level]++;count++;}
+}
+return {...group,levels,counts,count};
+}
 function volumeSlices(g,names) {
 const aliases=volumeAliases(g.levels??{},names);
 let start=0;
@@ -2552,6 +2578,7 @@ const bend=Math.min(115,Math.abs(u)+Math.abs(target-v));
 path.setAttribute("d","M"+u+","+v+" L"+(x*bend)+","+target+" H"+(124*x));
 }
 main.append(metric,distribution);
+ring.title="Einstufung je Titel wie in der Liste. Die Summe links verwendet eine gemeinsame Uhrzeit.";
 const entries=[];
 function paintNames(entry,s) {
 const names=s.members.length===s.count?s.members:[];
@@ -2674,7 +2701,7 @@ views.set(body,view);
 const {main,metric,pairs,total,update}=view;
 const verdict=groupVerdict(g);
 total.textContent=String(g.total);
-update(volumeSlices(g,names),verdict,g.expired);
+update(volumeSlices(g.distribution??g,names),verdict,g.expired);
 metric.dataset.age=g.expired?"expired":g.delayed?"delayed":"current";
 pairs.replaceChildren();
 const row=(name,value,isCutoff=false)=>{
@@ -2807,16 +2834,17 @@ if (!item?.markets) { target.textContent="Kein Zeitvergleich"; target.title=""; 
 const summary=volumeSummary(item);
 target.title=summary.hint;
 if (!r) { target.textContent=summary.hint; return; }
-target.textContent=(item.delayed?"Älterer Stand · ":"")+summary.label;
+const issue=comparisonIssue(item);
+target.textContent=(issue?"Ohne Vergleich · "+issue+" · letzter Wert ":volumeLevels[r.level]+" · ")+summary.label;
 const lines=[summary.scope+" · "+r.venues.join(", "),
 volumeFormat.format(r.current)+" Stk. / Ø "+volumeFormat.format(r.mean)+" Stk.",summary.coverage,...summary.newer];
 for (const line of lines) if (line) target.append(document.createElement("br"),line);
 }
+const volumeLevels={low:"Niedrig",normal:"Normal",high:"Erhöht"};
 function createVolume({ store }) {
 const { registeredAssets, ratings } = store;
-const volumeLevels={low:"Niedrig",normal:"Normal",high:"Erhöht"};
 function paintVolumeCell(cell,isin){
-const item=ratings.get(isin),rating=item?.rating;
+const item=ratings.get(isin),rating=currentRating(item);
 const value=volumeLevels[rating?.level]??(item?.error?"Fehler":item?"\u2014":"L\u00e4dt ...");
 const hint=rating ? rating.percent+" % des Durchschnitts · "+rating.days+" Vergleichstag(e) bis "+rating.until+
 " Uhr · "+rating.venues.join(", ")+" · Normal: 80–120 %" :
@@ -2824,9 +2852,8 @@ item?.error?"Volumenvergleich derzeit nicht verfügbar":item?"Keine vergleichbar
 if (Number.isSafeInteger(item?.pieces) && Array.isArray(item.markets)) {
 const amount=volumeFormat.format(item.pieces)+" Stk.";
 cell.textContent=amount;
-cell.dataset.volumeLevel=item.delayed || rating?.days<3 || item.coveredPieces<item.pieces/2
-? "unknown" : rating?.level??"unknown";
-cell.title="";
+cell.dataset.volumeLevel=rating?.level??"unknown";
+cell.title=rating ? value+" · "+hint : "Ohne Vergleich · "+comparisonIssue(item);
 cell.setAttribute("aria-label",amount);
 return;
 }
@@ -2849,6 +2876,11 @@ ratings.set(isin,{pieces:item?.pieces,markets:item?.markets,error:true});
 errors++;
 }
 }
+if(!reuse && store.volumeGroup?.levels){
+const g=store.volumeGroup;
+const {levels,counts,count}=ringDistribution(g,ratings);
+store.volumeGroup={...g,distribution:{levels,counts,count,total:g.total}};
+}
 const detail=store.openDetail;
 detail?.refreshVolume?.(ratings.get(detail.isin));
 if (detail?.pressure) paintPressure(detail.pressure,ratings.get(detail.isin),true);
@@ -2869,7 +2901,7 @@ const p=r.pressure;
 return p==null || (["buy_strong","buy","balanced","sell","sell_strong"].includes(p.level)
 && Number.isInteger(p.count) && p.count>=5 && Number.isFinite(p.covered));
 }
-module.exports = { volumeAliases, paintPressure, pressureShare, volumeSlices, groupVerdict, paintVolumeGroup, createVolume, volumeSummary, paintComparison };
+module.exports = { currentRating, comparisonIssue, ringDistribution, volumeAliases, paintPressure, pressureShare, volumeSlices, groupVerdict, paintVolumeGroup, createVolume, volumeSummary, paintComparison };
     },
     "./watchlist": function (module, require) {
 "use strict";

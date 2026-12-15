@@ -1,7 +1,7 @@
 "use strict";
 
 const { compareTimestamp } = require("./quotes");
-const { pressureShare } = require("./volume");
+const { pressureShare, currentRating } = require("./volume");
 const { dailyReturn } = require("./store");
 const { courseTrend } = require("./cells");
 
@@ -15,7 +15,7 @@ function createFilters({ store, root, marketView, listeners, paint }) {
       case 13: return movement?.strength ?? null;
       case 12: return pressureShare(store.ratings.get(values[8]));
       case 11: return dailyReturn(store, values[8]);
-      case 10: return store.ratings.get(values[8])?.rating?.percent ?? null;
+      case 10: return currentRating(store.ratings.get(values[8]))?.percent ?? null;
       case 2: return quote ? Number(quote.price) : null;
       case 4: return marketView ? courseTrend(quote) : values[4];
       case 5: return quote?.market_at ?? null;
