@@ -2627,6 +2627,8 @@ arc.style.strokeDashoffset=String(-s.start);
 paintNames(entry,s);
 entry.slice=s;
 amount.textContent=String(s.count);
+// Keep the grid slot measurable when a category becomes empty.
+button.style.visibility=s.count>0?"":"hidden";
 button.disabled=!s.count || s.members.length!==s.count;
 button.setAttribute("aria-label",[s.label,s.count,...s.members].join(" · "));
 });
@@ -2670,6 +2672,7 @@ const row=(name,value,isCutoff=false)=>{
 const line=node("div",isCutoff?"volume-pair volume-cutoff":"volume-pair");
 line.append(node("span","",name),node("strong","",value));
 pairs.append(line);
+return line;
 };
 const pieces=n=>volumeFormat.format(n)+" Stk.";
 row("Heute gemeldet",g.known?pieces(g.reported):"—");
@@ -2677,6 +2680,9 @@ if (g.dayOnly>0) row("Davon nur Tagesstand",pieces(g.dayOnly));
 if (g.count) {
 row("Vergleich bis "+g.until+(g.expired?" · veraltet":g.delayed?" · verzögert":""),pieces(g.current),true);
 row("Üblich bis "+g.until,pieces(g.mean));
+} else {
+// Preserve both row heights above the ring in stacked layouts.
+for(let i=0;i<2;i++)row("—","—").style.visibility="hidden";
 }
 metric.title="Summe der vergleichbaren Stückzahlen geteilt durch die Summe der historischen Mittelwerte bis zur selben Uhrzeit (Berlin). Normal: 80–120 %. Mindestabdeckung: die Hälfte der Titel und 80 % des gemeldeten Volumens an Plätzen mit Intraday-Daten. Der jüngste ausreichend abgedeckte Vergleich zählt. Verzögert ab 30 Minuten, kein aktuelles Urteil ab 60 Minuten. Reine Tagesstände zählen nur zur Tagesmenge. Verspätete Intraday-Daten senken die Abdeckung.";
 if (main.parentNode!==body) body.append(main);
