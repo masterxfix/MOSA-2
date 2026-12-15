@@ -71,5 +71,5 @@ jobs:
               if rc or err:raise RuntimeError('M2 pressure check failed')
               data=json.loads(out)
               print("M2_PRESSURE_TEST",json.dumps(data,separators=(",",":")))
-              if len(data.get('runs',[]))<4:raise RuntimeError('Incomplete pressure comparison')
+              if len(data.get('focus',[]))<4:raise RuntimeError('Incomplete pressure comparison')
           PY
