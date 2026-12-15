@@ -488,6 +488,12 @@ function rebuildProfiles(PDO $db,string $folder,array $missing,array $out,bool $
                 $asset=(string)$row['asset_id'];
                 $date=$row['session_date'];
                 $venue=$row['venue'];
+                // A large source may exceed the pressure budget even without order books.
+                // Keep the collector's exact execution bins, never infer pressure from them.
+                if ($limit && $publish && ($ready=preparedBins($folder,$row))!==null) {
+                    $out[$isin][$date][$venue]=[$ready,null];
+                    continue;
+                }
                 $bins=$limit?null:intervals($db,$folder,$asset,$isin,$row,true,$part,$before,$reports,$times);
                 if (!$limit && $bins===null) continue;
                 if ($publish) {

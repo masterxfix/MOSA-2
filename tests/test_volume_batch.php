@@ -276,3 +276,47 @@ latestPressure($test,$clock,$venues,static function($r,&$flow){
     return [48=>100];
 });
 ensure(!isset($test['pressureView']) && $test['recentFlows']['AAA']['reason']==='coverage','retain qualified base on weak newer volume');
+
+// Post-trade archive checkpoints are private to one asset and Berlin session.
+$folder=sys_get_temp_dir().'/m2-ledger-'.bin2hex(random_bytes(10));
+mkdir($folder,0700);
+try {
+    $db=fixtureDb(':memory:');
+    fixtures($db,$folder,1,true);
+    $isin='DE0000000001';
+    $date='2026-12-11';
+    $filesFor=static fn()=> $db->query("SELECT 'DE0000000001' AS isin,'deutsche_boerse_delayed' AS provider,
+        f.parser_key,f.observed_at,d.storage_key,LOWER(HEX(d.sha256)) AS sha FROM m2_provider_fetches f
+        JOIN m2_files d ON d.id=f.file_id WHERE f.parser_key LIKE 'mifir_%posttrade%' AND f.observed_at>='2026-12-11'
+        ORDER BY f.observed_at,f.rowid")->fetchAll(PDO::FETCH_ASSOC);
+    $files=$filesFor();
+    $reads=0;
+    $cold=executionLedger($folder,'1',$date,$files,true,$reads);
+    ensure($reads===1 && array_sum($cold[$isin]['XETR']['bins'])===1300,'initial ledger');
+    ensure(executionLedger($folder,'1',$date,$files,true,$reads)===$cold && !$reads,'warm ledger');
+    $base=['instrumentIdentificationCode'=>$isin,'venueOfExecution'=>'XETR','transactionIdentificationCode'=>'T13',
+        'quantity'=>25,'tradingDateAndTime'=>'2026-12-11T11:16:00Z','flags'=>'ALGO'];
+    archive($db,$folder,1,1,'mifir_DETR-posttrade-new','2026-12-11 11:17:00',[$base,$base]);
+    archive($db,$folder,1,1,'mifir_DGAT-posttrade-new','2026-12-11 11:17:00',[['venueOfExecution'=>'XGAT']+$base]);
+    $next=executionLedger($folder,'1',$date,$filesFor(),true,$reads);
+    ensure($reads===2 && $next[$isin]['XETR']['bins'][49]===25 && $next[$isin]['XGAT']['bins']===[49=>25],'new files only and separate venues');
+    archive($db,$folder,1,1,'mifir_DETR-posttrade-cancel','2026-12-11 11:18:00',[['flags'=>'CANC']+$base,$base]);
+    $cancelled=executionLedger($folder,'1',$date,$filesFor(),true,$reads);
+    ensure($reads===1 && $cancelled[$isin]['XETR']['bins']===$cold[$isin]['XETR']['bins'],'cancel once');
+    $files=$filesFor();
+    array_splice($files,1,0,[$files[0]]);
+    $replayed=executionLedger($folder,'1',$date,$files,true,$reads);
+    ensure($reads===5 && $replayed===$cancelled,'changed archive prefix');
+    $row=$db->query("SELECT *, 'deutsche_boerse_delayed' AS provider FROM m2_market_session_volumes
+        WHERE venue='XETR' AND session_date='2026-12-11'")->fetch();
+    $bins=$cold[$isin]['XETR']['bins'];
+    publishVolume(profileFile($folder,'1','XETR',$date),['version'=>profileVersion($row),'bins'=>$bins]);
+    $insert=$db->prepare("INSERT INTO m2_provider_fetches VALUES(1,1,?,200,'2026-12-11 11:13:00',?)");
+    for ($i=0;$i<512;$i++) $insert->execute(['mifir_DETR-posttrade-'.$i,2]);
+    $out=rebuildProfiles($db,$folder,[[$isin,$row,'2026-12-11T11:00:00']],[],true);
+    ensure($out[$isin][$date]['XETR']===[$bins,null] && preparedBins($folder,$row)===$bins,'busy venue retains exact volume without pressure');
+    ensure(intervals($db,$folder,'1',$isin,$row,true)===null,'direct request stays bounded');
+    $row['pieces']++;
+    ensure(preparedBins($folder,$row)===null,'stale profile');
+    echo "PASS incremental execution profiles, replay, busy venues and cancellations\n";
+} finally { clearFixture($folder); }

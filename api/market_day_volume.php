@@ -152,7 +152,76 @@ function totals(array $byIsin,string $day):array {
     return $result;
 }
 
-function reported(PDO $db,string $folder,DateTimeImmutable $now,string $assetId):array {
+/** Keep a single private checkpoint per asset. A changed archive prefix forces replay. */
+function executionLedger(string $folder,string $asset,string $day,array $files,bool $cache,int &$reads):array {
+    $reads=0;
+    $path=$folder.'/volume-profiles/executions-'.hash('sha256',$asset).'.json';
+    $state=null;
+    if ($cache && is_file($path) && !is_link($path) && filesize($path)<=8388608) {
+        $state=json_decode((string)@file_get_contents($path),true);
+    }
+    $n=$state['count']??0;
+    if (($state['day']??null)!==$day || !is_int($n) || $n<1 || $n>count($files)) $n=0;
+    $hash=hash_init('sha256');
+    $groups=[];
+    $prefix=null;
+    foreach ($files as $index=>$file) {
+        hash_update($hash,json_encode($file,JSON_THROW_ON_ERROR)."\n");
+        if ($index+1===$n) $prefix=hash_final(hash_copy($hash));
+    }
+    $digest=hash_final($hash);
+    if ($n && ($state['prefix']??null)===$prefix && is_array($state['groups']??null)
+        && ($state['checksum']??null)===hash('sha256',json_encode($state['groups'],JSON_THROW_ON_ERROR))) {
+        $groups=$state['groups'];
+    } else $n=0;
+    unset($state);
+    $utc=new DateTimeZone('UTC');
+    $times=[];
+    for ($i=$n;$i<count($files);$i++) {
+        $file=$files[$i];
+        $body=readVolumeArchive($folder,$file);
+        $reads++;
+        $observed=new DateTimeImmutable($file['observed_at'],$utc);
+        foreach (explode("\n",$body) as $line) {
+            $row=json_decode($line,true,32);
+            if (!is_array($row)) continue;
+            $item=execution($row,$file['isin'],$file['provider'],$file['parser_key'],$observed,$times);
+            if ($item===null || $item['session_date']!==$day) continue;
+            $group=&$groups[$file['isin']][$item['mic']];
+            $group??=['trades'=>[],'bins'=>[]];
+            $group['source']=$file['provider'];
+            $group['observed_at']=$observed->format('Y-m-d\TH:i:s.uP');
+            // A duplicate is inert. A conflicting ID or cancellation retires the original once.
+            $id=$item['id'];
+            $trade=[$item['pieces'],$item['market_at'],$item['slot']];
+            if (!array_key_exists($id,$group['trades'])) {
+                $group['trades'][$id]=$trade;
+                if ($trade[0]!==null) {
+                    $slot=$trade[2];
+                    $group['bins'][$slot]=($group['bins'][$slot]??0)+$trade[0];
+                }
+            } elseif (($prior=$group['trades'][$id])!==null && $prior!==$trade) {
+                if ($prior[0]!==null) {
+                    $slot=$prior[2];
+                    $group['bins'][$slot]-=$prior[0];
+                    if (!$group['bins'][$slot]) unset($group['bins'][$slot]);
+                }
+                $group['trades'][$id]=null;
+            }
+            unset($group);
+        }
+    }
+    if ($cache && $reads && is_dir(dirname($path))) {
+        try {
+            $json=json_encode($groups,JSON_THROW_ON_ERROR);
+            if (strlen($json)<8300000) publishVolume($path,['day'=>$day,'count'=>count($files),
+                'prefix'=>$digest,'groups'=>$groups,'checksum'=>hash('sha256',$json)]);
+        } catch (\RuntimeException $e) { /* The next tick can replay the archive. */ }
+    }
+    return $groups;
+}
+
+function reported(PDO $db,string $folder,DateTimeImmutable $now,string $assetId,?array &$profiles=null):array {
     $utc=new DateTimeZone('UTC');
     $today=$now->setTimezone(new DateTimeZone('Europe/Berlin'))->setTime(0,0);
     $conditions = [];
@@ -172,31 +241,19 @@ function reported(PDO $db,string $folder,DateTimeImmutable $now,string $assetId)
         WHERE f.asset_id=? AND ($sourceFilter)
           AND f.observed_at BETWEEN ? AND ? AND f.http_status=200
           AND d.storage_backend='dogado_private_market_ndjson_gzip_v1' AND d.byte_size BETWEEN 1 AND 65536
-        ORDER BY f.observed_at DESC,f.id DESC");
+        ORDER BY f.observed_at,f.id");
     $q->execute([...$parameters,$today->setTimezone($utc)->format('Y-m-d H:i:s'),$now->setTimezone($utc)->format('Y-m-d H:i:s.u')]);
-    $groups=[];
-    foreach($q as $file){
-        $body=readVolumeArchive($folder,$file);
-        $observed=new DateTimeImmutable($file['observed_at'],$utc);
-        foreach(explode("\n",$body) as $line){
-            $row=json_decode($line,true,32);
-            if(!is_array($row))continue;
-            $item=execution($row,$file['isin'],$file['provider'],$file['parser_key'],$observed);
-            if($item===null||$item['session_date']!==$today->format('Y-m-d'))continue;
-            $group=&$groups[$file['isin']][$item['mic']];
-            if($group===null)$group=['source'=>$file['provider'],'observed_at'=>$observed->format('Y-m-d\TH:i:s.uP'),'trades'=>[]];
-            includeExecution($group['trades'],$item);
-            unset($group);
-        }
-    }
+    $reads=0;
+    $groups=executionLedger($folder,$assetId,$today->format('Y-m-d'),$q->fetchAll(PDO::FETCH_ASSOC),$profiles!==null,$reads);
     $result=[];
     foreach($groups as $isin=>$venues)foreach($venues as $mic=>$group){
         $quantity=0;$marketAt=null;$count=0;
         foreach($group['trades'] as $trade){
-            if(($trade['pieces']??null)===null)continue;
-            $quantity+=$trade['pieces'];$marketAt=max($marketAt,$trade['market_at']);$count++;
+            if(!isset($trade[0]))continue;
+            $quantity+=$trade[0];$marketAt=max($marketAt,$trade[1]);$count++;
         }
         if($count===0||$quantity>9007199254740991)continue;
+        if ($profiles!==null && array_sum($group['bins'])===$quantity) $profiles[$isin][$mic]=$group['bins'];
         $result[$isin][$mic]=['mic'=>$mic,'pieces'=>$quantity,'unit'=>'pieces','kind'=>'archived_trades_sum',
             'coverage'=>'partial','session_date'=>$today->format('Y-m-d'),'source'=>$group['source'],
             'market_at'=>$marketAt,'observed_at'=>$group['observed_at'],'trade_count'=>$count];
@@ -526,11 +583,13 @@ function detail(PDO $db,string $folder,DateTimeImmutable $now,string $isin):?arr
             SELECT MAX(session_date) FROM m2_market_session_volumes WHERE asset_id=? AND session_date<?))
         ORDER BY session_date DESC,venue');
     $query->execute([$assetId,$day,$assetId,$day]);
+    require_once __DIR__.'/market_volume_batch.php';
     $sessions=[]; $profiles=[];
     foreach ($query as $row) {
         $date=$row['session_date'];
         $mic=$row['venue'];
-        $profiles[$date][$mic]=intervals($db,$folder,$assetId,$isin,$row);
+        $row['asset_id']=$assetId;
+        $profiles[$date][$mic]=preparedBins($folder,$row) ?? intervals($db,$folder,$assetId,$isin,$row,true);
         $sessions[$date][$mic]=['mic'=>$mic,'pieces'=>(int)$row['pieces'],'unit'=>'pieces','session_date'=>$date,
             'kind'=>$row['basis']==='session_snapshot'?'cumulative_session_snapshot':'archived_trades_sum',
             'coverage'=>$row['coverage']];
@@ -565,7 +624,9 @@ function persistSession(PDO $db,string $folder,DateTimeImmutable $now,string $as
     $utc=new DateTimeZone('UTC');
     $db->beginTransaction();
     try {
-        $venues=reported($db,$folder,$now,$assetId)[$isin]??[];
+        require_once __DIR__.'/market_volume_batch.php';
+        $profilesByVenue=[];
+        $venues=reported($db,$folder,$now,$assetId,$profilesByVenue)[$isin]??[];
         $snapshot=snapshot($db,$folder,$now,$assetId)[$isin]??null;
         if ($snapshot!==null) $venues[$snapshot['mic']]=$snapshot;
         $delete=$db->prepare('DELETE FROM m2_market_session_volumes WHERE asset_id=? AND session_date=? AND source_id IN (SELECT id FROM m2_sources WHERE source_key IN (\'provider:euronext_delayed\',\'provider:deutsche_boerse_delayed\',\'provider:boerse_frankfurt_api\'))');
@@ -593,6 +654,13 @@ function persistSession(PDO $db,string $folder,DateTimeImmutable $now,string $as
     foreach ($rows as $row) {
         $row['provider']=$venues[$row['venue']]['source']??'';
         if (!$row['provider']) continue;
+        $bins=$profilesByVenue[$isin][$row['venue']]??null;
+        if ($row['basis']==='executions' && $bins!==null && array_sum($bins)===(int)$row['pieces']
+            && preparedBins($folder,$row)===null) {
+            publishVolume(profileFile($folder,$assetId,$row['venue'],$day),[
+                'version'=>profileVersion($row),'bins'=>$bins,'limit'=>false,'before'=>null,'flow'=>null,
+            ]);
+        }
         $active[$row['venue']]=$row;
     }
     if (!$active) return [];
