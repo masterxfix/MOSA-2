@@ -307,3 +307,46 @@ test("New venue pressure has an independent timestamp, delay flag, coverage and 
   item.recentFlows.XGAT.total=201;
   assert.equal(pressureShare(item),null);
 });
+
+const { impulse, paintImpulse, lines }=require("../assets/js/isin/impulse");
+const endImpulse=Date.parse("2026-12-15T14:35:00Z");
+function sampleImpulse(price,seconds=0) {
+  const end=endImpulse+seconds*1000;
+  const quote={market_at:new Date(end).toISOString(),price,
+    history:[[end/1000-1800,102],[end/1000-900,98],[end/1000-315,100],[end/1000,price]]};
+  return impulse(quote,end);
+}
+test("Impulse uses actual Berlin timestamps, nearest prices and symmetric grades",()=>{
+  for (const [move,expected] of [[0,0],[.299,0],[.3,1],[.5,2],[1,3],[2,4]])
+    for (const sign of [-1,1]) assert.equal(sampleImpulse(100+sign*move).grade,expected);
+  const x=sampleImpulse(101);
+  assert.deepEqual(x.values.map(v=>Math.sign(v.ratio)),[1,1,-1]);
+  assert.match(lines(x,true),/15:29:45 – 15:35:00/);
+});
+test("Impulse does not bridge overnight, stale, future or missing short intervals",()=>{
+  const q={market_at:new Date(endImpulse).toISOString(),price:105,history:[[endImpulse/1000-900,100]]};
+  assert.equal(impulse(q,endImpulse).strength,null);
+  assert.ok(impulse(q,endImpulse).values[1]);
+  q.history.push([endImpulse/1000-300,100]);
+  for(const now of [endImpulse-1000,endImpulse+480000])assert.equal(impulse(q,now).strength,null);
+  const midnight=Date.parse("2026-12-15T23:02:00Z");
+  assert.equal(impulse({...q,market_at:new Date(midnight).toISOString(),history:[[midnight/1000-300,100]]},midnight).strength,null);
+});
+test("Impulse highlights a new signal only once, then clears on expiry",()=>{
+  const cell={dataset:{},setAttribute(){},animate(){calls++;}};
+  let calls=0;
+  const doc=global.document,win=global.window;
+  try {
+    global.document={hidden:false};global.window={matchMedia:()=>({matches:false})};
+    paintImpulse(cell,sampleImpulse(100));
+    paintImpulse(cell,sampleImpulse(99,300));
+    assert.match(cell.textContent,/↓↓/);
+    paintImpulse(cell,sampleImpulse(99,300));
+    paintImpulse(cell,sampleImpulse(99,600));
+    assert.equal(calls,1);
+    paintImpulse(cell,sampleImpulse(102,900));
+    assert.equal(calls,2);
+    paintImpulse(cell,impulse(null));
+    assert.equal(cell.textContent,"—");
+  } finally {global.document=doc;global.window=win;}
+});

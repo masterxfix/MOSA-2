@@ -1,4 +1,5 @@
 "use strict";
+const { impulse, paintImpulse } = require("./impulse");
 
 const { fmtPrice, displayUnit, date } = require("./format");
 const { paintComparison, paintPressure } = require("./volume");
@@ -56,6 +57,11 @@ function createDetails({ store, paintTracking, dbRegistry, trendBalance, contrib
     if(quote?.captured_at)detailFact(facts,"Kurs erfasst",date(quote.captured_at));
     const request=new AbortController();
     const detail={isin,owner,row,panel,request};
+    if(owner.parentElement?.dataset.impulse!==undefined){
+      detail.impulse=detailFact(facts,"Kursimpuls","");
+      detail.impulse.className="impulse-windows";
+      paintImpulse(owner.cells[4],impulse(quote),detail.impulse);
+    }
     if(owner.parentElement?.dataset.pressure!==undefined){
       detail.pressure=detailFact(facts,"Handelsdruck","");
       paintPressure(detail.pressure,store.ratings.get(isin),true);

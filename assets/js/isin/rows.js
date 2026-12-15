@@ -1,4 +1,5 @@
 "use strict";
+const { paintImpulse } = require("./impulse");
 
 const { paintPressure } = require("./volume");
 const { dailyReturn } = require("./store");
@@ -49,7 +50,8 @@ function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking,
   const lastRender = new WeakMap();
   function reconcileRows(tbody, rows, fullNames) {
     // Keep the existing model indices and saved sort keys stable.
-    const extra = Number(tbody.dataset.dailyReturn !== undefined);
+    const withImpulse=tbody.dataset.impulse!==undefined;
+    const extra = Number(tbody.dataset.dailyReturn !== undefined)+Number(withImpulse);
     const pressure=tbody.dataset.pressure!==undefined;
     // The model keeps its ISIN key at 8. Display status, volume and pressure instead.
     const column=i=>pressure && i>=8 ? [9,10,8][i-8] : i;
@@ -60,7 +62,7 @@ function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking,
     let next=tbody.firstElementChild;
     const skipDetails=node=>{while(node&&node.dataset.isinDetailRow!==undefined)node=node.nextElementSibling;return node;};
     next=skipDetails(next);
-    for(const [key,status,values,removeIsin,dbIsin,,quote] of rows){
+    for(const [key,status,values,removeIsin,dbIsin,,quote,movement] of rows){
       let row=existing.get(key);
       existing.delete(key);
       if(!row){
@@ -82,6 +84,12 @@ function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking,
             daily.dataset.label = "Tag %";
             daily.className = "market-price";
             row.append(daily);
+            if (withImpulse) {
+              const signal=document.createElement("td");
+              signal.dataset.label="Impuls 5 Min.";
+              signal.className="market-impulse";
+              row.append(signal);
+            }
           }
         }
         if(showReference && key!=="empty"){
@@ -100,6 +108,7 @@ function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking,
       // Even if contents match, the row can still have moved after a sort.
       const isin = values[8];
       const change = extra && isin ? dailyReturn(store, isin) : null;
+      if (movement) paintImpulse(row.cells[4],movement,store.openDetail?.owner===row?store.openDetail.impulse:null);
       const content = values.slice();
       if (marketView && isin) content[7] = null; // Age changes independently of price and date.
       const signature = JSON.stringify([

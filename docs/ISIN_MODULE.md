@@ -9,6 +9,7 @@
 | Sichtbarkeit, 30-Sekunden-Takt, Abbruch | refresh.js |
 | Stammdaten, Namen, Logos, Zahlen und Berliner Zeit | instruments.js, format.js |
 | Sortierung, Filter, Tabellenmodell, Zeilen und Zellen | filters.js, table.js, rows.js, cells.js |
+| Kursimpuls aus der Tagesreihe, Zeitfenster und Signalstärke | impulse.js, table.js, rows.js, filters.js, details.js |
 | Chart-Abruf und Zeichnung | chartData.js, charts.js |
 | Tagesvolumen, Handelsplätze und Bewertung | venueVolume.js, volume.js, api/market_volume_batch.php |
 | Depot, Tagesverlauf und Beiträge beider Filter | portfolio.js, contributions.js |

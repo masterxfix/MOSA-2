@@ -10,8 +10,9 @@ function createFilters({ store, root, marketView, listeners, paint }) {
   const sortButtons = [...root.querySelectorAll("[data-isin-sort]")];
   const sortCollator = new Intl.Collator("de-DE", {numeric:true, sensitivity:"base"});
   let sortDirection = 1;
-  function sortValue(values, quote) {
+  function sortValue(values, quote, movement) {
     switch (store.sortColumn) {
+      case 13: return movement?.strength ?? null;
       case 12: return pressureShare(store.ratings.get(values[8]));
       case 11: return dailyReturn(store, values[8]);
       case 10: return store.ratings.get(values[8])?.rating?.percent ?? null;
@@ -30,7 +31,7 @@ function createFilters({ store, root, marketView, listeners, paint }) {
   function compareSortValues(a, b) {
     if (a === null) return b === null ? 0 : 1;
     if (b === null) return -1;
-    if ((marketView && store.sortColumn === 4) || store.sortColumn === 2 || store.sortColumn === 6 || store.sortColumn === 10 || store.sortColumn === 11 || store.sortColumn === 12) return sortDirection * (a - b);
+    if ((marketView && store.sortColumn === 4) || store.sortColumn === 2 || store.sortColumn === 6 || store.sortColumn === 10 || store.sortColumn === 11 || store.sortColumn === 12 || store.sortColumn === 13) return sortDirection * (a - b);
     if (store.sortColumn >= 5 && store.sortColumn <= 7)
       return sortDirection * (store.sortColumn === 7 ? compareTimestamp(b, a) : compareTimestamp(a, b));
     return sortDirection * sortCollator.compare(a, b);
@@ -86,7 +87,7 @@ function createFilters({ store, root, marketView, listeners, paint }) {
   } catch { /* Session storage may be unavailable. */ }
   for (const button of sortButtons) button.addEventListener("click", () => {
     const column = Number(button.dataset.isinSort);
-    sortDirection = store.sortColumn === column ? -sortDirection : 1;
+    sortDirection = store.sortColumn === column ? -sortDirection : column===13 ? -1 : 1;
     store.sortColumn = column;
     updateSortHeaders();
     try { sessionStorage.setItem(sortKey, JSON.stringify({column, direction: sortDirection})); }

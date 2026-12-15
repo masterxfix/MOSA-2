@@ -599,6 +599,7 @@ module.exports = { createContributions };
     },
     "./details": function (module, require) {
 "use strict";
+const { impulse, paintImpulse } = require("./impulse");
 const { fmtPrice, displayUnit, date } = require("./format");
 const { paintComparison, paintPressure } = require("./volume");
 const { detailFact, paintVenueVolume } = require("./venueVolume");
@@ -654,6 +655,11 @@ if(bid!=="—"&&ask!=="—")detailFact(facts,"Geld / Brief",bid+" / "+ask+" "+di
 if(quote?.captured_at)detailFact(facts,"Kurs erfasst",date(quote.captured_at));
 const request=new AbortController();
 const detail={isin,owner,row,panel,request};
+if(owner.parentElement?.dataset.impulse!==undefined){
+detail.impulse=detailFact(facts,"Kursimpuls","");
+detail.impulse.className="impulse-windows";
+paintImpulse(owner.cells[4],impulse(quote),detail.impulse);
+}
 if(owner.parentElement?.dataset.pressure!==undefined){
 detail.pressure=detailFact(facts,"Handelsdruck","");
 paintPressure(detail.pressure,store.ratings.get(isin),true);
@@ -845,8 +851,9 @@ const { registeredAssets } = store;
 const sortButtons = [...root.querySelectorAll("[data-isin-sort]")];
 const sortCollator = new Intl.Collator("de-DE", {numeric:true, sensitivity:"base"});
 let sortDirection = 1;
-function sortValue(values, quote) {
+function sortValue(values, quote, movement) {
 switch (store.sortColumn) {
+case 13: return movement?.strength ?? null;
 case 12: return pressureShare(store.ratings.get(values[8]));
 case 11: return dailyReturn(store, values[8]);
 case 10: return store.ratings.get(values[8])?.rating?.percent ?? null;
@@ -865,7 +872,7 @@ default: return values[store.sortColumn] === "—" ? null : values[store.sortCol
 function compareSortValues(a, b) {
 if (a === null) return b === null ? 0 : 1;
 if (b === null) return -1;
-if ((marketView && store.sortColumn === 4) || store.sortColumn === 2 || store.sortColumn === 6 || store.sortColumn === 10 || store.sortColumn === 11 || store.sortColumn === 12) return sortDirection * (a - b);
+if ((marketView && store.sortColumn === 4) || store.sortColumn === 2 || store.sortColumn === 6 || store.sortColumn === 10 || store.sortColumn === 11 || store.sortColumn === 12 || store.sortColumn === 13) return sortDirection * (a - b);
 if (store.sortColumn >= 5 && store.sortColumn <= 7)
 return sortDirection * (store.sortColumn === 7 ? compareTimestamp(b, a) : compareTimestamp(a, b));
 return sortDirection * sortCollator.compare(a, b);
@@ -920,7 +927,7 @@ updateSortHeaders();
 } catch { /* Session storage may be unavailable. */ }
 for (const button of sortButtons) button.addEventListener("click", () => {
 const column = Number(button.dataset.isinSort);
-sortDirection = store.sortColumn === column ? -sortDirection : 1;
+sortDirection = store.sortColumn === column ? -sortDirection : column===13 ? -1 : 1;
 store.sortColumn = column;
 updateSortHeaders();
 try { sessionStorage.setItem(sortKey, JSON.stringify({column, direction: sortDirection})); }
@@ -983,6 +990,71 @@ const focusPercent=new Intl.NumberFormat("de-DE",{style:"percent",maximumFractio
 const axisClock=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",hour:"2-digit",minute:"2-digit"});
 const weekDays=["Montag","Dienstag","Mittwoch","Donnerstag","Freitag"];
 module.exports = { todayInBerlin, volumeFormat, priceFormat, fmtPrice, date, age, displayUnit, quoteTerms, chartDate, focusPercent, axisClock, weekDays };
+    },
+    "./impulse": function (module, require) {
+"use strict";
+const { focusPercent, chartDate } = require("./format");
+const clock=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",timeStyle:"medium"});
+const windows=[5,15,30];
+const grades=["Unauffällig","Leicht","Auffällig","Stark","Sehr stark"];
+// Use real observations from the displayed series. Never interpolate a jump across a gap.
+function impulse(quote, now=Date.now()) {
+const end=Math.floor(Date.parse(quote?.market_at)/1000);
+const price=Number(quote?.price);
+const unavailable=reason=>({reason,values:[null,null,null],strength:null,grade:0});
+if (!Number.isFinite(end) || !Number.isFinite(price) || price<=0 || end>now/1000)
+return unavailable("Kein gültiger Kurs");
+if (quote.status==="stale" || now/1000-end>=480 || chartDate.format(now)!==chartDate.format(end*1000))
+return unavailable("Letzter Kurs zu alt");
+const values=windows.map(minutes=>{
+const target=end-minutes*60;
+let distance=minutes===5?120:150, best=null;
+for (const [t,p] of quote.history||[]) {
+const diff=Math.abs(t-target);
+if (!Number.isInteger(t) || diff>distance || t>=end || !(Number(p)>0) || !Number.isFinite(Number(p))) continue;
+if (chartDate.format(t*1000)!==chartDate.format(end*1000)) continue;
+if (best && diff===distance && t<best.time) continue;
+distance=diff;
+best={time:t,ratio:price/Number(p)-1};
+}
+return best;
+});
+const strength=values[0]?Math.abs(values[0].ratio):null;
+const grade=strength===null?0:[.003,.005,.01,.02].filter(x=>strength+1e-12>=x).length;
+return {end,values,strength,grade};
+}
+function lines(data,full=false) {
+if (data.reason) return data.reason;
+return data.values.map((v,i)=>windows[i]+" Min.  "+(v?focusPercent.format(v.ratio)+
+(full?"  ·  "+clock.format(v.time*1000)+" – "+clock.format(data.end*1000):""):"—")).join("\n");
+}
+function paintImpulse(cell,data,detail) {
+const {grade,values,end}=data;
+const first=values[0];
+const direction=grade?(first.ratio>0?"up":"down"):"neutral";
+const label=first?grades[grade]:"Kein passender Vergleichskurs";
+const title=data.reason||("5-Minuten-Impuls · "+label+"\n"+lines(data,true));
+if (detail && detail.title!==title) {
+detail.textContent=lines(data);
+detail.title=title;
+}
+if (cell.title===title) return;
+const prior=cell.dataset.direction;
+const fresh=prior && grade>=2 && end>Number(cell.dataset.end) &&
+(prior!==direction || grade>Number(cell.dataset.grade));
+cell.title=title;
+cell.dataset.end=String(end||0);
+cell.dataset.direction=direction;
+cell.dataset.grade=String(grade);
+const arrow=grade===1?(direction==="up"?"↗":"↘"):(direction==="up"?"↑":"↓").repeat(Math.max(0,grade-1));
+cell.textContent=grade?arrow+" "+focusPercent.format(first.ratio):first?"→":"—";
+cell.setAttribute("aria-label",title);
+cell.getAnimations?.().forEach(a=>a.cancel());
+if (fresh && cell.animate && !document.hidden && !window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+cell.animate([{transform:"scale(1)"},{transform:"scale(1.15)",filter:"brightness(1.3)",offset:.2},
+{transform:"scale(1)"}],{duration:2400,easing:"ease-out"});
+}
+module.exports={impulse,lines,paintImpulse};
     },
     "./instruments": function (module, require) {
 "use strict";
@@ -1732,6 +1804,7 @@ module.exports = { createRequests };
     },
     "./rows": function (module, require) {
 "use strict";
+const { paintImpulse } = require("./impulse");
 const { paintPressure } = require("./volume");
 const { dailyReturn } = require("./store");
 const { quoteTerms, focusPercent } = require("./format");
@@ -1778,7 +1851,8 @@ animation.finished.then(forget, forget);
 const lastRender = new WeakMap();
 function reconcileRows(tbody, rows, fullNames) {
 // Keep the existing model indices and saved sort keys stable.
-const extra = Number(tbody.dataset.dailyReturn !== undefined);
+const withImpulse=tbody.dataset.impulse!==undefined;
+const extra = Number(tbody.dataset.dailyReturn !== undefined)+Number(withImpulse);
 const pressure=tbody.dataset.pressure!==undefined;
 // The model keeps its ISIN key at 8. Display status, volume and pressure instead.
 const column=i=>pressure && i>=8 ? [9,10,8][i-8] : i;
@@ -1789,7 +1863,7 @@ const existing=new Map(Array.from(tbody.children).filter(row=>row.dataset.isinDe
 let next=tbody.firstElementChild;
 const skipDetails=node=>{while(node&&node.dataset.isinDetailRow!==undefined)node=node.nextElementSibling;return node;};
 next=skipDetails(next);
-for(const [key,status,values,removeIsin,dbIsin,,quote] of rows){
+for(const [key,status,values,removeIsin,dbIsin,,quote,movement] of rows){
 let row=existing.get(key);
 existing.delete(key);
 if(!row){
@@ -1811,6 +1885,12 @@ const daily = document.createElement("td");
 daily.dataset.label = "Tag %";
 daily.className = "market-price";
 row.append(daily);
+if (withImpulse) {
+const signal=document.createElement("td");
+signal.dataset.label="Impuls 5 Min.";
+signal.className="market-impulse";
+row.append(signal);
+}
 }
 }
 if(showReference && key!=="empty"){
@@ -1829,6 +1909,7 @@ row.append(cell);
 // Even if contents match, the row can still have moved after a sort.
 const isin = values[8];
 const change = extra && isin ? dailyReturn(store, isin) : null;
+if (movement) paintImpulse(row.cells[4],movement,store.openDetail?.owner===row?store.openDetail.impulse:null);
 const content = values.slice();
 if (marketView && isin) content[7] = null; // Age changes independently of price and date.
 const signature = JSON.stringify([
@@ -2102,6 +2183,7 @@ module.exports = { createStore, applySnapshot, dailyReturn };
     },
     "./table": function (module, require) {
 "use strict";
+const { impulse } = require("./impulse");
 const { todayInBerlin, age, date, displayUnit, fmtPrice } = require("./format");
 const { validQuote, compareTimestamp } = require("./quotes");
 const { listNames, typeLabel } = require("./instruments");
@@ -2153,6 +2235,7 @@ previousNames = namesKey;
 }
 if(refreshContributions)paintContributions(store.displayNames);
 paintTrendBalance();
+const now=Date.now();
 const today = todayInBerlin();
 for (const tbody of root.querySelectorAll("[data-isin-table]")) {
 const allRows=[];
@@ -2164,7 +2247,8 @@ const row=latest?quoteRow(main,entry,latest,name,today):missingRow(main,entry,na
 if(tbody.dataset.volumeRating!==undefined)row[2].push(volumeLevels[ratings.get(entry.isin)?.rating?.level]??"—");
 if(ownIsins.has(entry.isin))row[3]=entry.isin;
 if(dbRegistry && registeredAssets.has(entry.isin))row[4]=entry.isin;
-if(store.sortColumn!==null)row[5]=sortValue(row[2],latest);
+if(tbody.dataset.impulse!==undefined)row[7]=impulse(latest,now);
+if(store.sortColumn!==null)row[5]=sortValue(row[2],latest,row[7]);
 row[6]=latest;
 allRows.push(row);
 }

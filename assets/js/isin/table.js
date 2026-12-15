@@ -1,4 +1,5 @@
 "use strict";
+const { impulse } = require("./impulse");
 
 const { todayInBerlin, age, date, displayUnit, fmtPrice } = require("./format");
 const { validQuote, compareTimestamp } = require("./quotes");
@@ -52,6 +53,7 @@ function createTable({ store, root, scope, marketView, dbRegistry, filters, rows
     }
     if(refreshContributions)paintContributions(store.displayNames);
     paintTrendBalance();
+    const now=Date.now();
     const today = todayInBerlin();
     for (const tbody of root.querySelectorAll("[data-isin-table]")) {
       const allRows=[];
@@ -63,7 +65,8 @@ function createTable({ store, root, scope, marketView, dbRegistry, filters, rows
         if(tbody.dataset.volumeRating!==undefined)row[2].push(volumeLevels[ratings.get(entry.isin)?.rating?.level]??"—");
         if(ownIsins.has(entry.isin))row[3]=entry.isin;
         if(dbRegistry && registeredAssets.has(entry.isin))row[4]=entry.isin;
-        if(store.sortColumn!==null)row[5]=sortValue(row[2],latest);
+        if(tbody.dataset.impulse!==undefined)row[7]=impulse(latest,now);
+        if(store.sortColumn!==null)row[5]=sortValue(row[2],latest,row[7]);
         row[6]=latest;
         allRows.push(row);
       }
