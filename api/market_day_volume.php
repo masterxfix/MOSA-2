@@ -496,6 +496,7 @@ function comparableRows(array $rows,array $venues,string $date,int $slot,DateTim
     foreach ($venues as $venue=>$basis) {
         $row=$rows[$venue]??null;
         if (!$row || $row['source_id']!=$basis['source_id'] || $row['basis']!==$basis['basis']) return false;
+        if (!empty($basis['groupFinal']) && !empty($row['groupFinal'])) continue;
         $end=(new DateTimeImmutable($row['observed_at'],$utc))->setTimezone($berlin);
         if ($end->format('Y-m-d')===$date && (int)$end->format('G')*4+intdiv((int)$end->format('i'),15)<$slot) return false;
     }

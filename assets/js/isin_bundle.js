@@ -2719,9 +2719,18 @@ if (!c.until || !(total>0) || !Number.isFinite(c.covered)) return "";
 const share=(c.covered/total).toLocaleString("de-DE",{style:"percent",maximumFractionDigits:2});
 const excluded=Object.entries(c.excludedPieces??{}).map(([mic,n])=>
 pressureVenue(mic)+" ("+mic+") "+volumeFormat.format(n)+" Stk.");
+const closed=Object.entries(g.finals??{}).map(([mic,n])=>
+pressureVenue(mic)+" ("+mic+") "+volumeFormat.format(n)+" Stk.");
+const refs=(g.venueReferences??[]).map(r=>
+pressureVenue(r.mic)+" ("+r.mic+") bis "+r.until+" · "+r.titles+" Titel · "+
+volumeFormat.format(r.current)+" / Ø "+volumeFormat.format(r.mean)+" Stk. · "+
+(r.current/r.mean).toLocaleString("de-DE",{style:"percent",maximumFractionDigits:1}));
 return [c.until+" Uhr · "+c.count+" von "+g.total+" Titeln · "+share+" Intraday-Abdeckung",
 volumeFormat.format(c.covered)+" von "+volumeFormat.format(total)+" gemeldeten Stk. an Plätzen mit Intraday-Daten",
 excluded.length?"Davon nicht einbezogen (Tagesmengen) · "+excluded.join(" · "):"",
+closed.length?"Im Vergleich bis "+g.until+" enthaltene bestätigte Schlussmengen · "+closed.join(" · "):"",
+refs.length?"Ältere Einzelvergleiche je Handelsplatz (Berlin, mindestens 3 Vergleichstage)\n"+refs.join("\n")+
+"\nDie Zeitstände gelten getrennt. Ein Teilstand bestätigt keinen Handelsschluss.":"",
 "Der Ring zeigt die Einzelbewertungen je Titel."].filter(Boolean).join("\n")+"\n\n";
 }
 function paintVolumeGroup(body,note,node,g,status,names) {

@@ -457,3 +457,13 @@ test("Table and details use the server clock across local drift, expiry and futu
   assert.equal(impulse(quote,marketNow(store,tick+471877)).reason,"Letzter Kurs zu alt");
   assert.equal(impulse({...quote,market_at:"2026-12-15T17:10:12Z"},marketNow(store,tick)).reason,"Kein gültiger Kurs");
 });
+
+test("Confirmed finals and dated venue references stay separate from the current verdict",()=>{
+  const {groupCoverageHint,groupVerdict}=require("../assets/js/isin/volume");
+  const g={until:"18:00",count:10,total:14,reported:1000,covered:700,current:700,mean:600,
+    finals:{XOSL:250},venueReferences:[{mic:"XETA",until:"17:45",titles:2,current:180,mean:200}]};
+  const text=groupCoverageHint(g);
+  assert.match(text,/bestätigte Schlussmengen · Oslo \(XOSL\) 250 Stk/);
+  assert.match(text,/Xetra \(XETA\) bis 17:45 · 2 Titel · 180 \/ Ø 200 Stk. · 90\s%/);
+  assert.equal(groupVerdict(g),null);
+});

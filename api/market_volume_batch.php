@@ -21,6 +21,7 @@ function volumeCutoff(DateTimeImmutable $local,array $venues):?array {
     $cutoff=$local;
     foreach ($venues as $row) {
         $seen=(new DateTimeImmutable($row['observed_at'],$utc))->setTimezone($berlin);
+        if (!empty($row['groupFinal'])) continue;
         if ($seen<$cutoff) $cutoff=$seen;
     }
     if ($cutoff->format('Y-m-d')!==$today) return null;
@@ -59,24 +60,53 @@ function volumeGroup(array $assets):array {
     return $members;
 }
 
+// Only the common volume comparison may carry forward a confirmed final total.
+// Require a matching profile and keep observation and pressure clocks unchanged.
+function finalAtCut(array $row,DateTimeImmutable $cut,callable $read):bool {
+    if (($row['coverage']??null)!=='complete') return false;
+    $seen=(new DateTimeImmutable($row['observed_at'],new DateTimeZone('UTC')))->setTimezone($cut->getTimezone());
+    if ($seen->format('Y-m-d')!==$row['session_date'] || $seen->format('H:i:s.u')>$cut->format('H:i:s.u')) return false;
+    $bins=$read($row);
+    return is_array($bins) && array_sum($bins)===(int)$row['pieces']
+        && (!$bins || max(array_keys($bins))<quarterSlot($cut));
+}
+
 /** Compare the same venues and Berlin cutoff on both sides, using prepared profiles only. */
 function groupForTime(DateTimeImmutable $cut,array $sessions,array $items,callable $read):array {
     $day=$cut->format('Y-m-d');
-    $parts=$missing=[];
+    $parts=$missing=$finals=[];
+    $activePieces=0;
     $time=$cut->format('H:i');
     foreach ($sessions as $id=>$days) {
         $eligible=[];
         foreach ($days[$day] as $mic=>$row) {
             $end=volumeCutoff($cut,[$row]);
-            if ($end && $end[0]===quarterSlot($cut)) $eligible[$mic]=$row;
+            if ($end && $end[0]===quarterSlot($cut)) {
+                $eligible[$mic]=$row;
+            } elseif (finalAtCut($row,$cut,$read)) {
+                $eligible[$mic]=['groupFinal'=>true]+$row;
+                foreach ($days as $date=>$history) {
+                    if ($date===$day || !isset($history[$mic])) continue;
+                    if (finalAtCut($history[$mic],$cut,$read)) $days[$date][$mic]['groupFinal']=true;
+                    else unset($days[$date][$mic]);
+                }
+            }
         }
         $all=$days[$day];
         $days[$day]=$eligible;
         $rating=$eligible ? venueComparison($cut,$days,$read)['rating'] : null;
+        // A final must not displace a better supported intraday comparison.
+        if ($rating && $rating['days']<3 && array_column($eligible,'groupFinal')) {
+            $rating=venueComparison($cut,$days,$read,3)['rating'];
+        }
         $included=[];
         if ($rating && $rating['until']===$time) {
             $parts[$id]=$rating;
             $included=array_intersect_key($eligible,array_flip($rating['venues']));
+            foreach ($included as $mic=>$row) {
+                if (!empty($row['groupFinal'])) $finals[$mic]=($finals[$mic]??0)+(int)$row['pieces'];
+                else $activePieces+=(int)$row['pieces'];
+            }
             $items[$id]['coveredPieces']=array_sum(array_column($included,'pieces'));
         }
         // Excluded day totals describe the coverage gate, never the trading volume at the cutoff.
@@ -85,12 +115,33 @@ function groupForTime(DateTimeImmutable $cut,array $sessions,array $items,callab
         }
     }
     arsort($missing,SORT_NUMERIC);
-    return sumGroup($parts,$items)+['excludedPieces'=>$missing];
+    return sumGroup($parts,$items)+['excludedPieces'=>$missing,'finals'=>$finals,'activePieces'=>$activePieces];
+}
+
+// Dated reference only. Never pool different cutoffs or feed this into the live verdict.
+function venueReferences(DateTimeImmutable $local,array $sessions,callable $read):array {
+    $today=$local->format('Y-m-d');
+    $refs=[];
+    foreach ($sessions as $days) foreach ($days[$today] as $mic=>$row) {
+        $cut=volumeCutoff($local,[$row]);
+        if (!$cut || $cut[0]>=quarterSlot($local)-1 || !$row['pieces']) continue;
+        $single=[];
+        foreach ($days as $date=>$venues) if (isset($venues[$mic])) $single[$date]=[$mic=>$venues[$mic]];
+        $r=venueComparison($local,$single,$read,3)['rating'];
+        if (!$r || !$r['mean']) continue;
+        $key=$mic.'-'.$r['until'];
+        $refs[$key]??=['mic'=>$mic,'until'=>$r['until'],'current'=>0,'mean'=>0,'titles'=>0];
+        $refs[$key]['current']+=$r['current'];
+        $refs[$key]['mean']+=$r['mean'];
+        $refs[$key]['titles']++;
+    }
+    usort($refs,static fn($a,$b)=>$b['current']<=>$a['current']);
+    return $refs;
 }
 
 function sufficientGroup(array $g,array $base):bool {
     $intraday=$base['reported']-($base['dayOnly']??0);
-    return $intraday>0 && $g['mean']>0 && 2*$g['count']>=$base['total']
+    return (empty($g['finals']) || $g['activePieces']>0) && $intraday>0 && $g['mean']>0 && 2*$g['count']>=$base['total']
         && 5*$g['covered']>=4*$intraday;
 }
 
@@ -141,7 +192,7 @@ function groupAtCutoffs(PDO $db,string $folder,DateTimeImmutable $local,array $a
     }
     if ($ids) {
         $marks=implode(',',array_fill(0,count($ids),'?'));
-        $q=$db->prepare("SELECT asset_id,venue,source_id,session_date,pieces,observed_at,basis
+        $q=$db->prepare("SELECT asset_id,venue,source_id,session_date,pieces,observed_at,basis,coverage
             FROM m2_market_session_volumes WHERE asset_id IN ($marks) AND session_date>=? AND session_date<?
             ORDER BY session_date DESC");
         $q->execute([...array_keys($ids),$local->modify('-30 days')->format('Y-m-d'),$today]);
@@ -164,6 +215,7 @@ function groupAtCutoffs(PDO $db,string $folder,DateTimeImmutable $local,array $a
     foreach (array_keys($slots) as $slot) {
         $cut=$local->setTime(intdiv($slot,4),($slot%4)*15);
         $g=groupForTime($cut,$sessions,$items,$read)+groupClock($slot,$now);
+        if (!empty($g['finals']) && !$g['activePieces']) continue;
         if ($now-$slot<2 && (!$recent || $g['covered']>$recent['covered'])) {
             $recent=array_intersect_key($g,array_flip(['until','covered','count','excludedPieces']));
         }
@@ -171,6 +223,8 @@ function groupAtCutoffs(PDO $db,string $folder,DateTimeImmutable $local,array $a
         if (sufficientGroup($g,$base)) { $best=$g; break; }
         if (!$best || $g['covered']>$best['covered']) $best=$g;
     }
+    if (!$best) return $base+['levels'=>$levels];
+    if ($best['delayed'] || !sufficientGroup($best,$base)) $best['venueReferences']=venueReferences($local,$sessions,$read);
     if ($recent && $best['until']!==$recent['until']) $best['recentCoverage']=$recent;
     $best['levels']+=$levels;
     return $base+$best;
@@ -200,7 +254,7 @@ function registeredRatings(PDO $db,string $folder,DateTimeImmutable $now,array &
     $active=[];
     try {
         $q=$db->prepare("SELECT i.normalized_value AS isin,v.asset_id,v.venue,v.source_id,v.session_date,
-                v.pieces,v.observed_at,v.basis,SUBSTRING(s.source_key,10) AS provider
+                v.pieces,v.observed_at,v.basis,v.coverage,SUBSTRING(s.source_key,10) AS provider
             FROM m2_asset_identifiers i JOIN m2_market_session_volumes v ON v.asset_id=i.asset_id AND v.session_date=?
             JOIN m2_sources s ON s.id=v.source_id
             WHERE i.identifier_type='isin' AND i.is_primary=1 AND i.scope_key='' AND i.valid_to IS NULL
@@ -217,7 +271,9 @@ function registeredRatings(PDO $db,string $folder,DateTimeImmutable $now,array &
     $versions=[];
     foreach ($active as $isin=>$venues) $versions[$isin]=ratingRevision($local,$isin,$venues);
     $members=volumeGroup($assets);
-    $stamp=hash('sha256',json_encode(['v11',$members,$versions],JSON_THROW_ON_ERROR));
+    $coverage=[];
+    foreach ($active as $isin=>$venues) $coverage[$isin]=array_column($venues,'coverage','venue');
+    $stamp=hash('sha256',json_encode(['v12',$members,$versions,$coverage],JSON_THROW_ON_ERROR));
     if ($active && hash_equals($stamp,$seen)) return ['status'=>'unchanged','stamp'=>$stamp,'errors'=>0];
     // HTTP reads must never decompress the trade archive while the collector is catching up.
     $ready=true;

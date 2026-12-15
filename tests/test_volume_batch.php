@@ -43,12 +43,12 @@ function fixtures(PDO $db,string $folder,int $n,bool $raw=false,bool $next=false
     $db->exec("CREATE TABLE m2_sources(id INTEGER PRIMARY KEY,source_key TEXT);
         INSERT INTO m2_sources VALUES(1,'provider:deutsche_boerse_delayed'),(2,'provider:boerse_frankfurt_api');
         CREATE TABLE m2_asset_identifiers(asset_id INTEGER,normalized_value TEXT PRIMARY KEY,identifier_type TEXT,is_primary INTEGER,scope_key TEXT,valid_to TEXT);
-        CREATE TABLE m2_market_session_volumes(asset_id INTEGER,venue TEXT,session_date TEXT,source_id INTEGER,pieces INTEGER,observed_at TEXT,basis TEXT,PRIMARY KEY(asset_id,session_date,venue));
+        CREATE TABLE m2_market_session_volumes(asset_id INTEGER,venue TEXT,session_date TEXT,source_id INTEGER,pieces INTEGER,observed_at TEXT,basis TEXT,coverage TEXT DEFAULT 'partial',PRIMARY KEY(asset_id,session_date,venue));
         CREATE TABLE m2_provider_fetches(asset_id INTEGER,source_id INTEGER,parser_key TEXT,http_status INTEGER,observed_at TEXT,file_id INTEGER);
         CREATE INDEX ix_fetch ON m2_provider_fetches(asset_id,source_id,observed_at);
         CREATE TABLE m2_files(id INTEGER PRIMARY KEY,entity_id INTEGER,source_id INTEGER,storage_key TEXT,sha256 BLOB,storage_backend TEXT,byte_size INTEGER)");
     mkdir($folder.'/volume-profiles',0700);
-    $session=$db->prepare('INSERT INTO m2_market_session_volumes VALUES (?,?,?,?,?,?,?)');
+    $session=$db->prepare('INSERT INTO m2_market_session_volumes(asset_id,venue,session_date,source_id,pieces,observed_at,basis) VALUES (?,?,?,?,?,?,?)');
     $items=$registered=[];
     $db->beginTransaction();
     for ($i=1;$i<=$n;$i++) {
@@ -154,6 +154,30 @@ foreach (['2026-12-09','2026-12-08'] as $date) {
         $history[$date][$mic]=array_replace($row,['observed_at'=>$date.' 11:15:00','session_date'=>$date]);
     }
 }
+$closing=$history;
+foreach ($closing as $when=>$dayRows) {
+    $closing[$when]['BBB']['coverage']='complete';
+    $closing[$when]['BBB']['observed_at']=$when.' 10:45:00';
+}
+$case=['ABC'=>['markets'=>['AAA','BBB']]];
+$closed=groupForTime($clock->setTime(12,15),['ABC'=>$closing],$case,$readBins);
+ensure($closed['current']===400 && $closed['mean']===200.0 && $closed['covered']===400
+    && $closed['finals']===['BBB'=>200] && $closed['activePieces']===200,'confirmed final plus running venue counted once');
+$incomplete=$closing;
+$incomplete['2026-12-10']['BBB']['coverage']='partial';
+ensure(groupForTime($clock->setTime(12,15),['ABC'=>$incomplete],$case,$readBins)['current']===200,'three comparable finals required');
+$incomplete=$closing;
+$incomplete['2026-12-11']['BBB']['coverage']='partial';
+ensure(groupForTime($clock->setTime(12,15),['ABC'=>$incomplete],$case,$readBins)['current']===200,'partial today cannot roll forward');
+$ref=venueReferences($clock,['ABC'=>$incomplete],$readBins);
+ensure(count($ref)===1 && $ref[0]['mic']==='BBB' && $ref[0]['until']==='11:45'
+    && $ref[0]['current']===200 && $ref[0]['mean']===100.0,'show partial only at actual earlier cutoff');
+ensure(!finalAtCut($closing['2026-12-11']['BBB'],$clock,static fn($r)=>[49=>200]),'no future bins');
+ensure(!finalAtCut($closing['2026-12-11']['BBB'],$clock,static fn($r)=>[42=>199]),'inconsistent final');
+$allClosed=groupForTime($clock->setTime(12,15),['ABC'=>array_map(static fn($v)=>['BBB'=>$v['BBB']],$closing)],$case,$readBins);
+ensure(!sufficientGroup($allClosed,['reported'=>200,'total'=>1]),'no live verdict from finals alone');
+ensure(volumeCutoff($clock,$closing['2026-12-11'])[0]===47,'original timestamps untouched');
+echo "PASS confirmed finals, partial data, history, time and coverage guards\n";
 $trial=freshComparison($clock,$history,$readBins,['pieces'=>400]+$main);
 ensure($trial && $trial['rating']['until']==='12:15' && $trial['rating']['days']===3 &&
     $trial['rating']['venues']===['AAA'] && !$trial['delayed'] && $trial['coveredPieces']===200,'fresh half at same cutoff');
