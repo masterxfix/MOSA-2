@@ -179,3 +179,21 @@ test("Venue coverage uses reported totals, separate from the comparison cutoff",
   assert.match(s.hint,/mindestens 30 Minuten/);
   assert.equal(s.newer[0],"XGAT bis 10:00 · 80 % des Ø · 4 Tage");
 });
+
+test("Observations keep the time comparison and venue counts in the expanded view", () => {
+  const {paintComparison}=require("../assets/js/isin/volume");
+  const item={pieces:2300,markets:["XETA","XGAT"],rating:{level:"high",percent:1016,until:"10:15",
+    current:2032,mean:200,venues:["XETA","XGAT"],days:6}};
+  const cell=new E();
+  createVolume({store:{ratings:new Map([["A",item]])}}).paintVolumeCell(cell,"A");
+  assert.equal(cell.textContent,"2.300 Stk.");
+  assert.equal(cell.title,"");
+  const detail={append(...nodes){this.textContent+=nodes.filter(n=>typeof n==="string").join(" ")}};
+  const old=global.document;
+  try {
+    global.document={createElement:tag=>new E(tag)};
+    paintComparison(detail,item);
+    assert.match(detail.textContent,/1.016 % bis 10:15/);
+    assert.match(detail.textContent,/2\/2 Plätze · 6 Tage/);
+  } finally { global.document=old; }
+});

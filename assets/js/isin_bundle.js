@@ -2369,13 +2369,14 @@ return {label,scope,coverage,newer,hint:["Heute erfasst: "+item.markets.join(", 
 function paintComparison(target,item) {
 if (!target) return;
 const r=item?.rating;
-if (!r || !item.markets) { target.textContent="Kein Zeitvergleich"; target.title=""; return; }
+if (!item?.markets) { target.textContent="Kein Zeitvergleich"; target.title=""; return; }
 const summary=volumeSummary(item);
-target.textContent=(item.delayed?"Älterer Stand · ":"")+r.venues.join(", ")+" bis "+r.until+" Uhr";
-const lines=[volumeFormat.format(r.current)+" Stk. / Ø "+volumeFormat.format(r.mean)+" Stk. · "+
-volumeFormat.format(r.percent)+" % · "+(r.days===1?"1 Tag":r.days+" Tage"),summary.coverage,...summary.newer];
-for (const line of lines) if (line) target.append(document.createElement("br"),line);
 target.title=summary.hint;
+if (!r) { target.textContent=summary.hint; return; }
+target.textContent=(item.delayed?"Älterer Stand · ":"")+summary.label;
+const lines=[summary.scope+" · "+r.venues.join(", "),
+volumeFormat.format(r.current)+" Stk. / Ø "+volumeFormat.format(r.mean)+" Stk.",summary.coverage,...summary.newer];
+for (const line of lines) if (line) target.append(document.createElement("br"),line);
 }
 function createVolume({ store }) {
 const { registeredAssets, ratings } = store;
@@ -2391,19 +2392,12 @@ sell:["↘","Verkaufsdruck"],sell_strong:["↓","starker Verkaufsdruck"]};
 const pressure=rating?.pressure,arrow=arrows[pressure?.level];
 const display=arrow?value+" "+arrow[0]:value;
 if (Number.isSafeInteger(item?.pieces) && Array.isArray(item.markets)) {
-const summary=volumeSummary(item);
 const amount=volumeFormat.format(item.pieces)+" Stk.";
-const comparison=summary.label+(arrow?" "+arrow[0]:"");
-const note=document.createElement("small");
-note.textContent=comparison;
-if (item.delayed) note.textContent+=" ⏱";
-if (summary.scope) note.append(document.createElement("br"),summary.scope);
-cell.textContent=amount;
-cell.append(document.createElement("br"),note);
+cell.textContent=amount+(arrow?" "+arrow[0]:"");
 cell.dataset.volumeLevel=item.delayed || rating?.days<3 || item.coveredPieces<item.pieces/2
 ? "unknown" : rating?.level??"unknown";
-cell.title=summary.hint+(arrow?" · Geschätzt: "+arrow[1]:"");
-cell.setAttribute("aria-label",amount+" · "+comparison+" · "+cell.title);
+cell.title=arrow?"Geschätzt: "+arrow[1]:"";
+cell.setAttribute("aria-label",arrow?amount+" · "+cell.title:amount);
 return;
 }
 if(cell.textContent!==display)cell.textContent=display;
