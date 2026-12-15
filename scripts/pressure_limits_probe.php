@@ -11,6 +11,12 @@ function cpuProbe():?float {
     return ($s['ru_utime.tv_sec']+$s['ru_stime.tv_sec'])*1000+($s['ru_utime.tv_usec']+$s['ru_stime.tv_usec'])/1000;
 }
 
+function inGroups(PDO $db,array $requests,int $limit):array {
+    $out=[];
+    foreach (array_chunk($requests,4,true) as $chunk) $out+=probeArchives($db,$chunk,$limit);
+    return $out;
+}
+
 function limitsProbe(PDO $db,string $folder):array {
     if (PHP_SAPI!=='cli' || !$db->inTransaction()) throw new \RuntimeException('scope');
     $now=new DateTimeImmutable('now',new DateTimeZone('Europe/Berlin'));
@@ -43,7 +49,7 @@ function limitsProbe(PDO $db,string $folder):array {
     foreach($prior as $r) $previous[]=[$r['isin'],$r,'previous'];
     foreach (['today'=>$wanted,'prior'=>$previous] as $set=>$requests) {
         if (!$requests) continue;
-        $all=probeArchives($db,$requests,8193);
+        $all=inGroups($db,$requests,8193);
         foreach ($requests as $k=>[$id,$r]) {
             $files=$all[$k]??[];
             $post=count(array_filter($files,static fn($f)=>!str_contains($f['parser_key'],'-pretrade-')));
@@ -63,7 +69,7 @@ function limitsProbe(PDO $db,string $folder):array {
         foreach ([true,false] as $books) {
             $requests=$books?$wanted:$retry;
             if (!$requests) continue;
-            $files=probeArchives($db,$requests,$cap+1);
+            $files=inGroups($db,$requests,$cap+1);
             foreach ($requests as $k=>[$id,$r,$before]) {
                 $reports=$files[$k]??[];
                 $mic=$r['venue'];

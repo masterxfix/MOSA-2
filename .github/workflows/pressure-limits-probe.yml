@@ -61,7 +61,7 @@ jobs:
           if(realpath($folder.'/volume-profiles')!==$folder.'/volume-profiles') throw new \RuntimeException('profile_dir');
           require_once $base.'/mosa2-test.scharwerk.de/api/observations_read.php';
           try { $stats=limitsProbe($db,$folder); }
-          catch (\Throwable $e) { $stats=['failure'=>get_class($e),'line'=>$e->getLine(),'code'=>$e->getCode()]; }
+          catch (\Throwable $e) { $stats=['failure'=>get_class($e),'line'=>$e->getLine(),'code'=>$e->getCode(),'dbCode'=>$e->errorInfo[1]??null]; }
           $db->rollBack();
           echo json_encode($stats,JSON_THROW_ON_ERROR);
           """
