@@ -753,7 +753,16 @@ m2-timeline { display: block; container-type: inline-size; }
 .rolling-digit { display:inline-block; overflow:hidden; width:1ch; height:1em; line-height:1; vertical-align:-.08em; font-variant-numeric:tabular-nums; }
 .rolling-digit > span { display:block; position:relative; height:100%; }
 @media (prefers-reduced-motion: no-preference) {
-  .market-amount[data-price-lens] {
+  .contribution-track > small > [data-point-lens] {
+    --lens-scale:1.5;
+    --lens-outline:0 0 0 1.5px var(--surface),0 0 0 2px var(--line);
+    display:inline-block;
+    line-height:1;
+    vertical-align:middle;
+  }
+  [data-direction="down"] .contribution-track > small > [data-point-lens] { transform-origin:right center; }
+  .contributions-plot[data-switch-phase] [data-point-lens] { animation:none; box-shadow:none; background:none; }
+  .market-amount[data-price-lens], .contribution-track > small > [data-point-lens] {
     --lens-open-time:500ms;
     --roll-delay:var(--lens-open-time);
     z-index:1;
@@ -776,10 +785,10 @@ m2-timeline { display: block; container-type: inline-size; }
 }
 @keyframes market-lens-open {
   from { transform:scale(var(--resting-scale, 1)); }
-  to { transform:scale(2); }
+  to { transform:scale(var(--lens-scale, 2)); }
 }
 @keyframes market-lens-close {
-  from { transform:scale(2); }
+  from { transform:scale(var(--lens-scale, 2)); }
   to { transform:scale(var(--resting-scale, 1)); }
 }
 @keyframes market-digit-roll {

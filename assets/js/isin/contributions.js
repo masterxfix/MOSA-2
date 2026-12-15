@@ -140,9 +140,21 @@ function createContributions({ store, root, scope, listeners }) {
       const numeric=button.querySelector("small");
       if(numeric.dataset.value!==amount){
         const old=numeric.dataset.value;
-        numeric.replaceChildren();
-        if(window.MosaRollingNumber && amount!=="—" && old && old!=="—")window.MosaRollingNumber.number(numeric,amount,old);
-        else numeric.textContent=amount;
+        const roll=window.MosaRollingNumber && amount!=="—" && old && old!=="—"
+          && !document.hidden && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+        if (roll && !watched && !switchingContributions) {
+          // Scale inside the moving label so the arrow and its signed offset stay intact.
+          const lens=document.createElement("span");
+          lens.dataset.pointLens="";
+          lens.addEventListener("animationend",event=>{
+            if(event.target===lens && event.animationName==="market-lens-close") delete lens.dataset.pointLens;
+          });
+          window.MosaRollingNumber.number(lens,amount,old);
+          numeric.replaceChildren(lens);
+        } else if (roll) {
+          numeric.replaceChildren();
+          window.MosaRollingNumber.number(numeric,amount,old);
+        } else numeric.textContent=amount;
         numeric.dataset.value=amount;
       }
       button.querySelector("b").textContent=name;
