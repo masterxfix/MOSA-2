@@ -13,7 +13,17 @@ function cpuProbe():?float {
 
 function inGroups(PDO $db,array $requests,int $limit):array {
     $out=[];
-    foreach (array_chunk($requests,4,true) as $chunk) $out+=probeArchives($db,$chunk,$limit);
+        $q=$db->prepare("SELECT f.parser_key,d.storage_key,LOWER(HEX(d.sha256)) AS sha,MAX(f.observed_at) AS seen
+            FROM m2_provider_fetches f JOIN m2_files d ON d.id=f.file_id AND d.entity_id=f.asset_id AND d.source_id=f.source_id
+            WHERE f.asset_id=? AND f.source_id=? AND f.parser_key REGEXP ? AND f.http_status=200
+            AND f.observed_at BETWEEN ? AND ? AND d.storage_backend='dogado_private_market_ndjson_gzip_v1'
+            AND d.byte_size BETWEEN 1 AND 65536 GROUP BY f.parser_key,d.storage_key,d.sha256 LIMIT 8193");
+    foreach ($requests as $k=>[, $row]) {
+        $pattern=str_replace('posttrade','(pretrade|posttrade)',EXECUTION_FORMATS[$row['provider']]['pattern']);
+        $start=(new DateTimeImmutable($row['session_date'],new DateTimeZone('Europe/Berlin')))->setTimezone(new DateTimeZone('UTC'));
+        $q->execute([$row['asset_id'],$row['source_id'],$pattern,$start->format('Y-m-d H:i:s'),$row['observed_at']]);
+        $out[$k]=$q->fetchAll(PDO::FETCH_ASSOC);
+    }
     return $out;
 }
 
