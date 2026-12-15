@@ -163,12 +163,19 @@ function registeredRatings(PDO $db,string $folder,DateTimeImmutable $now,array &
     $versions=[];
     foreach ($active as $isin=>$venues) $versions[$isin]=ratingRevision($local,$isin,$venues);
     $members=volumeGroup($assets);
-    $stamp=hash('sha256',json_encode(['v6',$members,$versions],JSON_THROW_ON_ERROR));
+    $stamp=hash('sha256',json_encode(['v7',$members,$versions],JSON_THROW_ON_ERROR));
     if ($active && hash_equals($stamp,$seen)) return ['status'=>'unchanged','stamp'=>$stamp,'errors'=>0];
     // HTTP reads must never decompress the trade archive while the collector is catching up.
     $ready=true;
     $items=batchRatings($db,$folder,$local,$active,false,$preparedOnly,$ready);
     enrichVolumes($db,$folder,$local,$active,$items);
+    foreach ($active as $isin=>$venues) {
+        if (!empty($items[$isin]['error'])) continue;
+        try {
+            latestPressure($items[$isin],$local,$venues,
+                static fn($r,&$part)=>preparedBins($folder,$r,$part));
+        } catch (\Throwable) { $ready=false; } // A bad profile must not hide a valid benchmark.
+    }
     try { $group=groupAtCutoffs($db,$folder,$local,$active,$items,$members); }
     catch (\Throwable) { $group=['error'=>true]; }
     $errors=(int)!empty($group['error'])+count(array_filter($items,static fn($entry)=>isset($entry['error'])));
@@ -238,6 +245,49 @@ function comparisonSlot(array $rating):int {
     return 4*$hour+intdiv($minute,15);
 }
 
+// A quote comparison needs matching historical sessions. Trade direction only needs
+// the current day's closed quarters. Never pool volumes with different cutoffs.
+function latestPressure(array &$item,DateTimeImmutable $local,array $venues,callable $read):void {
+    $base=$item['rating']??null;
+    $slot=$base?comparisonSlot($base):-1;
+    $hasBase=isset($base['pressure']) || isset($base['venuePressure']);
+    $recent=[];
+    $best=null;
+    $latest=-1;
+    ksort($venues);
+    foreach ($venues as $mic=>$row) {
+        if ($row['basis']!=='executions' || (int)$row['pieces']<=0 ||
+            $row['session_date']!==$local->format('Y-m-d')) continue;
+        $cut=volumeCutoff($local,[$row]);
+        if (!$cut || ($cut[0]<=$slot && ($hasBase || isset($base['pressureVenues'][$mic])))) continue;
+        $end=$cut[0];
+        $part=null;
+        $bins=$read($row,$part);
+        if ($bins===null || !isset($part['slots'])) continue;
+        $total=0;
+        foreach ($bins as $k=>$qty) if ($k<$end) $total+=$qty;
+        if (!$total) continue;
+        $v=venueFlow($part,$end,$total,$row['basis']);
+        $v['until']=sprintf('%02d:%02d',intdiv($end,4),15*($end%4));
+        $recent[$mic]=$v;
+        $latest=max($latest,$end);
+        if ($v['reason']!==null) continue;
+        $p=pressureLevel($v,$total);
+        if (!$p) continue;
+        $rank=[$end,$v['buy']+$v['sell']];
+        if (!$best || $rank>$best['rank']) $best=['rank'=>$rank,'pressure'=>$p+['mic'=>$mic]];
+    }
+    if (!$recent) return;
+    $item['recentFlows']=$recent;
+    if (!$best && ($hasBase || $latest<$slot)) return;
+    $selected=$best['rank'][0]??$latest;
+    $item['pressureView']=[
+        'until'=>sprintf('%02d:%02d',intdiv($selected,4),15*($selected%4)),
+        'delayed'=>quarterSlot($local)-$selected>=2,
+        'venues'=>array_keys($recent),'venuePressure'=>$best['pressure']??null,
+    ];
+}
+
 /** Leave the common benchmark unchanged. Compare newer venues only against themselves. */
 function newerVenues(DateTimeImmutable $local,array $sessions,array $rating,callable $read):array {
     $newer=[];
@@ -247,7 +297,11 @@ function newerVenues(DateTimeImmutable $local,array $sessions,array $rating,call
         if (!$cut || $cut[0]<=$base || (int)$row['pieces']===0) continue;
         $single=[];
         foreach ($sessions as $date=>$rows) if (isset($rows[$mic])) $single[$date]=[$mic=>$rows[$mic]];
-        $part=evaluateSessions($local,$single,static fn($r)=>[$read($r),null]);
+        $part=evaluateSessions($local,$single,static function($r)use($read){
+            $flow=null;
+            $bins=$read($r,$flow);
+            return [$bins,$flow];
+        });
         if ($part) $newer[$mic]=$part;
     }
     return $newer;

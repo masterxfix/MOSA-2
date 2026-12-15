@@ -250,3 +250,29 @@ ensure($p['pressure']===null && $p['venuePressure']['mic']==='XGAT' && $one['unk
 $p=pressureSummary(['XGAT'=>$one,'XFRA'=>venueFlow(null,41,14081,'session_snapshot')],34000);
 ensure($p['pressure']['limited'] && $p['venuePressure']===null,'overall threshold inclusive');
 ensure(pressureSummary(['XGAT'=>$v],160)['venuePressure']===null,'never lower trade threshold');
+
+$venues=$lag['2026-12-11'];
+$venues['AAA']['observed_at']='2026-12-11 11:15:00';
+$readFlow=static function($r,&$flow){
+    $flow=['slots'=>[46=>['buy'=>10,'sell'=>10,'count'=>2,'ticks'=>20],
+        48=>['buy'=>70,'sell'=>10,'count'=>4,'ticks'=>80],
+        49=>['buy'=>0,'sell'=>500,'count'=>12,'ticks'=>500]]];
+    return [46=>100,48=>100,49=>500];
+};
+$test=['rating'=>$main['rating'],'delayed'=>true];
+latestPressure($test,$clock,$venues,$readFlow);
+ensure($test['rating']===$main['rating'] && $test['delayed'] && !$test['pressureView']['delayed'] &&
+    $test['pressureView']['until']==='12:15' && $test['pressureView']['venuePressure']['buy']===80 &&
+    $test['recentFlows']['AAA']['total']===200,'independent pressure clock excludes open quarter');
+$test=['rating'=>null];
+latestPressure($test,$clock,$venues,$readFlow);
+ensure($test['pressureView']['venuePressure']['count']===6,'pressure without history');
+$test=['rating'=>['until'=>'12:00','pressure'=>null]];
+latestPressure($test,$clock,$venues,$readFlow);
+ensure($test['pressureView']['until']==='12:15','one quarter ahead is enough');
+$test=['rating'=>['until'=>'12:00','pressure'=>['count'=>8]]];
+latestPressure($test,$clock,$venues,static function($r,&$flow){
+    $flow=['slots'=>[48=>['buy'=>10,'sell'=>20,'count'=>6,'ticks'=>30]]];
+    return [48=>100];
+});
+ensure(!isset($test['pressureView']) && $test['recentFlows']['AAA']['reason']==='coverage','retain qualified base on weak newer volume');

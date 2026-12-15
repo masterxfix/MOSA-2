@@ -262,3 +262,21 @@ test("Venue pressure is labelled, sortable and never uses the full-market denomi
   assert.equal(cell.textContent,"—");
   assert.match(cell.title,/Tradegate/);
 });
+
+test("New venue pressure has an independent timestamp, delay flag, coverage and sort value",()=>{
+  const {paintPressure,pressureShare}=require("../assets/js/isin/volume");
+  const p={mic:"XGAT",buy:80,sell:20,covered:50,count:6,level:"buy_strong",ticks:100};
+  const item={rating:{until:"11:45",current:2000,venues:["XFRA","XGAT"]},delayed:true,
+    pressureView:{until:"12:15",delayed:false,venuePressure:p,venues:["XGAT"]},
+    recentFlows:{XGAT:{...p,until:"12:15",total:200,unknown:100}}};
+  const cell=new E();
+  paintPressure(cell,item,true);
+  assert.equal(cell.textContent,"80 % Kauf · bis 12:15 · Tradegate");
+  assert.match(cell.title,/Tradegate \(XGAT\) bis 12:15/);
+  assert.equal(pressureShare(item),0.8);
+  assert.equal(item.rating.until,"11:45");
+  item.rating=null;
+  assert.equal(pressureShare(item),0.8);
+  item.recentFlows.XGAT.total=201;
+  assert.equal(pressureShare(item),null);
+});

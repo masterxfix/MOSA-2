@@ -198,7 +198,7 @@ function pressureAudit(r) {
   const reasons={empty:"kein Umsatz",snapshot:"nur Tagesstand",pending:"Profil ausstehend",
     invalid:"widersprüchliche Daten",count:"zu wenige Zuordnungen",coverage:"geringe Abdeckung"};
   return Object.entries(r?.pressureVenues??{}).map(([mic,v])=>{
-    const parts=[pressureVenue(mic)+" ("+mic+") · "+fmt(v.total)+" Stk."];
+    const parts=[pressureVenue(mic)+" ("+mic+")"+(v.until?" bis "+v.until:"")+" · "+fmt(v.total)+" Stk."];
     if (v.tradesKnown) parts.push(fmt(v.count)+" von "+fmt(v.trades)+" Abschlüssen zugeordnet");
     if (v.count) {
       parts.push("Kauf "+fmt(v.buy)+" · Verkauf "+fmt(v.sell)+" · "+v.covered.toLocaleString("de-DE")+" % abgedeckt");
@@ -214,8 +214,9 @@ function pressureAudit(r) {
 }
 
 function pressureShare(item) {
-  const r=item?.rating,p=r?.pressure??r?.venuePressure;
-  const total=r?.pressure?r.current:r?.pressureVenues?.[p?.mic]?.total;
+  const r=item?.pressureView??item?.rating,p=r?.pressure??r?.venuePressure;
+  const total=item?.pressureView?item.recentFlows?.[p?.mic]?.total:
+    r?.pressure?r.current:r?.pressureVenues?.[p?.mic]?.total;
   if (!Number.isSafeInteger(total) || total<=0) return null;
   if (!p || !Object.hasOwn(pressureLabels,p.level) || !Number.isSafeInteger(p.buy) ||
       !Number.isSafeInteger(p.sell) || p.buy<0 || p.sell<0 || p.count<5 || p.covered<50 ||
@@ -224,7 +225,8 @@ function pressureShare(item) {
 }
 
 function paintPressure(cell,item,detail=false) {
-  const r=item?.rating,p=r?.pressure??r?.venuePressure,share=pressureShare(item);
+  const r=item?.pressureView??item?.rating,p=r?.pressure??r?.venuePressure,share=pressureShare(item);
+  const delayed=item?.pressureView?.delayed??item?.delayed;
   let title=item?.error?"Auswertung nicht verfügbar":!r?"Kein vergleichbares Volumen":
     "Bis "+r.until+" Uhr nicht bestimmbar";
   let label="—",direction="unknown",summary=title;
@@ -234,8 +236,8 @@ function paintPressure(cell,item,detail=false) {
     const ratio=color==="neutral" ? share : Math.max(share,1-share);
     const percent=volumeFormat.format(Math.round(100*ratio))+" %";
     const side=color==="neutral"?" Kaufanteil":color==="up"?" Kauf":" Verkauf";
-    label=arrow+" "+percent+(color==="neutral"?" Kauf":"")+(item.delayed?" ⏱":"");
-    summary=(color==="neutral"?"Ausgeglichen":percent+side)+" · bis "+r.until+(item.delayed?" ⏱":"");
+    label=arrow+" "+percent+(color==="neutral"?" Kauf":"")+(delayed?" ⏱":"");
+    summary=(color==="neutral"?"Ausgeglichen":percent+side)+" · bis "+r.until+(delayed?" ⏱":"");
     const single=p.mic??(p.contributors?.length===1?p.contributors[0]:null);
     const limited=p.limited || (item.markets && r.venues.length<item.markets.length);
     if (single) {
@@ -248,9 +250,13 @@ function paintPressure(cell,item,detail=false) {
       " · "+method+" · Kauf "+volumeFormat.format(p.buy)+" Stk. · Verkauf "+volumeFormat.format(p.sell)+
       " Stk. · "+volumeFormat.format(p.count)+" Abschlüsse · "+p.covered.toLocaleString("de-DE")+(p.mic?" % am Einzelplatz zugeordnet":" % des Vergleichsvolumens zugeordnet")+
       (limited && !single?" · Eingeschränkte Abdeckung":"")+
-      (item.delayed?" · Älterer Stand":"");
+      (delayed?" · Älterer Stand":"");
   }
-  const audit=pressureAudit(r);
+  const audit=pressureAudit(item?.rating);
+  if (item?.recentFlows) {
+    if (audit.length) audit.unshift("Volumenvergleich bis "+item.rating.until);
+    audit.push("Einzelplätze",...pressureAudit({pressureVenues:item.recentFlows}));
+  }
   if (audit.length) title+="\n"+audit.join("\n");
   cell.dataset.pressure=direction;
   cell.textContent=detail?summary:label;
