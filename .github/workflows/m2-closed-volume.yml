@@ -1,5 +1,8 @@
 name: M2 closed volume profiles
 on:
+  # Check the previous trading day after midnight in Berlin, before European trading.
+  schedule:
+    - cron: '17 3 * * 2-6'
   workflow_dispatch:
   push:
     branches: [main]
@@ -15,7 +18,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false}
       - run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
-      - run: php -l scripts/volume_history.php && php tests/test_market_day_volume.php
+      - run: php -l scripts/volume_history.php && php tests/test_market_day_volume.php && php tests/test_volume_history.php
       - name: Verify and restore historical volume profiles
         env:
           MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
