@@ -467,3 +467,23 @@ test("Confirmed finals and dated venue references stay separate from the current
   assert.match(text,/Xetra \(XETA\) bis 17:45 · 2 Titel · 180 \/ Ø 200 Stk. · 90\s%/);
   assert.equal(groupVerdict(g),null);
 });
+
+test("Metadata is optional for 500 new instruments, including colliding labels", () => {
+  const {instrumentInfo, venueInfo}=require("../assets/js/isin/marketMetadata");
+  const {volumeAliases}=require("../assets/js/isin/volume");
+  const names=new Map();
+  for(let i=0;i<500;i++) names.set("ZZ"+String(i).padStart(10,"0"),"Beispiel Titel "+i);
+  const levels=Object.fromEntries([...names.keys()].map(id=>[id,"normal"]));
+  const result=volumeAliases(levels,names);
+  assert.equal(result.size,500);
+  assert.equal(new Set([...result.values()].map(s=>s.toUpperCase())).size,500);
+  for(const [id,label] of result) {
+    assert.equal(instrumentInfo(id),undefined);
+    assert.ok(label.length<=8);
+  }
+  assert.deepEqual(venueInfo("ZZZZ"),{name:"ZZZZ"});
+  assert.equal(venueInfo("XHKG").name,"Hongkong");
+  assert.equal(venueInfo("XGRM").name,venueInfo("XGAT").name);
+  assert.equal(instrumentInfo("DE0007030009").alias,"RHM");
+  assert.equal(instrumentInfo("DE0007030009").reference,undefined);
+});

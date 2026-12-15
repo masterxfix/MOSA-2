@@ -1,0 +1,185 @@
+{
+  "reviewed": "2026-12-04",
+  "venues": {
+    "XFRA": {
+      "name": "Frankfurt",
+      "icon": "frankfurt.ico"
+    },
+    "XOSL": {
+      "name": "Oslo",
+      "icon": "euronext.ico",
+      "listingName": "Oslo Børs"
+    },
+    "XPAR": {
+      "name": "Paris",
+      "icon": "euronext.ico"
+    },
+    "XAMS": {
+      "name": "Amsterdam",
+      "icon": "euronext.ico"
+    },
+    "XBRU": {
+      "name": "Brüssel",
+      "icon": "euronext.ico"
+    },
+    "XMIL": {
+      "name": "Mailand",
+      "icon": "euronext.ico"
+    },
+    "XGAT": {
+      "name": "Tradegate",
+      "icon": "tradegate.png"
+    },
+    "XGRM": {
+      "name": "Tradegate",
+      "icon": "tradegate.png"
+    },
+    "TGAT": {
+      "name": "Tradegate",
+      "icon": "tradegate.png"
+    },
+    "XETR": {
+      "name": "Xetra",
+      "icon": "xetra.ico"
+    },
+    "XETA": {
+      "name": "Xetra",
+      "icon": "xetra.ico"
+    },
+    "XHKG": {
+      "name": "Hongkong",
+      "icon": "hkex.png"
+    },
+    "XASX": {
+      "name": "ASX Sydney"
+    },
+    "XNYS": {
+      "name": "NYSE"
+    },
+    "XLON": {
+      "name": "London (AIM)"
+    },
+    "XCNQ": {
+      "name": "Canadian Securities Exchange"
+    },
+    "XNAS": {
+      "name": "Nasdaq"
+    }
+  },
+  "instruments": {
+    "CNE100000296": {
+      "reference": {
+        "mic": "XHKG",
+        "source": "https://www.hkex.com.hk/-/media/HKEX_Common/Market/Indices/SCCEA/Documents/202505_EN_Factsheet.pdf#page=2"
+      }
+    },
+    "AU000000DRO2": {
+      "reference": {
+        "mic": "XASX",
+        "source": "https://announcements.asx.com.au/asxpdf/20260225/pdf/06wq71j5jq4dtc.pdf#page=5"
+      },
+      "alias": "DRO"
+    },
+    "DE000FRE5EN2": {
+      "reference": {
+        "mic": "XETR",
+        "source": "https://live.deutsche-boerse.com/aktie/fresenius"
+      },
+      "alias": "FRE"
+    },
+    "US46222L1089": {
+      "reference": {
+        "mic": "XNYS",
+        "source": "https://investors.ionq.com/resources/investor-faqs/default.aspx"
+      }
+    },
+    "GB00B0130H42": {
+      "reference": {
+        "mic": "XLON",
+        "source": "https://itm-power.com/investors/aim-rule-26"
+      },
+      "alias": "ITM"
+    },
+    "CA57778R1001": {
+      "reference": {
+        "mic": "XCNQ",
+        "source": "https://thecse.com/listings/max-power-mining-corp/"
+      },
+      "alias": "MaxP"
+    },
+    "NO0010081235": {
+      "reference": {
+        "mic": "XOSL",
+        "source": "https://live.euronext.com/en/product/equities/no0010081235-xosl"
+      },
+      "logo": [
+        "Aktie",
+        "logo",
+        "light"
+      ]
+    },
+    "DE0005936124": {
+      "reference": {
+        "mic": "XETR",
+        "source": "https://live.deutsche-boerse.com/equity/ohb-se?mic=XETR"
+      },
+      "logo": [
+        "Aktie",
+        "logo",
+        "light"
+      ]
+    },
+    "DE000A0JBPG2": {
+      "reference": {
+        "mic": "XETR",
+        "source": "https://live.deutsche-boerse.com/equity/de000a0jbpg2-pne-ag?mic=XETR"
+      },
+      "alias": "PNE",
+      "logo": [
+        "Aktie",
+        "logo",
+        "light"
+      ]
+    },
+    "DE0007030009": {
+      "reference": {
+        "mic": "XETR",
+        "source": "https://www.rheinmetall.com/de/investor-relations/aktie/basisdaten"
+      },
+      "alias": "RHM"
+    },
+    "US76655K1034": {
+      "reference": {
+        "mic": "XNAS",
+        "source": "https://investors.rigetti.com/ir-resources/investor-faqs"
+      },
+      "alias": "RGTI"
+    },
+    "CNE100006CQ4": {
+      "reference": {
+        "mic": "XHKG",
+        "source": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0914/2026091400763.pdf#page=8"
+      }
+    },
+    "IE000YYE6WK5": {
+      "alias": "V.Def"
+    },
+    "US67066G1040": {
+      "alias": "NVDA"
+    },
+    "US68389X1054": {
+      "alias": "ORCL"
+    },
+    "US7739031091": {
+      "alias": "ROK"
+    },
+    "IE00BMYDM794": {
+      "alias": "L&G H₂",
+      "logo": [
+        "ETF",
+        "symbol",
+        ""
+      ]
+    }
+  }
+}

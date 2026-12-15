@@ -1,6 +1,9 @@
 """Render the active M2 entry pages from the shared shell and Main fragments."""
 import argparse
 import hashlib
+import json
+import re
+from datetime import date
 from html import escape
 from pathlib import Path
 
@@ -142,10 +145,73 @@ def render(filename, quote_version):
 '''
 
 
+def unique_keys(pairs):
+    values = dict(pairs)
+    if len(values) != len(pairs):
+        raise ValueError("Duplicate market metadata key")
+    return values
+
+
+def market_metadata():
+    """Compile optional display hints and the reviewed PHP reference list from one source."""
+    src = ROOT / "config/market_metadata.json"
+    data = json.loads(src.read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
+    venues = data["venues"]
+    for mic, venue in venues.items():
+        if not re.fullmatch(r"[A-Z0-9]{4}", mic) or not venue["name"]:
+            raise ValueError(f"Invalid venue {mic}")
+        if "icon" in venue and not re.fullmatch(r"[a-z0-9_-]+\.(?:png|ico|svg)", venue["icon"]):
+            raise ValueError(f"Invalid venue icon {mic}")
+
+    def quote(value):
+        return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+    reviewed = date.fromisoformat(data["reviewed"])
+    php = ["<?php", f"// Reference listings reviewed {reviewed}. MIC identifies the operating venue.", "return ["]
+    hints = {}
+    for isin, row in data["instruments"].items():
+        if not re.fullmatch(r"[A-Z]{2}[A-Z0-9]{9}[0-9]", isin) or row.keys() - {"reference", "alias", "logo"}:
+            raise ValueError(f"Invalid instrument {isin}")
+        if "alias" in row and not 1 <= len(row["alias"]) <= 8:
+            raise ValueError(f"Invalid alias {isin}")
+        if "logo" in row:
+            kind, variant, theme = row["logo"]
+            if kind not in ("Aktie", "ETF") or variant not in ("icon", "logo", "symbol") or theme not in ("", "light", "dark"):
+                raise ValueError(f"Invalid logo {isin}")
+        display = {k: v for k, v in row.items() if k != "reference"}
+        if display:
+            hints[isin] = display
+        if "reference" in row:
+            ref = row["reference"]
+            mic = ref["mic"]
+            venue = venues[mic]
+            name = venue.get("listingName", venue["name"])
+            if not ref["source"].startswith("https://"):
+                raise ValueError(f"Missing listing evidence {isin}")
+            php.append(f"    '{isin}'=>['name'=>{quote(name)},'mic'=>'{mic}','source'=>{quote(ref['source'])}],")
+    php.append("];")
+    js = ['"use strict";', '// Generated from config/market_metadata.json by scripts/build_pages.py.']
+    for name, entries in (("venues", venues), ("instruments", hints)):
+        js.append(f"const {name} = new Map([")
+        js.extend("  " + json.dumps(pair, ensure_ascii=False) + "," for pair in entries.items())
+        js.append("]);")
+    js.extend(["function instrumentInfo(isin) { return instruments.get(isin); }",
+               "function venueInfo(mic) { return venues.get(mic) ?? {name:mic}; }",
+               "module.exports = { instrumentInfo, venueInfo };"])
+    return {"api/market_reference_venues.php": "\n".join(php) + "\n",
+            "assets/js/isin/marketMetadata.js": "\n".join(js) + "\n"}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="verify generated pages without writing")
     args = parser.parse_args()
+    for filename, content in market_metadata().items():
+        target = ROOT / filename
+        if not target.exists() or target.read_text(encoding="utf-8") != content:
+            if args.check:
+                parser.exit(1, f"{filename} is stale; run python scripts/build_pages.py\n")
+            target.write_text(content, encoding="utf-8", newline="\n")
     bundle = ROOT / "assets/js/isin_bundle.js"
     expected_bundle = quote_bundle()
     if args.check:

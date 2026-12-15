@@ -1114,13 +1114,7 @@ text.textContent = label;
 badge.append(icon, text);
 cell.replaceChildren(badge);
 }
-// Reviewed MOSA variants, keyed by M2's canonical identifier rather than MOSA object IDs.
-const logoVariants = new Map([
-["NO0010081235", ["Aktie", "logo", "light"]],
-["DE0005936124", ["Aktie", "logo", "light"]],
-["DE000A0JBPG2", ["Aktie", "logo", "light"]],
-["IE00BMYDM794", ["ETF", "symbol", ""]],
-]);
+const { instrumentInfo } = require("./marketMetadata");
 function validLogoIsin(isin) {
 if (!valid(isin)) return false;
 const digits = isin.replace(/[A-Z]/g, letter => String(letter.charCodeAt(0) - 55));
@@ -1132,7 +1126,7 @@ return sum % 10 === 0;
 }
 function logoUrls(isin, type, clientId) {
 if (!clientId || !validLogoIsin(isin) || !["Aktie", "ETF"].includes(type)) return [];
-const [expectedType, preferred, theme] = logoVariants.get(isin) || [type, "icon", ""];
+const [expectedType, preferred, theme] = instrumentInfo(isin)?.logo || [type, "icon", ""];
 if (expectedType !== type) return [];
 const path = `https://cdn.brandfetch.io/isin/${isin}/w/80/h/80${theme ? "/theme/" + theme : ""}`;
 return [...new Set([preferred, "icon", "symbol", "logo"])].map(variant =>
@@ -1343,6 +1337,48 @@ entry.errors=entry.errors.filter(error=>error.provider!=="all");
 entry.errors.push({provider:"all",code:reason,captured_at:capturedAt});
 }
 module.exports = { requestAll, applyResult, markRequestFailure };
+    },
+    "./marketMetadata": function (module, require) {
+"use strict";
+// Generated from config/market_metadata.json by scripts/build_pages.py.
+const venues = new Map([
+["XFRA", {"name": "Frankfurt", "icon": "frankfurt.ico"}],
+["XOSL", {"name": "Oslo", "icon": "euronext.ico", "listingName": "Oslo Børs"}],
+["XPAR", {"name": "Paris", "icon": "euronext.ico"}],
+["XAMS", {"name": "Amsterdam", "icon": "euronext.ico"}],
+["XBRU", {"name": "Brüssel", "icon": "euronext.ico"}],
+["XMIL", {"name": "Mailand", "icon": "euronext.ico"}],
+["XGAT", {"name": "Tradegate", "icon": "tradegate.png"}],
+["XGRM", {"name": "Tradegate", "icon": "tradegate.png"}],
+["TGAT", {"name": "Tradegate", "icon": "tradegate.png"}],
+["XETR", {"name": "Xetra", "icon": "xetra.ico"}],
+["XETA", {"name": "Xetra", "icon": "xetra.ico"}],
+["XHKG", {"name": "Hongkong", "icon": "hkex.png"}],
+["XASX", {"name": "ASX Sydney"}],
+["XNYS", {"name": "NYSE"}],
+["XLON", {"name": "London (AIM)"}],
+["XCNQ", {"name": "Canadian Securities Exchange"}],
+["XNAS", {"name": "Nasdaq"}],
+]);
+const instruments = new Map([
+["AU000000DRO2", {"alias": "DRO"}],
+["DE000FRE5EN2", {"alias": "FRE"}],
+["GB00B0130H42", {"alias": "ITM"}],
+["CA57778R1001", {"alias": "MaxP"}],
+["NO0010081235", {"logo": ["Aktie", "logo", "light"]}],
+["DE0005936124", {"logo": ["Aktie", "logo", "light"]}],
+["DE000A0JBPG2", {"alias": "PNE", "logo": ["Aktie", "logo", "light"]}],
+["DE0007030009", {"alias": "RHM"}],
+["US76655K1034", {"alias": "RGTI"}],
+["IE000YYE6WK5", {"alias": "V.Def"}],
+["US67066G1040", {"alias": "NVDA"}],
+["US68389X1054", {"alias": "ORCL"}],
+["US7739031091", {"alias": "ROK"}],
+["IE00BMYDM794", {"alias": "L&G H₂", "logo": ["ETF", "symbol", ""]}],
+]);
+function instrumentInfo(isin) { return instruments.get(isin); }
+function venueInfo(mic) { return venues.get(mic) ?? {name:mic}; }
+module.exports = { instrumentInfo, venueInfo };
     },
     "./portfolio": function (module, require) {
 "use strict";
@@ -2339,6 +2375,7 @@ module.exports = { createTable };
     },
     "./venueVolume": function (module, require) {
 "use strict";
+const { venueInfo } = require("./marketMetadata");
 const { volumeFormat } = require("./format");
 function detailFact(container,label,value) {
 const item=document.createElement("div");
@@ -2390,12 +2427,6 @@ link.rel="noopener noreferrer";
 link.title="Auf Nasdaq ausgeführte Stücke · Copyright © 2021, The Nasdaq, Inc. All rights reserved. Persönliche, nichtkommerzielle Nutzung.";
 item.append(document.createElement("br"),link);
 }
-const venues={
-XFRA:["Frankfurt","frankfurt.ico"], XOSL:["Oslo","euronext.ico"], XPAR:["Paris","euronext.ico"],
-XAMS:["Amsterdam","euronext.ico"], XBRU:["Brüssel","euronext.ico"], XMIL:["Mailand","euronext.ico"],
-XGAT:["Tradegate","tradegate.png"], XGRM:["Tradegate","tradegate.png"], TGAT:["Tradegate","tradegate.png"],
-XETR:["Xetra","xetra.ico"], XETA:["Xetra","xetra.ico"], XHKG:["Hongkong","hkex.png"]
-};
 volume.textContent="";
 const sessions=data.sessions??[];
 if(!sessions.length){volume.textContent="⚪ —";volume.title="Keine Volumendaten";}
@@ -2423,7 +2454,7 @@ legend.append(label);
 frame.append(legend);
 for(const mic of new Set(days.flatMap(day=>Object.keys(day?.venues??{})))){
 const venue=el("div","volume-market");
-const [name,icon]=venues[mic]??[mic];
+const {name,icon}=venueInfo(mic);
 const label=el("span","volume-market-name",name);
 if(icon){
 const image=document.createElement("img");
@@ -2496,19 +2527,13 @@ const bands=[
 ["high","Erhöht","#ffad4d"],["normal","Normal","var(--accent)"],
 ["low","Niedrig","#79869d"],["unknown","Ohne Vergleich","var(--line)"]
 ];
-// Presentation only. Never change instrument identity or the quote provider.
-const compactLabels=new Map([
-["CA57778R1001","MaxP"],["IE000YYE6WK5","V.Def"],["GB00B0130H42","ITM"],
-["AU000000DRO2","DRO"],["DE000FRE5EN2","FRE"],["DE000A0JBPG2","PNE"],
-["DE0007030009","RHM"],["US76655K1034","RGTI"],["US67066G1040","NVDA"],
-["US68389X1054","ORCL"],["US7739031091","ROK"],["IE00BMYDM794","L&G H₂"]
-]);
+const { instrumentInfo, venueInfo } = require("./marketMetadata");
 function volumeAliases(levels,names) {
 const aliases=new Map(),used=new Set();
 for(const id of Object.keys(levels).sort()){
 const name=names.get(id)||id;
 const words=name.split(/\s+/);
-const base=compactLabels.get(id)||(name===id?id.slice(-6):
+const base=instrumentInfo(id)?.alias||(name===id?id.slice(-6):
 name.length<=8?name:words[0].length<=8?words[0]:words[0].slice(0,7)+"…");
 let value=base,n=1;
 while(used.has(value.toUpperCase())){
@@ -2803,8 +2828,7 @@ balanced:["→","Ausgeglichen","neutral"],sell:["↘","Verkaufsdruck","down"],
 sell_strong:["↓","Starker Verkaufsdruck","down"]
 };
 function pressureVenue(mic) {
-return ({XFRA:"Frankfurt",XGAT:"Tradegate",XGRM:"Tradegate",TGAT:"Tradegate",XETA:"Xetra",
-XETR:"Xetra",XOSL:"Oslo",XAMS:"Amsterdam",XBRU:"Brüssel",XPAR:"Paris",XMIL:"Mailand"})[mic]??mic;
+return venueInfo(mic).name;
 }
 function pressureAudit(r) {
 const fmt=n=>volumeFormat.format(n);

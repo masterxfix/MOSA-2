@@ -7,7 +7,7 @@
 | Gemeinsamer Zustand, validierte Momentaufnahme, lokale Liste | store.js, storage.js |
 | ISIN, Zeitvergleich, manuelle Kurse, Anfragen und Register | quotes.js, manual.js, requests.js, registry.js |
 | Sichtbarkeit, 30-Sekunden-Takt, Abbruch | refresh.js |
-| Stammdaten, Namen, Logos, Zahlen und Berliner Zeit | instruments.js, format.js |
+| Stammdaten, Namen, Logos, Zahlen und Berliner Zeit | marketMetadata.js, instruments.js, format.js |
 | Sortierung, Filter, Tabellenmodell, Zeilen und Zellen | filters.js, table.js, rows.js, cells.js |
 | Kursimpuls aus der Tagesreihe, Zeitfenster und Signalstärke | impulse.js, table.js, rows.js, filters.js, details.js |
 | Chart-Abruf und Zeichnung | chartData.js, charts.js |
@@ -23,3 +23,9 @@ Gezielte Tests mit `node --test tests/isin_modules.cjs` und den vier `tests/isin
 
 
 Der Collector erzeugt im bestehenden Durchlauf versionierte Profile und Bewertungen in seinem privaten Ordner. Der registrierte Marktdatenabruf liefert die Bewertungen gemeinsam. Nur bei fehlerfreier Verarbeitung gilt die Antwortkennung für die nächsten Abrufe derselben Viertelstunde und Sitzungsmenge. Keine Sitzung und kein belastbarer Vergleich sind reguläre Ergebnisse. Fehlende oder beschädigte Bewertungen zählen als Fehler und werden beim nächsten Abruf erneut angefordert. Für Lasttests siehe [Volumenmessung](VOLUMENMESSUNG.md).
+
+### Stammdaten und Handelsplätze
+
+`config/market_metadata.json` bündelt optionale Kurzbezeichnungen und Logo-Präferenzen sowie belegte Referenzbörsen je ISIN. Der Seitenbau erzeugt `assets/js/isin/marketMetadata.js` und `api/market_reference_venues.php`. Beide Ausgaben werden mit `--check` geprüft. Bei Änderungen auch die betroffenen generierten Dateien veröffentlichen. Die Oberfläche benötigt keinen zusätzlichen Abruf. Ohne Eintrag gelten automatische Kürzung, Standardlogo und MIC als Ersatzname. Der Katalog beeinflusst weder Kursauswahl noch Bewertung.
+
+Der Collector ermittelt die Zuordnung von Handelsplätzen zu Ausführungsdateien aus `EXECUTION_FORMATS` in `api/market_day_volume.php`. Die Prüfung der Abschlusszeiten und Belege liegt in `session_close.php`. Der Adapter `hong_kong_volume.php` verarbeitet Tagesmeldungen im bestehenden Minutenlauf mit derselben Sperre und denselben Abrufgrenzen.

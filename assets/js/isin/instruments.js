@@ -39,13 +39,7 @@ function paintInstrumentType(cell, label) {
   badge.append(icon, text);
   cell.replaceChildren(badge);
 }
-// Reviewed MOSA variants, keyed by M2's canonical identifier rather than MOSA object IDs.
-const logoVariants = new Map([
-  ["NO0010081235", ["Aktie", "logo", "light"]],
-  ["DE0005936124", ["Aktie", "logo", "light"]],
-  ["DE000A0JBPG2", ["Aktie", "logo", "light"]],
-  ["IE00BMYDM794", ["ETF", "symbol", ""]],
-]);
+const { instrumentInfo } = require("./marketMetadata");
 function validLogoIsin(isin) {
   if (!valid(isin)) return false;
   const digits = isin.replace(/[A-Z]/g, letter => String(letter.charCodeAt(0) - 55));
@@ -57,7 +51,7 @@ function validLogoIsin(isin) {
 }
 function logoUrls(isin, type, clientId) {
   if (!clientId || !validLogoIsin(isin) || !["Aktie", "ETF"].includes(type)) return [];
-  const [expectedType, preferred, theme] = logoVariants.get(isin) || [type, "icon", ""];
+  const [expectedType, preferred, theme] = instrumentInfo(isin)?.logo || [type, "icon", ""];
   if (expectedType !== type) return [];
   const path = `https://cdn.brandfetch.io/isin/${isin}/w/80/h/80${theme ? "/theme/" + theme : ""}`;
   return [...new Set([preferred, "icon", "symbol", "logo"])].map(variant =>

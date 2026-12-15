@@ -1,5 +1,6 @@
 "use strict";
 
+const { venueInfo } = require("./marketMetadata");
 const { volumeFormat } = require("./format");
 
 function detailFact(container,label,value) {
@@ -53,12 +54,6 @@ function paintVenueVolume(data, facts, volume) {
     link.title="Auf Nasdaq ausgeführte Stücke · Copyright © 2021, The Nasdaq, Inc. All rights reserved. Persönliche, nichtkommerzielle Nutzung.";
     item.append(document.createElement("br"),link);
   }
-  const venues={
-    XFRA:["Frankfurt","frankfurt.ico"], XOSL:["Oslo","euronext.ico"], XPAR:["Paris","euronext.ico"],
-    XAMS:["Amsterdam","euronext.ico"], XBRU:["Brüssel","euronext.ico"], XMIL:["Mailand","euronext.ico"],
-    XGAT:["Tradegate","tradegate.png"], XGRM:["Tradegate","tradegate.png"], TGAT:["Tradegate","tradegate.png"],
-    XETR:["Xetra","xetra.ico"], XETA:["Xetra","xetra.ico"], XHKG:["Hongkong","hkex.png"]
-  };
   volume.textContent="";
   const sessions=data.sessions??[];
   if(!sessions.length){volume.textContent="⚪ —";volume.title="Keine Volumendaten";}
@@ -86,7 +81,7 @@ function paintVenueVolume(data, facts, volume) {
     frame.append(legend);
     for(const mic of new Set(days.flatMap(day=>Object.keys(day?.venues??{})))){
       const venue=el("div","volume-market");
-      const [name,icon]=venues[mic]??[mic];
+      const {name,icon}=venueInfo(mic);
       const label=el("span","volume-market-name",name);
       if(icon){
         const image=document.createElement("img");

@@ -18,19 +18,13 @@ const bands=[
   ["low","Niedrig","#79869d"],["unknown","Ohne Vergleich","var(--line)"]
 ];
 
-// Presentation only. Never change instrument identity or the quote provider.
-const compactLabels=new Map([
-  ["CA57778R1001","MaxP"],["IE000YYE6WK5","V.Def"],["GB00B0130H42","ITM"],
-  ["AU000000DRO2","DRO"],["DE000FRE5EN2","FRE"],["DE000A0JBPG2","PNE"],
-  ["DE0007030009","RHM"],["US76655K1034","RGTI"],["US67066G1040","NVDA"],
-  ["US68389X1054","ORCL"],["US7739031091","ROK"],["IE00BMYDM794","L&G H₂"]
-]);
+const { instrumentInfo, venueInfo } = require("./marketMetadata");
 function volumeAliases(levels,names) {
   const aliases=new Map(),used=new Set();
   for(const id of Object.keys(levels).sort()){
     const name=names.get(id)||id;
     const words=name.split(/\s+/);
-    const base=compactLabels.get(id)||(name===id?id.slice(-6):
+    const base=instrumentInfo(id)?.alias||(name===id?id.slice(-6):
       name.length<=8?name:words[0].length<=8?words[0]:words[0].slice(0,7)+"…");
     let value=base,n=1;
     while(used.has(value.toUpperCase())){
@@ -336,8 +330,7 @@ const pressureLabels={
 };
 
 function pressureVenue(mic) {
-  return ({XFRA:"Frankfurt",XGAT:"Tradegate",XGRM:"Tradegate",TGAT:"Tradegate",XETA:"Xetra",
-    XETR:"Xetra",XOSL:"Oslo",XAMS:"Amsterdam",XBRU:"Brüssel",XPAR:"Paris",XMIL:"Mailand"})[mic]??mic;
+  return venueInfo(mic).name;
 }
 
 function pressureAudit(r) {
