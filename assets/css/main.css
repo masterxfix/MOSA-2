@@ -754,7 +754,7 @@ m2-timeline { display: block; container-type: inline-size; }
 .rolling-digit > span { display:block; position:relative; height:100%; }
 @media (prefers-reduced-motion: no-preference) {
   .contribution-track > small > [data-point-lens] {
-    --lens-scale:1;
+    --lens-scale:1.2;
     --lens-outline:0 0 0 1.5px var(--surface),0 0 0 2px var(--line);
     display:inline-block;
     line-height:1;
