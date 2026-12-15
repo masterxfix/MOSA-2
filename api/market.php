@@ -44,7 +44,7 @@ try{
         require_once __DIR__.'/market_volume_batch.php';
         $seen=$_GET['volume_seen']??'';
         $result['volume']=\Mosa2\DayVolume\registeredRatings($pdo,$folder,new DateTimeImmutable($now,new DateTimeZone('UTC')),
-            $result['registered'],is_string($seen)?$seen:'');
+            $result['registered'],is_string($seen)?$seen:'',true);
         foreach($result["registered"] as $i=>$asset){
             if($asset["asset_class"]==="equity" && isset($venues[$asset["isin"]]))
                 $result["registered"][$i]["reference_venue"]=$venues[$asset["isin"]];

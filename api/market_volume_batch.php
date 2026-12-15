@@ -140,7 +140,7 @@ function sumGroup(array $parts,array $items):array {
 }
 
 /** Enrich the registered response, retaining the existing has_session_volume contract. */
-function registeredRatings(PDO $db,string $folder,DateTimeImmutable $now,array &$assets,string $seen=''):array {
+function registeredRatings(PDO $db,string $folder,DateTimeImmutable $now,array &$assets,string $seen='',bool $preparedOnly=false):array {
     $local=$now->setTimezone(new DateTimeZone('Europe/Berlin'));
     $wanted=array_fill_keys(array_column($assets,'isin'),true);
     $active=[];
@@ -165,12 +165,14 @@ function registeredRatings(PDO $db,string $folder,DateTimeImmutable $now,array &
     $members=volumeGroup($assets);
     $stamp=hash('sha256',json_encode(['v6',$members,$versions],JSON_THROW_ON_ERROR));
     if ($active && hash_equals($stamp,$seen)) return ['status'=>'unchanged','stamp'=>$stamp,'errors'=>0];
-    $items=batchRatings($db,$folder,$local,$active);
+    // HTTP reads must never decompress the trade archive while the collector is catching up.
+    $ready=true;
+    $items=batchRatings($db,$folder,$local,$active,false,$preparedOnly,$ready);
     enrichVolumes($db,$folder,$local,$active,$items);
     try { $group=groupAtCutoffs($db,$folder,$local,$active,$items,$members); }
     catch (\Throwable) { $group=['error'=>true]; }
     $errors=(int)!empty($group['error'])+count(array_filter($items,static fn($entry)=>isset($entry['error'])));
-    return ['status'=>$errors?'partial':'ok','items'=>$items,'group'=>$group,'errors'=>$errors,'stamp'=>$active && !$errors?$stamp:null];
+    return ['status'=>$errors?'partial':'ok','items'=>$items,'group'=>$group,'errors'=>$errors,'stamp'=>$active && $ready && !$errors?$stamp:null];
 }
 
 /** Read only version-matched collector profiles. No archive scans on the fallback path. */
@@ -260,7 +262,9 @@ function enrichVolumes(PDO $db,string $folder,DateTimeImmutable $local,array $ac
         $items[$isin]['pieces']=$pieces;
         $items[$isin]['markets']=array_keys($venues);
         describeComparison($items[$isin],$venues,$local);
-        if (!empty($items[$isin]['error']) || !$pieces || count($venues)<2) continue;
+        $pendingProfile=!empty($items[$isin]['pending']);
+        unset($items[$isin]['pending']);
+        if (!empty($items[$isin]['error']) || !$pieces || (count($venues)<2 && !$pendingProfile)) continue;
         if (isset($items[$isin]['rating']) && !$items[$isin]['delayed']) continue;
         $ids[(string)reset($venues)['asset_id']]=$isin;
         $pending[$isin]=[$today=>$venues];
@@ -309,7 +313,7 @@ function enrichVolumes(PDO $db,string $folder,DateTimeImmutable $local,array $ac
     }
 }
 
-function batchRatings(PDO $db,string $folder,DateTimeImmutable $local,array $active,bool $publish=false):array {
+function batchRatings(PDO $db,string $folder,DateTimeImmutable $local,array $active,bool $publish=false,bool $preparedOnly=false,bool &$ready=true):array {
     $today=$local->format('Y-m-d');
     $items=$pending=$keys=$files=$ids=[];
     foreach ($active as $isin=>$venues) {
@@ -321,6 +325,11 @@ function batchRatings(PDO $db,string $folder,DateTimeImmutable $local,array $act
             $cached=is_file($file)?json_decode((string)@file_get_contents($file),true):null;
             if (($cached['revision']??null)===$version && array_key_exists('rating',$cached)) {
                 $items[$isin]=['rating'=>$cached['rating']];
+                continue;
+            }
+            if ($preparedOnly) {
+                $ready=false;
+                $items[$isin]=['rating'=>null,'pending'=>true];
                 continue;
             }
             $asset=(string)reset($venues)['asset_id'];

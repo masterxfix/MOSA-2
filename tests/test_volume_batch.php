@@ -155,6 +155,9 @@ foreach ([23,50,100,250] as $n) {
         $assets=fixtures($db,$folder,$n)['registered'];
         $now=new DateTimeImmutable('2026-12-11T11:14:00Z');
         $read=function($seen='')use($db,$folder,&$now,&$assets){return registeredRatings($db,$folder,$now,$assets,$seen);};
+        $waiting=registeredRatings($db,$folder,$now,$assets,'',true);
+        ensure(!$waiting['stamp'] && $waiting['items']['DE0000000001']['pieces']===1400 &&
+            $waiting['items']['DE0000000001']['rating']['pressure']===null,'no archive processing on cold page load');
         [$cold,$queries,$ms]=measure($read);
         ensure($queries===2+(int)ceil($n/100) && count($cold['items'])===$n && !$cold['errors'],json_encode([$queries,$cold['errors'],$cold['items']['DE0000000001']]));
         foreach ($assets as $i=>$a) {
@@ -198,6 +201,7 @@ foreach ([23,50,100,250] as $n) {
         batchRatings($db,$folder,$now->setTimezone(new \DateTimeZone('Europe/Berlin')),$active,true);
         [$cached,$cachedQueries,$cachedMs]=measure($read);
         ensure($cachedQueries===1 && $cached==$next,'collector readback');
+        ensure(registeredRatings($db,$folder,$now,$assets,'',true)===$cached,'prepared web read');
         $changed=$assets;
         $changed[0]['tracking']='watch';
         $groupChange=registeredRatings($db,$folder,$now,$changed,$cached['stamp']);
