@@ -1,5 +1,6 @@
 """Read-only acceptance of the scheduled volume path, including non-trading days."""
 import os
+import re
 import time
 import market_release_check as release
 
@@ -109,6 +110,28 @@ $q=$db->prepare("SELECT venue,coverage,COUNT(*) AS n,SUM(pieces) AS amount
     FROM m2_market_session_volumes WHERE session_date=? GROUP BY venue,coverage ORDER BY venue,coverage");
 $q->execute([$day]);
 $out=['berlin'=>$now->format('Y-m-d H:i:s'),'venues'=>$q->fetchAll()];
+if (is_file($mosa_input['release'].'/scripts/market_collector/session_close.php')) {
+    require_once $mosa_input['release'].'/scripts/market_collector/session_close.php';
+    $q=$db->prepare("SELECT i.normalized_value isin,v.* FROM m2_asset_identifiers i
+        JOIN m2_market_session_volumes v ON v.asset_id=i.asset_id WHERE v.session_date=?
+        AND i.identifier_type='isin' AND i.is_primary=1 AND i.scope_key='' AND i.valid_to IS NULL
+        AND v.venue IN ('XOSL','XAMS','XPAR','XBRU','XMIL')");
+    $q->execute([$day]);
+    foreach ($q as $r) {
+        $mic=$r['venue'];
+        $key=$r['isin'];
+        $ledger=$folder.'/volume-profiles/executions-'.hash('sha256',$r['asset_id']).'.json';
+        if (!is_file($ledger) || filesize($ledger)>8388608) continue;
+        $data=json_decode(file_get_contents($ledger),true);
+        if (($data['day']??null)!==$day) continue;
+        $trades=$data['groups'][$key][$mic]['trades']??[];
+        $v=['mic'=>$mic,'pieces'=>$r['pieces'],'session_date'=>$day,'source'=>'euronext_delayed',
+            'kind'=>'archived_trades_sum','observed_at'=>$r['observed_at'].'Z'];
+        $ok=\Mosa2\SessionClose\confirmed($folder,$now,(string)$r['asset_id'],$key,$v,$trades);
+        $out['recheck'][$mic][]=[$r['coverage'],$ok,count($trades)];
+    }
+}
+
 $db->rollBack();
 foreach (['OSL','PAR','AMS','BRU','MIL'] as $market) foreach (['EQUITIES','ETFS_FUNDS'] as $type) {
     $stream=$market.'-'.$type;
@@ -131,7 +154,8 @@ echo json_encode($out);
 
 
 def close_report(transport, binary):
-    result = release.php(transport, binary, CLOSE_REPORT)
+    root = release.releases.PERIODIC + "/releases/" + active_pin(transport)
+    result = release.php(transport, binary, CLOSE_REPORT, release=root)
     print("M2 venue coverage", result, flush=True)
     return result
 
@@ -176,14 +200,24 @@ $db->rollBack();
 echo json_encode($stats);
 """
 
-# Optional parity measurement against the previously pinned reader. Only digests are returned.
+# Compare the active collector with the web reader at the same instant.
+# The historical all-venue reader has no concept of partial benchmarks.
+def active_pin(transport):
+    jobs = release.run(transport, '/usr/bin/crontab -l')
+    pattern = re.escape(release.releases.PERIODIC.encode()) + rb'/releases/([a-f0-9]{40})/scripts/market_collector/mosa_tick\.php'
+    pins = [p.decode() for line in jobs.splitlines() if not line.lstrip().startswith(b'#') for p in re.findall(pattern, line)]
+    if len(pins) != 1:
+        raise RuntimeError('Expected one active M2 market collector')
+    return pins[0]
+
+
 COMPARE = release.DB + r"""
 require $mosa_input['module'];
 $folder=$base.'/private/mosa2-collector/periodic/state/market-evidence';
 $rows=$db->query("SELECT i.normalized_value isin FROM m2_asset_identifiers i JOIN m2_assets a ON a.entity_id=i.asset_id
     WHERE a.status='active' AND i.identifier_type='isin' AND i.is_primary=1 AND i.scope_key='' AND i.valid_to IS NULL
     ORDER BY i.normalized_value LIMIT 100")->fetchAll();
-$now=new DateTimeImmutable($mosa_input['day'].' 23:59:00',new DateTimeZone('Europe/Berlin'));
+$now=new DateTimeImmutable($mosa_input['at'],new DateTimeZone('Europe/Berlin'));
 $ratings=[];
 $t=hrtime(true);
 if (function_exists('Mosa2\\DayVolume\\registeredRatings')) {
@@ -194,13 +228,16 @@ if (function_exists('Mosa2\\DayVolume\\registeredRatings')) {
     foreach ($rows as $r) $ratings[]=\Mosa2\DayVolume\rating($db,$folder,$now,$r['isin']);
 }
 $elapsed=round((hrtime(true)-$t)/1e6,1);
-$digests=[];
+$digests=$scopes=$values=[];
 foreach ($ratings as $rating) {
     if ($rating!==null) sort($rating['venues']);
     $digests[]=hash('sha256',json_encode($rating,JSON_THROW_ON_ERROR));
+    $scopes[]=$rating===null ? null : [$rating['until'],$rating['venues']];
+    $values[]=$rating===null ? null : [$rating['current'],$rating['days'],$rating['mean'],$rating['percent'],$rating['level']];
 }
 $db->rollBack();
-echo json_encode(['ms'=>$elapsed,'rated'=>count(array_filter($ratings)),'digests'=>$digests]);
+echo json_encode(['ms'=>$elapsed,'rated'=>count(array_filter($ratings)),'digests'=>$digests,'scopes'=>$scopes,'values'=>$values,
+    'group'=>hash('sha256',json_encode($result['group']??null,JSON_THROW_ON_ERROR))]);
 """
 
 if __name__ == '__main__':
@@ -209,15 +246,39 @@ if __name__ == '__main__':
     with release.ssh.ssh_client(release.testsite.configuration(), {}, release.paramiko) as transport:
         binary, _ = release.remote.capability(transport)
         module = release.web.TEST_ROOT + '/api/market_volume_batch.php'
-        close_report(transport, binary)
+        pin = active_pin(transport)
+        status = close_report(transport, binary)
         print('M2 profiles', release.php(transport, binary, INVENTORY, module=module))
         results = release.php(transport, binary, HISTORY, module=module)
         print('M2 read-only session replay', results, flush=True)
         if 'session' in results:
             previous = release.releases.PERIODIC + '/releases/9465374a3f67a3cd4562687557ea27708f429582/api/market_day_volume.php'
-            old = release.php(transport, binary, COMPARE, module=previous, day=results['session'])
-            new = release.php(transport, binary, COMPARE, module=module, day=results['session'])
-            print('M2 same-session parity', len(old['digests']), 'ratings', old['rated'], new['rated'],
-                  'ms', old['ms'], new['ms'], 'equal', old['digests'] == new['digests'])
-            if old['digests'] != new['digests']:
-                raise RuntimeError('Different volume results')
+            active = release.releases.PERIODIC + '/releases/' + pin + '/api/market_volume_batch.php'
+            at = status['berlin'] if status['berlin'][:10] == results['session'] else results['session'] + ' 23:59:00'
+            old = release.php(transport, binary, COMPARE, module=previous, at=at)
+            private = release.php(transport, binary, COMPARE, module=active, at=at)
+            new = release.php(transport, binary, COMPARE, module=module, at=at)
+            if pin != active_pin(transport):
+                raise RuntimeError('Schedule changed during comparison')
+            exact = private['digests'] == new['digests'] and private['group'] == new['group']
+            print("M2 active reader parity", pin, len(new['digests']), "ratings", private['rated'], new['rated'],
+                  "ms", private['ms'], new['ms'], "equal", exact, flush=True)
+            if not exact:
+                raise RuntimeError('Collector and web volume results differ')
+            if len(old['digests']) != len(new['digests']):
+                raise RuntimeError('Different asset universe')
+            same = added = changed = 0
+            for i, scope in enumerate(old['scopes']):
+                current = new['scopes'][i]
+                if scope is None:
+                    added += int(current is not None)
+                elif current is None:
+                    raise RuntimeError('Previously available volume lost')
+                elif current != scope:
+                    changed += 1
+                else:
+                    same += 1
+                    if old['values'][i] != new['values'][i]:
+                        raise RuntimeError('Different volume on identical venues and clock')
+            print("M2 historical reader comparison", old['rated'], new['rated'], "same scope", same,
+                  "added", added, "changed venues or time", changed, "full parity", old['digests'] == new['digests'])
