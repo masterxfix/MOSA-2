@@ -1,0 +1,65 @@
+name: M2 closed volume profiles
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m2-closed-volume.yml', 'scripts/volume_history.php']
+permissions: {contents: read}
+concurrency: m2-closed-volume
+jobs:
+  history:
+    if: github.repository == 'masterxfix/MOSA-2' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
+      - run: php -l scripts/volume_history.php && php tests/test_market_day_volume.php
+      - name: Verify and restore historical volume profiles
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+        run: |
+          python3 -B - <<'PY'
+          import json,sys
+          sys.path.insert(0,'scripts')
+          import collector_actions as ssh, collector_db_locality as remote, deploy_test_sftp as dep
+          import paramiko
+          from pathlib import Path
+          code=Path("scripts/volume_history.php").read_text().split("<?php",1)[1]
+          src = code + r"""
+          $cfg=require '/var/www/vhosts/web213.server10.configcenter.info/mosa2-market-read-private/access.php';
+          $dsn='mysql:host=127.0.0.1;port=3307;dbname=h29077_mosa2_test;charset=utf8mb4';
+          if(($cfg['user']??null)!=='h29077_mosa2_read'||($cfg['dsn']??null)!==$dsn)
+              throw new \RuntimeException('DB_READER_ACCOUNT');
+          $db=new PDO($dsn,$cfg['user'],$cfg['password'],[
+              PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,
+              PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
+          unset($cfg);
+          $db->exec('SET SESSION TRANSACTION READ ONLY');
+          $db->beginTransaction();
+          if($db->query('SELECT DATABASE()')->fetchColumn()!=='h29077_mosa2_test'
+              ||(int)$db->query('SELECT @@session.transaction_read_only')->fetchColumn()!==1)
+              throw new \RuntimeException('DB_READER_READONLY');
+          $db->exec('SET SESSION MAX_EXECUTION_TIME=1800');
+          $base='/var/www/vhosts/web213.server10.configcenter.info';
+          require_once $base.'/mosa2-test.scharwerk.de/api/market_volume_batch.php';
+          $folder=$base.'/private/mosa2-collector/periodic/state/market-evidence';
+          if(realpath($folder.'/volume-profiles')!==$folder.'/volume-profiles') throw new \RuntimeException('profile_dir');
+          $stats=restoreClosedProfiles($db,$folder);
+          $db->rollBack();
+          echo json_encode($stats,JSON_THROW_ON_ERROR);
+          """
+          with ssh.ssh_client(dep.configuration(),{},paramiko) as transport:
+              phpbin,_=remote.capability(transport)
+              rc,out,err,_=remote.remote_call(transport,remote.command(phpbin,remote.BOOTSTRAP),json.dumps({'source':src}).encode(),timeout=420)
+              if rc or err:raise RuntimeError('M2 history check failed')
+              data=json.loads(out)
+              print("M2_VOLUME_HISTORY",data)
+              if data['errors'] or not data['checked']:raise RuntimeError('Historical profile verification')
+          PY
