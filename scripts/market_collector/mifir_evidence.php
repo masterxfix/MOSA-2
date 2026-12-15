@@ -43,10 +43,16 @@ function ingest(PDO $db,string $python,string $folder,string $source,array $asse
         $feed=substr($item['stream_key'],6);
         $cursors[$feed]=$item['cursor_value'];$attempts[$feed]=$item['updated_at'];
     }
+    $settlement=null;
+    $local=new \DateTimeImmutable('now',new \DateTimeZone('Europe/Berlin'));
+    if ($provider==='euronext_delayed' && $local->format('H:i')>='17:16') {
+        try { $settlement=\Mosa2\SessionClose\due($db,$folder,$assets,$local); }
+        catch (\Throwable) { $settlement=null; }
+    }
     $process=proc_open([$python,dirname(__DIR__).'/market_file_ingestion.py'],[['pipe','r'],['pipe','w'],['file','/dev/null','a']],$pipes);
     if(!is_resource($process))throw new RuntimeException('market_evidence_process');
     try{
-        $payload=json_encode(['php_binary'=>PHP_BINARY,'provider'=>$provider,'directory'=>$folder,'isins'=>array_keys($assets),'cursors'=>(object)$cursors,'attempts'=>(object)$attempts],JSON_THROW_ON_ERROR);
+        $payload=json_encode(['settlement'=>$settlement,'php_binary'=>PHP_BINARY,'provider'=>$provider,'directory'=>$folder,'isins'=>array_keys($assets),'cursors'=>(object)$cursors,'attempts'=>(object)$attempts],JSON_THROW_ON_ERROR);
         check(fwrite($pipes[0],$payload)===strlen($payload),'market_evidence_input');
         fclose($pipes[0]);
         $report=stream_get_contents($pipes[1]);
@@ -60,6 +66,14 @@ function ingest(PDO $db,string $python,string $folder,string $source,array $asse
     $update=$db->prepare("INSERT INTO m2_sync_checkpoints (source_id,stream_key,cursor_value,updated_at)
         VALUES (?,?,?,UTC_TIMESTAMP(6)) ON DUPLICATE KEY UPDATE cursor_value=?,updated_at=UTC_TIMESTAMP(6)");
     $summary=[];
+    if ($settlement && isset($streams['settlement'])) {
+        $result=$streams['settlement'];
+        unset($streams['settlement']);
+        try {
+            \Mosa2\SessionClose\remember($folder,$settlement,$result,$local);
+            $summary['settlement']=['feed'=>$settlement,'status'=>$result['status'],'matched'=>count($result['assets']??[])];
+        } catch (\Throwable) { $summary['settlement']=['status'=>'unavailable']; }
+    }
     foreach($streams as $feed=>$result){
         $euro=$provider==='euronext_delayed';
         $pattern=$euro?'/^(AMS|BRU|DUB|LIS|MIL|OSL|PAR)-(EQUITIES|ETFS_FUNDS)$/D':'/^(DGAT|DFRA|DETR)-(pretrade|posttrade)$/D';
@@ -86,6 +100,12 @@ function ingest(PDO $db,string $python,string $folder,string $source,array $asse
                 }
                 $update->execute([$source,'mifir:'.$feed,$file['name'],$file['name']]);
                 $db->commit();
+                if ($feed==='DETR-posttrade' || $feed==='DGAT-posttrade') {
+                    try {
+                        $journal=\Mosa2\SessionClose\advance(\Mosa2\SessionClose\state($folder,$feed),$feed,$file,$assets);
+                        \Mosa2\DayVolume\publishVolume(\Mosa2\SessionClose\path($folder,$feed),$journal);
+                    } catch (\Throwable) { $summary['continuity']='unavailable'; }
+                }
             }finally{if($db->inTransaction())$db->rollBack();}
         }
         if($result['files']===[] && $euro){

@@ -242,7 +242,7 @@ function executionLedger(string $folder,string $asset,string $day,array $files,b
     return $groups;
 }
 
-function reported(PDO $db,string $folder,DateTimeImmutable $now,string $assetId,?array &$profiles=null):array {
+function reported(PDO $db,string $folder,DateTimeImmutable $now,string $assetId,?array &$profiles=null,?callable $confirm=null):array {
     $utc=new DateTimeZone('UTC');
     $today=$now->setTimezone(new DateTimeZone('Europe/Berlin'))->setTime(0,0);
     $conditions = [];
@@ -278,6 +278,12 @@ function reported(PDO $db,string $folder,DateTimeImmutable $now,string $assetId,
         $result[$isin][$mic]=['mic'=>$mic,'pieces'=>$quantity,'unit'=>'pieces','kind'=>'archived_trades_sum',
             'coverage'=>'partial','session_date'=>$today->format('Y-m-d'),'source'=>$group['source'],
             'market_at'=>$marketAt,'observed_at'=>$group['observed_at'],'trade_count'=>$count];
+        if ($confirm && $profiles!==null && isset($profiles[$isin][$mic])) {
+            try {
+                if ($confirm($folder,$now,$assetId,$isin,$result[$isin][$mic],$group['trades'])===true)
+                    $result[$isin][$mic]['coverage']='complete';
+            } catch (\Throwable) { /* Never lose a reported amount if reconciliation fails. */ }
+        }
     }
     return $result;
 }
@@ -642,16 +648,22 @@ function detail(PDO $db,string $folder,DateTimeImmutable $now,string $isin):?arr
     return $result;
 }
 
-function persistSession(PDO $db,string $folder,DateTimeImmutable $now,string $assetId,string $isin):array {
+function persistSession(PDO $db,string $folder,DateTimeImmutable $now,string $assetId,string $isin,?callable $confirm=null):array {
     $day=$now->setTimezone(new DateTimeZone('Europe/Berlin'))->format('Y-m-d');
     $utc=new DateTimeZone('UTC');
     $db->beginTransaction();
     try {
         require_once __DIR__.'/market_volume_batch.php';
         $profilesByVenue=[];
-        $venues=reported($db,$folder,$now,$assetId,$profilesByVenue)[$isin]??[];
+        $venues=reported($db,$folder,$now,$assetId,$profilesByVenue,$confirm)[$isin]??[];
         $snapshot=snapshot($db,$folder,$now,$assetId)[$isin]??null;
-        if ($snapshot!==null) $venues[$snapshot['mic']]=$snapshot;
+        if ($snapshot!==null) {
+            $snapshot['coverage']='partial';
+            try {
+                if ($confirm && $confirm($folder,$now,$assetId,$isin,$snapshot,[])===true) $snapshot['coverage']='complete';
+            } catch (\Throwable) { /* A missing second snapshot is not a close. */ }
+            $venues[$snapshot['mic']]=$snapshot;
+        }
         $delete=$db->prepare('DELETE FROM m2_market_session_volumes WHERE asset_id=? AND session_date=? AND source_id IN (SELECT id FROM m2_sources WHERE source_key IN (\'provider:euronext_delayed\',\'provider:deutsche_boerse_delayed\',\'provider:boerse_frankfurt_api\'))');
         $delete->execute([$assetId,$day]);
         $insert=$db->prepare("INSERT INTO m2_market_session_volumes
@@ -662,7 +674,7 @@ function persistSession(PDO $db,string $folder,DateTimeImmutable $now,string $as
             $observed=(new DateTimeImmutable($volume['observed_at']))->setTimezone($utc);
             $insert->execute([$assetId,$mic,$day,'provider:'.$volume['source'],$volume['pieces'],
                 $volume['kind']==='cumulative_session_snapshot'?'session_snapshot':'executions',
-                'partial',$market->format('Y-m-d H:i:s.u'),$observed->format('Y-m-d H:i:s.u')]);
+                $volume['coverage'],$market->format('Y-m-d H:i:s.u'),$observed->format('Y-m-d H:i:s.u')]);
         }
         $db->commit();
     } finally {

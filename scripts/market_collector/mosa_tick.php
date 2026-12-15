@@ -13,6 +13,7 @@ use function Mosa2\IsinQuote\{asPrice,sourceAllowed};
 
 require_once __DIR__.'/actions_acceptance.php';
 require_once __DIR__.'/mifir_evidence.php';
+require_once __DIR__.'/session_close.php';
 require_once __DIR__.'/response_evidence.php';
 require_once __DIR__.'/openfigi.php';
 require_once __DIR__.'/fear_greed.php';
@@ -502,8 +503,8 @@ function dailyVolumes(PDO $db,string $periodic,string $python,array $registered,
     try {
         $save=$db->prepare("INSERT INTO m2_market_session_volumes
             (asset_id,venue,session_date,source_id,pieces,basis,coverage,market_at,observed_at)
-            VALUES (?,'XHKG',?,?,?,'session_snapshot','partial',?,UTC_TIMESTAMP(6))
-            ON DUPLICATE KEY UPDATE pieces=VALUES(pieces),source_id=VALUES(source_id),observed_at=UTC_TIMESTAMP(6)");
+            VALUES (?,'XHKG',?,?,?,'session_snapshot','complete',?,UTC_TIMESTAMP(6))
+            ON DUPLICATE KEY UPDATE pieces=VALUES(pieces),source_id=VALUES(source_id),coverage=VALUES(coverage),observed_at=UTC_TIMESTAMP(6)");
         $rows=$result['rows'][$symbol]??[];
         check(count($rows)>0,'volume_rows');
         $latest=null;
@@ -655,7 +656,7 @@ function main(): void {
             foreach (array_keys($items) as $isin) {
                 try {
                     $sessions=\Mosa2\DayVolume\persistSession($db,$periodic.'/state/market-evidence',
-                        $volumeTime,(string)$registered[$isin]['id'],$isin);
+                        $volumeTime,(string)$registered[$isin]['id'],$isin,'Mosa2\\SessionClose\\confirmed');
                     if ($sessions) $ratingRows[$isin]=$sessions;
                     $items[$isin]['volume_status']='stored';
                 } catch (Throwable $error) {

@@ -41,4 +41,7 @@ if __name__=='__main__':
         adapter=partial(london_files.collect,index=index)
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
         pending={feed:pool.submit(adapter,feed,root,registered,config['cursors'].get(feed),get) for feed in feeds}
+        close = config.get('settlement')
+        if config.get('provider') == 'euronext_delayed' and close in euronext_files.STREAMS:
+            pending['settlement'] = pool.submit(euronext_files.settlement,close,root,registered,get)
         print(json.dumps({feed:job.result() for feed,job in pending.items()}))

@@ -99,6 +99,43 @@ echo json_encode($out);
 """
 
 
+# The existing read-only release check also reports the effective database state.
+# Include only per-venue counts and volumes, never payloads, private paths or identifiers.
+CLOSE_REPORT = release.DB + r"""
+$folder=$base.'/private/mosa2-collector/periodic/state/market-evidence';
+$now=new DateTimeImmutable('now',new DateTimeZone('Europe/Berlin'));
+$day=$now->format('Y-m-d');
+$q=$db->prepare("SELECT venue,coverage,COUNT(*) AS n,SUM(pieces) AS amount
+    FROM m2_market_session_volumes WHERE session_date=? GROUP BY venue,coverage ORDER BY venue,coverage");
+$q->execute([$day]);
+$out=['berlin'=>$now->format('Y-m-d H:i:s'),'venues'=>$q->fetchAll()];
+$db->rollBack();
+foreach (['OSL','PAR','AMS','BRU','MIL'] as $market) foreach (['EQUITIES','ETFS_FUNDS'] as $type) {
+    $stream=$market.'-'.$type;
+    $name=$folder.'/session-'.hash('sha256',$stream).'.json';
+    if (!is_file($name)) continue;
+    $s=json_decode(file_get_contents($name),true);
+    if (($s['attempt']??0)<$now->setTime(0,0)->getTimestamp()) continue;
+    $out['proof'][$stream]=[substr($s['status']??'unknown',0,40),count($s['assets']??[]),
+        ($s['through']??null)?gmdate('H:i',$s['through']):null];
+}
+foreach (['DGAT-posttrade','DETR-posttrade'] as $stream) {
+    $name=$folder.'/session-'.hash('sha256',$stream).'.json';
+    if (!is_file($name)) continue;
+    $s=json_decode(file_get_contents($name),true);
+    if (($s['day']??null)===$day && !empty($s['since']))
+        $out['minutes_utc'][$stream]=[gmdate('H:i',min($s['since'])),gmdate('H:i',$s['last']),count($s['since'])];
+}
+echo json_encode($out);
+"""
+
+
+def close_report(transport, binary):
+    result = release.php(transport, binary, CLOSE_REPORT)
+    print("M2 venue coverage", result, flush=True)
+    return result
+
+
 def verify(transport, binary, baseline):
     sha = os.environ['GITHUB_SHA']
     module = release.releases.PERIODIC + '/releases/' + sha + '/api/market_volume_batch.php'
@@ -112,6 +149,7 @@ def verify(transport, binary, baseline):
         if tick and tick["http"] and tick["stored"] == tick["due"] and not tick["errors"]:
             current = release.php(transport, binary, release.PROGRESS)
             if baseline and all(int(current.get(k, 0)) >= int(v) for k, v in baseline.items()):
+                close_report(transport, binary)
                 print("Verified scheduled M2 volume run", tick, "matched Current/Observation", len(current),
                       "advanced", sum(int(current[k]) > int(v) for k, v in baseline.items()), flush=True)
                 return
@@ -171,6 +209,7 @@ if __name__ == '__main__':
     with release.ssh.ssh_client(release.testsite.configuration(), {}, release.paramiko) as transport:
         binary, _ = release.remote.capability(transport)
         module = release.web.TEST_ROOT + '/api/market_volume_batch.php'
+        close_report(transport, binary)
         print('M2 profiles', release.php(transport, binary, INVENTORY, module=module))
         results = release.php(transport, binary, HISTORY, module=module)
         print('M2 read-only session replay', results, flush=True)

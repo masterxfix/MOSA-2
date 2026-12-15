@@ -72,3 +72,24 @@ def collect(feed, root, registered, previous, get, now=None):
         if getattr(exc,'code',None)==404:
             return dict(files=[dict(name=name,sha=None,bytes=0,assets={},gap_from=gap)],status='empty')
         return dict(files=[],status=str(exc) if type(exc) is ValueError and re.fullmatch('[a-z_]+',str(exc)) else type(exc).__name__)
+
+
+def settlement(feed, root, registered, get, now=None):
+    """Independent full-day comparison, never moves an incremental cursor."""
+    from zoneinfo import ZoneInfo
+    now = now or datetime.now(timezone.utc)
+    end = (now - timedelta(minutes=16)).replace(second=0, microsecond=0)
+    local = now.astimezone(ZoneInfo('Europe/Berlin'))
+    start = local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+    if feed not in STREAMS or end <= start:
+        return dict(status='invalid_stream')
+    location, segment = feed.split('-', 1)
+    try:
+        wire = get(BASE + segment + '/SINCE_PREVIOUS_TRADING_DAY/' + location, MAX_WIRE)
+        selected = extract(wire, registered, start, end)
+        evidence = {isin: save_evidence(root, rows) for isin, rows in selected.items()
+                    if len(rows) <= 262144}
+        return dict(status='ok', through=int(end.timestamp()), sha=hashlib.sha256(wire).hexdigest(),
+                    assets={i: e for i, e in evidence.items() if e['bytes'] <= 65536})
+    except Exception as exc:
+        return dict(status=type(exc).__name__)
