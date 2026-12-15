@@ -4,7 +4,7 @@
 const { volumeFormat } = require("./format");
 
 function groupVerdict(g) {
-  if (!g?.count || !g.mean || !g.total || g.count*2<g.total || g.covered<g.reported*0.8) return null;
+  if (!g?.count || g.expired || !g.mean || !g.total || g.count*2<g.total || g.covered<g.reported*0.8) return null;
   const ratio=g.current/g.mean;
   const level=ratio<0.8?"low":ratio>1.2?"high":"normal";
   return {level,label:{high:"Erhöht",normal:"Normal",low:"Niedrig"}[level],
@@ -91,7 +91,7 @@ function createGroupView(body,node) {
   distribution.addEventListener("keydown",event=>{
     if(event.key==="Escape"){pinned=-1;show(-1);}
   });
-  const update=(slices,verdict)=>{
+  const update=(slices,verdict,expired)=>{
     slices.forEach((s,i)=>{
       const entry=entries[i],{arc,button,amount}=entry;
       if (!entry.slice || entry.slice.length!==s.length || entry.slice.start!==s.start) {
@@ -105,7 +105,7 @@ function createGroupView(body,node) {
     });
     if (active>=0 && entries[active].button.disabled) active=pinned=-1;
     show(active);
-    label.textContent=verdict?.label??"Kein Gesamturteil";
+    label.textContent=expired?"Kein aktuelles Urteil":verdict?.label??"Kein Gesamturteil";
     title.dataset.level=verdict?.level??"unknown";
     const next=verdict?.percent.replace(/\s*%$/,"")??"";
     const prior=percent.dataset.value??"";
@@ -136,7 +136,8 @@ function paintVolumeGroup(body,note,node,g,status,names) {
   const {main,metric,pairs,total,update}=view;
   const verdict=groupVerdict(g);
   total.textContent=String(g.total);
-  update(volumeSlices(g,names),verdict);
+  update(volumeSlices(g,names),verdict,g.expired);
+  metric.dataset.age=g.expired?"expired":g.delayed?"delayed":"current";
   pairs.replaceChildren();
   const row=(name,value)=>{
     const line=node("div","volume-pair");
@@ -146,16 +147,18 @@ function paintVolumeGroup(body,note,node,g,status,names) {
   const pieces=n=>volumeFormat.format(n)+" Stk.";
   row("Heute gemeldet",g.known?pieces(g.reported):"—");
   if (g.count) {
-    row("Vergleich bis "+g.until+(g.delayed?" ⏱":""),pieces(g.current));
+    row("Vergleich bis "+g.until+(g.expired?" · veraltet":g.delayed?" · verzögert":""),pieces(g.current));
     row("Üblich bis "+g.until,pieces(g.mean));
   }
-  metric.title="Summe der vergleichbaren Stückzahlen geteilt durch die Summe der historischen Mittelwerte bis zur selben Uhrzeit (Berlin). Normal: 80–120 %. Mindestabdeckung: die Hälfte der Titel und 80 % der gemeldeten Stücke. ⏱ = mindestens 30 Minuten alt.";
+  metric.title="Summe der vergleichbaren Stückzahlen geteilt durch die Summe der historischen Mittelwerte bis zur selben Uhrzeit (Berlin). Normal: 80–120 %. Mindestabdeckung: die Hälfte der Titel und 80 % der gemeldeten Stücke. Der jüngste ausreichend abgedeckte Vergleich zählt. Verzögert ab 30 Minuten, kein aktuelles Urteil ab 60 Minuten. Die Abdeckung bezieht sich auf die heute gemeldeten Stücke an den einbezogenen Plätzen.";
   if (main.parentNode!==body) body.append(main);
   const notes=[(g.count||0)+" von "+g.total+" Titeln im Vergleich"];
+  if (g.reported>0 && g.count) notes.push((g.covered/g.reported).toLocaleString("de-DE",{style:"percent",maximumFractionDigits:1})+" Volumenabdeckung");
   if (g.partial) notes.push(g.partial+" mit Teilvergleich");
   if (g.short) notes.push(g.short+" mit weniger als 3 Tagen");
   if (g.known<g.total) notes.push("Stückzahlen für "+g.known+" Titel");
-  if (!verdict) notes.push("Datenbasis zu klein");
+  if (g.expired && g.count) notes.push("Stand mindestens 60 Min. alt");
+  else if (!verdict) notes.push("Datenbasis zu klein");
   note.textContent=notes.join(" · ");
 }
 

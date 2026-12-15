@@ -59,29 +59,68 @@ function volumeGroup(array $assets):array {
     return $members;
 }
 
-/** Re-evaluate only later benchmarks. No archive reads or price/provider calls here. */
+/** Compare the same venues and Berlin cutoff on both sides, using prepared profiles only. */
+function groupForTime(DateTimeImmutable $cut,array $sessions,array $items,callable $read):array {
+    $day=$cut->format('Y-m-d');
+    $parts=[];
+    $time=$cut->format('H:i');
+    foreach ($sessions as $id=>$days) {
+        $eligible=[];
+        foreach ($days[$day] as $mic=>$row) {
+            $end=volumeCutoff($cut,[$row]);
+            if ($end && $end[0]===quarterSlot($cut)) $eligible[$mic]=$row;
+        }
+        if (!$eligible) continue;
+        $days[$day]=$eligible;
+        $rating=venueComparison($cut,$days,$read)['rating'];
+        if (!$rating || $rating['until']!==$time) continue;
+        $parts[$id]=$rating;
+        $included=array_intersect_key($eligible,array_flip($rating['venues']));
+        $items[$id]['coveredPieces']=array_sum(array_column($included,'pieces'));
+    }
+    return sumGroup($parts,$items);
+}
+
+function sufficientGroup(array $g,array $base):bool {
+    return $base['reported']>0 && $g['mean']>0 && 2*$g['count']>=$base['total']
+        && 5*$g['covered']>=4*$base['reported'];
+}
+
+function groupClock(int $slot,int $now):array {
+    return ['until'=>sprintf('%02d:%02d',intdiv($slot,4),($slot%4)*15),
+        'delayed'=>$now-$slot>=2,'expired'=>$now-$slot>=4];
+}
+
+/** Latest sufficiently covered quarter. Use earlier venue cutoffs only as dated context. */
 function groupAtCutoffs(PDO $db,string $folder,DateTimeImmutable $local,array $active,array $items,array $members):array {
     $today=$local->format('Y-m-d');
-    $times=$ratings=$sessions=$ids=[];
+    $now=quarterSlot($local);
+    $slots=array_fill_keys(range(max(0,$now-4),$now),true);
+    $ratings=$sessions=$ids=[];
     $reported=$known=0;
     foreach ($members as $id) {
         $item=$items[$id]??[];
         if (isset($item['pieces'])) { $reported+=$item['pieces']; $known++; }
-        if (!isset($item['rating']) || !empty($item['error'])) continue;
-        $r=$ratings[$id]=$item['rating'];
-        $times[$r['until']]=true;
+        if (empty($active[$id]) || !empty($item['error']) || empty($item['pieces'])) continue;
+        $venues=$active[$id];
+        $sessions[$id]=[$today=>$venues];
+        $ids[(string)reset($venues)['asset_id']]=$id;
+        foreach ($venues as $row) {
+            $cut=volumeCutoff($local,[$row]);
+            if ($cut) $slots[$cut[0]]=true;
+        }
+        $r=$item['rating']??null;
+        if ($r && comparisonSlot($r)===$now && count($r['venues'])===count($venues)) $ratings[$id]=$r;
     }
     $base=['total'=>count($members),'known'=>$known,'reported'=>$reported];
     $levels=array_fill_keys($members,'unknown');
-    if (!$ratings) return $base+['levels'=>$levels];
-    krsort($times,SORT_STRING);
-    $first=min(array_keys($times));
-    foreach ($ratings as $id=>$r) {
-        if ($r['until']===$first) continue;
-        $venues=array_intersect_key($active[$id],array_flip($r['venues']));
-        if (!$venues || count($venues)!==count($r['venues'])) continue;
-        $sessions[$id]=[$today=>$venues];
-        $ids[(string)reset($venues)['asset_id']]=$id;
+    if (!$sessions) return $base+['levels'=>$levels];
+    if (count($ratings)===count($sessions)) {
+        $g=sumGroup($ratings,$items);
+        if (sufficientGroup($g,$base)) {
+            $g['levels']+=$levels;
+            return $base+$g+groupClock($now,$now);
+        }
     }
     if ($ids) {
         $marks=implode(',',array_fill(0,count($ids),'?'));
@@ -98,25 +137,18 @@ function groupAtCutoffs(PDO $db,string $folder,DateTimeImmutable $local,array $a
         }
     }
     $cache=[];
-    $profile=static function($r)use($folder,&$cache){
+    $read=static function($r)use($folder,&$cache){
         $key=$r['asset_id'].'/'.$r['venue'].'/'.$r['session_date'];
-        return $cache[$key]??=[preparedBins($folder,$r),null];
+        if (!array_key_exists($key,$cache)) $cache[$key]=preparedBins($folder,$r);
+        return $cache[$key];
     };
+    krsort($slots,SORT_NUMERIC);
     $best=null;
-    foreach (array_keys($times) as $time) {
-        $cut=$local->setTime((int)substr($time,0,2),(int)substr($time,3,2));
-        $parts=[];
-        foreach ($ratings as $id=>$r) {
-            if ($r['until']===$time) $parts[$id]=$r;
-            elseif ($r['until']>$time && isset($sessions[$id])) {
-                $part=evaluateSessions($cut,$sessions[$id],$profile);
-                if ($part && $part['until']===$time) $parts[$id]=$part;
-            }
-        }
-        $summary=sumGroup($parts,$items);
-        // Prefer coverage of reported pieces, then breadth, then the latest common cutoff.
-        if (!$best || [$summary['covered'],$summary['count']]>[$best['covered'],$best['count']])
-            $best=$summary+['until'=>$time,'delayed'=>quarterSlot($local)-quarterSlot($cut)>=2];
+    foreach (array_keys($slots) as $slot) {
+        $cut=$local->setTime(intdiv($slot,4),($slot%4)*15);
+        $g=groupForTime($cut,$sessions,$items,$read)+groupClock($slot,$now);
+        if (sufficientGroup($g,$base)) { $best=$g; break; }
+        if (!$best || $g['covered']>$best['covered']) $best=$g;
     }
     $best['levels']+=$levels;
     return $base+$best;
@@ -163,7 +195,7 @@ function registeredRatings(PDO $db,string $folder,DateTimeImmutable $now,array &
     $versions=[];
     foreach ($active as $isin=>$venues) $versions[$isin]=ratingRevision($local,$isin,$venues);
     $members=volumeGroup($assets);
-    $stamp=hash('sha256',json_encode(['v7',$members,$versions],JSON_THROW_ON_ERROR));
+    $stamp=hash('sha256',json_encode(['v8',$members,$versions],JSON_THROW_ON_ERROR));
     if ($active && hash_equals($stamp,$seen)) return ['status'=>'unchanged','stamp'=>$stamp,'errors'=>0];
     // HTTP reads must never decompress the trade archive while the collector is catching up.
     $ready=true;

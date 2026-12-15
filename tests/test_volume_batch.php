@@ -208,9 +208,30 @@ foreach ([23,50,100,250] as $n) {
         ensure($groupChange['status']==='ok' && $groupChange['group']['total']===count($members)-1,'tracking invalidates group');
         $mixed=$next['items'];
         $mixed[$members[0]]=$cold['items'][$members[0]];
-        $common=groupAtCutoffs($db,$folder,$now->setTimezone(new \DateTimeZone('Europe/Berlin')),$active,$mixed,$members);
-        ensure($common['until']==='12:00' && $common['current']===$expected
-            && $common['mean']==1300*count($members),'compare earlier interval for the entire group');
+        $berlin=$now->setTimezone(new \DateTimeZone('Europe/Berlin'));
+        $common=groupAtCutoffs($db,$folder,$berlin,$active,$mixed,$members);
+        ensure($common['until']==='12:15' && $common['current']===$g['reported']
+            && $common['mean']===1400*count($members),'use new profiles despite an older rating');
+        if ($n===23) {
+            $stale=$active;
+            foreach ($members as $id) {
+                $stale[$id]['XFRA']['observed_at']='2026-12-11 11:10:00';
+                $mixed[$id]['rating']=null;
+            }
+            $fresh=groupAtCutoffs($db,$folder,$berlin,$stale,$mixed,$members);
+            ensure($fresh['until']==='12:15' && $fresh['partial']===count($members)
+                && $fresh['covered']===$g['reported']-100*count($members)
+                && $fresh['mean']===1300*count($members),'exclude late venue on both sides');
+            $old=groupAtCutoffs($db,$folder,$berlin->modify('+30 minutes'),$active,$next['items'],$members);
+            ensure($old['until']==='12:15' && $old['delayed'] && !$old['expired'],'warn at 30 minutes');
+            $expired=groupAtCutoffs($db,$folder,$berlin->modify('+60 minutes'),$active,$next['items'],$members);
+            ensure($expired['until']==='12:15' && $expired['expired'],'expired at 60 minutes');
+            $base=['reported'=>1000,'total'=>14];
+            ensure(sufficientGroup(['mean'=>10,'count'=>7,'covered'=>800],$base)
+                && !sufficientGroup(['mean'=>10,'count'=>7,'covered'=>799],$base)
+                && !sufficientGroup(['mean'=>10,'count'=>6,'covered'=>1000],$base),'coverage gates');
+            echo "PASS group freshness, venue exclusion and age thresholds\n";
+        }
         // A book-heavy session exceeds the original 512-file cap. Still rate the executions.
         $db->exec("UPDATE m2_market_session_volumes SET observed_at='2026-12-11 11:15:01' WHERE asset_id=1 AND session_date='2026-12-11' AND venue='XETR'");
         for ($j=0;$j<512;$j++) {

@@ -226,7 +226,8 @@ test("Group volume uses summed pieces with inclusive 80–120 percent and suffic
   const g={total:4,count:2,mean:1000,reported:2000,covered:1600,current:800};
   for (const [current,key] of [[799,"low"],[800,"normal"],[1200,"normal"],[1201,"high"]])
     assert.equal(groupVerdict({...g,current}).level,key);
-  for (const change of [{mean:0},{count:1},{covered:1599}]) assert.equal(groupVerdict({...g,...change}),null);
+  assert.equal(groupVerdict({...g,delayed:true}).level,"normal");
+  for (const change of [{mean:0},{count:1},{covered:1599},{expired:true}]) assert.equal(groupVerdict({...g,...change}),null);
   const store=createStore();
   const {applyRatings}=createVolume({store});
   const stamp="f".repeat(64);
