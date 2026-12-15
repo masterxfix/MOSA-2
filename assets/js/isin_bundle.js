@@ -858,6 +858,12 @@ case 12: return pressureShare(store.ratings.get(values[8]));
 case 11: return dailyReturn(store, values[8]);
 case 10: return currentRating(store.ratings.get(values[8]))?.percent ?? null;
 case 2: return quote ? Number(quote.price) : null;
+case 3: {
+if (!marketView) return values[3]==="—" ? null : values[3];
+const bid=Number(quote?.bid), ask=Number(quote?.ask);
+const hasBid=Number.isFinite(bid) && bid>0, hasAsk=Number.isFinite(ask) && ask>0;
+return hasBid || hasAsk ? [hasBid?bid:null,hasAsk?ask:null] : null;
+}
 case 4: return marketView ? courseTrend(quote) : values[4];
 case 5: return quote?.market_at ?? null;
 case 6: {
@@ -872,6 +878,15 @@ default: return values[store.sortColumn] === "—" ? null : values[store.sortCol
 function compareSortValues(a, b) {
 if (a === null) return b === null ? 0 : 1;
 if (b === null) return -1;
+if (marketView && store.sortColumn===3) {
+// Keep absent sides last in either direction, including ask-only prices.
+for (let i=0;i<2;i++) {
+if (a[i]===b[i]) continue;
+if (a[i]===null || b[i]===null) return a[i]===null?1:-1;
+return sortDirection*(a[i]-b[i]);
+}
+return 0;
+}
 if ((marketView && store.sortColumn === 4) || store.sortColumn === 2 || store.sortColumn === 6 || store.sortColumn === 10 || store.sortColumn === 11 || store.sortColumn === 12 || store.sortColumn === 13) return sortDirection * (a - b);
 if (store.sortColumn >= 5 && store.sortColumn <= 7)
 return sortDirection * (store.sortColumn === 7 ? compareTimestamp(b, a) : compareTimestamp(a, b));

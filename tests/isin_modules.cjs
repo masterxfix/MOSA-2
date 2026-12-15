@@ -426,3 +426,19 @@ test("Coverage hint separates recent reported amounts from stale comparison and 
   assert.match(groupCoverageHint(g),/750 von 1.000 .*\n.*Oslo \(XOSL\) 250 Stk./);
   assert.equal(groupCoverageHint({reported:0}),"");
 });
+
+test("Bid and ask sort numerically in both directions, missing quotes remain last",()=>{
+  const {createFilters}=require("../assets/js/isin/filters");
+  const button=new E("button");
+  button.dataset.isinSort="3";
+  new E("th").append(button);
+  const root={querySelectorAll:s=>s==="[data-isin-sort]"?[button]:[]};
+  const store={sortColumn:null};
+  const {sortValue,compareSortValues}=createFilters({store,root,marketView:true,paint:()=>{}});
+  button.events.click();
+  const prices=[{}, {ask:"10"}, {bid:"2",ask:"2.3"}, {bid:"12",ask:"13"}, {bid:"2",ask:"2.1"}];
+  const order=()=>prices.map((q,i)=>[i,sortValue([],q)]).sort((a,b)=>compareSortValues(a[1],b[1])).map(a=>a[0]);
+  assert.deepEqual(order(),[4,2,3,1,0]);
+  button.events.click();
+  assert.deepEqual(order(),[3,2,4,1,0]);
+});
