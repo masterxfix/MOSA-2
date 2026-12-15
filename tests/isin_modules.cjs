@@ -350,3 +350,17 @@ test("Impulse highlights a new signal only once, then clears on expiry",()=>{
     assert.equal(cell.textContent,"—");
   } finally {global.document=doc;global.window=win;}
 });
+
+test("Volume labels stay unique across bands and retain complete names",()=>{
+  const {volumeSlices}=require("../assets/js/isin/volume");
+  const names=new Map([["DE0007030009","Rheinmetall"],["b","Alpha Solar"],["c","Alpha Wind"]]);
+  const group={levels:{DE0007030009:"low",b:"high",c:"normal",d:"unknown"},
+    total:4,count:3,counts:{low:1,normal:1,high:1}};
+  const slices=volumeSlices(group,names);
+  assert.deepEqual(slices[2].aliases,["RHM"]);
+  assert.deepEqual(slices[2].members,["Rheinmetall"]);
+  assert.equal(new Set(slices.flatMap(s=>s.aliases)).size,4);
+  assert.deepEqual(slices[3].members,["d"]);
+  const changed=volumeSlices({...group,levels:{...group.levels,b:"normal",c:"high"}},names);
+  assert.deepEqual(changed[1].aliases,slices[0].aliases);
+});

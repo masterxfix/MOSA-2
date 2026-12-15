@@ -2469,14 +2469,39 @@ const bands=[
 ["high","Erhöht","#ffad4d"],["normal","Normal","var(--accent)"],
 ["low","Niedrig","#79869d"],["unknown","Ohne Vergleich","var(--line)"]
 ];
+// Presentation only. Never change instrument identity or the quote provider.
+const compactLabels=new Map([
+["AU000000DRO2","DRO"],["DE0005785604","FRE"],["DE000A0JBPG2","PNE"],
+["DE0007030009","RHM"],["US76655K1034","RGTI"],["US67066G1040","NVDA"],
+["US68389X1054","ORCL"],["US7739031091","ROK"],["IE00BMYDM794","L&G H₂"]
+]);
+function volumeAliases(levels,names) {
+const aliases=new Map(),used=new Set();
+for(const id of Object.keys(levels).sort()){
+const name=names.get(id)||id;
+const words=name.split(/\s+/);
+const base=compactLabels.get(id)||(name===id?id.slice(-6):
+name.length<=8?name:words[0].length<=8?words[0]:words[0].slice(0,7)+"…");
+let value=base,n=1;
+while(used.has(value.toUpperCase())){
+const suffix=String(++n);
+value=base.slice(0,8-suffix.length)+suffix;
+}
+used.add(value.toUpperCase());
+aliases.set(id,value);
+}
+return aliases;
+}
 function volumeSlices(g,names) {
+const aliases=volumeAliases(g.levels??{},names);
 let start=0;
 return bands.map(([key,label,color])=>{
 const count=key==="unknown"?g.total-(g.count||0):g.counts?.[key]??0;
-const members=Object.entries(g.levels??{}).filter(([,level])=>level===key)
-.map(([id])=>names.get(id)||id).sort((a,b)=>a.localeCompare(b,"de"));
+const ids=Object.entries(g.levels??{}).filter(([,level])=>level===key)
+.map(([id])=>id).sort((a,b)=>(names.get(a)||a).localeCompare(names.get(b)||b,"de"));
+const members=ids.map(id=>names.get(id)||id);
 const length=count/g.total*100;
-const slice={label,color,count,start,length,members};
+const slice={label,color,count,start,length,members,aliases:ids.map(id=>aliases.get(id))};
 start+=length;
 return slice;
 });
@@ -2499,8 +2524,51 @@ ring.append(chart,center);
 const key=node("div","volume-key"),tip=node("div","volume-members");
 const distribution=node("div","volume-distribution");
 distribution.append(ring,key,tip);
+tip.hidden=true;
+const links=svg("svg");
+links.setAttribute("class","volume-links");
+links.setAttribute("viewBox","-100 -100 200 200");
+links.setAttribute("aria-hidden","true");
+ring.before(links);
+// Only draw leaders inside their own quadrant. Very uneven distributions
+// retain matching colour keys without pointing to another category.
+function leader(i,s,path) {
+const x=i<2?1:-1,y=i===0||i===3?-1:1;
+const a=Math.max(i*25+1,s.start+.15),b=Math.min(i*25+24,s.start+s.length-.15);
+if(a>b){path.removeAttribute("d");return;}
+const ideal=[12,28,72,88][i];
+const r=Math.max(a,Math.min(b,ideal))*Math.PI/50;
+const u=96*Math.sin(r),v=-96*Math.cos(r);
+const target=y<0?-Math.round(90*distribution.clientHeight/(ring.clientWidth||200)):24;
+const bend=Math.min(115,Math.abs(u)+Math.abs(target-v));
+path.setAttribute("d","M"+u+","+v+" L"+(x*bend)+","+target+" H"+(124*x));
+}
 main.append(metric,distribution);
 const entries=[];
+function paintNames(entry,s) {
+const names=s.members.length===s.count?s.members:[];
+const limit=entry.button.clientWidth>=166?12:6;
+const signature=JSON.stringify([limit,names,s.aliases]);
+if(entry.signature===signature)return;
+entry.signature=signature;
+const shown=names.slice(0,names.length>limit?limit-1:limit);
+const items=shown.map((name,j)=>{
+const tag=node("span","",s.aliases[j]);
+tag.title=name;
+return tag;
+});
+if(names.length>shown.length)items.push(node("span","volume-more","+"+(names.length-shown.length)+" weitere"));
+entry.list.replaceChildren(...items);
+entry.list.classList.toggle("two",items.length>6);
+entry.list.style.setProperty("--rows",Math.ceil(items.length/2));
+}
+const observer=new ResizeObserver(()=>{
+for(const [i,e] of entries.entries())if(e.slice) {
+leader(i,e.slice,e.path);
+paintNames(e,e.slice);
+}
+});
+observer.observe(distribution);
 let active=-1,pinned=-1;
 function show(index) {
 active=index;
@@ -2526,7 +2594,11 @@ button.type="button";
 dot.style.backgroundColor=color;
 button.append(dot,node("span","",name),amount);
 key.append(button);
-entries.push({arc,button,amount});
+const list=node("span","volume-aliases"),path=svg("path");
+button.append(list);
+path.style.stroke=color;
+links.append(path);
+entries.push({arc,button,amount,list,path});
 for (const control of [arc,button]) {
 control.addEventListener("pointerenter",e=>{if(e.pointerType!=="touch" && !button.disabled)show(i);});
 control.addEventListener("pointerleave",()=>show(pinned));
@@ -2547,9 +2619,11 @@ const update=(slices,verdict,expired)=>{
 slices.forEach((s,i)=>{
 const entry=entries[i],{arc,button,amount}=entry;
 if (!entry.slice || entry.slice.length!==s.length || entry.slice.start!==s.start) {
+leader(i,s,entry.path);
 arc.style.strokeDasharray=s.length+" 100";
 arc.style.strokeDashoffset=String(-s.start);
 }
+paintNames(entry,s);
 entry.slice=s;
 amount.textContent=String(s.count);
 button.disabled=!s.count || s.members.length!==s.count;
@@ -2779,7 +2853,7 @@ const p=r.pressure;
 return p==null || (["buy_strong","buy","balanced","sell","sell_strong"].includes(p.level)
 && Number.isInteger(p.count) && p.count>=5 && Number.isFinite(p.covered));
 }
-module.exports = { paintPressure, pressureShare, volumeSlices, groupVerdict, paintVolumeGroup, createVolume, volumeSummary, paintComparison };
+module.exports = { volumeAliases, paintPressure, pressureShare, volumeSlices, groupVerdict, paintVolumeGroup, createVolume, volumeSummary, paintComparison };
     },
     "./watchlist": function (module, require) {
 "use strict";
