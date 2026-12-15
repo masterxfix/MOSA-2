@@ -2548,7 +2548,8 @@ main.append(metric,distribution);
 const entries=[];
 function paintNames(entry,s) {
 const names=s.members.length===s.count?s.members:[];
-const limit=entry.button.clientWidth>=136?12:6;
+const paired=entry.button.clientWidth>=126;
+const limit=paired?12:6;
 const signature=JSON.stringify([limit,names,s.aliases]);
 if(entry.signature===signature)return;
 entry.signature=signature;
@@ -2560,7 +2561,7 @@ return tag;
 });
 if(names.length>shown.length)items.push(node("span","volume-more","+"+(names.length-shown.length)+" weitere"));
 entry.list.replaceChildren(...items);
-entry.list.classList.toggle("two",items.length>6);
+entry.list.classList.toggle("two",paired && items.length>1);
 entry.list.style.setProperty("--rows",Math.ceil(items.length/2));
 }
 const observer=new ResizeObserver(()=>{
