@@ -121,6 +121,7 @@
             <li><strong>M03.3 · Währungen</strong> Stimmen Währung, Preiseinheit und Umrechnung mit dem Referenzkurs überein?</li>
             <li><strong>M03.4 · Zeitstempel</strong> Zeigt M2 Handelszeit, Erfassungszeit und Kursalter auch beim Tageswechsel korrekt an?</li>
             <li><strong>M03.5 · Kurshistorie</strong> Erkennt M2 unplausible Kurse und Lücken in historischen Reihen?</li>
+            <li><strong>M03.6 · Volumenhistorie</strong> Wie lange bleiben die Rohdaten je ISIN und Handelsplatz erhalten? Lassen sich daraus 15-Minuten-Zuwächse mit Handelszeit rekonstruieren? Vollständige Tage zählen, Datenlücken von Nullumsatz trennen und die Intervallsumme mit dem Tagesvolumen abgleichen.</li>
           </ul>
           <p><strong>Abschlusskriterium</strong> Für jeden freigegebenen Markt belegen Referenzfälle die korrekte Auswahl und Ersatzquelle. Unplausible Werte und historische Lücken sind erkennbar.</p>
         </details>
@@ -159,6 +160,15 @@
           <summary data-event="Muster erkennen" data-note="Historische Rücktests"><span class="road-id">M10</span><span>Intelligente Mustererkennung</span><small>Geplant</small></summary>
           <p><strong>Ziel</strong> Historische Kurse, Volumen, geschätzten Handelsdruck und Shortpositionen statistisch untersuchen. NEL ASA und Qube Research bilden das erste Forschungsbeispiel für ein universelles Modul.</p>
           <p><strong>Forschungsfrage</strong> Verändert sich die Aussagekraft sinkender Shortquoten je nach Positionierung am VIX-Terminmarkt? Im Rücktest zählen nur Informationen, die zum jeweiligen Zeitpunkt bereits veröffentlicht waren.</p>
+          <p id="handelsmuster"><strong>Historische Handelsmuster und Saisonalität · Geplant</strong> Zuerst weiter Daten sammeln und die Abdeckung aus M03.6 prüfen. Die Zeiträume dienen als Orientierung für erste Tests.</p>
+          <ul>
+            <li><strong>M10.1 · Wochentage</strong> Nach 12–26 Wochen prüfen, ob etwa freitags weniger gehandelt wird. Bis zur gleichen Uhrzeit mit allen Handelstagen und separat mit demselben Wochentag vergleichen.</li>
+            <li><strong>M10.2 · Handelsphasen</strong> Tagesvolumen und Zuwächse über 15 und 60 Minuten getrennt vergleichen. Frühhandel, europäische Eröffnung, Mittag, US-Eröffnung und Abend abgrenzen. Die Stunde vor und nach 09:30 Uhr New Yorker Zeit mit früheren Handelstagen vergleichen. Zeitumstellungen, Feiertage beider Märkte und verkürzte Sitzungen berücksichtigen.</li>
+            <li><strong>M10.3 · Handelsprofile</strong> Nach 3–6 Monaten je ISIN und Handelsplatz prüfen, wann sich das Volumen konzentriert. Für das Depot ohne Beobachtete dieselben Titel und Plätze vergleichen. Teilabdeckung ausweisen.</li>
+            <li><strong>M10.4 · Termine</strong> Monats- und Quartalsenden nach 1–3 Jahren erstmals untersuchen. Optionsverfall, Fed- und EZB-Sitzungen, US-Arbeitsmarkt- und Inflationsdaten sowie Quartalsberichte jeweils mit ähnlichen Tagen ohne Ereignis vergleichen.</li>
+            <li><strong>M10.5 · Saison</strong> Möglichst zehn oder mehr Jahre für Sommerloch, Brückentage, Jahresendrally und Januar-Effekt auswerten. Die letzten fünf und ersten zwei Handelstage rund um den Jahreswechsel gesondert prüfen. Kursrendite und Volumen getrennt beurteilen.</li>
+            <li><strong>M10.6 · Aussagekraft</strong> Fallzahl, Streuung und Ausreißer dokumentieren. Verbessert der Vergleich an späteren, unabhängigen Tagen die Schätzung des üblichen Volumens gegenüber dem bisherigen Durchschnitt? Bei zu wenig Daten weiter sammeln. Nur bestätigte Muster für eine Heatmap und NOVA-Tagesberichte in M11 vorschlagen.</li>
+          </ul>
           <p><strong>Abschlusskriterium</strong> Vor jedem produktiven Einsatz zeigen reproduzierbare historische Rücktests an unabhängigen Daten, ob die vorab festgelegten Erfolgskriterien gegenüber einem Vergleichsmodell erfüllt sind. Fehlalarme sind ausgewiesen.</p>
         </details>
         <details class="road-stage">
@@ -172,6 +182,7 @@
           <h2 id="zettel-titel">🟨 Gelber Zettel</h2>
           <details>
             <summary><span>Notiz für ChatGPT</span><small><time datetime="2026-12-15">15.12.2026</time></small></summary>
+            <p><strong>Handelsmuster · 15.12.</strong> Weiter Daten sammeln. In M03.6 zuerst Aufbewahrung und nutzbare Viertelstunden je Handelsplatz prüfen. M10.1–M10.6 erst bei ausreichender Historie auswerten. Die aktuelle Volumenbewertung bleibt unverändert.</p>
             <p><strong>Handelsvolumen · 15.12.</strong> 44 blockierte Profile nachberechnet, danach 258 von 258 geprüft (49505142464, 49505403889). Ersten planmäßigen Lauf am 16.12. ab 04:17 Uhr Berliner Zeit auf Fehler prüfen. Bei M02.7 prüfen, wie oft einzelne Plätze den gemeinsamen Vergleich um mindestens 30 Minuten verzögern. Einzelvergleich nur aufgeklappt anzeigen. Beim nächsten echten Gruppenwechsel die Übergänge prüfen. Wechsel mit Testdaten geprüft, Ring und Titel in Chrome abgenommen (49514268191).</p>
             <p><strong>Kursverlauf · 14.12.</strong> Tageschart und Miniatur verwenden dieselbe Reihe. Lücken über 30 Minuten bleiben im Tagesverlauf sichtbar. Bei der Prüfung von M03.5 den Quellenwechsel vor und nach 22 Uhr erneut vergleichen. MySQL-Test 49400193798, Veröffentlichung 49399225243.</p>
             <p><strong>M02 ist aktiv.</strong> Mit M02.1 beginnen. Beim Wechsel die Prüfliste von M03 übernehmen und die Vorschau für M04 ausarbeiten. Der M01-Lasttest ist abgeschlossen. Die 77 zusätzlichen Testwerte sind archiviert. Der ursprüngliche Bestand ist wieder aktiv.</p>
@@ -232,6 +243,7 @@
         <details>
           <summary>Ideenspeicher <small>Zurückgestellt</small></summary>
           <p>Ideen ohne aktuellen Entwicklungsauftrag</p>
+          <p><strong>Handelsmuster · 15.12.2026</strong> Prüffragen in M03.6 und M10.1–M10.6 vorgemerkt. Über eine Anzeige erst nach den Rücktests entscheiden.</p>
           <p><strong>Research Lab in MOSA · 12.12.2026</strong> Eine eigene Laborseite im alten MOSA soll zeigen, welche zusätzlichen Erkenntnisse wir aus veröffentlichten Analysen und Positionsdaten gewinnen.</p>
           <p><strong>Vorabtest</strong> Vier Quellen ließen sich separat auslesen. Finanstilsynet liefert öffentliche Shortpositionen, die CFTC die Positionierung bei VIX-Futures. AQR und Open Source Asset Pricing liefern historische Modellrenditen.</p>
           <p><strong>Im Labor prüfen</strong> Finanzmarktstress ergänzen, Auffälligkeiten mit der Kurshistorie vergleichen und Fehlalarme dokumentieren. Pro Quelle Kosten, Nutzungsrechte, Datenqualität, automatischen Abruf, Speicherbedarf und Nutzen für mehrere Werte bewerten. Bei begrenzter Historie früh klären, was wir speichern dürfen.</p>
