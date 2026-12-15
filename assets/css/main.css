@@ -755,6 +755,7 @@ m2-timeline { display: block; container-type: inline-size; }
 @media (prefers-reduced-motion: no-preference) {
   .contribution-track > small > [data-point-lens] {
     --lens-scale:1.2;
+    --lens-close-delay:2.5s;
     --lens-outline:0 0 0 1.5px var(--surface),0 0 0 2px var(--line);
     display:inline-block;
     line-height:1;
@@ -773,7 +774,7 @@ m2-timeline { display: block; container-type: inline-size; }
     box-shadow:var(--lens-outline);
     pointer-events:none;
     animation:market-lens-open var(--lens-open-time) ease-out forwards,
-              market-lens-close 500ms ease-in 3.5s forwards;
+              market-lens-close 500ms ease-in var(--lens-close-delay, 3.5s) forwards;
   }
   .rolling-digit { --entry:100%; }
   .rolling-digit[data-roll="down"] { --entry:-100%; }
