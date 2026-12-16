@@ -30,4 +30,21 @@ Der Infotext gehört zum Zähler der Beobachtungen bei eingebundener Volumenansi
 
 [Geplanter Lauf 49818692341](https://github.com/masterxfix/MOSA-2/actions/runs/49818692341) am 16.12. mit Soll 04:17 und Start 15:22:24 Uhr MEZ. 307 geprüft und vorhanden, 0 Fehler, 0 ungeklärt. Ursache der Verspätung offen. Dieser Lauf belegt keine pünktliche Prüfung vor Handelsbeginn.
 
-Als Nächstes in einer isolierten Prüfung einen frischen, fehlenden, veralteten und wieder frischen Collector-Bericht vergleichen. Ausfall und Erholung jeweils einmal melden, unabhängig von offenen Tabs. Vor einem realen Eingriff Sicherung und getrennte Wiederherstellung prüfen.
+## M02.1 · Prüfung des Collector-Berichts
+
+[Prüflauf 49870561928](https://github.com/masterxfix/MOSA-2/actions/runs/49870561928) vom 16.12.2026 um 19:20:49 MEZ, Stand cf0a65a. Der private Bericht war bei der einmaligen Messung 4,42 Sekunden alt. Der Lauf las ihn per SFTP und arbeitete danach ausschließlich mit einer temporären Kopie. Weder der Collector noch die Datenbank wurden verändert.
+
+| Simulierte Zeit ab Bericht | Zustand | Neues Ereignis |
+|---|---|---|
+| 0 s und 180 s | frisch | keines |
+| 181 s | veraltet | Warnung |
+| 240 s | weiter veraltet | keines |
+| 300 s und 360 s | Kopie fehlt | keines |
+| 420 s | neuer Zeitstempel auf der Kopie | Entwarnung |
+| 480 s | weiter frisch | keines |
+
+Die versuchsweise Grenze von 180 Sekunden bezieht sich auf das Ende des Laufs in `utc`. Die Erkennung erfolgt erst beim nächsten Prüftermin. Sie beweist weder einen Prozessstillstand noch richtige Kurse. Vor dem Dauerbetrieb sind die normalen Laufabstände einschließlich längerer Durchläufe zu messen. Ein fehlender Bericht beim ersten Prüfen löste im separaten Test sofort eine Warnung aus. Ein unlesbarer, ungültiger oder in der Zukunft datierter Bericht kann keine Entwarnung auslösen.
+
+Lokal mit `python3 -B -m unittest discover -s tests -p test_collector_watch.py -v` reproduzierbar. Fünf Prüfungen des Berichts und sieben Tests der Webaktualisierung bestanden. Die Ereignisse stehen im temporären SQLite-Protokoll und als zwei ausdrücklich simulierte GitHub-Hinweise im Prüflauf. Der Test öffnet die Datenbank je Prüfung neu. Zwischen separaten Actions-Läufen bleibt sie nicht erhalten.
+
+Der Workflow `m2-watch-check.yml` läuft bei relevanten Änderungen und auf manuellen Aufruf. Eine laufende unabhängige Überwachung mit dauerhaftem Zustand und bestätigter Zustellung steht aus. Vor einem realen Eingriff Sicherung und getrennte Wiederherstellung prüfen.
