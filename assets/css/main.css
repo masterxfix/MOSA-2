@@ -749,25 +749,22 @@ m2-timeline { display: block; container-type: inline-size; }
 .market-age::before {
   content: "";
   position: absolute;
-  inset: -.22em -.48em;
-  border: 1px solid transparent;
+  bottom: calc(100% + 2px);
+  inset-inline: 0;
+  margin-inline: auto;
+  width: min(20px, 70%);
+  height: 2px;
+  border-radius: 1px;
   background-color: transparent;
-  border-radius: .38em;
   pointer-events: none;
 }
 .market-age[data-age-level]::before {
-  border-color: color-mix(in srgb, var(--age-color) 72%, transparent);
-  background-color: color-mix(in srgb, var(--age-color) 14%, transparent);
+  background-color: color-mix(in srgb, var(--age-color) 78%, transparent);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .market-age::before {
-    transition: border-color 2s ease-in-out, background-color 2s ease-in-out;
-  }
+  .market-age::before { transition: background-color 2s ease-in-out; }
   @starting-style {
-    .market-age[data-age-level]::before {
-      border-color: transparent;
-      background-color: transparent;
-    }
+    .market-age[data-age-level]::before { background-color: transparent; }
   }
 }
 .market-price { font-variant-numeric: tabular-nums; white-space: nowrap !important; font-size: 1.1rem; letter-spacing: -.025em; }
