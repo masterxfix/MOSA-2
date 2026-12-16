@@ -86,7 +86,8 @@ foreach(['2026-01-01 01:29:00.000000'=>'stored',$late=>'stale'] as $time=>$statu
     $items=$read($time);
     foreach($baseline as $i=>$item){
         expectSame('stored',$item['status'],'initial status');
-        expectSame(['status'=>$status]+$item,$items[$i],'price, source and timestamps unchanged');
+        $item['status']=$status;
+        expectSame($item,$items[$i],'price, source and timestamps unchanged');
     }
 }
 file_put_contents($argv[3].'/late.json',json_encode($items,JSON_THROW_ON_ERROR));
