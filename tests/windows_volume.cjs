@@ -1,5 +1,6 @@
 // Disposable Windows runner only. The PHP fixture has no external data connection.
 const fs=require("node:fs"), os=require("node:os"), path=require("node:path");
+const assert=require("node:assert/strict");
 const {spawn,execFileSync}=require("node:child_process");
 const {chromium}=require("playwright-core");
 const folder=fs.mkdtempSync(path.join(os.tmpdir(),"m2-chrome-"));
@@ -18,10 +19,23 @@ async function compare(){
       for(let i=0;i<3;i++){
         const page=await browser.newPage();
         await page.route("**/*",route=>new URL(route.request().url()).origin==="http://127.0.0.1:18763"?route.continue():route.abort());
+        page.on("pageerror",error=>console.error("fixture script",error.message));
+        page.on("response",response=>{
+          if(response.url().includes("view=registered") && !response.ok())console.error("fixture HTTP",response.status());
+        });
         await page.goto("http://127.0.0.1:18763/new/"+n+"/"+mode+"/marktdaten.html");
-        await page.waitForFunction(count=>
-          document.querySelectorAll("tbody td[data-volume-level]:not([data-volume-level='unknown'])[title*='12:00 Uhr']").length===count &&
-          document.querySelectorAll("tbody td[data-pressure][title*='geschätzt bis 12:00 Uhr']").length===count,n,{timeout:15000});
+        await page.waitForFunction(()=>document.querySelector("[data-data-ready-ms]"),null,{timeout:15000});
+        const actual=await page.evaluate(()=>({
+          volumes:document.querySelectorAll("tbody td[data-volume-level]:not([data-volume-level='unknown'])[title*='12:00 Uhr']").length,
+          pressure:document.querySelectorAll("tbody td[data-pressure='up'][title*='12:00 Uhr'],tbody td[data-pressure='down'][title*='12:00 Uhr']").length,
+          total:document.querySelectorAll("tbody tr").length,
+          median:document.querySelector(".volume-verdict")?.innerText,
+          sample:[...document.querySelectorAll("tbody tr:first-child td[title]")].map(c=>c.title.slice(0,90))
+        }));
+        if(actual.volumes!==n || actual.pressure!==n)console.error("fixture diagnostics",JSON.stringify(actual));
+        assert.equal(actual.volumes,n,"Every fixture title must have a qualified volume");
+        assert.equal(actual.pressure,n,"Every fixture title must have directional pressure");
+        assert.match(actual.median,/Median/);
         samples.push(await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(Math.round(performance.now())))))));
         const parts=await page.evaluate(()=>{
           const req=performance.getEntriesByType("resource").find(r=>r.name.includes("view=registered"));
