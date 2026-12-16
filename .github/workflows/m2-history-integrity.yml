@@ -47,12 +47,66 @@ jobs:
           $base='/var/www/vhosts/web213.server10.configcenter.info';
           require_once $base.'/mosa2-test.scharwerk.de/api/current_read.php';
           $now=$db->query('SELECT UTC_TIMESTAMP(6)')->fetchColumn();
-          $stats=[];
-          foreach(['size'=>'SELECT MAX(id) AS last_id,MIN(id) AS first_id FROM m2_market_observations',
-          'keys'=>"SELECT INDEX_NAME,NON_UNIQUE,GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) AS cols FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='m2_market_observations' GROUP BY INDEX_NAME,NON_UNIQUE",
-          'formats'=>"SELECT observation_format_version,COUNT(*) AS n FROM m2_market_observations GROUP BY observation_format_version"] as $k=>$sql){
-              try{$stats[$k]=$db->query($sql)->fetchAll();}catch(Throwable $e){$stats[$k]='unavailable';}
+          $stats=['as_of_utc'=>$now,'expected'=>(int)$db->query('SELECT COUNT(*) FROM m2_market_observations')->fetchColumn(),
+              'scanned'=>0,'errors'=>[],'sources'=>[]];
+          $units=\Mosa2\ObservationRead\unitCatalog();
+          $routes=[];
+          foreach($db->query('SELECT * FROM m2_asset_source_routes') as $row){
+              $routes[$row['id']]=\Mosa2\ObservationRead\strings($row);
           }
+          $sources=$db->query("SELECT id,source_key FROM m2_sources WHERE source_type='market_data'")->fetchAll(PDO::FETCH_KEY_PAIR);
+          $byAsset=[];$byIsin=[];
+          foreach($db->query("SELECT i.asset_id,i.normalized_value AS isin,i.valid_from,i.valid_to
+              FROM m2_asset_identifiers i JOIN m2_assets a ON a.entity_id=i.asset_id
+              JOIN m2_entities e ON e.id=a.entity_id AND e.entity_type='asset'
+              WHERE i.identifier_type='isin' AND i.scope_key='' AND i.is_primary=1") as $i){
+              $byAsset[$i['asset_id']][]=$i;
+              $byIsin[$i['isin']][]=$i;
+          }
+          $validAt=static fn($i,$at)=>($i['valid_from']===null||$i['valid_from']<=$at)
+              &&($i['valid_to']===null||$i['valid_to']>$at);
+          $seen=[];$times=[];$assets=[];$last='0';
+          $cols=implode(',',\Mosa2\QuoteSelection\FIELDS);
+          $q=$db->prepare("SELECT id,$cols,observation_format_version,HEX(dedupe_key) AS dedupe_key
+              FROM m2_market_observations WHERE id>? ORDER BY id LIMIT 1000");
+          do {
+              $q->execute([$last]);
+              $rows=$q->fetchAll();
+              foreach($rows as $raw){
+                  $f=\Mosa2\ObservationRead\strings($raw);
+                  $last=$f['id'];$at=$f['observed_at'];$asset=$f['asset_id'];$assets[$asset]=true;
+                  $source=$sources[$f['source_id']]??'unknown';
+                  $stats['sources'][$source]??=['n'=>0,'errors'=>[]];
+                  $stats['sources'][$source]['n']++;$stats['scanned']++;
+                  $issue=static function($key) use (&$stats,$source){
+                      $stats['errors'][$key]=1+($stats['errors'][$key]??0);
+                      $stats['sources'][$source]['errors'][$key]=1+($stats['sources'][$source]['errors'][$key]??0);
+                  };
+                  if($source==='unknown')$issue('missing_source');
+                  $ids=array_values(array_filter($byAsset[$asset]??[],fn($i)=>$validAt($i,$at)));
+                  if(count($ids)!==1)$issue('isin_count');
+                  elseif(!preg_match('/^[A-Z]{2}[A-Z0-9]{9}[0-9]$/D',$ids[0]['isin'])
+                      ||count(array_filter($byIsin[$ids[0]['isin']],fn($i)=>$validAt($i,$at)))!==1)$issue('isin_binding');
+                  $key=$f['dedupe_key'];
+                  if(isset($seen[$key]))$issue('duplicate');
+                  $seen[$key]=true;
+                  $time=$f['route_id'].'/'.$f['market_at'].'/'.$at;
+                  if(isset($times[$time])&&$times[$time]!==$key)$issue('time_conflict');
+                  $times[$time]=$key;
+                  $r=$routes[$f['route_id']]??null;
+                  if(!$r){$issue('missing_route');continue;}
+                  try{
+                      \Mosa2\QuoteSelection\route($r,$units);
+                      \Mosa2\QuoteSelection\qualified($f,$r,$units,$now);
+                  }catch(Throwable $e){
+                      $issue(preg_match('/^quote_[a-z_]+$/D',$e->getMessage())?$e->getMessage():'invalid_fact');
+                  }
+              }
+          }while(count($rows)===1000);
+          $stats['assets']=count($assets);
+          $stats['distinct_keys']=count($seen);
+          $stats['distinct_times_by_route']=count($times);
+          ksort($stats['sources']);
           $db->rollBack();
           echo json_encode($stats,JSON_THROW_ON_ERROR);
           """
@@ -61,5 +115,11 @@ jobs:
               rc,out,err,_=remote.remote_call(transport,remote.command(phpbin,remote.BOOTSTRAP),json.dumps({'source':src}).encode(),timeout=150)
               if rc or err:raise RuntimeError('M2 read-only verification failed')
               data=json.loads(out)
-              print('M02_HISTORY',data)
+              sources=data.pop("sources")
+              print("M02_HISTORY",data)
+              for source,counts in sources.items():
+                  print("M02_SOURCE",source,counts)
+              if (not data["expected"] or data["errors"] or
+                  not data["expected"] == data["scanned"] == data["distinct_keys"] == data["distinct_times_by_route"] == sum(x['n'] for x in sources.values())):
+                  raise RuntimeError("Historical observation integrity mismatch")
           PY
