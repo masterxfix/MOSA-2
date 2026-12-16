@@ -1,0 +1,49 @@
+name: M02.3 source outage simulation
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/m2-source-outage.yml'
+      - 'tests/test_m2_source_outage.php'
+permissions: {contents: read}
+jobs:
+  simulation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: shivammathur/setup-php@bf6b4fbd49ca58e4608c9c89fba0b8d90bd2a39f
+        with:
+          php-version: '8.4'
+          coverage: none
+          tools: none
+      - name: Isolate network and verify test backup before fault injection
+        run: |
+          set -euo pipefail
+          sudo unshare --net -- sudo -u "$(id -un)" env PATH="$PATH" bash -se <<'OFFLINE'
+          set -euo pipefail
+          test -z "$(ip route show)"
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          testfile=tests/test_m2_source_outage.php
+          php "$testfile" "$PWD" backup "$dir"
+          sha256sum "$dir/baseline.json" > "$dir/check"
+          sha256sum -c "$dir/check"
+          php "$testfile" "$PWD" sources "$dir"
+          php "$testfile" "$PWD" current "$dir"
+          sha256sum -c "$dir/check"
+          node - "$dir" <<'JS'
+          const assert=require('node:assert/strict');
+          const {age}=require('./assets/js/isin/format');
+          for(const [file,time,expected] of [['baseline','01:00','1 Min.'],['late','01:30','31 Min.']]){
+            const rows=require(process.argv[2]+'/'+file+'.json');
+            assert.equal(rows.length,5);
+            for(const row of rows)assert.equal(age(row,Date.parse('2026-01-01T'+time+':00Z')),expected);
+            console.log('M023 display',expected);
+          }
+          JS
+          php tests/test_market_tick_sources.php
+          python3 -B -m unittest discover -s tests -p test_current_web.py
+          OFFLINE
