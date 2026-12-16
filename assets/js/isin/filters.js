@@ -15,7 +15,10 @@ function createFilters({ store, root, marketView, listeners, paint }) {
       case 13: return movement?.strength ?? null;
       case 12: return pressureShare(store.ratings.get(values[8]));
       case 11: return dailyReturn(store, values[8]);
-      case 10: return currentRating(store.ratings.get(values[8]))?.percent ?? null;
+      case 10: {
+        const rating=currentRating(store.ratings.get(values[8]));
+        return rating?.exactPercent??rating?.percent??null;
+      }
       case 2: return quote ? Number(quote.price) : null;
       case 3: {
         if (!marketView) return values[3]==="—" ? null : values[3];

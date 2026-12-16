@@ -583,3 +583,28 @@ test("Only current ring members determine the median, regardless of venue size a
   assert.equal(get().median,null);
   assert.equal(get().count,0);
 });
+
+test("Only active intraday venues set coverage; reasons match ring and detail",()=>{
+  const {currentRating,comparisonIssue,ringDistribution,volumeSummary}=require("../assets/js/isin/volume");
+  const item={pieces:30001000,intradayPieces:1000,dayOnly:30000000,markets:["DAILY","A","B"],
+    quietMarkets:["A"],coveredPieces:500,delayed:false,
+    rating:{current:500,mean:625,level:"normal",days:3,venues:["A"],percent:80,until:"20:15"}};
+  assert.equal(currentRating(item),item.rating);
+  assert.match(volumeSummary(item).coverage,/500 von 1.000.*30.000.000.*ohne neuen Umsatz/);
+  const items=new Map([["a",item],["b",{...item,coveredPieces:499}],["c",{...item,delayed:true}],
+    ["d",{...item,intradayPieces:0,closedMarkets:["A"]}],["e",{...item,intradayPieces:0}],
+    ["f",{...item,rating:{...item.rating,days:2}}]]);
+  const d=ringDistribution({total:6,levels:Object.fromEntries(items)},items);
+  assert.equal(d.count,1);
+  assert.equal(d.median.percent,"80 %");
+  for(const [id,value] of items)if(id!=="a")assert.deepEqual(d.issues[comparisonIssue(value)],[id]);
+});
+
+test("Median uses unrounded ratios on both sides of a classification boundary",()=>{
+  const {ringDistribution}=require("../assets/js/isin/volume");
+  const items=new Map([["a",79.6],["b",80.2]].map(([id,p])=>[id,{pieces:1000,coveredPieces:1000,
+    rating:{current:Math.round(p*10),historyTotal:3000,days:3,until:"20:15",percent:80,exactPercent:p,level:p<80?"low":"normal"}}]));
+  const dist=ringDistribution({total:2,levels:{a:"unknown",b:"unknown"}},items);
+  assert.equal(dist.median.percent,"79,9 %");
+  assert.equal(dist.median.level,"low");
+});

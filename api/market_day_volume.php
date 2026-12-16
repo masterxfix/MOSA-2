@@ -473,11 +473,13 @@ function intervalQuantities(bool $snapshot,array $samples,array $trades,int $tot
 }
 
 function volumeRating(int $current,array $history):?array {
-    if (!$history || array_sum($history)<=0) return null;
-    $mean=array_sum($history)/count($history);
+    $total=array_sum($history);
+    if (!$history || $total<=0) return null;
+    $mean=$total/count($history);
     $ratio=$current/$mean;
     return ['level'=>$ratio<0.8?'low':($ratio>1.2?'high':'normal'),'days'=>count($history),
-        'current'=>$current,'mean'=>round($mean),'percent'=>(int)round($ratio*100)];
+        'current'=>$current,'mean'=>round($mean),'percent'=>(int)round($ratio*100),
+        'historyTotal'=>$total,'exactPercent'=>100*$current*count($history)/$total];
 }
 
 function profileFile(string $folder,string $asset,string $venue,string $day):string {
@@ -503,8 +505,8 @@ function comparableRows(array $rows,array $venues,string $date,int $slot,DateTim
         $row=$rows[$venue]??null;
         if (!$row || $row['source_id']!=$basis['source_id'] || $row['basis']!==$basis['basis']) return false;
         if (!empty($basis['groupFinal']) && !empty($row['groupFinal'])) continue;
-        $end=(new DateTimeImmutable($row['observed_at'],$utc))->setTimezone($berlin);
-        if ($end->format('Y-m-d')===$date && (int)$end->format('G')*4+intdiv((int)$end->format('i'),15)<$slot) return false;
+        $end=(new DateTimeImmutable($row['verifiedUntil']??$row['observed_at'],$utc))->setTimezone($berlin);
+        if ($end->format('Y-m-d')!==$date || quarterSlot($end)<$slot) return false;
     }
     return true;
 }

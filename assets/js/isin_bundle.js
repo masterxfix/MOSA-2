@@ -885,7 +885,10 @@ switch (store.sortColumn) {
 case 13: return movement?.strength ?? null;
 case 12: return pressureShare(store.ratings.get(values[8]));
 case 11: return dailyReturn(store, values[8]);
-case 10: return currentRating(store.ratings.get(values[8]))?.percent ?? null;
+case 10: {
+const rating=currentRating(store.ratings.get(values[8]));
+return rating?.exactPercent??rating?.percent??null;
+}
 case 2: return quote ? Number(quote.price) : null;
 case 3: {
 if (!marketView) return values[3]==="—" ? null : values[3];
@@ -2599,12 +2602,24 @@ return aliases;
 }
 // Single eligibility rule for table colour, ring, sorting and detail views.
 function comparisonIssue(item) {
-if(!item?.rating || item.error)return "Kein belastbarer Zeitvergleich";
+if(item?.error)return "Abruf fehlgeschlagen";
+if(!item || item.noSession)return "Keine Tagesmeldung";
+if(item.pieces===0)return "Kein gemeldeter Umsatz";
+const basis=item.intradayPieces??item.pieces;
+if(basis===0)return item.closedMarkets?.length?"Handelsschluss bestätigt":"Nur Tagesstand";
+if(!item.rating){
+const reasons=Object.values(item.excluded??{});
+if(reasons.includes("profile"))return "Viertelstundenprofil fehlt";
+if(reasons.includes("history"))return "Keine passende Historie";
+if(reasons.includes("interval"))return "Kein vollständiges Intervall mit Umsatz";
+return "Kein belastbarer Zeitvergleich";
+}
 if(item.delayed)return "Stand mindestens 30 Minuten alt";
 if(item.rating.days<3)return "Weniger als drei Vergleichstage";
-if(Number.isSafeInteger(item.pieces) && (item.pieces<=0 ||
-!Number.isSafeInteger(item.coveredPieces) || 2*item.coveredPieces<item.pieces))
-return "Weniger als 50 % des Tagesvolumens abgedeckt";
+if(item.pieces!=null && (!Number.isSafeInteger(item.pieces) || !Number.isSafeInteger(basis)
+|| basis<=0 || basis>item.pieces || !Number.isSafeInteger(item.coveredPieces)
+|| item.coveredPieces>basis || 2*item.coveredPieces<basis))
+return "Weniger als 50 % des laufenden Intraday-Volumens abgedeckt";
 return "";
 }
 function currentRating(item) {
@@ -2623,20 +2638,25 @@ percent:value.toLocaleString("de-DE",{maximumFractionDigits:1})+" %"};
 function ringDistribution(group,ratings) {
 if(!group?.levels)return group;
 const levels={},counts={high:0,normal:0,low:0};
-const values=[],times=[];
+const values=[],times=[],issues={};
 for(const id of Object.keys(group.levels)){
-const rating=currentRating(ratings.get(id));
+const item=ratings.get(id);
+const rating=currentRating(item);
+if(!rating) {
+const reason=comparisonIssue(item);
+(issues[reason]??=[]).push(id);
+}
 const level=rating?.level??"unknown";
 levels[id]=level;
 if(rating){
 counts[level]++;
-values.push(rating.percent);
+values.push(rating.exactPercent??rating.percent);
 times.push(rating.until);
 }
 }
 times.sort();
 const range=times.length?[...new Set([times[0],times.at(-1)])].join("–"):"—";
-return {levels,counts,count:values.length,total:group.total,range,median:titleMedian(values)};
+return {levels,counts,count:values.length,total:group.total,range,issues,median:titleMedian(values)};
 }
 function volumeSlices(g,names,trends=new Map()) {
 const aliases=volumeAliases(g.levels??{},names);
@@ -2857,10 +2877,13 @@ return line;
 const pieces=n=>volumeFormat.format(n)+" Stk.";
 row("Heute gemeldet",g.known?pieces(g.reported):"—");
 if (g.dayOnly>0) row("Davon nur Tagesstand",pieces(g.dayOnly));
-row("Aktuell vergleichbar",dist.count+" von "+g.total+" Titeln");
+const coverageRow=row("Aktuell vergleichbar",dist.count+" von "+g.total+" Titeln");
+const why=Object.entries(dist.issues??{}).map(([reason,ids])=>
+ids.length+" × "+reason+" · "+ids.map(id=>names.get(id)||id).join(", ")).join("\n");
+if (why) coverageRow.title=why;
 row("Vergleichszeiten",dist.count?dist.range+" Uhr":"—");
 const reference=groupCoverageHint(g);
-metric.title="Median der Prozentwerte im Ring. Jeder vergleichbare Titel zählt einmal, jeweils zur eigenen Vergleichszeit (Berlin). Normal: 80–120 %. Mindestens drei Vergleichstage, mindestens 50 % des Tagesvolumens an einbezogenen Plätzen und weniger als 30 Minuten alt. Tagesmengen werden separat ausgewiesen."+
+metric.title="Median der Prozentwerte im Ring. Jeder vergleichbare Titel zählt einmal, jeweils zur eigenen Vergleichszeit (Berlin). Normal: 80–120 %. Mindestens drei Vergleichstage, mindestens 50 % des laufenden Intraday-Volumens und weniger als 30 Minuten alt. Reine Tagesmeldungen und bestätigte Schlussmengen zählen nur zur Tagesmenge."+
 (reference?"\n\nSeparater Vergleich zum gemeinsamen Zeitpunkt (ohne Einfluss auf den Median)\n"+reference.trim():"");
 if (main.parentNode!==body) body.replaceChildren(main);
 const notes=[];
@@ -2876,12 +2899,17 @@ const partial=Boolean(r && r.venues.length<item.markets.length);
 const reason=Object.entries(item.excluded??{}).map(([mic,key])=>mic+": "+exclusions[key]).join(" · ");
 const days=r && (r.days===1?"1 Tag":r.days+" Tage");
 const scope=r ? (partial?"Teil ":"")+r.venues.length+"/"+item.markets.length+" Plätze · "+days : "";
-const coverage=partial && item.pieces>0 && Number.isSafeInteger(item.coveredPieces)
-? volumeFormat.format(item.coveredPieces)+" von "+volumeFormat.format(item.pieces)+" heute gemeldeten Stk. an den Vergleichsplätzen"
-: "";
+const basis=item.intradayPieces??item.pieces;
+const coverage=[
+partial && basis>0 && Number.isSafeInteger(item.coveredPieces)
+? volumeFormat.format(item.coveredPieces)+" von "+volumeFormat.format(basis)+" Stk. im laufenden Intraday-Handel abgedeckt":"",
+item.dayOnly?"Nur Tagesstand · "+volumeFormat.format(item.dayOnly)+" Stk.":"",
+item.closedMarkets?.length?"Schluss bestätigt · "+item.closedMarkets.join(", "):"",
+item.quietMarkets?.length?"Lückenlose Meldungen ohne neuen Umsatz · "+item.quietMarkets.join(", "):""
+].filter(Boolean).join(" · ");
 const info=r ? (partial?"Teilvergleich":"Vergleich")+" bis "+r.until+" Uhr · "+r.venues.join(", ")+
 " · "+volumeFormat.format(r.current)+" Stk. gegenüber Ø "+volumeFormat.format(r.mean)+" Stk. aus "+r.days+(r.days===1?" Handelstag":" Handelstagen") :
-item.error?"Vergleichsfehler":item.pieces===0?"Kein Umsatz an den erfassten Plätzen":"Kein belastbarer Zeitvergleich";
+item.error?"Vergleichsfehler":item.pieces===0?"Kein Umsatz an den erfassten Plätzen":comparisonIssue(item);
 const label=r ? volumeFormat.format(r.percent)+" % bis "+r.until :
 item.error?"Fehler":item.pieces===0?"Kein Umsatz":"Ohne Vergleich";
 const newer=Object.entries(item.newer??{}).map(([mic,v])=>
@@ -3030,6 +3058,9 @@ return { volumeLevels, paintVolumeCell, applyRatings };
 }
 function validRating(r) {
 if (r===null) return true;
+if(r?.exactPercent!=null && (!Number.isFinite(r.exactPercent) || r.exactPercent<0
+|| !Number.isSafeInteger(r.historyTotal) || r.historyTotal<=0 || !Number.isSafeInteger(r.current)
+|| Math.abs(100*r.current*r.days/r.historyTotal-r.exactPercent)>1e-6))return false;
 if (!r || !["low","normal","high"].includes(r.level) || !Number.isFinite(r.percent) || r.percent<0
 || !Number.isInteger(r.days) || r.days<1 || r.days>10 || !Array.isArray(r.venues)
 || !r.venues.length || !r.venues.every(v=>typeof v==="string")

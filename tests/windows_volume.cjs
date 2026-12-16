@@ -19,7 +19,9 @@ async function compare(){
         const page=await browser.newPage();
         await page.route("**/*",route=>new URL(route.request().url()).origin==="http://127.0.0.1:18763"?route.continue():route.abort());
         await page.goto("http://127.0.0.1:18763/new/"+n+"/"+mode+"/marktdaten.html");
-        await page.waitForFunction(count=>[...document.querySelectorAll("tbody td[title]")].filter(c=>c.title.includes("12:00 Uhr")&&c.title.includes("Geschätzt")).length===count,n,{timeout:15000});
+        await page.waitForFunction(count=>
+          document.querySelectorAll("tbody td[data-volume-level]:not([data-volume-level='unknown'])[title*='12:00 Uhr']").length===count &&
+          document.querySelectorAll("tbody td[data-pressure][title*='geschätzt bis 12:00 Uhr']").length===count,n,{timeout:15000});
         samples.push(await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(Math.round(performance.now())))))));
         const parts=await page.evaluate(()=>{
           const req=performance.getEntriesByType("resource").find(r=>r.name.includes("view=registered"));
@@ -46,7 +48,7 @@ async function compare(){
     });
     await retry.goto("http://127.0.0.1:18763/new/23/prepared/marktdaten.html");
     await retry.locator("tbody").getByText("Wertpapiere derzeit nicht verfügbar.",{exact:true}).waitFor({timeout:8000});
-    await retry.waitForFunction(()=>document.querySelectorAll("tbody td[title*='12:00 Uhr']").length===23,null,{timeout:42000});
+    await retry.waitForFunction(()=>document.querySelectorAll("tbody td[data-volume-level][title*='12:00 Uhr']").length===23,null,{timeout:42000});
     console.log("PASS HTTP 503 on first read, error visible, automatic recovery 23/23",attempts);
     await retry.close();
   }finally{

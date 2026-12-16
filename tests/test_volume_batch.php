@@ -425,3 +425,61 @@ try {
     ensure(preparedBins($folder,$row)===null,'stale profile');
     echo "PASS incremental execution profiles, replay, busy venues and cancellations\n";
 } finally { clearFixture($folder); }
+
+// Exercise the whole registered reader, including revision reuse and the
+// collector's real gap handling. Do not write to a live journal.
+require_once __DIR__.'/../scripts/market_collector/session_close.php';
+$folder=sys_get_temp_dir().'/m2-quiet-'.bin2hex(random_bytes(10));
+mkdir($folder,0700);
+try {
+    $db=fixtureDb(':memory:');
+    $assets=fixtures($db,$folder,1)['registered'];
+    $id=$assets[0]['isin'];
+    $now=new DateTimeImmutable('2026-12-11T11:46:00Z');
+    $db->exec("INSERT INTO m2_sources VALUES(3,'provider:daily_only');
+        INSERT INTO m2_market_session_volumes VALUES(1,'DAY','2026-12-11',3,30000000,'2026-12-11 08:00:00','session_snapshot','complete');
+        UPDATE m2_provider_fetches SET parser_key='mifir_DETR-posttrade-2026-12-11T11_10',
+        observed_at='2026-12-11 11:14:00' WHERE parser_key LIKE '%-posttrade-%'");
+    $read=function($seen='')use($db,$folder,$now,&$assets){return registeredRatings($db,$folder,$now,$assets,$seen);};
+    $cold=$read();
+    $entry=$cold['items'][$id];
+    $legacy=$entry['rating'];
+    unset($legacy['historyTotal'],$legacy['exactPercent']);
+    $current=[];
+    foreach ($db->query("SELECT *,SUBSTRING(source_key,10) AS provider FROM m2_market_session_volumes JOIN m2_sources ON source_id=id WHERE session_date='2026-12-11' AND venue!='DAY'") as $r) $current[$r['venue']]=$r;
+    $version=ratingRevision($now,$id,$current);
+    publishVolume($folder.'/volume-profiles/rating-'.hash('sha256',$id).'.json',['revision'=>$version,'rating'=>$legacy]);
+    $web=registeredRatings($db,$folder,$now,$assets,'',true);
+    ensure($web['items'][$id]['rating']['historyTotal']===13000 && $web['items'][$id]['rating']['exactPercent']==100,'old rounded cache refreshed using prepared bins');
+    ensure(volumeRating(796,[1000,1000,1000])['exactPercent']===79.6,'precision before display rounding');
+    ensure($entry['intradayPieces']===1400 && $entry['dayOnly']===30000000 && $entry['pieces']===30001400
+        && $entry['delayed'] && $entry['rating']['until']==='12:00','separate daily-only; no journal, no advance');
+    $feed='DETR-posttrade';
+    $path=\Mosa2\SessionClose\path($folder,$feed);
+    $log=[];
+    $add=static fn($prior,$i)=>\Mosa2\SessionClose\advance($prior,$feed,[
+        'name'=>sprintf('%s-2026-12-11T11_%02d.json.gz',$feed,$i),'sha'=>hash('sha256',(string)$i)],[$id=>['id'=>1]]);
+    for($i=10;$i<=30;$i++) $log=$add($log,$i);
+    publishVolume($path,$log);
+    $fresh=$read($cold['stamp']);
+    $e=$fresh['items'][$id];
+    ensure($e['quietMarkets']===['XETR'] && $e['rating']['until']==='12:30' && !$e['delayed']
+        && $e['rating']['days']===10 && $e['rating']['current']===1300 && $e['rating']['mean']==1300
+        && $e['rating']['percent']===100 && $e['coveredPieces']===1300 && $e['rating']['pressure']===null,
+        'verified quiet period uses new historic cutoff; no fabricated pressure');
+    ensure($read($fresh['stamp'])['status']==='unchanged','same proof can be reused');
+    ensure($db->query("SELECT observed_at FROM m2_market_session_volumes WHERE venue='XETR' AND session_date='2026-12-11'")->fetchColumn()==='2026-12-11 11:14:00','observation time preserved');
+    foreach ([$add($log,32),array_replace($log,['day'=>'2026-12-10']),array_replace($log,['since'=>[]]),
+        array_replace($log,['last'=>$now->getTimestamp()+60])] as $bad) {
+        publishVolume($path,$bad);
+        ensure($read($fresh['stamp'])['items'][$id]['delayed'],'missing minute, wrong day, missing instrument or future');
+    }
+    publishVolume($path,$log);
+    $db->exec("INSERT INTO m2_provider_fetches VALUES(1,1,'mifir_DETR-posttrade-2026-12-11T11_29',200,'2026-12-11 11:45:00',999)");
+    ensure($read($fresh['stamp'])['items'][$id]['delayed'],'new pending execution prevents a false quiet period');
+    $db->exec("UPDATE m2_market_session_volumes SET coverage='complete' WHERE session_date='2026-12-11' AND venue!='DAY'");
+    $closed=$read($fresh['stamp'])['items'][$id];
+    ensure(!$closed['rating'] && !$closed['intradayPieces'] && count($closed['closedMarkets'])===2
+        && $closed['pieces']===30001400,'confirmed closures retain volume without a live signal');
+    echo "PASS daily scope, quiet proof, gaps, cache, pending trades, pressure isolation and close\n";
+} finally { clearFixture($folder); }

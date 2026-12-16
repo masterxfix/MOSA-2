@@ -20,7 +20,7 @@ function volumeCutoff(DateTimeImmutable $local,array $venues):?array {
     $utc=new DateTimeZone('UTC');
     $cutoff=$local;
     foreach ($venues as $row) {
-        $seen=(new DateTimeImmutable($row['observed_at'],$utc))->setTimezone($berlin);
+        $seen=(new DateTimeImmutable($row['verifiedUntil']??$row['observed_at'],$utc))->setTimezone($berlin);
         if (!empty($row['groupFinal'])) continue;
         if ($seen<$cutoff) $cutoff=$seen;
     }
@@ -164,9 +164,7 @@ function groupAtCutoffs(PDO $db,string $folder,DateTimeImmutable $local,array $a
         // Match intervals() source capabilities. Missing or late profiles still count toward the gate.
         $venues=[];
         foreach ($active[$id] as $mic=>$row) {
-            $supported=$row['basis']==='session_snapshot'
-                ? $row['provider']==='boerse_frankfurt_api'
-                : isset(EXECUTION_FORMATS[$row['provider']]);
+            $supported=intradayVenue($row);
             if ($supported) $venues[$mic]=$row;
             else $dayOnly+=(int)$row['pieces'];
         }
@@ -178,7 +176,7 @@ function groupAtCutoffs(PDO $db,string $folder,DateTimeImmutable $local,array $a
             if ($cut) $slots[$cut[0]]=true;
         }
         $r=$item['rating']??null;
-        if ($r && comparisonSlot($r)===$now && count($r['venues'])===count($venues) && !array_diff($r['venues'],array_keys($venues))) $ratings[$id]=$r;
+        if ($r && empty($item['quietMarkets']) && comparisonSlot($r)===$now && count($r['venues'])===count($venues) && !array_diff($r['venues'],array_keys($venues))) $ratings[$id]=$r;
     }
     $base=['total'=>count($members),'known'=>$known,'reported'=>$reported,'dayOnly'=>$dayOnly];
     $levels=array_fill_keys($members,'unknown');
@@ -247,6 +245,72 @@ function sumGroup(array $parts,array $items):array {
     return compact('current','mean','covered','counts','levels','count','short','partial');
 }
 
+/** A daily report has no historical quarter curve. A confirmed close is a separate
+ * result, not a live venue. Missing profiles of live venues still count against coverage. */
+function intradayVenue(array $row):bool {
+    return $row['basis']==='session_snapshot'
+        ? $row['provider']==='boerse_frankfurt_api'
+        : $row['basis']==='executions' && isset(EXECUTION_FORMATS[$row['provider']]);
+}
+
+// Reuse the collector's per-instrument contiguous file journal. A successful poll,
+// a quote or a quiet clock alone is never evidence of unchanged volume.
+function quietCutoffs(PDO $db,string $folder,DateTimeImmutable $local,array $active):array {
+    $day=$local->format('Y-m-d');
+    $utc=new DateTimeZone('UTC');
+    $candidates=[];
+    foreach (EXECUTION_FORMATS['deutsche_boerse_delayed']['venues'] as $segment=>$aliases) {
+        $feed=$segment.'-posttrade';
+        $path=$folder.'/session-'.hash('sha256',$feed).'.json';
+        if (!is_file($path) || is_link($path) || filesize($path)>1048576) continue;
+        $log=json_decode((string)@file_get_contents($path),true);
+        $last=$log['last']??null;
+        if (($log['day']??null)!==$day || !is_int($last) || $last%60 || $last>$local->getTimestamp()) continue;
+        $through=$local->setTimestamp($last);
+        if ($through->format('Y-m-d')!==$day || quarterSlot($local)-quarterSlot($through)>=2) continue;
+        foreach ($active as $isin=>$venues) foreach ($aliases as $mic) {
+            $r=$venues[$mic]??null;
+            if (!$r || $r['provider']!=='deutsche_boerse_delayed' || $r['basis']!=='executions'
+                || $r['coverage']==='complete' || !$r['pieces']) continue;
+            $since=$log['since'][$isin.'-'.$r['asset_id']]??null;
+            $seen=(new DateTimeImmutable($r['observed_at'],$utc))->setTimezone($local->getTimezone());
+            if (!is_int($since) || $since%60 || $since>$last || $seen->format('Y-m-d')!==$day
+                || quarterSlot($seen)>=quarterSlot($through)) continue;
+            $candidates[$r['asset_id']][$mic]=[$isin,$feed,$since,$through,$r];
+        }
+    }
+    if (!$candidates) return [];
+    // One batch. A newer report for this stream may be waiting for
+    // persistSession. Never extrapolate across that race or an unmatched file.
+    $marks=implode(',',array_fill(0,count($candidates),'?'));
+    $q=$db->prepare("SELECT v.asset_id,v.venue,f.parser_key,f.observed_at
+        FROM m2_market_session_volumes v JOIN m2_provider_fetches f
+          ON f.asset_id=v.asset_id AND f.source_id=v.source_id AND f.observed_at>=v.observed_at
+        WHERE v.session_date=? AND v.asset_id IN ($marks) AND f.http_status=200
+          AND f.parser_key LIKE 'mifir_%-posttrade-%'");
+    $q->execute([$day,...array_keys($candidates)]);
+    $proof=$blocked=[];
+    foreach ($q as $file) {
+        $mic=$file['venue'];
+        $candidate=$candidates[$file['asset_id']][$mic]??null;
+        if (!$candidate) continue;
+        [$isin,$feed,$since,$through,$r]=$candidate;
+        $n=$isin.'-'.$mic;
+        $prefix='mifir_'.$feed.'-';
+        if (!str_starts_with($file['parser_key'],$prefix)) continue;
+        if ($file['observed_at']!==$r['observed_at'] || isset($proof[$n])) { $blocked[$n]=true; continue; }
+        $stamp=substr($file['parser_key'],strlen($prefix));
+        $minute=DateTimeImmutable::createFromFormat('!Y-m-d\TH_i',$stamp,$utc);
+        if (!$minute || $minute->format('Y-m-d\TH_i')!==$stamp || $minute->getTimestamp()<$since
+            || $minute>new DateTimeImmutable($r['observed_at'],$utc)
+            || $minute->setTimezone($local->getTimezone())->format('Y-m-d')!==$day) continue;
+        $proof[$n]=[$isin,$mic,quarterSlot($through)];
+    }
+    $result=[];
+    foreach (array_diff_key($proof,$blocked) as [$isin,$mic,$slot]) $result[$isin][$mic]=$slot;
+    return $result;
+}
+
 /** Enrich the registered response, retaining the existing has_session_volume contract. */
 function registeredRatings(PDO $db,string $folder,DateTimeImmutable $now,array &$assets,string $seen='',bool $preparedOnly=false):array {
     $local=$now->setTimezone(new DateTimeZone('Europe/Berlin'));
@@ -273,14 +337,17 @@ function registeredRatings(PDO $db,string $folder,DateTimeImmutable $now,array &
     $members=volumeGroup($assets);
     $coverage=[];
     foreach ($active as $isin=>$venues) $coverage[$isin]=array_column($venues,'coverage','venue');
-    $stamp=hash('sha256',json_encode(['v12',$members,$versions,$coverage],JSON_THROW_ON_ERROR));
+    try { $quiet=quietCutoffs($db,$folder,$local,$active); }
+    catch (\Throwable) { $quiet=[]; }
+    $stamp=hash('sha256',json_encode(['v13',$members,$versions,$coverage,$quiet],JSON_THROW_ON_ERROR));
     if ($active && hash_equals($stamp,$seen)) return ['status'=>'unchanged','stamp'=>$stamp,'errors'=>0];
     // HTTP reads must never decompress the trade archive while the collector is catching up.
     $ready=true;
     $items=batchRatings($db,$folder,$local,$active,false,$preparedOnly,$ready);
-    enrichVolumes($db,$folder,$local,$active,$items);
+    enrichVolumes($db,$folder,$local,$active,$items,$quiet);
     foreach ($active as $isin=>$venues) {
         if (!empty($items[$isin]['error'])) continue;
+        if (in_array('profile',$items[$isin]['excluded']??[],true)) $ready=false;
         try {
             latestPressure($items[$isin],$local,$venues,
                 static fn($r,&$part)=>preparedBins($folder,$r,$part));
@@ -358,7 +425,7 @@ function comparisonSlot(array $rating):int {
 // A quote comparison needs matching historical sessions. Trade direction only needs
 // the current day's closed quarters. Never pool volumes with different cutoffs.
 function latestPressure(array &$item,DateTimeImmutable $local,array $venues,callable $read):void {
-    $base=$item['rating']??null;
+    $base=empty($item['quietMarkets'])?($item['rating']??null):null;
     $slot=$base?comparisonSlot($base):-1;
     $hasBase=isset($base['pressure']) || isset($base['venuePressure']);
     $recent=[];
@@ -419,47 +486,75 @@ function newerVenues(DateTimeImmutable $local,array $sessions,array $rating,call
 
 /** Only a qualified comparison may replace the broader historical context.
  * Check closed quarters newest first, never pool different end times.
- * The denominator includes daily-only venues, just as in the table.
+ * Only live intraday venues form the denominator. The display keeps all reported pieces.
  */
 function freshComparison(DateTimeImmutable $local,array $sessions,callable $read,array $item):?array {
     $day=$local->format('Y-m-d');
     $now=quarterSlot($local);
     $prior=$item['rating']??null;
-    $floor=$prior && $prior['days']>=3 && 2*$item['coveredPieces'] >= $item['pieces']
-        ? comparisonSlot($prior) : -1;
+    $basis=$item['intradayPieces']??$item['pieces'];
+    if (!$basis) return null;
+    $floor=$prior && $prior['days']>=3 && 2*$item['coveredPieces'] >= $basis
+        && !array_diff($prior['venues'],array_keys($sessions[$day])) ? comparisonSlot($prior) : -1;
     for ($slot=$now;$slot>=max(0,$now-1) && $slot>$floor;$slot--) {
         $cut=$local->setTime(intdiv($slot,4),15*($slot%4));
         $eligible=[];
         foreach ($sessions[$day] as $mic=>$row) {
             $end=volumeCutoff($local,[$row]);
             if ($end && $end[0]>=$slot) $eligible[$mic]=$row;
+            elseif (($row['quietThrough']??-1)>=$slot) {
+                $eligible[$mic]=$row+['verifiedUntil'=>$cut->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s')];
+            }
         }
-        if (!$eligible || 2*array_sum(array_column($eligible,'pieces'))<$item['pieces']) continue;
+        if (!$eligible || 2*array_sum(array_column($eligible,'pieces'))<$basis) continue;
         $candidate=$sessions;
         $candidate[$day]=$eligible;
         $part=venueComparison($cut,$candidate,$read,3);
         if (!$part['rating'] || comparisonSlot($part['rating'])!==$slot) continue;
         describeComparison($part,$sessions[$day],$local);
-        if (2*$part['coveredPieces'] >= $item['pieces']) return $part;
+        if (2*$part['coveredPieces'] < $basis) continue;
+        $part['quietMarkets']=array_values(array_intersect($part['rating']['venues'],
+            array_keys(array_filter($eligible,static fn($r)=>isset($r['verifiedUntil'])))));
+        if ($part['quietMarkets']) {
+            // The journal validates volume only. Do not advance a pressure timestamp.
+            unset($part['rating']['pressureVenues'],$part['rating']['venuePressure']);
+            $part['rating']['pressure']=null;
+        }
+        return $part;
     }
     return null;
 }
 
 /** Preserve today's reported quantities even when the relative comparison is unavailable. */
-function enrichVolumes(PDO $db,string $folder,DateTimeImmutable $local,array $active,array &$items):void {
+function enrichVolumes(PDO $db,string $folder,DateTimeImmutable $local,array $active,array &$items,array $quiet=[]):void {
     $today=$local->format('Y-m-d');
     $ids=$pending=[];
     foreach ($active as $isin=>$venues) {
         $pieces=array_sum(array_column($venues,'pieces'));
         $items[$isin]['pieces']=$pieces;
         $items[$isin]['markets']=array_keys($venues);
-        describeComparison($items[$isin],$venues,$local);
+        $intraday=array_filter($venues,static fn($r)=>intradayVenue($r));
+        $live=array_filter($intraday,static fn($r)=>($r['coverage']??'')!=='complete');
+        $basis=array_sum(array_column($live,'pieces'));
+        $items[$isin]['intradayPieces']=$basis;
+        $items[$isin]['dayOnly']=$pieces-array_sum(array_column($intraday,'pieces'));
+        $items[$isin]['closedMarkets']=array_keys(array_diff_key($intraday,$live));
+        $r=$items[$isin]['rating']??null;
+        if ($r && array_diff($r['venues'],array_keys($live))) {
+            $items[$isin]['rating']=null;
+            $r=null;
+        }
+        describeComparison($items[$isin],$live,$local);
         $pendingProfile=!empty($items[$isin]['pending']);
         unset($items[$isin]['pending']);
-        if (!empty($items[$isin]['error']) || !$pieces || (count($venues)<2 && !$pendingProfile)) continue;
-        $r=$items[$isin]['rating']??null;
-        if ($r && $r['days']>=3 && 2*$items[$isin]['coveredPieces'] >= $pieces
+        if (!empty($items[$isin]['error']) || !$basis) continue;
+        if ($r && $r['days']>=3 && 2*$items[$isin]['coveredPieces'] >= $basis
             && comparisonSlot($r)===quarterSlot($local)) continue;
+        if (count($venues)<2 && !$pendingProfile && empty($quiet[$isin])) continue;
+        $venues=$live;
+        foreach ($quiet[$isin]??[] as $mic=>$slot) {
+            if (isset($venues[$mic])) $venues[$mic]['quietThrough']=$slot;
+        }
         $ids[(string)reset($venues)['asset_id']]=$isin;
         $pending[$isin]=[$today=>$venues];
     }
@@ -473,7 +568,7 @@ function enrichVolumes(PDO $db,string $folder,DateTimeImmutable $local,array $ac
         foreach ($q as $r) {
             $isin=$ids[$r['asset_id']];
             $mic=$r['venue'];
-            $now=$active[$isin][$mic]??null;
+            $now=$pending[$isin][$today][$mic]??null;
             if ($now && $now['source_id']==$r['source_id'] && $now['basis']===$r['basis'])
                 $pending[$isin][$r['session_date']][$mic]=$r;
         }
@@ -520,8 +615,16 @@ function batchRatings(PDO $db,string $folder,DateTimeImmutable $local,array $act
             $file=$files[$isin]=$folder.'/volume-profiles/rating-'.hash('sha256',$isin).'.json';
             $cached=is_file($file)?json_decode((string)@file_get_contents($file),true):null;
             if (($cached['revision']??null)===$version && array_key_exists('rating',$cached)) {
-                $items[$isin]=['rating'=>$cached['rating']];
-                continue;
+                // Older collectors publish rounded percentages only. Recompute from
+                // prepared bins once per revision rather than rounding before the median.
+                if ($cached['rating']===null || isset($cached['rating']['historyTotal'],$cached['rating']['exactPercent'])) {
+                    $items[$isin]=['rating'=>$cached['rating']];
+                    continue;
+                }
+                if ($preparedOnly) {
+                    $items[$isin]=['rating'=>null,'pending'=>true];
+                    continue;
+                }
             }
             if ($preparedOnly) {
                 $ready=false;
