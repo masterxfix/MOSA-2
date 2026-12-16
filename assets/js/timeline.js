@@ -150,7 +150,7 @@ function timelineTasks(track, focus) {
   for (const heading of focus.querySelectorAll("p > strong:first-child")) {
     const title = heading.textContent.trim();
     const id = title.split(" · ")[0];
-    if (!id.startsWith(milestone + ".") || !/^M\d+\.\d+$/.test(id)) continue;
+    if (!id.startsWith(milestone + ".") || !/^M\d+\.\d+[a-z]?$/i.test(id)) continue;
     const target = heading.parentElement;
     const done = target.classList.contains("task-done");
     const active = !done && id === current;

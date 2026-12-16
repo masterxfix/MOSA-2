@@ -56,26 +56,22 @@ function archiveFixture(items) {
     };
   }
   ctx.document = { createElement: element, createTextNode: text => text };
-  const track = element("div");
-  track.id = "timeline-main";
-  const toggle = ctx.timelineArchive(track, items);
-  return { track, toggle, panel: track.children[1] };
+  return ctx.timelineArchive(items);
 }
 
-test("archive is collapsed, counts individual events and preserves same-day links", () => {
+test("native archive starts closed, counts entries and preserves same-day links", () => {
   const events = ["A", "B"].map(event => ({
     dataset: { date: "2026-12-12", event, note: "Info " + event },
     closest: () => null, focus() {}, scrollIntoView() { this.opened = true; }
   }));
-  const { track, toggle, panel } = archiveFixture(events);
-  assert.equal(toggle.attrs["aria-controls"], panel.id);
-  assert.equal(toggle.attrs["aria-expanded"], "false");
-  assert.equal(toggle.children[1].textContent, 2);
-  assert.equal(panel.inert, true);
-  toggle.onclick();
-  assert.equal(panel.inert, false);
-  assert.equal(toggle.attrs["aria-expanded"], "true");
-  const rows = panel.firstElementChild.children;
+  const panel = archiveFixture(events);
+  assert.equal(panel.tag, "details");
+  assert.ok(!panel.open && !("open" in panel.attrs));
+  const [summary, list] = panel.children;
+  assert.equal(summary.tag, "summary");
+  assert.equal(summary.textContent, "Archiv · 2 Einträge");
+  assert.equal(list.tag, "ol");
+  const rows = list.children.map(row => row.firstElementChild);
   assert.equal(rows.length, 2);
   assert.equal(rows[0].children[0].textContent, "12.12.2026");
   assert.equal(rows[1].children[1].textContent, "B");
@@ -83,17 +79,10 @@ test("archive is collapsed, counts individual events and preserves same-day link
   rows[1].onclick();
   assert.equal(events[1].opened, true);
   assert.equal(events[0].opened, undefined);
-  track.onkeydown({ key: "Escape", target: rows[1] });
-  assert.equal(toggle.focused, true);
-  assert.equal(panel.inert, true);
-  toggle.onkeydown({ key: "ArrowDown", preventDefault() {} });
-  assert.equal(rows[0].focused, true);
-  toggle.onclick();
-  assert.equal(panel.inert, true);
 });
 
 test("no empty archive control when there are no completed entries", () => {
-  assert.equal(archiveFixture([]).track.children.length, 0);
+  assert.equal(archiveFixture([]), null);
 });
 
 test("the next two labels follow the active milestone when it advances", () => {
@@ -153,4 +142,32 @@ test("touch preview switches targets, second tap opens only the last one", () =>
   assert.equal(visible(), -1);
   buttons[4].onclick({detail:0});
   assert.equal(steps[4].opened, true);
+});
+
+test("lettered subtasks keep their position, state and share of progress", () => {
+  const element = () => ({
+    children: [], style: {setProperty(k,v){this[k]=v;}},
+    append(...items){this.children.push(...items);},
+    prepend(item){this.children.unshift(item);},
+    get childElementCount(){return this.children.length;},
+    querySelectorAll(selector){return this.children.filter(c=>"."+c.className===selector);},
+    setAttribute(k,v){this[k]=v;}
+  });
+  ctx.document = {createElement: element};
+  const track=element();
+  const ids=["M02.1","M02.2","M02.3","M02.4","M02.4a","M02.5","M02.6","M02.7"];
+  const headings=[...ids,"M03.1","M02.4abc","Abnahme"].map((id,i)=>({
+    textContent:id+" · Test",parentElement:{classList:{contains:()=>i<3}}
+  }));
+  const focus={
+    querySelector:s=>({textContent:s==="h3"?"M02.4 · Test":"M02 · In Arbeit"}),
+    querySelectorAll:()=>headings
+  };
+  ctx.timelineTasks(track,focus);
+  const [progress,...buttons]=track.children[0].children;
+  assert.deepEqual(buttons.map(b=>b.children[0]),ids);
+  assert.equal(buttons[3].children[2].textContent,"In Arbeit");
+  assert.equal(buttons[4].children[2].textContent,"Offen");
+  assert.equal(progress.children[0].textContent,"3 / 8");
+  assert.equal(progress.style["--completed"],"37.5%");
 });
