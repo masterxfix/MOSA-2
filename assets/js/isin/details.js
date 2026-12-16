@@ -138,9 +138,8 @@ function createDetails({ store, paintTracking, dbRegistry, trendBalance, contrib
       if((item.noSession || Number.isFinite(pieces)) && pieces!==shown)void readVolume();
     };
     reorder();
-    const head=owner.closest("table")?.tHead;
-    if(head && head.getBoundingClientRect().top<0)
-      head.scrollIntoView({block:"start",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+    // Reveal the three summary panels only on explicit opening, never on a refresh.
+    window.scrollTo({top:0,behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
     await readVolume(true);
   }
 
