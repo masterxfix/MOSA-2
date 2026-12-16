@@ -90,9 +90,9 @@
       <div>
         <p class="eyebrow">M02 · In Arbeit<time id="start-M02" datetime="2026-12-14T19:17:26+01:00"></time></p>
         <h2 id="current-goal">Systemqualität und Betriebssicherheit</h2>
-        <h3>M02.4 · Collector-Ausfall</h3>
-        <p>Im Quellenausfalltest wechselte M2 zur verfügbaren Ersatzquelle. Ohne gültigen Ersatz blieben Kurs und Zeitstempel erhalten. Das angezeigte Alter stieg von 1 auf 31 Minuten.</p>
-        <p><strong>Nächster Schritt</strong> Einen Collector-Stillstand bei erreichbarer Webseite simulieren. Prüfen, ob das GitHub-Actions-Protokoll genau eine Warnung und nach der Rückkehr genau eine Entwarnung zeigt.</p>
+        <h3>M02.4 · Collector-Ausfall · On hold</h3>
+        <p>Am 17.12.2026 legen wir gemeinsam die Testfälle fest und prüfen M02.4 vollständig. Die Abnahme steht noch aus.</p>
+        <p><strong>Prüfziel</strong> Einen Collector-Stillstand bei erreichbarer Webseite simulieren. Prüfen, ob das GitHub-Actions-Protokoll genau eine Warnung und nach der Rückkehr genau eine Entwarnung zeigt.</p>
         <p><strong>Abnahme für M02</strong> Ein simulierter Ausfall löst eine Meldung aus. Nach Neustart und Wiederherstellung aus einer Sicherung stimmen Datenbestand und Integritätsprüfung.</p>
         <p>Die Wiederherstellung der aktuellen Datenbank in einer getrennten Umgebung steht mit M02.6 noch aus.</p>
         <p><strong>M01 abgeschlossen · 14.12.</strong> Mit 23, 50 und 100 Werten blieb die Ladezeit unter 2,0 s. Die Messwerte stehen unter „Bereits erreicht“.</p>
@@ -102,7 +102,7 @@
         <p class="task-done"><strong>M02.1 · Systemüberwachung</strong> Die Simulation erzeugte eine Warnung und eine Entwarnung im GitHub-Actions-Protokoll. Vorerst keine externe Benachrichtigung.</p>
         <p class="task-done"><strong>M02.2 · Datenbankintegrität</strong> 24 aktuelle Kurse und 37.678 historische Einträge geprüft. Keine Dubletten, Zeitkonflikte oder fehlenden Zuordnungen.</p>
         <p class="task-done"><strong>M02.3 · Quellenausfälle</strong> Aktien und ETFs wechselten in der Simulation zur Ersatzquelle. Ohne neuen Kurs blieb der letzte gültige Stand sichtbar. Ältere Kurse überschrieben ihn nicht.</p>
-        <p><strong>M02.4 · Collector-Ausfall</strong> Meldet M2 einen Stillstand, auch wenn die Webseite erreichbar bleibt?</p>
+        <p><strong>M02.4 · Collector-Ausfall · On hold</strong> Meldet M2 einen Stillstand, auch wenn die Webseite erreichbar bleibt?</p>
         <p><strong>M02.4a · Dogado und FixWAN</strong> Direkt danach die Erreichbarkeit von innen und außen prüfen. Bei einem Ausfall sollen Volumen und Depotbeiträge mit dem letzten gültigen Zeitstand sichtbar bleiben.</p>
         <p><strong>M02.5 · Automatischer Wiederanlauf</strong> Läuft die Verarbeitung ohne Eingriff und ohne doppelte Einträge weiter?</p>
         <p><strong>M02.6 · Backup und Wiederherstellung</strong> Lassen sich alle Daten aus der Sicherung in einer getrennten Umgebung wiederherstellen?</p>
@@ -184,7 +184,7 @@
           <h2 id="zettel-titel">🟨 Gelber Zettel</h2>
           <details>
             <summary><span>Notiz für ChatGPT</span><small><time datetime="2026-12-16">16.12.2026</time></small></summary>
-            <p><strong>M02.4 · Nächste Prüfung</strong> M02.3 bestand die isolierte Simulation mit Testdaten. Jetzt bei erreichbarer Webseite einen Collector-Stillstand getrennt vom Quellenausfall simulieren. Erwartet werden genau eine Warnung und nach der Rückkehr eine Entwarnung im Actions-Protokoll. Die 180 Sekunden sind eine Testgrenze. Eine Dauerüberwachung ist noch nicht eingerichtet.</p>
+            <p><strong>M02.4 · On hold</strong> Am 17.12.2026 zuerst den Testablauf gemeinsam festlegen. Der lokale Vorabtest mit Testdaten ergab bei 181 Sekunden genau eine Warnung und bei Rückkehr eine Entwarnung. Die 180 Sekunden sind eine Testgrenze. Offen bleibt der Nachweis in GitHub Actions bei erreichbarer Webseite. Eine Dauerüberwachung ist noch nicht eingerichtet.</p>
             <p><strong>16.12.2026 · Verbindungsabbruch</strong> Zuerst verschwanden Volumenvergleich und Depotbeiträge, kurz darauf meldete der Browser eine Zeitüberschreitung. Um 20:19 Uhr waren die Marktdaten wieder abrufbar. Beginn, Dauer und Ursache sind offen. Beide Anzeigen nutzen denselben Datenabruf.</p>
             <p><strong>M02.4a · Prüfplan</strong> Aus FixWAN die M2-Seite, den Datenabruf und ein unabhängiges Internetziel prüfen. Von außen die M2-Seite, den Datenabruf und den letzten Kontakt aus FixWAN prüfen. Bei Verbindungsverlust lokal weiterprotokollieren und nach Rückkehr die Zeitpunkte abgleichen.</p>
             <p><strong>Abnahme</strong> Collector-Stillstand, fehlende API-Antwort, Website-Ausfall und unterbrochenen Internetzugang getrennt simulieren. Beginn, Antwortzeit, Fehler, Dauer und Wiederkehr festhalten. Bei unklarer Ursache keine Zuordnung erzwingen. Je Vorfall eine Warnung und eine Entwarnung im Actions-Protokoll. Letzte gültige Werte mit Uhrzeit als veraltet kennzeichnen und nach Rückkehr automatisch aktualisieren.</p>
