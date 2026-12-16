@@ -487,3 +487,22 @@ test("Metadata is optional for 500 new instruments, including colliding labels",
   assert.equal(instrumentInfo("DE0007030009").alias,"RHM");
   assert.equal(instrumentInfo("DE0007030009").reference,undefined);
 });
+
+test("Expanded owner stays first without changing the filter, ranks or tie order", () => {
+  const {orderRows}=require("../assets/js/isin/table");
+  const all=["A","B","C"].map((id,i)=>[id+":main",null,[],null,id,i]);
+  const ids=result=>result.rows.map(row=>row[4]).join("");
+  const first=orderRows(all,all.slice(),"C",null,new Map());
+  assert.equal(ids(first),"CAB");
+  const tied=orderRows(all,all.slice(),"C",()=>0,first.ranks);
+  assert.equal(ids(orderRows(all,all.slice(),null,()=>0,tied.ranks)),"ABC");
+  const desc=(a,b)=>b-a;
+  const filtered=orderRows(all,all.slice(1),"A",desc,first.ranks);
+  assert.equal(ids(filtered),"ACB");
+  assert.equal(filtered.ranks.size,2);
+  assert.equal(ids(orderRows(all,all.slice(1),null,desc,filtered.ranks)),"CB");
+  assert.equal(ids(orderRows(all,[],"B",desc,filtered.ranks)),"B");
+  assert.equal(ids(orderRows(all.slice(1),all.slice(1),"A",desc,filtered.ranks)),"CB");
+  all[2][5]=.5;
+  assert.equal(ids(orderRows(all,all.slice(),null,desc,tied.ranks)),"BCA");
+});

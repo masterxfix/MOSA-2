@@ -7,6 +7,18 @@ const { todayInBerlin, age, date, displayUnit, fmtPrice } = require("./format");
 const { validQuote, compareTimestamp } = require("./quotes");
 const { listNames, typeLabel } = require("./instruments");
 
+// Keep the normal order for ties even while the open row is displayed first.
+function orderRows(all, visible, pinned, compare, prior) {
+  if (compare) {
+    const rank = row => prior.get(row[0]) ?? prior.size;
+    visible.sort((a,b) => compare(a[5],b[5]) || rank(a)-rank(b));
+  }
+  const ranks = new Map(visible.map((row,index) => [row[0],index]));
+  const owner = pinned && all.find(row => row[4]===pinned);
+  const rows = owner ? [owner,...visible.filter(row => row!==owner)] : visible;
+  return {rows,ranks};
+}
+
 function createTable({ store, root, scope, marketView, dbRegistry, filters, rowsView, volumeLevels, paintTrendBalance, paintFocus, paintContributions }) {
   const { registeredAssets, storedQuotes, ratings } = store;
   const { sortValue, compareSortValues, filterTableRows } = filters;
@@ -30,6 +42,7 @@ function createTable({ store, root, scope, marketView, dbRegistry, filters, rows
     }
     for (const button of root.querySelectorAll("[data-isin-db-clear]")) button.disabled = store.busy || store.storedStatus!=="ok";
   }
+  const normalRanks = new WeakMap();
   let previousNames, fullNames;
   function paint({refreshContributions=false}={}) {
     if(scope.signal.aborted)return;
@@ -72,14 +85,15 @@ function createTable({ store, root, scope, marketView, dbRegistry, filters, rows
         row[6]=latest;
         allRows.push(row);
       }
-      const rows=filterTableRows(allRows);
+      const pinned = store.openDetail?.owner.parentElement===tbody ? store.openDetail.isin : null;
+      const {rows,ranks:normal} = orderRows(allRows,filterTableRows(allRows),pinned,
+        store.sortColumn===null ? null : compareSortValues,normalRanks.get(tbody) ?? new Map());
+      normalRanks.set(tbody,normal);
       let before;
-      if (store.sortColumn !== null) {
+      if (marketView) {
         const previous = Array.from(tbody.children).filter(row => row.dataset.isinRow && row.dataset.isinRow !== "empty");
         const ranks = new Map(previous.map((row, index) => [row.dataset.isinRow, index]));
-        rows.sort((a, b) => compareSortValues(a[5], b[5]) ||
-          (ranks.get(a[0]) ?? previous.length) - (ranks.get(b[0]) ?? previous.length));
-        if (marketView && previous.length && typeof tbody.animate === "function" &&
+        if (previous.length && typeof tbody.animate === "function" &&
             !document.hidden && !window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
             rows.some((row, index) => ranks.has(row[0]) && ranks.get(row[0]) !== index)) {
           const top = tbody.getBoundingClientRect().top;
@@ -130,4 +144,4 @@ function createTable({ store, root, scope, marketView, dbRegistry, filters, rows
   return { paint, syncDeleteButtons };
 }
 
-module.exports = { createTable };
+module.exports = { orderRows, createTable };

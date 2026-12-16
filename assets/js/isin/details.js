@@ -6,21 +6,22 @@ const { fmtPrice, displayUnit, date } = require("./format");
 const { paintComparison, paintPressure } = require("./volume");
 const { detailFact, paintVenueVolume } = require("./venueVolume");
 
-function createDetails({ store, paintTracking, dbRegistry, trendBalance, contributions, paintFocus, paintFocusFacts }) {
+function createDetails({ store, paintTracking, dbRegistry, trendBalance, contributions, paint, paintFocus, paintFocusFacts }) {
   const { storedQuotes } = store;
-  function animateDetail(detail,expand) {
+  function animateDetail(detail,expand,onClosed) {
+    const finish=()=>{detail.row.remove();onClosed?.();};
     const openFraction=detail.animation?.effect.getComputedTiming().progress??1;
     detail.animation?.cancel();
     if(window.matchMedia("(prefers-reduced-motion: reduce)").matches){
-      if(!expand)detail.row.remove();
+      if(!expand)finish();
       return;
     }
     const fraction=expand?1:openFraction;
     const frames=[{gridTemplateRows:"0fr",opacity:0},{gridTemplateRows:fraction+"fr",opacity:fraction}];
     detail.animation=detail.panel.animate(expand?frames:frames.reverse(),{duration:expand?1000:180*fraction,easing:"ease-in-out",fill:expand?"none":"forwards"});
-    if(!expand)detail.animation.finished.then(()=>detail.row.remove(),()=>detail.row.remove());
+    if(!expand)detail.animation.finished.then(finish,finish);
   }
-  function closeDetail() {
+  function closeDetail(onClosed) {
     if(!store.openDetail)return;
     const detail=store.openDetail;
     store.openDetail=null;
@@ -31,11 +32,21 @@ function createDetails({ store, paintTracking, dbRegistry, trendBalance, contrib
     button?.setAttribute("aria-expanded","false");
     button?.removeAttribute("aria-controls");
     detail.panel.removeAttribute("id");
-    animateDetail(detail,false);
+    if(onClosed)animateDetail(detail,false,onClosed);
+    else {detail.animation?.cancel();detail.row.remove();}
   }
   async function toggleDetail(owner) {
     const isin=owner.dataset.detailIsin;
-    if(store.openDetail?.isin===isin){closeDetail();return;}
+    const keyboard=owner.querySelector("[data-isin-details-toggle]")===document.activeElement;
+    function reorder() {
+      paint();
+      if(keyboard && document.activeElement===document.body)
+        owner.querySelector("[data-isin-details-toggle]")?.focus({preventScroll:true});
+    }
+    if(store.openDetail?.isin===isin){
+      closeDetail(()=>{if(!store.openDetail)reorder();});
+      return;
+    }
     closeDetail();
     const row=document.createElement("tr"),cell=document.createElement("td");
     const panel=document.createElement("div"), inner=document.createElement("div"), facts=document.createElement("dl");
@@ -126,6 +137,10 @@ function createDetails({ store, paintTracking, dbRegistry, trendBalance, contrib
       const pieces=item.noSession?null:item.pieces;
       if((item.noSession || Number.isFinite(pieces)) && pieces!==shown)void readVolume();
     };
+    reorder();
+    const head=owner.closest("table")?.tHead;
+    if(head && head.getBoundingClientRect().top<0)
+      head.scrollIntoView({block:"start",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
     await readVolume(true);
   }
 

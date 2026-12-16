@@ -604,21 +604,22 @@ const { impulse, paintImpulse } = require("./impulse");
 const { fmtPrice, displayUnit, date } = require("./format");
 const { paintComparison, paintPressure } = require("./volume");
 const { detailFact, paintVenueVolume } = require("./venueVolume");
-function createDetails({ store, paintTracking, dbRegistry, trendBalance, contributions, paintFocus, paintFocusFacts }) {
+function createDetails({ store, paintTracking, dbRegistry, trendBalance, contributions, paint, paintFocus, paintFocusFacts }) {
 const { storedQuotes } = store;
-function animateDetail(detail,expand) {
+function animateDetail(detail,expand,onClosed) {
+const finish=()=>{detail.row.remove();onClosed?.();};
 const openFraction=detail.animation?.effect.getComputedTiming().progress??1;
 detail.animation?.cancel();
 if(window.matchMedia("(prefers-reduced-motion: reduce)").matches){
-if(!expand)detail.row.remove();
+if(!expand)finish();
 return;
 }
 const fraction=expand?1:openFraction;
 const frames=[{gridTemplateRows:"0fr",opacity:0},{gridTemplateRows:fraction+"fr",opacity:fraction}];
 detail.animation=detail.panel.animate(expand?frames:frames.reverse(),{duration:expand?1000:180*fraction,easing:"ease-in-out",fill:expand?"none":"forwards"});
-if(!expand)detail.animation.finished.then(()=>detail.row.remove(),()=>detail.row.remove());
+if(!expand)detail.animation.finished.then(finish,finish);
 }
-function closeDetail() {
+function closeDetail(onClosed) {
 if(!store.openDetail)return;
 const detail=store.openDetail;
 store.openDetail=null;
@@ -629,11 +630,21 @@ const button=detail.owner.querySelector("[data-isin-details-toggle]");
 button?.setAttribute("aria-expanded","false");
 button?.removeAttribute("aria-controls");
 detail.panel.removeAttribute("id");
-animateDetail(detail,false);
+if(onClosed)animateDetail(detail,false,onClosed);
+else {detail.animation?.cancel();detail.row.remove();}
 }
 async function toggleDetail(owner) {
 const isin=owner.dataset.detailIsin;
-if(store.openDetail?.isin===isin){closeDetail();return;}
+const keyboard=owner.querySelector("[data-isin-details-toggle]")===document.activeElement;
+function reorder() {
+paint();
+if(keyboard && document.activeElement===document.body)
+owner.querySelector("[data-isin-details-toggle]")?.focus({preventScroll:true});
+}
+if(store.openDetail?.isin===isin){
+closeDetail(()=>{if(!store.openDetail)reorder();});
+return;
+}
 closeDetail();
 const row=document.createElement("tr"),cell=document.createElement("td");
 const panel=document.createElement("div"), inner=document.createElement("div"), facts=document.createElement("dl");
@@ -724,6 +735,10 @@ if(!item || item.error || document.hidden)return;
 const pieces=item.noSession?null:item.pieces;
 if((item.noSession || Number.isFinite(pieces)) && pieces!==shown)void readVolume();
 };
+reorder();
+const head=owner.closest("table")?.tHead;
+if(head && head.getBoundingClientRect().top<0)
+head.scrollIntoView({block:"start",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
 await readVolume(true);
 }
 return { toggleDetail, closeDetail };
@@ -2250,6 +2265,17 @@ const { impulse } = require("./impulse");
 const { todayInBerlin, age, date, displayUnit, fmtPrice } = require("./format");
 const { validQuote, compareTimestamp } = require("./quotes");
 const { listNames, typeLabel } = require("./instruments");
+// Keep the normal order for ties even while the open row is displayed first.
+function orderRows(all, visible, pinned, compare, prior) {
+if (compare) {
+const rank = row => prior.get(row[0]) ?? prior.size;
+visible.sort((a,b) => compare(a[5],b[5]) || rank(a)-rank(b));
+}
+const ranks = new Map(visible.map((row,index) => [row[0],index]));
+const owner = pinned && all.find(row => row[4]===pinned);
+const rows = owner ? [owner,...visible.filter(row => row!==owner)] : visible;
+return {rows,ranks};
+}
 function createTable({ store, root, scope, marketView, dbRegistry, filters, rowsView, volumeLevels, paintTrendBalance, paintFocus, paintContributions }) {
 const { registeredAssets, storedQuotes, ratings } = store;
 const { sortValue, compareSortValues, filterTableRows } = filters;
@@ -2273,6 +2299,7 @@ for (const button of root.querySelectorAll(selector)) if (button.disabled !== st
 }
 for (const button of root.querySelectorAll("[data-isin-db-clear]")) button.disabled = store.busy || store.storedStatus!=="ok";
 }
+const normalRanks = new WeakMap();
 let previousNames, fullNames;
 function paint({refreshContributions=false}={}) {
 if(scope.signal.aborted)return;
@@ -2315,14 +2342,15 @@ if(store.sortColumn!==null)row[5]=sortValue(row[2],latest,row[7]);
 row[6]=latest;
 allRows.push(row);
 }
-const rows=filterTableRows(allRows);
+const pinned = store.openDetail?.owner.parentElement===tbody ? store.openDetail.isin : null;
+const {rows,ranks:normal} = orderRows(allRows,filterTableRows(allRows),pinned,
+store.sortColumn===null ? null : compareSortValues,normalRanks.get(tbody) ?? new Map());
+normalRanks.set(tbody,normal);
 let before;
-if (store.sortColumn !== null) {
+if (marketView) {
 const previous = Array.from(tbody.children).filter(row => row.dataset.isinRow && row.dataset.isinRow !== "empty");
 const ranks = new Map(previous.map((row, index) => [row.dataset.isinRow, index]));
-rows.sort((a, b) => compareSortValues(a[5], b[5]) ||
-(ranks.get(a[0]) ?? previous.length) - (ranks.get(b[0]) ?? previous.length));
-if (marketView && previous.length && typeof tbody.animate === "function" &&
+if (previous.length && typeof tbody.animate === "function" &&
 !document.hidden && !window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
 rows.some((row, index) => ranks.has(row[0]) && ranks.get(row[0]) !== index)) {
 const top = tbody.getBoundingClientRect().top;
@@ -2371,7 +2399,7 @@ return [key,"missing",[name,typeLabel(entry),"—","—","—","—","—","—"
 }
 return { paint, syncDeleteButtons };
 }
-module.exports = { createTable };
+module.exports = { orderRows, createTable };
     },
     "./venueVolume": function (module, require) {
 "use strict";
@@ -3058,7 +3086,7 @@ const { paintFocusFacts } = createFacts({ store, root, trendBalance });
 const charts = createCharts({ ...context, portfolio, paintFocusFacts, loadStoredQuotes });
 const { paintTracking } = createWatchlist({ store });
 const { closeDetail, toggleDetail } = createDetails({
-store, dbRegistry, trendBalance, contributions, paintFocus, paintFocusFacts, paintTracking
+store, dbRegistry, trendBalance, contributions, paint, paintFocus, paintFocusFacts, paintTracking
 });
 const rowsView = createRows({ ...context, closeDetail, paintTracking, paintVolumeCell: volume.paintVolumeCell });
 const table = createTable({ ...context, filters, rowsView, paintFocus, volumeLevels: volume.volumeLevels,

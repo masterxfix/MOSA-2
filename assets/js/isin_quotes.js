@@ -45,7 +45,7 @@ function mount(root) {
   const charts = createCharts({ ...context, portfolio, paintFocusFacts, loadStoredQuotes });
   const { paintTracking } = createWatchlist({ store });
   const { closeDetail, toggleDetail } = createDetails({
-    store, dbRegistry, trendBalance, contributions, paintFocus, paintFocusFacts, paintTracking
+    store, dbRegistry, trendBalance, contributions, paint, paintFocus, paintFocusFacts, paintTracking
   });
   const rowsView = createRows({ ...context, closeDetail, paintTracking, paintVolumeCell: volume.paintVolumeCell });
   const table = createTable({ ...context, filters, rowsView, paintFocus, volumeLevels: volume.volumeLevels,
