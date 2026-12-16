@@ -48,26 +48,13 @@ function openTimelineDetail(target) {
   target.scrollIntoView({ block: "start" });
 }
 
-function timelineArchive(track, past) {
+function timelineArchive(past) {
   if (!past.length) return null;
-  const toggle = document.createElement("button");
-  toggle.className = "archive-toggle";
-  toggle.type = "button";
-  const count = document.createElement("b");
-  count.textContent = past.length;
-  const label = document.createElement("span");
-  label.textContent = "Abgeschlossen";
-  toggle.append(label, count);
-  toggle.setAttribute("aria-label", "Abgeschlossen · " + past.length);
-
-  const panel = document.createElement("div");
-  panel.className = "archive-panel";
-  panel.id = track.id + "-archive";
-  toggle.setAttribute("aria-controls", panel.id);
-  const list = document.createElement("div");
-  list.className = "archive-list";
-  list.setAttribute("role", "group");
-  list.setAttribute("aria-label", "Abgeschlossene Schritte");
+  const panel = document.createElement("details");
+  panel.className = "timeline-archive";
+  const summary = document.createElement("summary");
+  summary.textContent = "Archiv · " + past.length + (past.length === 1 ? " Eintrag" : " Einträge");
+  const list = document.createElement("ol");
   for (const target of past) {
     const { date, event, note } = target.dataset;
     const item = document.createElement("button");
@@ -80,30 +67,12 @@ function timelineArchive(track, past) {
     item.append(stamp, title);
     if (note) item.append(document.createTextNode(note));
     item.onclick = () => openTimelineDetail(target);
-    list.append(item);
+    const row = document.createElement("li");
+    row.append(item);
+    list.append(row);
   }
-  panel.append(list);
-  track.append(toggle, panel);
-  function expand(open) {
-    toggle.setAttribute("aria-expanded", String(open));
-    panel.inert = !open;
-    if (open) list.scrollTop = 0;
-  }
-  expand(false);
-  toggle.onclick = () => expand(panel.inert);
-  toggle.onkeydown = e => {
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      if (panel.inert) expand(true);
-      list.firstElementChild.focus({ preventScroll: true });
-    }
-  };
-  track.addEventListener("keydown", e => {
-    if (e.key !== "Escape" || panel.inert) return;
-    if (panel.contains(e.target)) toggle.focus({ preventScroll: true });
-    expand(false);
-  });
-  return toggle;
+  panel.append(summary, list);
+  return panel;
 }
 
 // Rank by distance from the active step, independent of the milestone number.
@@ -194,7 +163,10 @@ function timelineTasks(track, focus) {
     const icon = document.createElement("span");
     icon.setAttribute("aria-hidden", "true");
     if (done) icon.textContent = "✓";
-    button.append(id, icon);
+    const description = document.createElement("span");
+    description.textContent = title.slice(id.length).replace(/^\s*·\s*/, "");
+    icon.className = "task-marker";
+    button.append(id, description, icon);
     button.onclick = () => openTimelineDetail(target);
     list.append(button);
   }
@@ -212,7 +184,8 @@ customElements.define("m2-timeline", class extends HTMLElement {
     const track = document.createElement("div");
     track.className = "timeline-track";
     track.id = "timeline-" + (this.parentElement.id || "overview");
-    const archive = timelineArchive(track, past);
+    this.archive = timelineArchive(past);
+    if (this.archive) this.parentElement.append(this.archive);
     timelineTasks(track, steps[0]);
     const plan = document.createElement("div");
     plan.className = "timeline-plan";
@@ -268,11 +241,11 @@ customElements.define("m2-timeline", class extends HTMLElement {
 
     track.onkeydown = e => {
       const i = buttons.indexOf(e.target);
-      if (i < 0 && e.target !== archive) return;
-      const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: archive ? -1 : 0, End: buttons.length - 1 }[e.key];
+      if (i < 0) return;
+      const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: buttons.length - 1 }[e.key];
       if (!Number.isInteger(next)) return;
       e.preventDefault();
-      (next === -1 ? archive : buttons[next])?.focus({ preventScroll: true });
+      buttons[next]?.focus({ preventScroll: true });
     };
     track.addEventListener("focusin", e => {
       const i = buttons.indexOf(e.target);
@@ -285,5 +258,6 @@ customElements.define("m2-timeline", class extends HTMLElement {
 
   disconnectedCallback() {
     this.lifecycle.abort();
+    this.archive?.remove();
   }
 });
