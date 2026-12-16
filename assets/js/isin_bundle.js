@@ -2682,22 +2682,22 @@ links.setAttribute("aria-hidden","true");
 ring.before(links);
 // Only draw leaders inside their own quadrant. Very uneven distributions
 // retain matching colour keys without pointing to another category.
-function leader(s,path) {
+function leader(s,{path,dot}) {
 const i=s.slot;
-const x=i<2?1:-1,y=i===0||i===3?-1:1;
+const x=i<2?1:-1;
 const a=Math.max(i*25+1,s.start+.15),b=Math.min(i*25+24,s.start+s.length-.15);
 if(a>b){path.removeAttribute("d");return;}
 const ideal=[12,32,68,88][i];
 const r=Math.max(a,Math.min(b,ideal))*Math.PI/50;
 const u=96*Math.sin(r),v=-96*Math.cos(r);
-const diameter=ring.clientWidth||200;
-const unit=distribution.clientHeight/21;
-const target=y<0?-7*unit*200/diameter:24+2.5*unit*200/diameter;
+if (!ring.clientWidth) return;
+const rect=ring.getBoundingClientRect(),marker=dot.getBoundingClientRect();
+const target=(marker.top+marker.height/2-rect.top-rect.height/2)*200/rect.width;
 const bend=Math.min(115,Math.abs(u)+Math.abs(target-v));
 path.setAttribute("d","M"+u+","+v+" L"+(x*bend)+","+target+" H"+(124*x));
 }
 main.append(metric,distribution);
-ring.title="Einstufung je Titel wie in der Liste. Die Summe links verwendet eine gemeinsame Uhrzeit.";
+ring.title="Einstufung je Titel wie in der Liste. Der Median berücksichtigt die aktuellen Einzelvergleiche.";
 const entries=[];
 function paintNames(entry,s) {
 const names=s.members.length===s.count?s.members:[];
@@ -2722,7 +2722,7 @@ entry.list.style.setProperty("--rows",Math.ceil(items.length/2));
 }
 const observer=new ResizeObserver(()=>{
 for(const e of entries)if(e.slice) {
-leader(e.slice,e.path);
+leader(e.slice,e);
 paintNames(e,e.slice);
 }
 });
@@ -2756,7 +2756,8 @@ const list=node("span","volume-aliases"),path=svg("path");
 button.append(list);
 path.style.stroke=color;
 links.append(path);
-entries.push({arc,button,amount,list,path});
+entries.push({arc,button,amount,list,path,dot});
+observer.observe(button);
 for (const control of [arc,button]) {
 control.addEventListener("pointerenter",e=>{if(e.pointerType!=="touch" && !button.disabled)show(i);});
 control.addEventListener("pointerleave",()=>show(pinned));
@@ -2778,7 +2779,6 @@ slices.forEach((s,i)=>{
 const entry=entries[i],{arc,button,amount}=entry;
 if (!entry.slice || entry.slice.length!==s.length || entry.slice.start!==s.start || entry.slice.slot!==s.slot) {
 button.classList.toggle("volume-raised",s.slot!==i);
-leader(s,entry.path);
 arc.style.strokeDasharray=s.length+" 100";
 arc.style.strokeDashoffset=String(-s.start);
 }
@@ -2790,6 +2790,7 @@ button.style.visibility=s.count>0?"":"hidden";
 button.disabled=!s.count || s.members.length!==s.count;
 button.setAttribute("aria-label",[s.label,s.count,...s.members.map((name,j)=>name+" "+(s.trends[j]?.label??"Kein Kursvergleich"))].join(" · "));
 });
+for (const entry of entries) leader(entry.slice,entry);
 if (active>=0 && entries[active].button.disabled) active=pinned=-1;
 show(active);
 label.textContent=verdict?.label??"Kein aktueller Vergleich";

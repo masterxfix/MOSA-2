@@ -1500,6 +1500,7 @@ m2-timeline { display: block; container-type: inline-size; }
 }
 
 /* Handelsvolumen · Ohne Beobachtete */
+.market-page .market-hero:has(.volume-group) { padding-bottom:1rem; }
 .market-focus [data-focus-body] { container-type:inline-size; }
 .volume-group { display:grid; grid-template-columns:minmax(0,39fr) minmax(0,61fr); gap:3cqw; align-items:center; margin-top:1.35rem; }
 .volume-total { min-width:0; align-self:start; padding-top:.3rem; }
@@ -1512,11 +1513,13 @@ m2-timeline { display: block; container-type: inline-size; }
 
 .volume-distribution {
   --diam:clamp(7.5rem,19cqw,13rem);
-  display:grid; position:relative; isolation:isolate; height:21rem;
+  display:grid; position:relative; isolation:isolate;
   grid-template-columns:minmax(0,1fr) calc(var(--diam)*1.25) minmax(0,1fr);
-  grid-template-rows:repeat(2,minmax(0,1fr));
+  grid-template-rows:minmax(calc(var(--diam)*.65),auto) minmax(calc(var(--diam)*.5),auto);
+  row-gap:.5rem;
 }
-.volume-ring,.volume-links { transform:translateY(-2.5rem); grid-area:1/2/3/3; place-self:center; width:var(--diam); aspect-ratio:1; overflow:visible; }
+/* Anchor the ring halfway across the row boundary, independent of list lengths. */
+.volume-ring,.volume-links { grid-area:1/2/2/3; place-self:end center; margin-bottom:calc(var(--diam)*-.5); width:var(--diam); aspect-ratio:1; overflow:visible; }
 .volume-links { pointer-events:none; }
 .volume-links path { stroke-linecap:round; stroke-linejoin:round; }
 .volume-ring { display:grid; position:relative; place-items:center; border-radius:50%; }
