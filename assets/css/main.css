@@ -505,37 +505,63 @@ m2-timeline { display: block; container-type: inline-size; }
 /* Keep the active milestone centred while the task list stays on its left. */
 .timeline-tasks {
   grid-area: 1 / 1;
-  place-self: center end;
+  place-self: center stretch;
   display: grid;
-  padding-inline-end: .8rem;
-  border-inline-end: 1px solid var(--line);
+  grid-template-columns: minmax(0, 1fr);
+  padding-right: clamp(.5rem, 2cqi, 3rem);
+  min-width: 0;
 }
+.task-progress {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: .5rem;
+  color: var(--muted);
+  font-size: .82rem;
+}
+.task-progress b { color: var(--text); font-size: 1rem; }
 .timeline-tasks button {
   display: grid;
-  grid-template-columns: max-content 1fr auto;
+  grid-template-columns: 1.1rem max-content minmax(0, 1fr) max-content;
   text-align: left;
   align-items: center;
-  gap: .55rem;
-  min-height: 1.8rem;
-  padding: 0 .25rem;
+  gap: .65rem;
+  min-height: 1.9rem;
+  padding: .28rem .5rem;
   background: none;
   border: 0;
+  border-radius: .32rem;
   color: var(--muted);
   cursor: pointer;
-  font: 600 .85rem/1.1 var(--display);
+  font: 600 .87rem/1.2 var(--display);
   font-variant-numeric: tabular-nums;
 }
+.timeline-tasks small { font-size: .76rem; font-weight: 500; }
 .timeline-tasks .task-marker {
+  grid-area: 1 / 1;
   display: grid;
   place-items: center;
-  width: 1.08rem;
-  height: 1.08rem;
+  position: relative;
+  width: 1rem;
+  height: 1rem;
   border: 1px solid currentColor;
   border-radius: 50%;
-  font-size: .84rem;
+  font-size: .78rem;
+}
+.timeline-tasks button:not(:last-child) .task-marker::before {
+  content: "";
+  position: absolute;
+  top: calc(100% + 1px);
+  height: .9rem;
+  width: 1px;
+  background: var(--line);
 }
 .timeline-tasks .is-done { color: var(--gain); }
-.timeline-tasks .is-active { color: var(--watch-eye); }
+.timeline-tasks .is-done .task-marker::before { background: currentColor; }
+.timeline-tasks .is-active {
+  color: var(--watch-eye);
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
 .timeline-tasks .is-active .task-marker::after {
   content: "";
   width: .5rem;
@@ -543,20 +569,53 @@ m2-timeline { display: block; container-type: inline-size; }
   background: currentColor;
   border-radius: 50%;
 }
-.timeline-tasks button:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: .2em; }
+.timeline-tasks button:is(:hover, :focus-visible) span:first-child { text-decoration: underline; text-underline-offset: .2em; }
 .road-focus p:focus { outline: 1px solid var(--watch-eye); outline-offset: 4px; }
-@container (max-width: 989px) {
-  .timeline-tasks { padding-inline-end: .4rem; }
-  .timeline-tasks button { min-height: 2rem; gap: .4rem; padding: 0; font-size: .78rem; }
+@container (min-width: 1450px) {
+  .timeline-tasks { position: relative; display: block; padding-left: 30%; }
+  .task-progress {
+    position: absolute;
+    left: 15%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    display: grid;
+    place-content: center;
+    text-align: center;
+    width: clamp(7rem, 8cqi, 10rem);
+    aspect-ratio: 1;
+    gap: .2rem;
+  }
+  .task-progress::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: conic-gradient(var(--gain) var(--completed), var(--line) 0);
+    mask: radial-gradient(closest-side, transparent calc(100% - 6px), black calc(100% - 5px));
+  }
+  .task-progress b { font-size: clamp(1.35rem, 1.6cqi, 2rem); }
+  .timeline-tasks button { width: 100%; font-size: .94rem; gap: .85rem; }
+}
+@container (min-width: 851px) and (max-width: 1449.99px) {
+  .timeline-track:has(.timeline-tasks) { --track-height: 17rem; }
+  .timeline-tasks button { font-size: .8rem; gap: .42rem; }
+}
+@container (min-width: 851px) and (max-width: 1100px) {
+  .timeline-tasks small { display: none; }
+  .timeline-tasks button { grid-template-columns: 1.1rem max-content 1fr; }
 }
 @container (max-width: 850px) {
   .timeline-tasks {
     grid-area: 2 / 1 / 3 / -1;
-    justify-self: stretch;
-    border-inline-end: 0;
     border-block: 1px solid var(--line);
     padding: .5rem 0;
   }
+  .timeline-tasks button { min-height: 2.2rem; gap: .4rem; font-size: .8rem; }
+  .timeline-tasks button:not(:last-child) .task-marker::before { height: 1.2rem; }
+}
+@container (max-width: 440px) {
+  .timeline-tasks small { display: none; }
+  .timeline-tasks button { grid-template-columns: 1.1rem max-content 1fr; }
 }
 .timeline-archive { border-top: 1px solid var(--line); margin-block: 2rem; }
 .timeline-archive summary { cursor: pointer; color: var(--watch-eye); font-weight: 650; padding: 1rem 0; }

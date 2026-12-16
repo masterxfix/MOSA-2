@@ -166,11 +166,23 @@ function timelineTasks(track, focus) {
     const description = document.createElement("span");
     description.textContent = title.slice(id.length).replace(/^\s*·\s*/, "");
     icon.className = "task-marker";
-    button.append(id, description, icon);
+    const status = document.createElement("small");
+    status.textContent = state;
+    button.append(id, description, status, icon);
     button.onclick = () => openTimelineDetail(target);
     list.append(button);
   }
-  if (list.childElementCount) track.append(list);
+  const total = list.childElementCount;
+  if (!total) return;
+  const completed = list.querySelectorAll(".is-done").length;
+  const progress = document.createElement("div");
+  progress.className = "task-progress";
+  progress.style.setProperty("--completed", (completed / total * 100) + "%");
+  const count = document.createElement("b");
+  count.textContent = completed + " / " + total;
+  progress.append(count, "erledigt");
+  list.prepend(progress);
+  track.append(list);
 }
 
 // The detail elements are the source of truth, including after a Main swap.
