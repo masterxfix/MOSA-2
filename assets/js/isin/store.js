@@ -10,6 +10,7 @@ function createStore(busy = false) {
     storedQuotes: new Map(),
     registeredAssets: new Map(),
     ratings: new Map(),
+    ringTrends: new Map(),
     volumeStamp: null,
     volumeGroup: null,
     displayNames: new Map(),

@@ -506,3 +506,19 @@ test("Expanded owner stays first without changing the filter, ranks or tie order
   all[2][5]=.5;
   assert.equal(ids(orderRows(all,all.slice(),null,desc,tied.ranks)),"BCA");
 });
+
+test("Volume labels follow the same five-minute impulse by ISIN across sorts and refreshes",()=>{
+  const {impulse,ringTrend}=require("../assets/js/isin/impulse");
+  const {volumeSlices}=require("../assets/js/isin/volume");
+  const now=Date.parse("2026-12-16T13:00:00Z");
+  const trend=(price,time=now)=>ringTrend(impulse({price,market_at:new Date(now).toISOString(),
+    history:[[now/1000-300,100]]},time));
+  const map=new Map([["a",trend(99)],["b",trend(100.3)],["c",trend(100.2)],["d",trend(102,now+480000)]]);
+  const group={levels:{a:"high",b:"high",c:"normal",d:"unknown"},counts:{high:2,normal:1,low:0},total:4,count:3};
+  const arrows=()=>volumeSlices(group,new Map([["a","Zulu"],["b","Alpha"]]),map).flatMap(s=>s.trends.map(t=>t.arrow));
+  assert.deepEqual(arrows(),["↑","↓","→","—"]);
+  assert.match(map.get("b").label,/0,3/);
+  map.set("a",trend(101));
+  assert.deepEqual(arrows(),["↑","↑","→","—"]);
+  assert.equal(ringTrend(impulse(null,now)).arrow,"—");
+});

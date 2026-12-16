@@ -1502,6 +1502,11 @@ m2-timeline { display: block; container-type: inline-size; }
 .volume-key > button > span:first-of-type { max-width:calc(100% - 2.5rem); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .volume-aliases { order:2; flex:0 0 100%; display:grid; min-width:0; grid-template-columns:minmax(0,1fr); font-weight:400; margin-top:.15rem; color:var(--muted); }
 .volume-aliases.two { font-size:.77rem; max-width:11rem; grid-auto-flow:column; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:repeat(var(--rows),1.35rem); column-gap:.4rem; }
+.volume-title { display:flex; align-items:center; gap:.18rem; min-width:0; }
+.volume-key > button:nth-child(n+3) .volume-title { justify-content:flex-end; }
+.volume-title b { flex:none; font-size:.88rem; line-height:1; }
+.volume-title[data-trend="↑"] b { color:var(--gain); }
+.volume-title[data-trend="↓"] b { color:var(--loss); }
 .volume-aliases span { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
 .volume-more { color:var(--accent); font-weight:600; font-size:.73rem; }
 @container (max-width:46rem) {
@@ -1537,7 +1542,7 @@ m2-timeline { display: block; container-type: inline-size; }
   .volume-key > button { transition:background-color 150ms; }
   .volume-links path { transition:d 650ms ease-in-out; }
   @keyframes volume-names-in { from { opacity:0; transform:translateY(3px); } }
-  .volume-aliases span { animation:volume-names-in 350ms ease-out; }
+  .volume-aliases > span { animation:volume-names-in 350ms ease-out; }
 }
 
 .observation-table .market-impulse { white-space:nowrap; font-variant-numeric:tabular-nums; color:var(--muted); }

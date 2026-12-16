@@ -64,7 +64,7 @@ function ringDistribution(group,ratings) {
   return {...group,levels,counts,count};
 }
 
-function volumeSlices(g,names) {
+function volumeSlices(g,names,trends=new Map()) {
   const aliases=volumeAliases(g.levels??{},names);
   let start=0;
   return bands.map(([key,label,color],index)=>{
@@ -77,7 +77,7 @@ function volumeSlices(g,names) {
     let slot=index;
     if(key==="low" && g.total===g.count)slot=3;
     if(key==="normal" && !g.counts?.high)slot=0;
-    const slice={label,color,count,start,length,slot,members,aliases:ids.map(id=>aliases.get(id))};
+    const slice={label,color,count,start,length,slot,members,trends:ids.map(id=>trends.get(id)),aliases:ids.map(id=>aliases.get(id))};
     start+=length;
     return slice;
   });
@@ -130,13 +130,16 @@ function createGroupView(body,node) {
     const names=s.members.length===s.count?s.members:[];
     const paired=entry.button.clientWidth>=126;
     const limit=paired?12:6;
-    const signature=JSON.stringify([limit,names,s.aliases]);
+    const signature=JSON.stringify([limit,names,s.aliases,s.trends]);
     if(entry.signature===signature)return;
     entry.signature=signature;
     const shown=names.slice(0,names.length>limit?limit-1:limit);
     const items=shown.map((name,j)=>{
-      const tag=node("span","",s.aliases[j]);
-      tag.title=name;
+      const trend=s.trends[j];
+      const tag=node("span","volume-title");
+      tag.append(node("span","",s.aliases[j]),node("b","",trend?.arrow??"—"));
+      tag.dataset.trend=trend?.arrow??"—";
+      tag.title=name+" · "+(trend?.label??"Kein Kursvergleich");
       return tag;
     });
     if(names.length>shown.length)items.push(node("span","volume-more","+"+(names.length-shown.length)+" weitere"));
@@ -162,8 +165,8 @@ function createGroupView(body,node) {
       button.setAttribute("aria-pressed",String(i===pinned));
     });
     if (index>=0) {
-      const {label,members,count}=entries[index].slice;
-      tip.replaceChildren(node("strong","",label+" · "+count),node("span","",members.join(" · ")));
+      const {label,members,count,trends}=entries[index].slice;
+      tip.replaceChildren(node("strong","",label+" · "+count),node("span","",members.map((name,j)=>name+" "+(trends[j]?.arrow??"—")).join(" · ")));
     }
   }
   for(const [i,[,name,color]] of bands.entries()){
@@ -212,7 +215,7 @@ function createGroupView(body,node) {
       // Keep the grid slot measurable when a category becomes empty.
       button.style.visibility=s.count>0?"":"hidden";
       button.disabled=!s.count || s.members.length!==s.count;
-      button.setAttribute("aria-label",[s.label,s.count,...s.members].join(" · "));
+      button.setAttribute("aria-label",[s.label,s.count,...s.members.map((name,j)=>name+" "+(s.trends[j]?.label??"Kein Kursvergleich"))].join(" · "));
     });
     if (active>=0 && entries[active].button.disabled) active=pinned=-1;
     show(active);
@@ -255,7 +258,7 @@ function groupCoverageHint(g) {
     "Der Ring zeigt die Einzelbewertungen je Titel."].filter(Boolean).join("\n")+"\n\n";
 }
 
-function paintVolumeGroup(body,note,node,g,status,names) {
+function paintVolumeGroup(body,note,node,g,status,names,trends) {
   if (status!=="ok" || !g || g.error || !g.total) {
     body.replaceChildren();
     note.hidden=false;
@@ -270,7 +273,7 @@ function paintVolumeGroup(body,note,node,g,status,names) {
   const {main,metric,pairs,total,update}=view;
   const verdict=groupVerdict(g);
   total.textContent=String(g.total);
-  update(volumeSlices(g.distribution??g,names),verdict,g.expired);
+  update(volumeSlices(g.distribution??g,names,trends),verdict,g.expired);
   metric.dataset.age=g.expired?"expired":g.delayed?"delayed":"current";
   pairs.replaceChildren();
   const row=(name,value,isCutoff=false)=>{

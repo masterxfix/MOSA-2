@@ -37,7 +37,7 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
     const range=chartRequest?.ranges?.[chartPeriod];
     const period=store.portfolioOpen?store.portfolioPeriod:chartPeriod;
     const multipleDays=store.portfolioOpen && period!=="day";
-    const signature=JSON.stringify([store.portfolioOpen,store.portfolioOpen && [store.portfolioDay,store.storedStatus],period,range?.count,chartRequest?.error,isin,name,fullName,logos,country,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,itemForVolume,!isin && !store.portfolioOpen && [store.volumeGroup,store.storedStatus,[...store.displayNames]],store.openDetail?.fundamentals]);
+    const signature=JSON.stringify([store.portfolioOpen,store.portfolioOpen && [store.portfolioDay,store.storedStatus],period,range?.count,chartRequest?.error,isin,name,fullName,logos,country,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,itemForVolume,!isin && !store.portfolioOpen && [store.volumeGroup,store.storedStatus,[...store.displayNames],[...store.ringTrends]],store.openDetail?.fundamentals]);
     if(signature===focusSignature)return;
     focusSignature=signature;
     for (const panel of root.querySelectorAll("[data-hide-with-instrument]")) {
@@ -64,7 +64,7 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
       heading.textContent=multipleDays?"Depot im Tagesvergleich":store.portfolioOpen?"Depot heute":"Volumen im Vergleich";
     }
     const caption=focus.querySelector("[data-focus-caption]");
-    const captionText=isin?"Kursverlauf · "+isin:multipleDays?"Tagesperformance · "+({"five":"5 Tage","week":"1 Woche","all":"Gesamt"})[period]:store.portfolioOpen?"Tagesperformance · 5 Minuten":"Handelsvolumen · Ohne Beobachtete";
+    const captionText=isin?"Kursverlauf · "+isin:multipleDays?"Tagesperformance · "+({"five":"5 Tage","week":"1 Woche","all":"Gesamt"})[period]:store.portfolioOpen?"Tagesperformance · 5 Minuten":"Handelsvolumen · Ohne Beobachtete · Pfeile: Kurs 5 Min.";
     const captionKey=JSON.stringify([captionText,country]);
     if(caption.dataset.captionKey!==captionKey){
       caption.dataset.captionKey=captionKey;
@@ -108,7 +108,7 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
       return;
     }
     if(!isin && !store.portfolioOpen){
-      paintVolumeGroup(body,note,node,store.volumeGroup,store.storedStatus,store.displayNames);
+      paintVolumeGroup(body,note,node,store.volumeGroup,store.storedStatus,store.displayNames,store.ringTrends);
       return;
     }
     const unit=store.portfolioOpen?"%":quote?displayUnit(quote.unit||quote.currency):"";

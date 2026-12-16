@@ -1,7 +1,7 @@
 "use strict";
 const { marketNow } = require("./store");
 const { currentRating } = require("./volume");
-const { impulse } = require("./impulse");
+const { impulse, ringTrend } = require("./impulse");
 
 const { todayInBerlin, age, date, displayUnit, fmtPrice } = require("./format");
 const { validQuote, compareTimestamp } = require("./quotes");
@@ -70,6 +70,7 @@ function createTable({ store, root, scope, marketView, dbRegistry, filters, rows
     paintTrendBalance();
     const now=marketNow(store);
     const today = todayInBerlin(now);
+    store.ringTrends.clear();
     for (const tbody of root.querySelectorAll("[data-isin-table]")) {
       const allRows=[];
       for(const entry of displayed){
@@ -80,7 +81,10 @@ function createTable({ store, root, scope, marketView, dbRegistry, filters, rows
         if(tbody.dataset.volumeRating!==undefined)row[2].push(volumeLevels[currentRating(ratings.get(entry.isin))?.level]??"—");
         if(ownIsins.has(entry.isin))row[3]=entry.isin;
         if(dbRegistry && registeredAssets.has(entry.isin))row[4]=entry.isin;
-        if(tbody.dataset.impulse!==undefined)row[7]=impulse(latest,now);
+        if(tbody.dataset.impulse!==undefined){
+          row[7]=impulse(latest,now);
+          store.ringTrends.set(entry.isin,ringTrend(row[7]));
+        }
         if(store.sortColumn!==null)row[5]=sortValue(row[2],latest,row[7]);
         row[6]=latest;
         allRows.push(row);

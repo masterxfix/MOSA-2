@@ -65,4 +65,11 @@ function paintImpulse(cell,data,detail) {
       {transform:"scale(1)"}],{duration:2400,easing:"ease-out"});
 }
 
-module.exports={impulse,lines,paintImpulse};
+function ringTrend(data) {
+  const first=data.values[0];
+  if(!first)return {arrow:"—",label:"Kurs · 5 Min. · "+(data.reason||"Kein Vergleichskurs")};
+  const arrow=!data.grade?"→":first.ratio>0?"↑":"↓";
+  return {arrow,label:"Kurs · "+lines(data,true).split("\n")[0]+(!data.grade?" · unter 0,3 % Bewegung":"")};
+}
+
+module.exports={impulse,lines,paintImpulse,ringTrend};
