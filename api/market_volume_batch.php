@@ -150,12 +150,54 @@ function groupClock(int $slot,int $now):array {
         'delayed'=>$now-$slot>=2,'expired'=>$now-$slot>=4];
 }
 
+/** One request, one snapshot of each historical row and matching profile.
+ * No sharing between requests: the collector can replace a profile at any time. */
+function volumeReaders(PDO $db,string $folder,DateTimeImmutable $local,array $active):array {
+    $today=$local->format('Y-m-d');
+    $history=null;
+    $cache=[];
+    $populate=static function(array &$sessions)use($db,$active,$today,$local,&$history) {
+        if ($history===null) {
+            $ids=[];
+            foreach ($active as $isin=>$venues) {
+                if ($venues) $ids[(string)reset($venues)['asset_id']]=$isin;
+            }
+            if (!$ids) return;
+            $marks=implode(',',array_fill(0,count($ids),'?'));
+            $q=$db->prepare("SELECT asset_id,venue,source_id,session_date,pieces,observed_at,basis,coverage
+                FROM m2_market_session_volumes WHERE asset_id IN ($marks) AND session_date>=? AND session_date<?
+                ORDER BY session_date DESC");
+            $q->execute([...array_keys($ids),$local->modify('-30 days')->format('Y-m-d'),$today]);
+            $rows=[];
+            foreach ($q as $r) $rows[$ids[$r['asset_id']]][]=$r;
+            $history=$rows;
+        }
+        foreach ($sessions as $id=>&$days) foreach ($history[$id]??[] as $r) {
+            $mic=$r['venue'];
+            $row=$days[$today][$mic]??null;
+            if ($row && $row['source_id']==$r['source_id'] && $row['basis']===$r['basis'])
+                $days[$r['session_date']][$mic]=$r;
+        }
+    };
+    $read=static function($row,?array &$flow=null)use($folder,$today,&$cache) {
+        $key=$row['asset_id'].'/'.$row['venue'].'/'.$row['session_date'];
+        if (!isset($cache[$key])) {
+            $part=null;
+            $bins=preparedBins($folder,$row,$part);
+            $cache[$key]=[$bins,$row['session_date']===$today?$part:null];
+        }
+        $flow=$cache[$key][1];
+        return $cache[$key][0];
+    };
+    return [$populate,$read];
+}
+
 /** Latest sufficiently covered quarter. Use earlier venue cutoffs only as dated context. */
-function groupAtCutoffs(PDO $db,string $folder,DateTimeImmutable $local,array $active,array $items,array $members):array {
+function groupAtCutoffs(PDO $db,string $folder,DateTimeImmutable $local,array $active,array $items,array $members,?array $readers=null):array {
     $today=$local->format('Y-m-d');
     $now=quarterSlot($local);
     $slots=array_fill_keys(range(max(0,$now-4),$now),true);
-    $ratings=$sessions=$ids=[];
+    $ratings=$sessions=[];
     $reported=$known=$dayOnly=0;
     foreach ($members as $id) {
         $item=$items[$id]??[];
@@ -170,7 +212,6 @@ function groupAtCutoffs(PDO $db,string $folder,DateTimeImmutable $local,array $a
         }
         if (!$venues || !empty($item['error'])) continue;
         $sessions[$id]=[$today=>$venues];
-        $ids[(string)reset($venues)['asset_id']]=$id;
         foreach ($venues as $row) {
             $cut=volumeCutoff($local,[$row]);
             if ($cut) $slots[$cut[0]]=true;
@@ -188,26 +229,8 @@ function groupAtCutoffs(PDO $db,string $folder,DateTimeImmutable $local,array $a
             return $base+$g+groupClock($now,$now);
         }
     }
-    if ($ids) {
-        $marks=implode(',',array_fill(0,count($ids),'?'));
-        $q=$db->prepare("SELECT asset_id,venue,source_id,session_date,pieces,observed_at,basis,coverage
-            FROM m2_market_session_volumes WHERE asset_id IN ($marks) AND session_date>=? AND session_date<?
-            ORDER BY session_date DESC");
-        $q->execute([...array_keys($ids),$local->modify('-30 days')->format('Y-m-d'),$today]);
-        foreach ($q as $r) {
-            $id=$ids[$r['asset_id']];
-            $mic=$r['venue'];
-            $row=$sessions[$id][$today][$mic]??null;
-            if ($row && $row['source_id']==$r['source_id'] && $row['basis']===$r['basis'])
-                $sessions[$id][$r['session_date']][$mic]=$r;
-        }
-    }
-    $cache=[];
-    $read=static function($r)use($folder,&$cache){
-        $key=$r['asset_id'].'/'.$r['venue'].'/'.$r['session_date'];
-        if (!array_key_exists($key,$cache)) $cache[$key]=preparedBins($folder,$r);
-        return $cache[$key];
-    };
+    [$populate,$read]=$readers??volumeReaders($db,$folder,$local,$active);
+    $populate($sessions);
     krsort($slots,SORT_NUMERIC);
     $best=$recent=null;
     foreach (array_keys($slots) as $slot) {
@@ -288,11 +311,12 @@ function quietCutoffs(PDO $db,string $folder,DateTimeImmutable $local,array $act
         $streams[]=[$mic,...$candidate];
     }
     $proof=$blocked=[];
+    $indexHint=$db->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql'?' FORCE INDEX (ix_fetch_asset_time)':'';
     foreach (array_chunk($streams,100) as $batch) {
         $parts=$params=[];
         foreach ($batch as $index=>[$mic,$isin,$feed,$since,$through,$r]) {
             $parts[]="SELECT $index AS stream_index, parser_key, observed_at FROM (
-                SELECT parser_key, observed_at FROM m2_provider_fetches
+                SELECT parser_key, observed_at FROM m2_provider_fetches$indexHint
                 WHERE asset_id=? AND observed_at>=? AND source_id=? AND http_status=200
                   AND parser_key LIKE ? ESCAPE '!' LIMIT 2
             ) AS evidence";
@@ -352,16 +376,16 @@ function registeredRatings(PDO $db,string $folder,DateTimeImmutable $now,array &
     // HTTP reads must never decompress the trade archive while the collector is catching up.
     $ready=true;
     $items=batchRatings($db,$folder,$local,$active,false,$preparedOnly,$ready);
-    enrichVolumes($db,$folder,$local,$active,$items,$quiet);
+    $readers=volumeReaders($db,$folder,$local,$active);
+    enrichVolumes($local,$active,$items,$quiet,$readers);
     foreach ($active as $isin=>$venues) {
         if (!empty($items[$isin]['error'])) continue;
         if (in_array('profile',$items[$isin]['excluded']??[],true)) $ready=false;
         try {
-            latestPressure($items[$isin],$local,$venues,
-                static fn($r,&$part)=>preparedBins($folder,$r,$part));
+            latestPressure($items[$isin],$local,$venues,$readers[1]);
         } catch (\Throwable) { $ready=false; } // A bad profile must not hide a valid benchmark.
     }
-    try { $group=groupAtCutoffs($db,$folder,$local,$active,$items,$members); }
+    try { $group=groupAtCutoffs($db,$folder,$local,$active,$items,$members,$readers); }
     catch (\Throwable) { $group=['error'=>true]; }
     $errors=(int)!empty($group['error'])+count(array_filter($items,static fn($entry)=>isset($entry['error'])));
     return ['status'=>$errors?'partial':'ok','items'=>$items,'group'=>$group,'errors'=>$errors,'stamp'=>$active && $ready && !$errors?$stamp:null];
@@ -534,9 +558,9 @@ function freshComparison(DateTimeImmutable $local,array $sessions,callable $read
 }
 
 /** Preserve today's reported quantities even when the relative comparison is unavailable. */
-function enrichVolumes(PDO $db,string $folder,DateTimeImmutable $local,array $active,array &$items,array $quiet=[]):void {
+function enrichVolumes(DateTimeImmutable $local,array $active,array &$items,array $quiet,array $readers):void {
     $today=$local->format('Y-m-d');
-    $ids=$pending=[];
+    $pending=[];
     foreach ($active as $isin=>$venues) {
         $pieces=array_sum(array_column($venues,'pieces'));
         $items[$isin]['pieces']=$pieces;
@@ -563,40 +587,18 @@ function enrichVolumes(PDO $db,string $folder,DateTimeImmutable $local,array $ac
         foreach ($quiet[$isin]??[] as $mic=>$slot) {
             if (isset($venues[$mic])) $venues[$mic]['quietThrough']=$slot;
         }
-        $ids[(string)reset($venues)['asset_id']]=$isin;
         $pending[$isin]=[$today=>$venues];
     }
     if (!$pending) return;
     try {
-        $marks=implode(',',array_fill(0,count($ids),'?'));
-        $q=$db->prepare("SELECT asset_id,venue,source_id,session_date,pieces,observed_at,basis
-            FROM m2_market_session_volumes WHERE asset_id IN ($marks) AND session_date>=? AND session_date<?
-            ORDER BY session_date DESC");
-        $q->execute([...array_keys($ids),$local->modify('-30 days')->format('Y-m-d'),$today]);
-        foreach ($q as $r) {
-            $isin=$ids[$r['asset_id']];
-            $mic=$r['venue'];
-            $now=$pending[$isin][$today][$mic]??null;
-            if ($now && $now['source_id']==$r['source_id'] && $now['basis']===$r['basis'])
-                $pending[$isin][$r['session_date']][$mic]=$r;
-        }
+        [$populate,$read]=$readers;
+        $populate($pending);
     } catch (\Throwable) {
         foreach ($pending as $isin=>$_) if (!isset($items[$isin]['rating'])) $items[$isin]['error']=true;
         return;
     }
     foreach ($pending as $isin=>$sessions) {
         try {
-            $cache=[];
-            $read=static function($r,?array &$flow=null)use($folder,&$cache){
-                $key=$r['venue'].'/'.$r['session_date'];
-                if (!isset($cache[$key])) {
-                    $part=null;
-                    $bins=preparedBins($folder,$r,$part);
-                    $cache[$key]=[$bins,$part];
-                }
-                $flow=$cache[$key][1];
-                return $cache[$key][0];
-            };
             if (!isset($items[$isin]['rating'])) {
                 $items[$isin]=array_replace($items[$isin],venueComparison($local,$sessions,$read));
                 describeComparison($items[$isin],$sessions[$today],$local);

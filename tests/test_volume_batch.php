@@ -462,6 +462,11 @@ try {
     for($i=10;$i<=30;$i++) $log=$add($log,$i);
     publishVolume($path,$log);
     $fresh=$read($cold['stamp']);
+    Meter::$queries=0;
+    $shared=registeredRatings($db,$folder,$now,$assets,'',true);
+    ensure(Meter::$queries===3 && $shared['group']===$fresh['group']
+        && $shared['items'][$id]['rating']===$fresh['items'][$id]['rating'],
+        'one history query shared by group and individual comparisons, plus current and proof');
     $e=$fresh['items'][$id];
     ensure($e['quietMarkets']===['XETR'] && $e['rating']['until']==='12:30' && !$e['delayed']
         && $e['rating']['days']===10 && $e['rating']['current']===1300 && $e['rating']['mean']==1300
