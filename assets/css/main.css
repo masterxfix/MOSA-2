@@ -746,14 +746,29 @@ m2-timeline { display: block; container-type: inline-size; }
 .market-age { display: inline-block; position: relative; white-space: nowrap; }
 .market-age[data-age-level="warning"] { --age-color: #ef901b; }
 .market-age[data-age-level="late"] { --age-color: #ed4949; }
-.market-age[data-age-level]::before {
+.market-age::before {
   content: "";
   position: absolute;
   inset: -.22em -.48em;
-  border: 1px solid color-mix(in srgb, var(--age-color) 72%, transparent);
-  background: color-mix(in srgb, var(--age-color) 14%, transparent);
+  border: 1px solid transparent;
+  background-color: transparent;
   border-radius: .38em;
   pointer-events: none;
+}
+.market-age[data-age-level]::before {
+  border-color: color-mix(in srgb, var(--age-color) 72%, transparent);
+  background-color: color-mix(in srgb, var(--age-color) 14%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .market-age::before {
+    transition: border-color 2s ease-in-out, background-color 2s ease-in-out;
+  }
+  @starting-style {
+    .market-age[data-age-level]::before {
+      border-color: transparent;
+      background-color: transparent;
+    }
+  }
 }
 .market-price { font-variant-numeric: tabular-nums; white-space: nowrap !important; font-size: 1.1rem; letter-spacing: -.025em; }
 .market-amount { position: relative; display: inline-grid; grid-template-columns: auto auto; column-gap: .12em; align-items: center; vertical-align: middle; line-height: 1; }
