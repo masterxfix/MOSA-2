@@ -2610,17 +2610,33 @@ return "";
 function currentRating(item) {
 return comparisonIssue(item)?null:item.rating;
 }
-// The aggregate retains its common cutoff. Never sum per-title comparisons here.
+// Compare dimensionless percentages, never share counts from different cutoffs.
+function titleMedian(values) {
+if (!values.length) return null;
+const sorted=[...values].sort((a,b)=>a-b);
+const mid=Math.floor(sorted.length/2);
+const value=sorted.length%2?sorted[mid]:(sorted[mid-1]+sorted[mid])/2;
+const level=value<80?"low":value>120?"high":"normal";
+return {level,label:{high:"Erhöht",normal:"Normal",low:"Niedrig"}[level],
+percent:value.toLocaleString("de-DE",{maximumFractionDigits:1})+" %"};
+}
 function ringDistribution(group,ratings) {
 if(!group?.levels)return group;
 const levels={},counts={high:0,normal:0,low:0};
-let count=0;
+const values=[],times=[];
 for(const id of Object.keys(group.levels)){
-const level=currentRating(ratings.get(id))?.level??"unknown";
+const rating=currentRating(ratings.get(id));
+const level=rating?.level??"unknown";
 levels[id]=level;
-if(level!=="unknown"){counts[level]++;count++;}
+if(rating){
+counts[level]++;
+values.push(rating.percent);
+times.push(rating.until);
 }
-return {...group,levels,counts,count};
+}
+times.sort();
+const range=times.length?[...new Set([times[0],times.at(-1)])].join("–"):"—";
+return {levels,counts,count:values.length,total:group.total,range,median:titleMedian(values)};
 }
 function volumeSlices(g,names,trends=new Map()) {
 const aliases=volumeAliases(g.levels??{},names);
@@ -2757,7 +2773,7 @@ button.addEventListener("blur",()=>{pinned=-1;show(-1);});
 distribution.addEventListener("keydown",event=>{
 if(event.key==="Escape"){pinned=-1;show(-1);}
 });
-const update=(slices,verdict,expired)=>{
+const update=(slices,verdict)=>{
 slices.forEach((s,i)=>{
 const entry=entries[i],{arc,button,amount}=entry;
 if (!entry.slice || entry.slice.length!==s.length || entry.slice.start!==s.start || entry.slice.slot!==s.slot) {
@@ -2776,7 +2792,7 @@ button.setAttribute("aria-label",[s.label,s.count,...s.members.map((name,j)=>nam
 });
 if (active>=0 && entries[active].button.disabled) active=pinned=-1;
 show(active);
-label.textContent=expired?"Kein aktuelles Urteil":verdict?.label??"Kein Gesamturteil";
+label.textContent=verdict?.label??"Kein aktueller Vergleich";
 title.dataset.level=verdict?.level??"unknown";
 const next=verdict?.percent.replace(/\s*%$/,"")??"";
 const prior=percent.dataset.value??"";
@@ -2786,7 +2802,7 @@ percent.replaceChildren();
 if (next) {
 if (window.MosaRollingNumber) window.MosaRollingNumber.number(percent,next,prior);
 else percent.textContent=next;
-percent.append(" % des Ø");
+percent.append(" % · Median");
 }
 }
 };
@@ -2814,10 +2830,11 @@ refs.length?"Ältere Einzelvergleiche je Handelsplatz (Berlin, mindestens 3 Verg
 "Der Ring zeigt die Einzelbewertungen je Titel."].filter(Boolean).join("\n")+"\n\n";
 }
 function paintVolumeGroup(body,note,node,g,status,names,trends) {
+note.hidden=true;
+note.textContent="";
 if (status!=="ok" || !g || g.error || !g.total) {
-body.replaceChildren();
-note.hidden=false;
-note.textContent=status==="loading"?"Volumen wird geladen …":g?.total===0?"Keine Titel ohne Beobachtung.":"Volumendaten derzeit nicht verfügbar.";
+const message=status==="loading"?"Volumen wird geladen …":g?.total===0?"Keine Titel ohne Beobachtung.":"Volumendaten derzeit nicht verfügbar.";
+body.replaceChildren(node("em","focus-note",message));
 return;
 }
 let view=views.get(body);
@@ -2826,13 +2843,12 @@ view=createGroupView(body,node);
 views.set(body,view);
 }
 const {main,metric,pairs,total,update}=view;
-const verdict=groupVerdict(g);
+const dist=g.distribution??{total:g.total,count:0,range:"—"};
 total.textContent=String(g.total);
-update(volumeSlices(g.distribution??g,names,trends),verdict,g.expired);
-metric.dataset.age=g.expired?"expired":g.delayed?"delayed":"current";
+update(volumeSlices(dist,names,trends),dist.median);
 pairs.replaceChildren();
-const row=(name,value,isCutoff=false)=>{
-const line=node("div",isCutoff?"volume-pair volume-cutoff":"volume-pair");
+const row=(name,value)=>{
+const line=node("div","volume-pair");
 line.append(node("span","",name),node("strong","",value));
 pairs.append(line);
 return line;
@@ -2840,22 +2856,17 @@ return line;
 const pieces=n=>volumeFormat.format(n)+" Stk.";
 row("Heute gemeldet",g.known?pieces(g.reported):"—");
 if (g.dayOnly>0) row("Davon nur Tagesstand",pieces(g.dayOnly));
-if (g.count) {
-row("Vergleich bis "+g.until+(g.expired?" · veraltet":g.delayed?" · verzögert":""),pieces(g.current),true);
-row("Üblich bis "+g.until,pieces(g.mean));
-} else {
-// Preserve both row heights above the ring in stacked layouts.
-for(let i=0;i<2;i++)row("—","—").style.visibility="hidden";
-}
-metric.title=groupCoverageHint(g)+"Summe der vergleichbaren Stückzahlen geteilt durch die Summe der historischen Mittelwerte bis zur selben Uhrzeit (Berlin). Normal: 80–120 %. Mindestabdeckung: die Hälfte der Titel und 80 % des gemeldeten Volumens an Plätzen mit Intraday-Daten. Der jüngste ausreichend abgedeckte Vergleich zählt. Verzögert ab 30 Minuten, kein aktuelles Urteil ab 60 Minuten. Reine Tagesstände zählen nur zur Tagesmenge. Verspätete Intraday-Daten senken die Abdeckung.";
-if (main.parentNode!==body) body.append(main);
+row("Aktuell vergleichbar",dist.count+" von "+g.total+" Titeln");
+row("Vergleichszeiten",dist.count?dist.range+" Uhr":"—");
+const reference=groupCoverageHint(g);
+metric.title="Median der Prozentwerte im Ring. Jeder vergleichbare Titel zählt einmal, jeweils zur eigenen Vergleichszeit (Berlin). Normal: 80–120 %. Mindestens drei Vergleichstage, mindestens 50 % des Tagesvolumens an einbezogenen Plätzen und weniger als 30 Minuten alt. Tagesmengen werden separat ausgewiesen."+
+(reference?"\n\nSeparater Vergleich zum gemeinsamen Zeitpunkt (ohne Einfluss auf den Median)\n"+reference.trim():"");
+if (main.parentNode!==body) body.replaceChildren(main);
 const notes=[];
-if (g.short) pairs.append(node("em","focus-note",g.short+" mit weniger als 3 Tagen"));
 if (g.known<g.total) notes.push("Stückzahlen für "+g.known+" Titel");
-if (g.expired && g.count) notes.push("Stand mindestens 60 Min. alt");
-else if (!verdict) notes.push("Datenbasis zu klein");
-note.textContent=notes.join(" · ");
-note.hidden=!notes.length;
+if (dist.count && dist.count<g.total) notes.push("Median nur für vergleichbare Titel");
+if (!dist.count) notes.push("Keine aktuellen Einzelvergleiche verfügbar");
+if (notes.length) pairs.append(node("em","focus-note",notes.join(" · ")));
 }
 const exclusions = {profile:"kein passendes Viertelstundenprofil", interval:"noch kein vollständiges Intervall mit Umsatz", history:"kein gemeinsamer historischer Vergleich"};
 function volumeSummary(item) {
@@ -3004,8 +3015,7 @@ errors++;
 }
 if(!reuse && store.volumeGroup?.levels){
 const g=store.volumeGroup;
-const {levels,counts,count}=ringDistribution(g,ratings);
-store.volumeGroup={...g,distribution:{levels,counts,count,total:g.total}};
+store.volumeGroup={...g,distribution:ringDistribution(g,ratings)};
 }
 const detail=store.openDetail;
 detail?.refreshVolume?.(ratings.get(detail.isin));
@@ -3019,7 +3029,7 @@ return { volumeLevels, paintVolumeCell, applyRatings };
 }
 function validRating(r) {
 if (r===null) return true;
-if (!r || !["low","normal","high"].includes(r.level) || !Number.isFinite(r.percent)
+if (!r || !["low","normal","high"].includes(r.level) || !Number.isFinite(r.percent) || r.percent<0
 || !Number.isInteger(r.days) || r.days<1 || r.days>10 || !Array.isArray(r.venues)
 || !r.venues.length || !r.venues.every(v=>typeof v==="string")
 || !/^(?:[01]\d|2[0-3]):(?:00|15|30|45)$/.test(r.until)) return false;

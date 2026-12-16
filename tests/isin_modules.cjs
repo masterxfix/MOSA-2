@@ -394,6 +394,8 @@ test("Ring and list share individual ratings, aggregate and cache retain their o
     assert.equal(store.volumeGroup.until,"16:45");
     assert.equal(store.volumeGroup.count,6);
     const dist=store.volumeGroup.distribution;
+    assert.equal(dist.median.percent,"102,5 %");
+    assert.equal(dist.range,"17:30");
     assert.deepEqual(volumeSlices(dist,new Map()).map(s=>s.count),[1,0,1,4]);
     for(const id of ids){
       const cell=new E();
@@ -521,4 +523,63 @@ test("Volume labels follow the same five-minute impulse by ISIN across sorts and
   map.set("a",trend(101));
   assert.deepEqual(arrows(),["↑","↑","→","—"]);
   assert.equal(ringTrend(impulse(null,now)).arrow,"—");
+});
+
+test("Volume notices stay italic below the figures across refreshes", t=>{
+  const {paintVolumeGroup}=require("../assets/js/isin/volume");
+  const {E}=require("./fixtures/isin_dom.cjs");
+  const node=(tag,className,text="")=>{
+    const el=new E(tag);
+    el.className=className;
+    el.textContent=text;
+    el.before=child=>el.parentNode.insertBefore(child,el);
+    el.removeAttribute=name=>delete el.attributes[name];
+    el.style={setProperty(){}};
+    el.classList={toggle(){}};
+    return el;
+  };
+  const doc=global.document;
+  const observer=global.ResizeObserver;
+  global.ResizeObserver=class {observe(){}};
+  t.after(()=>{global.ResizeObserver=observer;});
+  t.after(()=>{global.document=doc;});
+  global.document={createElementNS:(_,tag)=>node(tag)};
+  const body=node("div"),note=node("p","","old");
+  const draw=(g,status="ok")=>{
+    paintVolumeGroup(body,note,node,g,status,new Map());
+    assert.equal(note.hidden,true);
+    assert.equal(note.textContent,"");
+  };
+  draw(null,"loading");
+  assert.equal(body.firstElementChild.tagName,"em");
+  draw({total:3,known:2,count:1,short:1,expired:true,until:"17:30"});
+  const pairs=body.firstElementChild.firstElementChild.children[1];
+  assert.equal(pairs.children.at(-1).tagName,"em");
+  assert.equal(pairs.children.at(-1).textContent,"Stückzahlen für 2 Titel · Keine aktuellen Einzelvergleiche verfügbar");
+  draw({total:3,known:3,count:0});
+  assert.equal(pairs.children.at(-1).textContent,"Keine aktuellen Einzelvergleiche verfügbar");
+  assert.doesNotMatch(body.textContent,/60 Min/);
+});
+
+test("Only current ring members determine the median, regardless of venue size and common cutoff",()=>{
+  const {ringDistribution}=require("../assets/js/isin/volume");
+  const item=(percent,until,pieces=100)=>({pieces,coveredPieces:pieces,delayed:false,
+    rating:{percent,until,days:3,level:percent<80?"low":percent>120?"high":"normal"}});
+  const ratings=new Map([["A",item(68,"20:00")],["B",item(80,"19:45")],
+    ["C",item(900,"20:00",5000000)],["D",{...item(10,"18:45",10000000),delayed:true}],
+    ["watch",item(123,"20:00")]]);
+  const group={levels:{A:"unknown",B:"unknown",C:"unknown",D:"normal"},total:4,expired:true};
+  const get=()=>ringDistribution(group,ratings);
+  assert.equal(get().count,3);
+  assert.equal(get().range,"19:45–20:00");
+  assert.deepEqual(get().median,{percent:"80 %",level:"normal",label:"Normal"});
+  ratings.set("B",item(120,"20:00"));
+  assert.equal(get().median.level,"normal");
+  ratings.delete("A");
+  assert.equal(get().median.percent,"510 %");
+  ratings.delete("C");
+  assert.equal(get().median.percent,"120 %");
+  ratings.delete("B");
+  assert.equal(get().median,null);
+  assert.equal(get().count,0);
 });
