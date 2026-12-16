@@ -1,0 +1,53 @@
+name: M2 collector report check
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m2-watch-check.yml', 'scripts/collector_watch.py', 'tests/test_collector_watch.py']
+permissions: {contents: read}
+jobs:
+  check:
+    if: github.repository == 'masterxfix/MOSA-2' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - run: python3 -B -m unittest discover -s tests -p test_collector_watch.py -v
+      - run: node --test tests/m2_monitoring.cjs tests/volume_refresh.cjs
+      - run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
+      - name: Read private heartbeat and simulate on a temporary copy
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+        run: |
+          python3 -B - <<'PY'
+          import sys, os, stat, tempfile, paramiko
+          from pathlib import Path
+          from datetime import datetime, timezone
+          sys.path[:0] = ['scripts', 'tests']
+          import collector_actions as ssh, deploy_test_sftp as dep
+          from collector_watch import assess, MAX_BYTES
+          from test_collector_watch import exercise
+          path = '/var/www/vhosts/web213.server10.configcenter.info/private/mosa2-collector/periodic/state/market-file-health.json'
+          with ssh.ssh_client(dep.configuration(), {}, paramiko) as transport:
+              with paramiko.SFTPClient.from_transport(transport) as client:
+                  if client.normalize(path) != path or not stat.S_ISREG(client.lstat(path).st_mode):
+                      raise RuntimeError('Unexpected report path')
+                  with client.open(path, 'rb') as f:
+                      data = f.read(MAX_BYTES+1)
+          with tempfile.TemporaryDirectory() as folder:
+              copy = Path(folder) / 'report'
+              copy.write_bytes(data)
+              status, age = assess(copy, datetime.now(timezone.utc))
+              print('M02_LIVE', status, 'age_seconds', age)
+              if status != 'fresh':
+                  raise RuntimeError('Collector report not fresh')
+              for event, reason in exercise(data):
+                  print(f'::notice title=M02 Simulation::{event} ({reason})')
+                  print('M02_SIMULATION', event, reason)
+          PY
