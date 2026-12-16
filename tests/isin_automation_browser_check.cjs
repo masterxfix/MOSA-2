@@ -114,6 +114,17 @@ function harness({reducedMotion=false,market=true,entries=initial,lifecycle=fals
   assert.notEqual(stableRow.cells[7].textContent, initialAge, 'Age advances on an unchanged observation');
   assert.equal(volumeWrites, 0, 'Unchanged volume is not repainted');
   assert.deepEqual(stable.calls.map(call => call.url), Array(2).fill('api/market.php?view=registered'));
+  const ageBadge=stableRow.cells[7].firstElementChild;
+  for (const [minutes,level] of [[4,undefined],[5,"warning"],[6,"late"],[7,"late"]]) {
+    await stable.advance(minutes===4?120000:60000);
+    assert.equal(ageBadge.textContent,minutes+" Min.");
+    assert.equal(ageBadge.dataset.ageLevel,level);
+  }
+  stable.update([{...stored[0],market_at:"2026-11-08 12:06:00.000000Z",observed_at:"2026-11-08 12:06:00.000000Z"}]);
+  await stable.advance(30000);
+  assert.equal(stableRow.cells[7].firstElementChild,ageBadge);
+  assert.equal(ageBadge.textContent,"0 Min.");
+  assert.equal(ageBadge.dataset.ageLevel,undefined);
   volume.setRegistered(session(true));await volume.advance(30000);
   assert.equal(volume.calls.length,2,'First session in the same quarter hour must be rated');
   assert.equal(volume.table.children[0].cells[10].textContent,'Normal');

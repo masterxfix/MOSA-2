@@ -743,6 +743,18 @@ m2-timeline { display: block; container-type: inline-size; }
 }
 .market-type-badge svg { display: block; flex: none; width: 11px; height: 11px; color: var(--badge-icon); }
 .market-table td:nth-child(4), .market-table td:nth-child(5) { color: var(--muted); font-size: .74rem; }
+.market-age { display: inline-block; position: relative; white-space: nowrap; }
+.market-age[data-age-level="warning"] { --age-color: #ef901b; }
+.market-age[data-age-level="late"] { --age-color: #ed4949; }
+.market-age[data-age-level]::before {
+  content: "";
+  position: absolute;
+  inset: -.22em -.48em;
+  border: 1px solid color-mix(in srgb, var(--age-color) 72%, transparent);
+  background: color-mix(in srgb, var(--age-color) 14%, transparent);
+  border-radius: .38em;
+  pointer-events: none;
+}
 .market-price { font-variant-numeric: tabular-nums; white-space: nowrap !important; font-size: 1.1rem; letter-spacing: -.025em; }
 .market-amount { position: relative; display: inline-grid; grid-template-columns: auto auto; column-gap: .12em; align-items: center; vertical-align: middle; line-height: 1; }
 .market-amount > span:first-child { grid-row: span 2; font-size: 1.15em; font-weight: 650; }

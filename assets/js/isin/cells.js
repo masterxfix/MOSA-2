@@ -39,6 +39,20 @@ function paintNumericText(cell, label, unit) {
     else if (part) cell.append(document.createTextNode(part));
   });
 }
+// Match the rounded minute shown in the table, including age-only refreshes.
+function paintAge(cell, label) {
+  let badge = cell.firstElementChild;
+  if (!badge) {
+    badge = document.createElement("span");
+    badge.className = "market-age";
+    cell.replaceChildren(badge);
+  }
+  const minutes = Number.parseInt(label, 10);
+  const level = minutes > 5 ? "late" : minutes > 4 ? "warning" : null;
+  if (level && badge.dataset.ageLevel !== level) badge.dataset.ageLevel = level;
+  if (!level && badge.dataset.ageLevel) delete badge.dataset.ageLevel;
+  paintNumericText(badge, label, "Min.");
+}
 function paintPrice(cell, value, direction) {
   if (cell.dataset.priceLabel === value) return;
   const previous = cell.dataset.priceLabel || "";
@@ -131,4 +145,4 @@ function paintHistory(cell, points) {
   cell.replaceChildren(svg);
 }
 
-module.exports = { daySegments, courseTrend, paintTrend, paintNumericText, paintPrice, paintHistory };
+module.exports = { daySegments, courseTrend, paintTrend, paintNumericText, paintAge, paintPrice, paintHistory };

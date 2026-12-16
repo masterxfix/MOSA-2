@@ -4,7 +4,7 @@ const { paintImpulse } = require("./impulse");
 const { paintPressure } = require("./volume");
 const { dailyReturn } = require("./store");
 const { quoteTerms, focusPercent } = require("./format");
-const { paintTrend, paintPrice, paintHistory, paintNumericText } = require("./cells");
+const { paintTrend, paintPrice, paintHistory, paintAge, paintNumericText } = require("./cells");
 const { paintInstrument, paintInstrumentType, logoUrls } = require("./instruments");
 
 function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking, paintVolumeCell }) {
@@ -118,7 +118,7 @@ function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking,
         store.ratings.get(isin)
       ]);
       if (lastRender.get(row) === signature) {
-        if (marketView && isin) paintNumericText(row.cells[7 + extra], values[7], "Min.");
+        if (marketView && isin) paintAge(row.cells[7 + extra], values[7]);
         if (row === next) next = skipDetails(next.nextElementSibling);
         else tbody.insertBefore(row, next);
         continue;
@@ -148,7 +148,7 @@ function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking,
         }
         else if (i === 4 && marketView) paintTrend(cell, quote);
         else if (i === 6 && marketView) paintHistory(cell, storedQuotes.get(values[8])?.history);
-        else if (i === 7 && marketView) paintNumericText(cell, value, "Min.");
+        else if (i === 7 && marketView) paintAge(cell, value);
         else if (i===10 && tbody.dataset.volumeRating!==undefined)paintVolumeCell(cell,values[8]);
         else if (cell.textContent !== value) cell.textContent = value;
       });

@@ -43,6 +43,20 @@ if (i % 2) window.MosaRollingNumber.number(cell, part, old[i]);
 else if (part) cell.append(document.createTextNode(part));
 });
 }
+// Match the rounded minute shown in the table, including age-only refreshes.
+function paintAge(cell, label) {
+let badge = cell.firstElementChild;
+if (!badge) {
+badge = document.createElement("span");
+badge.className = "market-age";
+cell.replaceChildren(badge);
+}
+const minutes = Number.parseInt(label, 10);
+const level = minutes > 5 ? "late" : minutes > 4 ? "warning" : null;
+if (level && badge.dataset.ageLevel !== level) badge.dataset.ageLevel = level;
+if (!level && badge.dataset.ageLevel) delete badge.dataset.ageLevel;
+paintNumericText(badge, label, "Min.");
+}
 function paintPrice(cell, value, direction) {
 if (cell.dataset.priceLabel === value) return;
 const previous = cell.dataset.priceLabel || "";
@@ -134,7 +148,7 @@ svg.setAttribute("aria-label", cell.title);
 svg.append(dot);
 cell.replaceChildren(svg);
 }
-module.exports = { daySegments, courseTrend, paintTrend, paintNumericText, paintPrice, paintHistory };
+module.exports = { daySegments, courseTrend, paintTrend, paintNumericText, paintAge, paintPrice, paintHistory };
     },
     "./chartData": function (module, require) {
 "use strict";
@@ -1875,7 +1889,7 @@ const { paintImpulse } = require("./impulse");
 const { paintPressure } = require("./volume");
 const { dailyReturn } = require("./store");
 const { quoteTerms, focusPercent } = require("./format");
-const { paintTrend, paintPrice, paintHistory, paintNumericText } = require("./cells");
+const { paintTrend, paintPrice, paintHistory, paintAge, paintNumericText } = require("./cells");
 const { paintInstrument, paintInstrumentType, logoUrls } = require("./instruments");
 function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking, paintVolumeCell }) {
 const { registeredAssets, storedQuotes } = store;
@@ -1986,7 +2000,7 @@ quote?.currency, quote?.unit, storedQuotes.get(isin)?.direction,
 store.ratings.get(isin)
 ]);
 if (lastRender.get(row) === signature) {
-if (marketView && isin) paintNumericText(row.cells[7 + extra], values[7], "Min.");
+if (marketView && isin) paintAge(row.cells[7 + extra], values[7]);
 if (row === next) next = skipDetails(next.nextElementSibling);
 else tbody.insertBefore(row, next);
 continue;
@@ -2016,7 +2030,7 @@ cell.title = terms === value ? "" : value;
 }
 else if (i === 4 && marketView) paintTrend(cell, quote);
 else if (i === 6 && marketView) paintHistory(cell, storedQuotes.get(values[8])?.history);
-else if (i === 7 && marketView) paintNumericText(cell, value, "Min.");
+else if (i === 7 && marketView) paintAge(cell, value);
 else if (i===10 && tbody.dataset.volumeRating!==undefined)paintVolumeCell(cell,values[8]);
 else if (cell.textContent !== value) cell.textContent = value;
 });
