@@ -2850,7 +2850,7 @@ for(let i=0;i<2;i++)row("—","—").style.visibility="hidden";
 metric.title=groupCoverageHint(g)+"Summe der vergleichbaren Stückzahlen geteilt durch die Summe der historischen Mittelwerte bis zur selben Uhrzeit (Berlin). Normal: 80–120 %. Mindestabdeckung: die Hälfte der Titel und 80 % des gemeldeten Volumens an Plätzen mit Intraday-Daten. Der jüngste ausreichend abgedeckte Vergleich zählt. Verzögert ab 30 Minuten, kein aktuelles Urteil ab 60 Minuten. Reine Tagesstände zählen nur zur Tagesmenge. Verspätete Intraday-Daten senken die Abdeckung.";
 if (main.parentNode!==body) body.append(main);
 const notes=[];
-if (g.short) notes.push(g.short+" mit weniger als 3 Tagen");
+if (g.short) pairs.append(node("em","focus-note",g.short+" mit weniger als 3 Tagen"));
 if (g.known<g.total) notes.push("Stückzahlen für "+g.known+" Titel");
 if (g.expired && g.count) notes.push("Stand mindestens 60 Min. alt");
 else if (!verdict) notes.push("Datenbasis zu klein");
