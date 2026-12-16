@@ -481,5 +481,24 @@ try {
     $closed=$read($fresh['stamp'])['items'][$id];
     ensure(!$closed['rating'] && !$closed['intradayPieces'] && count($closed['closedMarkets'])===2
         && $closed['pieces']===30001400,'confirmed closures retain volume without a live signal');
+    // Exercise the real composite index shape, overflow across two chunk
+    // boundaries and isolation from other feeds and earlier reports.
+    $db->exec('DROP INDEX ix_fetch; CREATE INDEX ix_fetch_asset_time ON m2_provider_fetches(asset_id,observed_at)');
+    $insert=$db->prepare('INSERT INTO m2_provider_fetches VALUES(?,1,?,200,?,1)');
+    $active=[];
+    for ($i=2;$i<=202;$i++) {
+        $key=sprintf('DE%010d',$i);
+        $log['since'][$key.'-'.$i]=$log['since'][$id.'-1'];
+        $active[$key]['XETR']=array_replace($current['XETR'],['asset_id'=>$i]);
+        $insert->execute([$i,'mifir_DETR-posttrade-2026-12-11T11_09','2026-12-11 11:13:59']);
+        $insert->execute([$i,'mifir_DGAT-posttrade-2026-12-11T11_12','2026-12-11 11:19:00']);
+        $insert->execute([$i,'mifir_DETR-posttrade-2026-12-11T11_10','2026-12-11 11:14:00']);
+        if ($i===101 || $i===102) $insert->execute([$i,'mifir_DETR-posttrade-2026-12-11T11_10','2026-12-11 11:14:00']);
+    }
+    publishVolume($path,$log);
+    Meter::$queries=0;
+    $verified=quietCutoffs($db,$folder,$now->setTimezone(new \DateTimeZone('Europe/Berlin')),$active);
+    ensure(Meter::$queries===3 && count($verified)===199 && isset($verified['DE0000000202']['XETR'])
+        && !isset($verified['DE0000000101']) && !isset($verified['DE0000000102']),'bounded proof batches, duplicates isolated');
     echo "PASS daily scope, quiet proof, gaps, cache, pending trades, pressure isolation and close\n";
 } finally { clearFixture($folder); }

@@ -280,31 +280,39 @@ function quietCutoffs(PDO $db,string $folder,DateTimeImmutable $local,array $act
         }
     }
     if (!$candidates) return [];
-    // One batch. A newer report for this stream may be waiting for
-    // persistSession. Never extrapolate across that race or an unmatched file.
-    $marks=implode(',',array_fill(0,count($candidates),'?'));
-    $q=$db->prepare("SELECT v.asset_id,v.venue,f.parser_key,f.observed_at
-        FROM m2_market_session_volumes v JOIN m2_provider_fetches f
-          ON f.asset_id=v.asset_id AND f.source_id=v.source_id AND f.observed_at>=v.observed_at
-        WHERE v.session_date=? AND v.asset_id IN ($marks) AND f.http_status=200
-          AND f.parser_key LIKE 'mifir_%-posttrade-%'");
-    $q->execute([$day,...array_keys($candidates)]);
+    // Give ix_fetch_asset_time constant bounds for each stream. A join on
+    // observed_at >= v.observed_at can scan the entire history of each asset.
+    // Two matching files already disqualify a stream (duplicate or pending).
+    $streams=[];
+    foreach ($candidates as $venues) foreach ($venues as $mic=>$candidate) {
+        $streams[]=[$mic,...$candidate];
+    }
     $proof=$blocked=[];
-    foreach ($q as $file) {
-        $mic=$file['venue'];
-        $candidate=$candidates[$file['asset_id']][$mic]??null;
-        if (!$candidate) continue;
-        [$isin,$feed,$since,$through,$r]=$candidate;
-        $n=$isin.'-'.$mic;
-        $prefix='mifir_'.$feed.'-';
-        if (!str_starts_with($file['parser_key'],$prefix)) continue;
-        if ($file['observed_at']!==$r['observed_at'] || isset($proof[$n])) { $blocked[$n]=true; continue; }
-        $stamp=substr($file['parser_key'],strlen($prefix));
-        $minute=DateTimeImmutable::createFromFormat('!Y-m-d\TH_i',$stamp,$utc);
-        if (!$minute || $minute->format('Y-m-d\TH_i')!==$stamp || $minute->getTimestamp()<$since
-            || $minute>new DateTimeImmutable($r['observed_at'],$utc)
-            || $minute->setTimezone($local->getTimezone())->format('Y-m-d')!==$day) continue;
-        $proof[$n]=[$isin,$mic,quarterSlot($through)];
+    foreach (array_chunk($streams,100) as $batch) {
+        $parts=$params=[];
+        foreach ($batch as $index=>[$mic,$isin,$feed,$since,$through,$r]) {
+            $parts[]="SELECT $index AS stream_index, parser_key, observed_at FROM (
+                SELECT parser_key, observed_at FROM m2_provider_fetches
+                WHERE asset_id=? AND observed_at>=? AND source_id=? AND http_status=200
+                  AND parser_key LIKE ? ESCAPE '!' LIMIT 2
+            ) AS evidence";
+            array_push($params,$r['asset_id'],$r['observed_at'],$r['source_id'],'mifir!_'.$feed.'-%');
+        }
+        $q=$db->prepare(implode(' UNION ALL ',$parts));
+        $q->execute($params);
+        foreach ($q as $file) {
+            [$mic,$isin,$feed,$since,$through,$r]=$batch[$file['stream_index']];
+            $n=$isin.'-'.$mic;
+            $prefix='mifir_'.$feed.'-';
+            if (!str_starts_with($file['parser_key'],$prefix)) { $blocked[$n]=true; continue; }
+            if ($file['observed_at']!==$r['observed_at'] || isset($proof[$n])) { $blocked[$n]=true; continue; }
+            $stamp=substr($file['parser_key'],strlen($prefix));
+            $minute=DateTimeImmutable::createFromFormat('!Y-m-d\TH_i',$stamp,$utc);
+            if (!$minute || $minute->format('Y-m-d\TH_i')!==$stamp || $minute->getTimestamp()<$since
+                || $minute>new DateTimeImmutable($r['observed_at'],$utc)
+                || $minute->setTimezone($local->getTimezone())->format('Y-m-d')!==$day) { $blocked[$n]=true; continue; }
+            $proof[$n]=[$isin,$mic,quarterSlot($through)];
+        }
     }
     $result=[];
     foreach (array_diff_key($proof,$blocked) as [$isin,$mic,$slot]) $result[$isin][$mic]=$slot;
