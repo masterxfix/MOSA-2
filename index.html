@@ -90,9 +90,9 @@
       <div>
         <p class="eyebrow">M02 · In Arbeit<time id="start-M02" datetime="2026-12-14T19:17:26+01:00"></time></p>
         <h2 id="current-goal">Systemqualität und Betriebssicherheit</h2>
-        <h3>M02.2 · Datenbankintegrität</h3>
-        <p>Für alle 24 aktiven ISINs stimmt der aktuelle Kurs mit dem zugehörigen Ursprungsdatensatz überein. Die Prüfung fand lesend in einer gemeinsamen Datenbanktransaktion statt.</p>
-        <p><strong>Nächster Schritt</strong> Die Kurshistorie auf doppelte Datensätze und fehlende Zuordnungen prüfen. Auffälligkeiten je Handelsplatz getrennt auswerten.</p>
+        <h3>M02.3 · Quellenausfälle</h3>
+        <p>Die Herkunft aller 24 aktuellen Kurse ist bestätigt. Auch die 37.678 historischen Einträge für 101 Wertpapiere aus neun Quellen sind eindeutig zugeordnet.</p>
+        <p><strong>Nächster Schritt</strong> In einer getrennten Testumgebung zuerst eine Quelle und danach alle Quellen ausfallen lassen. Prüfen, ob M2 zur Ersatzquelle wechselt oder den letzten gültigen Kurs mit unverändertem Zeitstempel und korrektem Alter anzeigt.</p>
         <p><strong>Abnahme für M02</strong> Ein simulierter Ausfall löst eine Meldung aus. Nach Neustart und Wiederherstellung aus einer Sicherung stimmen Datenbestand und Integritätsprüfung.</p>
         <p>Vor dem Ausfalltest prüfen wir die Sicherung und bereiten eine getrennte Testumgebung für die Wiederherstellung vor.</p>
         <p><strong>M01 abgeschlossen · 14.12.</strong> Mit 23, 50 und 100 Werten blieb die Ladezeit unter 2,0 s. Die Messwerte stehen unter „Bereits erreicht“.</p>
@@ -100,7 +100,7 @@
       <div>
         <h3>Was wir in M02 prüfen</h3>
         <p class="task-done"><strong>M02.1 · Systemüberwachung</strong> Die Simulation erzeugte eine Warnung und eine Entwarnung im GitHub-Actions-Protokoll. Vorerst keine externe Benachrichtigung.</p>
-        <p><strong>M02.2 · Datenbankintegrität</strong> 24 von 24 aktuellen Kursen geprüft. Sind auch die historischen Einträge eindeutig und vollständig zugeordnet?</p>
+        <p class="task-done"><strong>M02.2 · Datenbankintegrität</strong> 24 aktuelle Kurse und 37.678 historische Einträge geprüft. Keine Dubletten, Zeitkonflikte oder fehlenden Zuordnungen.</p>
         <p><strong>M02.3 · Quellenausfälle</strong> Wechselt M2 zur Ersatzquelle oder zeigt es den letzten gültigen Kurs mit seinem Alter?</p>
         <p><strong>M02.4 · Collector-Ausfall</strong> Meldet M2 einen Stillstand, auch wenn die Webseite erreichbar bleibt?</p>
         <p><strong>M02.5 · Automatischer Wiederanlauf</strong> Läuft die Verarbeitung ohne Eingriff und ohne doppelte Einträge weiter?</p>
@@ -187,7 +187,7 @@
             <p><strong>Datenalter · 16.12.</strong> Über der Minutenangabe erscheint eine kurze Linie. Bei 5 Minuten ist sie orange, ab 6 Minuten rot. Die Übergänge dauern zwei Sekunden. Bei reduzierter Bewegung erfolgt der Wechsel sofort. Bei der nächsten Mobilprüfung die Lesbarkeit der Linie kontrollieren.</p>
             <p><strong>Kursfrequenz · 16.12.</strong> Den „Drehzahlmesser“ zunächst in MOSA beobachten. Einschätzung abwarten, keine Umsetzung in M2. Zwischen 11:49 und 12:08 Uhr lagen die 58 ausgewerteten Abstände je Wertpapier bei 5:00 bis 7:01 Minuten. In 19 Fällen blieb der Mittelkurs trotz neuer Marktzeit gleich. Die Linie zeigt das Datenalter. Aus ihr lässt sich die Zahl der Abschlüsse nicht ablesen. Bei Wiederaufnahme prüfen, welche Einzelabschlüsse zwischen zwei Abrufen vorlagen und wann M2 sie tatsächlich erhalten hat.</p>
             <p><strong>ISIN-Liste · 16.12.</strong> Die offene Zeile bleibt beim Sortieren und Filtern oben. Der Filterzähler zählt nur Treffer. Beim Öffnen scrollt die Seite zu den drei Infoblöcken. Ein automatischer Abruf ließ die manuell gewählte Scrollposition in Chrome unverändert. Beim nächsten Test auf schmalen Bildschirmen die Sichtbarkeit der Detailzeile prüfen.</p>
-            <p><strong>M02 · 16.12.</strong> M02.1 vorerst nur in GitHub Actions protokollieren. Die 180 Sekunden sind eine Testgrenze. Keine Dauerüberwachung eingerichtet. M02.2 mit der Historie fortsetzen. Vor dem Ausfalltest Sicherung und getrennte Umgebung prüfen.</p>
+            <p><strong>M02 · 16.12.</strong> M02.1 vorerst nur in GitHub Actions protokollieren. Die 180 Sekunden sind eine Testgrenze. Keine Dauerüberwachung eingerichtet. M02.2 am 16.12. um 19:56 Uhr ohne Befund abgeschlossen. Die Prüfung umfasst gespeicherte Einträge. Zeitliche Lücken in Kursreihen bleiben Teil von M03.5. Vor M02.3 Sicherung und getrennte Testumgebung prüfen.</p>
             <p><strong>Volumenprofile · 16.12.</strong> Lauf 49818692341 startete um 15:22 statt 04:17 Uhr. Alle 307 Profile vorhanden, kein Fehler und kein ungeklärter Fall. Ursache der Verspätung und Fristüberwachung prüfen.</p>
             <p><strong>M02.7 · Dauerbetrieb</strong> Den ersten vollständigen deutschen Handelstag, Frankfurt nach Handelsschluss und die nächste Hongkong-Meldung prüfen. Jede Schlussmenge darf nur einmal zählen. Marktzeiten müssen erhalten bleiben. Abdeckung und Verzögerungen rund um die US-Eröffnung je Titel und Handelsplatz messen.</p>
             <p><strong>Offen</strong> Den Windows-Ausreißer ohne Tagesprofile (2,017 s) untersuchen. Wischgesten am Smartphone, schmale Ansichten bei gleichzeitigen Änderungen und den ersten echten Gruppenwechsel im Volumenring prüfen. Die VIX-Tageskurve mit dem nächsten Cboe-Schluss abgleichen.</p>
@@ -234,6 +234,7 @@
             <li data-date="2026-12-16" data-event="Offene Zeile bleibt oben" data-note="Filter und Sortierung bleiben aktiv">OHB wechselte in Chrome von Platz 16 an die Spitze. Nach dem Schließen glitt die Zeile bei alphabetischer Sortierung im Filter „Ohne Beobachtete“ auf Platz 9 zurück. Bei „Beobachtet“ blieben zehn Treffer. Beim Öffnen von OHB scrollte die Seite bis ganz nach oben. Alle drei Infoblöcke waren in Chrome sichtbar. 28 Modultests bestanden (Veröffentlichungen 49740436244 und 49741761268).</li>
             <li data-date="2026-12-16" data-event="Datenalter farblich markiert" data-note="5 Minuten orange, ab 6 Minuten rot">Die Markierung ist auf eine zentrierte, 1 Pixel starke Linie über der Minutenangabe reduziert. Orange und Rot in Chrome geprüft. Ladezeit 1,46 s (49869606887).</li>
             <li data-date="2026-12-16" data-event="Collector-Bericht geprüft" data-note="Eine Warnung und eine Entwarnung">M02.1 · Der echte Bericht war 4,42 Sekunden alt. An einer Kopie löste ein Alter von 181 Sekunden eine Warnung aus. Auch als die Kopie fehlte, blieb es bei einer Warnung. Der simulierte neue Bericht löste eine Entwarnung aus (49870561928).</li>
+            <li data-date="2026-12-16" data-event="Kurshistorie geprüft" data-note="37.678 Einträge · 9 Quellen">M02.2 · 19:56 Uhr MEZ. Alle 37.678 Beobachtungen für 101 Wertpapiere wurden in einer Lesetransaktion geprüft. ISIN zum Erfassungszeitpunkt, Quelle, Kursroute, Einheiten und Prüfsumme stimmten. Keine doppelten Schlüssel oder widersprüchlichen Einträge mit gleicher Markt- und Erfassungszeit je Route. GitHub Actions 49878099670.</li>
             <li data-date="2026-12-16" data-event="Kursherkunft bestätigt" data-note="24 von 24 ISINs">M02.2 · Die Datenbankprüfung fand 24 eindeutige aktive ISINs und 24 geprüfte aktuelle Kurse. Keine fehlenden oder unerwarteten Zuordnungen (49870883217).</li>
             <li>Die Statusanzeigen für Codex und NOVA sind technisch angebunden.</li>
           </ul>
