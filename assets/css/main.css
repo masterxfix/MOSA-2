@@ -503,6 +503,65 @@ m2-timeline { display: block; container-type: inline-size; }
 }
 
 
+/* Keep the active milestone centred while the task list stays on its left. */
+.timeline-tasks {
+  grid-area: 1 / 1;
+  place-self: center end;
+  display: grid;
+  padding-inline-end: .8rem;
+  border-inline-end: 1px solid var(--line);
+}
+.timeline-tasks button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .55rem;
+  min-height: 1.8rem;
+  padding: 0 .25rem;
+  background: none;
+  border: 0;
+  color: var(--muted);
+  cursor: pointer;
+  font: 600 .85rem/1.1 var(--display);
+  font-variant-numeric: tabular-nums;
+}
+.timeline-tasks span {
+  display: grid;
+  place-items: center;
+  width: 1.08rem;
+  height: 1.08rem;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: .84rem;
+}
+.timeline-tasks .is-done { color: var(--gain); }
+.timeline-tasks .is-active { color: var(--watch-eye); }
+.timeline-tasks .is-active span::after {
+  content: "";
+  width: .5rem;
+  height: .5rem;
+  background: currentColor;
+  border-radius: 50%;
+}
+.timeline-tasks button:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: .2em; }
+.road-focus p:focus { outline: 1px solid var(--watch-eye); outline-offset: 4px; }
+@container (min-width: 990px) {
+  .timeline-track:has(.timeline-tasks) .archive-toggle { margin-right: 7rem; }
+}
+@container (min-width: 1201px) {
+  .timeline-track:has(.timeline-tasks) .archive-panel { margin-right: calc(var(--archive-width) + 7.75rem); }
+}
+@container (max-width: 989.99px) {
+  .timeline-track:has(.timeline-tasks) .archive-toggle {
+    grid-area: 4 / 1 / 5 / -1;
+    justify-self: start;
+    margin-block: .5rem;
+  }
+  .timeline-track:has(.timeline-tasks) .archive-panel { grid-area: 5 / 1 / 6 / -1; }
+  .timeline-tasks { padding-inline-end: .35rem; }
+  .timeline-tasks button { min-height: 2rem; gap: .3rem; padding: 0; font-size: .75rem; }
+}
+
 /* The archive opens into the spare space beside the fixed current step. */
 .archive-toggle, .archive-panel { grid-area: 1 / 1; align-self: center; }
 .archive-toggle {

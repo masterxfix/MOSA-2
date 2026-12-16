@@ -170,6 +170,37 @@ function wirePlan(track, plan, buttons, steps, signal) {
   }, { signal });
 }
 
+function timelineTasks(track, focus) {
+  const milestone = focus?.querySelector(".eyebrow")?.textContent.split(" · ")[0].trim();
+  if (!milestone) return;
+  const list = document.createElement("div");
+  list.className = "timeline-tasks";
+  list.setAttribute("role", "group");
+  list.setAttribute("aria-label", "Unteraufgaben " + milestone);
+  const current = focus.querySelector("h3")?.textContent.split(" · ")[0].trim();
+  for (const heading of focus.querySelectorAll("p > strong:first-child")) {
+    const title = heading.textContent.trim();
+    const id = title.split(" · ")[0];
+    if (!id.startsWith(milestone + ".") || !/^M\d+\.\d+$/.test(id)) continue;
+    const target = heading.parentElement;
+    const done = target.classList.contains("task-done");
+    const active = !done && id === current;
+    const state = done ? "OK" : active ? "In Arbeit" : "Offen";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = done ? "is-done" : active ? "is-active" : "";
+    button.title = title + " · " + state;
+    button.setAttribute("aria-label", button.title);
+    const icon = document.createElement("span");
+    icon.setAttribute("aria-hidden", "true");
+    if (done) icon.textContent = "✓";
+    button.append(id, icon);
+    button.onclick = () => openTimelineDetail(target);
+    list.append(button);
+  }
+  if (list.childElementCount) track.append(list);
+}
+
 // The detail elements are the source of truth, including after a Main swap.
 customElements.define("m2-timeline", class extends HTMLElement {
   connectedCallback() {
@@ -182,6 +213,7 @@ customElements.define("m2-timeline", class extends HTMLElement {
     track.className = "timeline-track";
     track.id = "timeline-" + (this.parentElement.id || "overview");
     const archive = timelineArchive(track, past);
+    timelineTasks(track, steps[0]);
     const plan = document.createElement("div");
     plan.className = "timeline-plan";
     const rest = document.createElement("div");
