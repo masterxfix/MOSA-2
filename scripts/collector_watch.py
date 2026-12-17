@@ -1,6 +1,9 @@
 """M02.1: assess a private collector report without modifying it."""
 import json
 import sqlite3
+import time
+from urllib.error import HTTPError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -56,3 +59,36 @@ def check(path: Path, database: Path, now: datetime):
             return status, age, event
     finally:
         db.close()
+
+
+# Independent TLS/HTTP probe; credentials and redirects are deliberately not used.
+# A Basic challenge proves reachability of the protected HTTP endpoint, not
+# authenticated page content and not database or collector health.
+WEB_URL = "https://mosa2-test.scharwerk.de/marktdaten.html"
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def probe_web(opener=None, clock=time.monotonic):
+    opener = opener or build_opener(NoRedirect())
+    start = clock()
+    request = Request(WEB_URL, headers={"Accept": "text/html", "User-Agent": "M2-read-only-monitor/1.0"})
+    try:
+        try:
+            response = opener.open(request, timeout=8)
+        except HTTPError as error:
+            response = error
+        with response:
+            status = response.code
+            if status == 401 and response.headers.get("WWW-Authenticate", "").lower().startswith("basic "):
+                state = "protected_http_reachable"
+            elif status == 200 and b"data-trend-balance" in response.read(MAX_BYTES + 1):
+                state = "market_html_reachable"
+            else:
+                state = "unexpected_http_response"
+    except (OSError, ValueError):
+        state, status = "http_unreachable", None
+    return state, status, round((clock() - start) * 1000)
