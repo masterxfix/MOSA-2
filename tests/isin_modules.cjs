@@ -387,6 +387,48 @@ test("Volume labels move up on their own side only when the upper slot is empty"
   assert.deepEqual(places(1,8,7,1),[0,1,2,3]);
 });
 
+test("The ring rotates as one: all connectors point outward to the correct unchanged sector",()=>{
+  const {volumeSlices,layoutVolumeRing}=require("../assets/js/isin/volume");
+  const marker=[{x:151,y:-140},{x:151,y:39},{x:-151,y:39},{x:-151,y:-140}];
+  const turn=v=>(v%100+100)%100;
+  const make=([high,normal,low,unknown])=>volumeSlices({
+    total:high+normal+low+unknown,count:high+normal+low,counts:{high,normal,low}
+  },new Map());
+  const check=(slices,layout)=>{
+    assert.equal(layout.leaders.length,slices.length);
+    assert.equal(layout.count,layout.leaders.filter(Boolean).length);
+    for(const [i,p] of layout.leaders.entries()){
+      if(!p)continue;
+      const s=slices[i],relative=turn(p.angle-s.start-layout.rotation);
+      assert.ok(relative>0 && relative<s.length,"leader must originate inside its own sector");
+      assert.ok(p.start.x*(p.bend.x-p.start.x)+p.start.y*(p.bend.y-p.start.y)>=0,"leader must not enter the ring");
+      assert.equal(Math.sign(p.end.x),s.slot<2?1:-1);
+    }
+    const selected=layout.leaders.filter(Boolean);
+    const cross=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);
+    for(const [i,a] of selected.entries()) for(const b of selected.slice(i+1))
+      for(const [p,q] of [[a.start,a.bend],[a.bend,a.end]]) for(const [r,s] of [[b.start,b.bend],[b.bend,b.end]])
+        assert.ok(!(cross(p,q,r)*cross(p,q,s)<-1e-8 && cross(r,s,p)*cross(r,s,q)<-1e-8),"leaders must not cross");
+  };
+  const slices=make([5,2,7,0]),before=JSON.stringify(slices);
+  const a=layoutVolumeRing(slices,slices.map(s=>marker[s.slot]));
+  assert.equal(a.count,3);
+  assert.notEqual(a.rotation,0);
+  assert.equal(JSON.stringify(slices),before);
+  check(slices,a);
+  // All 680 distributions of 14 titles, including empty and dominant sectors.
+  for(let h=0;h<=14;h++)for(let n=0;n<=14-h;n++)for(let l=0;l<=14-h-n;l++){
+    const s=make([h,n,l,14-h-n-l]);
+    const layout=layoutVolumeRing(s,s.map(q=>marker[q.slot]),a.rotation);
+    check(s,layout);
+    assert.ok(layout.count>=Math.min(2,s.filter(q=>q.count).length));
+  }
+  const compact=marker.map(p=>({x:p.x,y:p.y/2}));
+  const narrow=layoutVolumeRing(slices,slices.map(s=>compact[s.slot]),a.rotation);
+  check(slices,narrow);
+  assert.equal(narrow.count,3);
+});
+
 test("Ring and list share individual ratings, aggregate and cache retain their own cutoff",()=>{
   const {volumeSlices,currentRating}=require("../assets/js/isin/volume");
   const store=createStore();

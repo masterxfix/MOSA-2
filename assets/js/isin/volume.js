@@ -117,6 +117,95 @@ function volumeSlices(g,names,trends=new Map()) {
   });
 }
 
+// One common rotation for the whole ring. Work in the link SVG's normalized
+// coordinates so the same layout works with desktop and compact labels.
+const turn=x=>(x%100+100)%100;
+const leaderRadius=92;
+const polar=a=>({x:leaderRadius*Math.sin(a*Math.PI/50),y:-leaderRadius*Math.cos(a*Math.PI/50)});
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const angularDistance=(a,b)=>Math.abs(turn(a-b+50)-50);
+const pointDistance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function crosses(a,b) {
+  function orient(p,q,r){return (q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);}
+  function meet(p,q,r,s){
+    return orient(p,q,r)*orient(p,q,s)<-1e-8 && orient(r,s,p)*orient(r,s,q)<-1e-8;
+  }
+  return [[a.start,a.bend],[a.bend,a.end]].some(([p,q])=>
+    [[b.start,b.bend],[b.bend,b.end]].some(([r,s])=>meet(p,q,r,s)));
+}
+function layoutVolumeRing(slices,markers,previous=0) {
+  const targets=slices.map((s,i)=>{
+    const marker=markers[i];
+    if(!s.count || !marker || !Number.isFinite(marker.x) || !Number.isFinite(marker.y))return null;
+    const side=s.slot<2?1:-1;
+    const end={x:marker.x-side*6,y:marker.y};
+    const bend={x:end.x-side*10,y:end.y};
+    const distance=Math.hypot(bend.x,bend.y);
+    if(side*bend.x<leaderRadius || distance<=leaderRadius)return null;
+    const ideal=turn(Math.atan2(bend.x,-bend.y)*50/Math.PI);
+    const half=Math.acos(leaderRadius/distance)*50/Math.PI;
+    // Tangency limits keep the entire leader outside the ring, even if a
+    // small sector sits just across the vertical axis from its label.
+    const min=ideal-half+0.05;
+    const max=ideal+half-0.05;
+    const margin=Math.min(.3,s.length*.14);
+    return min<=max?{s,end,bend,ideal,min,max,margin}:null;
+  });
+  const phases=new Set([turn(previous)]);
+  for(let p=0;p<100;p+=.25)phases.add(p);
+  // Add exact boundary alignments and interval midpoints: even tiny sectors
+  // are not missed between samples.
+  const cuts=[0,100];
+  for(const t of targets.filter(Boolean)){
+    const {s,min,max,ideal,margin}=t;
+    for(const angle of [min,max,ideal]){
+      for(const edge of [s.start+margin,s.start+s.length-margin,s.start+s.length/2]){
+        const phase=turn(angle-edge);
+        phases.add(phase);
+        cuts.push(phase);
+      }
+    }
+  }
+  cuts.sort((a,b)=>a-b);
+  for(let i=1;i<cuts.length;i++)phases.add((cuts[i-1]+cuts[i])/2);
+  function candidate(t,phase) {
+    if(!t)return null;
+    const {s,ideal,min,max,margin,bend,end}=t;
+    let best=null,lo=turn(s.start+phase)+margin,hi=lo+s.length-2*margin;
+    for(const shift of [-100,0,100]){
+      const a=Math.max(min,lo+shift),b=Math.min(max,hi+shift);
+      if(a>b)continue;
+      const angle=clamp(ideal,a,b);
+      const start=polar(angle);
+      const cost=pointDistance(start,bend)+pointDistance(bend,end)+
+        (Math.sign(start.x)===Math.sign(end.x)?0:12);
+      if(!best || cost<best.cost)best={angle,start,bend,end,cost};
+    }
+    return best;
+  }
+  let best={rotation:turn(previous),leaders:targets.map(()=>null),count:-1,cost:Infinity};
+  for(const phase of phases){
+    const options=targets.map(t=>candidate(t,phase));
+    const valid=options.reduce((mask,p,i)=>p?mask|(1<<i):mask,0);
+    // Compare every available subset (at most four labels), rejecting
+    // crossings, then choose most correct links and shortest combined paths.
+    for(let mask=valid;;mask=(mask-1)&valid){
+      const leaders=options.map((p,i)=>mask&(1<<i)?p:null);
+      const selected=leaders.filter(Boolean);
+      const count=selected.length;
+      const cost=selected.reduce((sum,p)=>sum+p.cost,0)+.12*angularDistance(phase,previous);
+      if((count>best.count || count===best.count && cost<best.cost-1e-6) &&
+        !selected.some((p,i)=>selected.slice(i+1).some(q=>crosses(p,q)))){
+        best={rotation:phase,leaders,count,cost};
+      }
+      if(!mask)break;
+    }
+  }
+  // Use the nearest equivalent angle, avoiding a gratuitous full turn.
+  best.rotation=previous+turn(best.rotation-previous+50)-50;
+  return best;
+}
+
 // Keep the same four SVG arcs across polls, including zero-length segments.
 const views=new WeakMap();
 function createGroupView(body,node) {
@@ -141,21 +230,30 @@ function createGroupView(body,node) {
   links.setAttribute("viewBox","-100 -100 200 200");
   links.setAttribute("aria-hidden","true");
   ring.before(links);
-  // Only draw leaders inside their own quadrant. Very uneven distributions
-  // retain matching colour keys without pointing to another category.
-  function leader(s,{path,dot}) {
-    const i=s.slot;
-    const x=i<2?1:-1;
-    const a=Math.max(i*25+1,s.start+.15),b=Math.min(i*25+24,s.start+s.length-.15);
-    if(a>b){path.removeAttribute("d");return;}
-    const ideal=[12,32,68,88][i];
-    const r=Math.max(a,Math.min(b,ideal))*Math.PI/50;
-    const u=96*Math.sin(r),v=-96*Math.cos(r);
-    if (!ring.clientWidth) return;
-    const rect=ring.getBoundingClientRect(),marker=dot.getBoundingClientRect();
-    const target=(marker.top+marker.height/2-rect.top-rect.height/2)*200/rect.width;
-    const bend=Math.min(115,Math.abs(u)+Math.abs(target-v));
-    path.setAttribute("d","M"+u+","+v+" L"+(x*bend)+","+target+" H"+(124*x));
+  let rotation=0,geometry="";
+  function placeRing() {
+    if (!ring.clientWidth || entries.some(e=>!e.slice)) return;
+    const rect=ring.getBoundingClientRect();
+    const scale=200/rect.width;
+    const markers=entries.map(({dot})=>{
+      const r=dot.getBoundingClientRect();
+      return {x:(r.left+r.width/2-rect.left-rect.width/2)*scale,
+        y:(r.top+r.height/2-rect.top-rect.height/2)*scale};
+    });
+    const slices=entries.map(e=>e.slice);
+    const next=JSON.stringify(slices.map((s,i)=>[s.start,s.length,s.slot,
+      Math.round(markers[i].x*4),Math.round(markers[i].y*4)]));
+    if(next===geometry)return;
+    geometry=next;
+    const layout=layoutVolumeRing(slices,markers,rotation);
+    rotation=layout.rotation;
+    entries.forEach(({arc,path},i)=>{
+      arc.style.strokeDashoffset=String(-slices[i].start-rotation);
+      const line=layout.leaders[i];
+      if(!line){path.removeAttribute("d");return;}
+      const {start,bend,end}=line;
+      path.setAttribute("d","M"+start.x+","+start.y+" L"+bend.x+","+bend.y+" H"+end.x);
+    });
   }
   main.append(metric,distribution);
   ring.title="Einstufung je Titel wie in der Liste. Der Median berücksichtigt die aktuellen Einzelvergleiche.";
@@ -182,10 +280,8 @@ function createGroupView(body,node) {
     entry.list.style.setProperty("--rows",Math.ceil(items.length/2));
   }
   const observer=new ResizeObserver(()=>{
-    for(const e of entries)if(e.slice) {
-      leader(e.slice,e);
-      paintNames(e,e.slice);
-    }
+    for(const e of entries)if(e.slice)paintNames(e,e.slice);
+    placeRing();
   });
   observer.observe(distribution);
   let active=-1,pinned=-1;
@@ -207,6 +303,8 @@ function createGroupView(body,node) {
     const arc=svg("circle");
     for(const [attr,value] of Object.entries({cx:20,cy:20,r:16,pathLength:100,fill:"none",stroke:color,transform:"rotate(-90 20 20)"}))
       arc.setAttribute(attr,String(value));
+    // Update arcs and leaders together, including during data refreshes.
+    arc.style.transitionProperty="stroke-width, opacity, filter";
     chart.append(arc);
     const button=node("button",""),dot=node("i",""),amount=node("strong","");
     button.type="button";
@@ -216,6 +314,8 @@ function createGroupView(body,node) {
     const list=node("span","volume-aliases"),path=svg("path");
     button.append(list);
     path.style.stroke=color;
+    path.setAttribute("fill","none");
+    path.style.transitionProperty="none";
     links.append(path);
     entries.push({arc,button,amount,list,path,dot});
     observer.observe(button);
@@ -241,7 +341,7 @@ function createGroupView(body,node) {
       if (!entry.slice || entry.slice.length!==s.length || entry.slice.start!==s.start || entry.slice.slot!==s.slot) {
         button.classList.toggle("volume-raised",s.slot!==i);
         arc.style.strokeDasharray=s.length+" 100";
-        arc.style.strokeDashoffset=String(-s.start);
+        arc.style.strokeDashoffset=String(-s.start-rotation);
       }
       paintNames(entry,s);
       entry.slice=s;
@@ -251,7 +351,7 @@ function createGroupView(body,node) {
       button.disabled=!s.count || s.members.length!==s.count;
       button.setAttribute("aria-label",[s.label,s.count,...s.members.map((name,j)=>name+" "+(s.trends[j]?.label??"Kein Kursvergleich"))].join(" · "));
     });
-    for (const entry of entries) leader(entry.slice,entry);
+    placeRing();
     if (active>=0 && entries[active].button.disabled) active=pinned=-1;
     show(active);
     label.textContent=verdict?.label??"Kein aktueller Vergleich";
@@ -529,4 +629,4 @@ function validRating(r) {
     && Number.isInteger(p.count) && p.count>=5 && Number.isFinite(p.covered));
 }
 
-module.exports = { groupCoverageHint, currentRating, comparisonIssue, ringDistribution, volumeAliases, paintPressure, pressureShare, volumeSlices, groupVerdict, paintVolumeGroup, createVolume, volumeSummary, paintComparison };
+module.exports = { groupCoverageHint, currentRating, comparisonIssue, ringDistribution, volumeAliases, layoutVolumeRing, paintPressure, pressureShare, volumeSlices, groupVerdict, paintVolumeGroup, createVolume, volumeSummary, paintComparison };
