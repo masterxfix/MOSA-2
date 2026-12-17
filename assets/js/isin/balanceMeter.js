@@ -2,8 +2,8 @@
 
 const BALANCE_SCALE=0.05;
 const BALANCE_MOVE_MS=1300;
-const BALANCE_HOLD_MS=3000;
 const clampBalance=value=>Math.max(-1,Math.min(1,value/BALANCE_SCALE));
+const onTrack=level=>(level+1)*50;
 
 // The measured return and the movement since the last comparable snapshot are separate.
 function comparable(previous,next){
@@ -18,11 +18,9 @@ function createBalanceMeter(element,signal,options={}){
   if(!track || !peak || !arrow)return {paint:()=>""};
   const frameRequest=options.frameRequest??(fn=>requestAnimationFrame(fn));
   const frameCancel=options.frameCancel??(id=>cancelAnimationFrame(id));
-  const timerRequest=options.timerRequest??((fn,ms)=>setTimeout(fn,ms));
-  const timerCancel=options.timerCancel??(id=>clearTimeout(id));
   const visible=options.visible??(()=>!document.hidden && !element.hidden);
   const reduced=options.reduced??(()=>window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  let previous=null,shown=null,target=0,frame=null,timer=null,lastChange="",disposed=false;
+  let previous=null,shown=null,target=0,frame=null,lastChange="",disposed=false;
 
   function draw(level){
     if(level===shown)return;
@@ -35,17 +33,15 @@ function createBalanceMeter(element,signal,options={}){
     if(frame!==null)frameCancel(frame);
     frame=null;
   }
-  function hidePeak(){
-    if(timer!==null)timerCancel(timer);
-    timer=null;
+  function hideMarkers(){
     peak.hidden=true;
+    arrow.hidden=true;
   }
   function reset(next){
-    stopFrame();hidePeak();
+    stopFrame();hideMarkers();
     previous=next;
     target=next?clampBalance(next.balance):0;
     element.dataset.movement="none";
-    arrow.textContent="";
     lastChange="";
     draw(target);
   }
@@ -55,28 +51,28 @@ function createBalanceMeter(element,signal,options={}){
       reset(next && Number.isFinite(next.balance)?next:null);
       return "";
     }
-    // Do not retrigger a pulse for duplicate reads or changes invisible at the displayed precision.
+    // Keep the last measured movement visible through duplicate reads and invisible rounding changes.
     if(previous.value===next.value)return lastChange;
     const from=shown??clampBalance(previous.balance);
     const direction=next.balance>previous.balance?"up":"down";
     lastChange=" Letzte Änderung: "+previous.value+" → "+next.value+" ("+(direction==="up"?"gestiegen":"gefallen")+").";
     element.dataset.movement=direction;
-    arrow.textContent=direction==="up"?"↑":"↓";
-    stopFrame();hidePeak();
+    stopFrame();
     target=clampBalance(next.balance);
-    if(visible()){
-      // Remember the previous measured endpoint, not the current interpolated bar.
-      track.style.setProperty("--balance-peak",(clampBalance(previous.balance)+1)*50+"%");
-      peak.hidden=false;
-      timer=timerRequest(()=>{timer=null;peak.hidden=true;},BALANCE_HOLD_MS);
-    }
+    // The marker and horizontal arrow describe the two measured endpoints, not intermediate frames.
+    const oldPosition=onTrack(clampBalance(previous.balance)),newPosition=onTrack(target);
+    track.style.setProperty("--balance-peak",oldPosition+"%");
+    track.style.setProperty("--balance-arrow-left",Math.min(oldPosition,newPosition)+"%");
+    track.style.setProperty("--balance-arrow-width",Math.abs(newPosition-oldPosition)+"%");
+    peak.hidden=false;
+    arrow.hidden=false;
     previous=next;
     if(!visible() || reduced() || from===target){draw(target);return lastChange;}
     let start=null;
     function step(now){
       frame=null;
       if(disposed)return;
-      if(!visible() || reduced()){draw(target);if(!visible())hidePeak();return;}
+      if(!visible() || reduced()){draw(target);return;}
       if(start===null)start=now;
       const progress=Math.max(0,Math.min(1,(now-start)/BALANCE_MOVE_MS));
       const eased=progress*progress*(3-2*progress);
@@ -87,9 +83,9 @@ function createBalanceMeter(element,signal,options={}){
     return lastChange;
   }
   signal?.addEventListener("abort",()=>{
-    disposed=true;stopFrame();hidePeak();
+    disposed=true;stopFrame();hideMarkers();
   },{once:true});
   return {paint};
 }
 
-module.exports={createBalanceMeter,clampBalance,BALANCE_MOVE_MS,BALANCE_HOLD_MS};
+module.exports={createBalanceMeter,clampBalance,BALANCE_MOVE_MS};
