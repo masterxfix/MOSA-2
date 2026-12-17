@@ -1,0 +1,36 @@
+name: M2 lab check
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m2-lab-check.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mosa-2-testsite-sftp
+  cancel-in-progress: false
+
+jobs:
+  overview:
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && startsWith(github.event.head_commit.message, 'M2-Lab:')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Public quote markup
+        run: |
+          pip -q install beautifulsoup4 requests
+          python3 - <<'PY'
+          import requests,re,bs4
+          for p in ['/aktien/RHMG-DE','/aktien/DE0007030009','/sitemap.xml']:
+              r=requests.get('https://www.baadertrading.de'+p,timeout=10)
+              d=bs4.BeautifulSoup(r.content,'html.parser')
+              print(r.status_code,r.url,len(r.content),[a.get('src') for a in d.select('script[src]')][-6:])
+              print(' '.join(d.stripped_strings)[:940])
+              print([str(x)[:120] for x in d.select('loc')][:3])
+          PY
