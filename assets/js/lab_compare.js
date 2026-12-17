@@ -78,17 +78,19 @@
     const fmt=v=>valid(v)?number.format(Number(v)):"—";
     const trade=rows.find(r=>r.data_type==="last_trade"&&Number(r.price)>0);
     const quote=rows.find(r=>r.data_type==="quote");
-    const main=trade||quote;
+    const preferQuote=trade&&Number(quote?.price)>0&&Number(trade.age_seconds)>240&&
+      Date.parse(quote.quoted_at)>Date.parse(trade.quoted_at);
+    const main=preferQuote?quote:trade||quote;
     const ok=Number(main?.price)>0;
     const failed=provider.requests?.some(r=>r.error_code||!(r.http_status>=200&&r.http_status<300));
     const age=main?.age_seconds;
-    const kind=trade?"Letzter Handel":quote?.mid!=null&&Number(quote.price)===Number(quote.mid)?"Mittelwert":"Kursangabe";
+    const kind=trade&&main===trade?"Letzter Handel":quote?.mid!=null&&Number(quote.price)===Number(quote.mid)?"Mittelwert":"Kursangabe";
     box.append(element("h3",null,provider.name),element("strong",null,ok?fmt(main.price)+" "+(main.currency||""):"—"),
       element("small",null,ok?kind:failed?"Abruf fehlgeschlagen":"Kein Kurs geliefert"),
       element("small",null,ok?local(main.quoted_at):"Keine Marktzeit"));
     if(ok&&Number(age)>240){
       box.classList.add("lab-old");
-      box.append(element("small",null,"Bei Abruf "+Math.floor(age/60)+" Min. alt"));
+      box.append(element("small",null,"Bei Abruf "+(age>=3600?Math.floor(age/3600)+" Std. "+Math.floor(age%3600/60):Math.floor(age/60))+" Min. alt"));
     }
     if(failed&&ok)box.append(element("small",null,"Teilabruf fehlgeschlagen"));
     const list=element("dl");
@@ -97,10 +99,11 @@
     metric(list,"Volumen",fmt(quote?.volume??trade?.volume));
     metric(list,"Letzter Handel (Stück)",fmt(trade?.trade_size));
     box.append(list);
-    if(quote&&trade)box.append(element("small",null,"Geld / Brief · "+local(quote.quoted_at)));
+    if(preferQuote)box.append(element("small",null,"Letzter Handel · "+fmt(trade.price)+" "+(trade.currency||"")+" · "+local(trade.quoted_at)));
+    else if(quote&&trade)box.append(element("small",null,"Geld / Brief · "+local(quote.quoted_at)));
     return {box,ok};
   }
-  async function baader(isin,box,sources){
+  async function baader(isin,box,sources,wkn){
     const host="https://www.baadertrading.de";
     const link=element("a","text-link","ISIN bei Baader öffnen ↗");
     link.href=host+"/?search=true&query="+encodeURIComponent(isin);
@@ -135,20 +138,46 @@
         run(target.pathname);
       }catch{value.textContent="—";note.textContent="Bitte einen Baader-Kurslink mit -GTX oder -DE einfügen.";}
     };
-    await run();
+    if(wkn){
+      const manual=element("details"), field=element("textarea");
+      field.setAttribute("aria-label","Baader-Kurstext");
+      field.placeholder="Text der Kursseite hier einfügen";
+      const hint=element("small",null,"Bei Baader den Treffer öffnen, die Seite mit Strg+A und Strg+C kopieren und hier einfügen. Nur lokal für diese Abfrage.");
+      manual.append(element("summary",null,"Kurs aus Baader übernehmen"),hint,field);
+      box.insertBefore(manual,more);
+      field.oninput=()=>{
+        const text=field.value.replace(/[\u200b\u200e\u200f]/g,"").replace(/\s+/g," ");
+        field.value="";
+        const id=text.match(/\bWKN\s*([A-Z0-9]{6})\b/i);
+        const price=text.match(/\bMAX\s*([\d.]+,\d{2,6})\s*€\s*[+−-]?\s*[\d.,]+\s*€\s*[+−-]?\s*[\d.,]+\s*%\s*(\d{2}\.\d{2}\.\d{4} \d{2}:\d{2})/i);
+        if(!id||id[1].toUpperCase()!==wkn||!price||!(Number(price[1].replaceAll(".","").replace(",","."))>0)){
+          hint.textContent="Keine Übernahme. Bitte die ganze Kursseite für WKN "+wkn+" mit Kurs und Uhrzeit kopieren.";
+          return;
+        }
+        value.textContent=price[1]+" EUR";
+        note.textContent="Manuell · WKN "+wkn+" · "+price[2]+" · Handelsplatz auf der Kursseite prüfen";
+        manual.open=false;
+      };
+      field.disabled=true;
+      await run();
+      field.disabled=false;
+    }else await run();
   }
   function render(data) {
     output.replaceChildren();
     const identity=data.identity||{};
-    output.append(element("p","provider-lab-identity",[identity.name,data.isin,identity.wkn&&"WKN "+identity.wkn].filter(Boolean).join(" · ")));
+    const candidate=data.providers?.find(p=>p.key==="lang_schwarz")?.raw_fields||[];
+    const key=candidate.find(r=>r.field.endsWith(".isin")&&r.value===data.isin)?.field.slice(0,-5);
+    const wkn=identity.wkn||candidate.find(r=>key&&r.field===key+".wkn"&&/^[A-Z0-9]{6}$/.test(r.value))?.value;
+    output.append(element("p","provider-lab-identity",[identity.name,data.isin,wkn&&"WKN "+wkn].filter(Boolean).join(" · ")));
     const grid=element("div","lab-grid"), sources=element("details"),tech=element("details");
     tech.append(element("summary",null,"Abrufdetails und Originaldaten"));
     const cards=(data.providers||[]).map(tile);
     const extra=element("section","lab-tile");
     grid.append(...cards.map(c=>c.box),extra);
     output.append(grid,element("p","lab-note","Zeiten in Deutschland · — bedeutet keine Angabe. Geld und Brief sind Angebote. Ein Mittelwert ist kein Abschluss. Volumen gilt je Handelsplatz."),sources,tech);
-    baader(data.isin,extra,sources);
-    status.textContent=local(data.requested_at)+" Uhr · "+cards.filter(c=>c.ok).length+" von "+cards.length+" direkten Kursquellen mit Kurs · Baader separat";
+    baader(data.isin,extra,sources,wkn);
+    status.textContent=local(data.requested_at)+" Uhr · "+cards.filter(c=>c.ok).length+" von "+cards.length+" Quellen liefern Kurse · Baader separat";
     for (const provider of data.providers||[]) {
       const box=element("section","provider-lab-provider");
       box.append(element("h2",null,provider.name));
