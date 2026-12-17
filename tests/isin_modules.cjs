@@ -324,14 +324,14 @@ const endImpulse=Date.parse("2026-12-15T14:35:00Z");
 function sampleImpulse(price,seconds=0) {
   const end=endImpulse+seconds*1000;
   const quote={market_at:new Date(end).toISOString(),price,
-    history:[[end/1000-1800,102],[end/1000-900,98],[end/1000-315,100],[end/1000,price]]};
+    history:[[end/1000-3600,96],[end/1000-1800,102],[end/1000-900,98],[end/1000-315,100],[end/1000,price]]};
   return impulse(quote,end);
 }
 test("Impulse uses actual Berlin timestamps, nearest prices and symmetric grades",()=>{
   for (const [move,expected] of [[0,0],[.299,0],[.3,1],[.5,2],[1,3],[2,4]])
     for (const sign of [-1,1]) assert.equal(sampleImpulse(100+sign*move).grade,expected);
   const x=sampleImpulse(101);
-  assert.deepEqual(x.values.map(v=>Math.sign(v.ratio)),[1,1,-1]);
+  assert.deepEqual(x.values.map(v=>Math.sign(v.ratio)),[1,1,-1,1]);
   assert.match(lines(x,true),/15:29:45 – 15:35:00/);
 });
 test("Impulse does not bridge overnight, stale, future or missing short intervals",()=>{
@@ -342,6 +342,28 @@ test("Impulse does not bridge overnight, stale, future or missing short interval
   for(const now of [endImpulse-1000,endImpulse+480000])assert.equal(impulse(q,now).strength,null);
   const midnight=Date.parse("2026-12-15T23:02:00Z");
   assert.equal(impulse({...q,market_at:new Date(midnight).toISOString(),history:[[midnight/1000-300,100]]},midnight).strength,null);
+});
+test("Sixty-minute impulse reuses actual observations and updates only the detail display",()=>{
+  const q={market_at:new Date(endImpulse).toISOString(),price:105,history:[
+    [endImpulse/1000-3751,90],[endImpulse/1000-3730,100],[endImpulse/1000-3470,102],
+    [endImpulse/1000-300,105]]};
+  const cell={dataset:{},setAttribute(){}},detail={};
+  const data=impulse(q,endImpulse);
+  assert.equal(data.values.length,4);
+  assert.equal(data.values[3].time,endImpulse/1000-3470);
+  assert.ok(Math.abs(data.values[3].ratio-(105/102-1))<1e-12);
+  paintImpulse(cell,data,detail);
+  assert.equal(cell.textContent,"→");
+  assert.doesNotMatch(cell.title,/60 Min\./);
+  assert.match(detail.textContent,/60 Min\.  \+/);
+  const old=cell.title;
+  q.history=q.history.filter(([t])=>t!==endImpulse/1000-3470&&t!==endImpulse/1000-3730);
+  paintImpulse(cell,impulse(q,endImpulse),detail);
+  assert.equal(cell.title,old);
+  assert.match(detail.textContent,/60 Min\.  —/);
+  const midnight=Date.parse("2026-12-15T23:30:00Z");
+  assert.equal(impulse({...q,market_at:new Date(midnight).toISOString(),history:[[midnight/1000-3600,100]]},midnight).values[3],null);
+  assert.deepEqual(impulse(null).values,[null,null,null,null]);
 });
 test("Impulse highlights a new signal only once, then clears on expiry",()=>{
   const cell={dataset:{},setAttribute(){},animate(){calls++;}};
