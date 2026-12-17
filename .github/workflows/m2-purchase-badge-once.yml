@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   appearance:
-    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2: Kaufpreisabweichung als farbiges Badge' && github.event.before == '9a5fce1eca0199b0643b8639d0dced6499d2f1c3'
+    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 purchase change badge deployment' && github.event.before == '5d9233577fcec3978e831b355b6f92b210cb6dc6'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -24,7 +24,7 @@ jobs:
           persist-credentials: false
       - name: Check reviewed parent and generated files
         run: |
-          test "$(git rev-parse HEAD^)" = "9a5fce1eca0199b0643b8639d0dced6499d2f1c3"
+          test "$(git rev-parse HEAD^)" = "5d9233577fcec3978e831b355b6f92b210cb6dc6"
           python3 -B scripts/build_pages.py --check
           node --test tests/isin_modules.cjs
       - name: Test upload isolation
