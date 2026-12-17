@@ -203,7 +203,7 @@ test("Venue coverage uses reported totals, separate from the comparison cutoff",
   assert.equal(s.newer[0],"XGAT bis 10:00 · 80 % des Ø · 4 Tage");
 });
 
-test("Observations keep the time comparison and venue counts in the expanded view", () => {
+test("Expanded volume comparison shows the core message and keeps audit data in the tooltip", () => {
   const {paintComparison}=require("../assets/js/isin/volume");
   const item={pieces:2300,coveredPieces:2300,markets:["XETA","XGAT"],rating:{level:"high",percent:1016,until:"10:15",
     current:2032,mean:200,venues:["XETA","XGAT"],days:6}};
@@ -216,8 +216,14 @@ test("Observations keep the time comparison and venue counts in the expanded vie
   try {
     global.document={createElement:tag=>new E(tag)};
     paintComparison(detail,item);
-    assert.match(detail.textContent,/1.016 % bis 10:15/);
-    assert.match(detail.textContent,/2\/2 Plätze · 6 Tage/);
+    assert.equal(detail.textContent,"Erhöht · 1.016 % vom Ø2.032 / Ø 200 Stk.");
+    assert.match(detail.title,/10:15 Uhr/);
+    assert.match(detail.title,/6 Handelstagen/);
+    paintComparison(detail,{...item,markets:["XETA","XGAT","XFRA"]});
+    assert.match(detail.textContent,/Teilvergleich 2\/3 Plätze/);
+    assert.doesNotMatch(detail.textContent,/bis 10:15/);
+    paintComparison(detail,{...item,delayed:true});
+    assert.equal(detail.textContent,"Ohne Vergleich · Stand mindestens 30 Minuten alt");
   } finally { global.document=old; }
 });
 

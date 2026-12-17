@@ -451,12 +451,14 @@ function paintComparison(target,item) {
   if (!item?.markets) { target.textContent="Kein Zeitvergleich"; target.title=""; return; }
   const summary=volumeSummary(item);
   target.title=summary.hint;
-  if (!r) { target.textContent=summary.hint; return; }
+  if (!r) { target.textContent=comparisonIssue(item); return; }
   const issue=comparisonIssue(item);
-  target.textContent=(issue?"Ohne Vergleich · "+issue+" · letzter Wert ":volumeLevels[r.level]+" · ")+summary.label;
-  const lines=[summary.scope+" · "+r.venues.join(", "),
-    volumeFormat.format(r.current)+" Stk. / Ø "+volumeFormat.format(r.mean)+" Stk.",summary.coverage,...summary.newer];
-  for (const line of lines) if (line) target.append(document.createElement("br"),line);
+  const ratio=volumeFormat.format(r.percent)+" % vom Ø";
+  target.textContent=issue?"Ohne Vergleich · "+issue:volumeLevels[r.level]+" · "+ratio;
+  if (issue) target.title="Letzter Vergleich: "+ratio+" · "+issue+" · "+summary.hint;
+  const amount=volumeFormat.format(r.current)+" / Ø "+volumeFormat.format(r.mean)+" Stk.";
+  const scope=r.venues.length<item.markets.length?" · Teilvergleich "+r.venues.length+"/"+item.markets.length+" Plätze":"";
+  if (!issue) target.append(document.createElement("br"),amount+scope);
 }
 
 const volumeLevels={low:"Niedrig",normal:"Normal",high:"Erhöht"};
