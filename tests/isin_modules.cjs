@@ -211,16 +211,16 @@ test("Expanded volume comparison shows the core message and keeps audit data in 
   createVolume({store:{ratings:new Map([["A",item]])}}).paintVolumeCell(cell,"A");
   assert.equal(cell.textContent,"2.300 Stk.");
   assert.match(cell.title,/Erhöht.*10:15/);
-  const detail={append(...nodes){this.textContent+=nodes.filter(n=>typeof n==="string").join(" ")}};
+  const detail={append(...nodes){this.textContent+=nodes.map(n=>typeof n==="string"?n:"\n").join("")}};
   const old=global.document;
   try {
     global.document={createElement:tag=>new E(tag)};
     paintComparison(detail,item);
-    assert.equal(detail.textContent,"Erhöht · 1.016 % vom Ø2.032 / Ø 200 Stk.");
+    assert.equal(detail.textContent,"Erhöht · 1.016 % · Ø\n2.032 / Ø 200 Stk.");
     assert.match(detail.title,/10:15 Uhr/);
     assert.match(detail.title,/6 Handelstagen/);
     paintComparison(detail,{...item,markets:["XETA","XGAT","XFRA"]});
-    assert.match(detail.textContent,/Teilvergleich 2\/3 Plätze/);
+    assert.match(detail.textContent,/Stk\.\nTeilvergleich 2\/3 Plätze$/);
     assert.doesNotMatch(detail.textContent,/bis 10:15/);
     paintComparison(detail,{...item,delayed:true});
     assert.equal(detail.textContent,"Ohne Vergleich · Stand mindestens 30 Minuten alt");

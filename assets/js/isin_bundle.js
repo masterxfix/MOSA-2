@@ -3104,12 +3104,15 @@ const summary=volumeSummary(item);
 target.title=summary.hint;
 if (!r) { target.textContent=comparisonIssue(item); return; }
 const issue=comparisonIssue(item);
-const ratio=volumeFormat.format(r.percent)+" % vom Ø";
+const ratio=volumeFormat.format(r.percent)+" % · Ø";
 target.textContent=issue?"Ohne Vergleich · "+issue:volumeLevels[r.level]+" · "+ratio;
 if (issue) target.title="Letzter Vergleich: "+ratio+" · "+issue+" · "+summary.hint;
 const amount=volumeFormat.format(r.current)+" / Ø "+volumeFormat.format(r.mean)+" Stk.";
-const scope=r.venues.length<item.markets.length?" · Teilvergleich "+r.venues.length+"/"+item.markets.length+" Plätze":"";
-if (!issue) target.append(document.createElement("br"),amount+scope);
+const scope=r.venues.length<item.markets.length?"Teilvergleich "+r.venues.length+"/"+item.markets.length+" Plätze":"";
+if (!issue) {
+target.append(document.createElement("br"),amount);
+if(scope)target.append(document.createElement("br"),scope);
+}
 }
 const volumeLevels={low:"Niedrig",normal:"Normal",high:"Erhöht"};
 function createVolume({ store }) {
