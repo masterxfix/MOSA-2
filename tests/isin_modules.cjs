@@ -748,10 +748,10 @@ test("Venue volume time marker follows Berlin time and stays above the current b
   const now=Date.parse("2026-12-17T15:15:00Z");
   const date="2026-12-17";
   const bins={65:100,66:50};
-  assert.deepEqual(volumeTimeMarker(now,date,7,22,bins,100),{x:195,y2:-2,time:"16:15",actualTime:"16:15"});
-  assert.deepEqual(volumeTimeMarker(now+15*60000,date,7,22,bins,100),{x:198,y2:13.5,time:"16:30",actualTime:"16:30"});
+  assert.deepEqual(volumeTimeMarker(now,date,7,22,bins,100),{x:195,y2:-2,slot:65,time:"16:15",actualTime:"16:15"});
+  assert.deepEqual(volumeTimeMarker(now+15*60000,date,7,22,bins,100),{x:198,y2:13.5,slot:66,time:"16:30",actualTime:"16:30"});
   const empty=volumeTimeMarker(now+30*60000,date,7,22,bins,100);
-  assert.deepEqual(empty,{x:201,y2:29,time:"16:45",actualTime:"16:45"});
+  assert.deepEqual(empty,{x:201,y2:29,slot:67,time:"16:45",actualTime:"16:45"});
   assert.equal(volumeTimeMarker(now+60000,date,7,22,bins,100).x,195.2);
   assert.equal(volumeTimeMarker(now,date,9,17,bins,100).x,195);
   // A plotted endpoint is not a verified closing time.
@@ -762,4 +762,88 @@ test("Venue volume time marker follows Berlin time and stays above the current b
   assert.equal(volumeTimeMarker(now,"2026-12-16",7,22,bins,100),null);
   assert.equal(volumeTimeMarker(now,date,17,17,bins,100),null);
   assert.equal(volumeTimeMarker(Date.parse("2026-07-17T14:15:00Z"),"2026-07-17",7,22,bins,100).x,195);
+});
+
+test("New volume bars grow for two seconds and the time pointer follows their actual height",()=>{
+  const {paintVenueVolume,animatedHeight}=require("../assets/js/isin/venueVolume");
+  const saved={document:global.document,window:global.window,requestAnimationFrame:global.requestAnimationFrame,cancelAnimationFrame:global.cancelAnimationFrame};
+  const frames=new Map();
+  let next=0,reduced=false;
+  class VolumeNode extends E {
+    constructor(tag){super(tag);this.props={};this.style={setProperty:(name,value)=>{this.props[name]=Number.isFinite(value)?value:String(value);}};}
+    append(...items){super.append(...items.map(item=>typeof item==="string"?Object.assign(new E("text"),{text:item}):item));}
+  }
+  global.document={hidden:false,createElement:tag=>new VolumeNode(tag),createElementNS:(_,tag)=>new VolumeNode(tag)};
+  global.window={matchMedia:()=>({matches:reduced})};
+  global.requestAnimationFrame=callback=>{frames.set(++next,callback);return next;};
+  global.cancelAnimationFrame=id=>frames.delete(id);
+  const step=now=>{const queued=[...frames.values()];frames.clear();for(const callback of queued)callback(now);};
+  const search=(root,predicate)=>predicate(root)?root:root.children.map(n=>search(n,predicate)).find(Boolean);
+  const facts=new VolumeNode("dl"),volume=new VolumeNode("dd");
+  const now=Date.parse("2026-12-17T15:15:00Z");
+  const data=(a,b)=>{
+    const day={session_date:"2026-12-17",pieces:a+b,venues:{XFRA:a+b},intervals:{XFRA:{64:a,65:b}}};
+    const before={session_date:"2026-12-16",pieces:45,venues:{XFRA:45},intervals:{XFRA:{64:20,65:25}}};
+    return {daily_volume:day,sessions:[day,before]};
+  };
+  const rect=slot=>search(volume,n=>n.tagName==="rect"&&n.getAttribute("x")===String(slot*3)&&n.getAttribute("class")==="volume-now");
+  const height=slot=>Number(rect(slot).getAttribute("height"));
+  const marker=()=>search(volume,n=>n.className==="volume-time-marker");
+  const markerBottom=()=>Number(marker().props["--volume-time-bottom"]);
+  const aligned=()=>assert.ok(Math.abs(markerBottom()-(66-(33-height(65)-4))/66)<1e-10);
+  let view=null;
+  try {
+    assert.equal(animatedHeight(0,30,0),0);
+    assert.equal(animatedHeight(0,30,1000),15);
+    assert.equal(animatedHeight(0,30,2000),30);
+    assert.equal(animatedHeight(0,30,3000),30);
+    view=paintVenueVolume(data(50,0),facts,volume);
+    view.updateTime(now);
+    assert.equal(height(64),31);
+    assert.equal(rect(65),undefined);
+    assert.equal(frames.size,0);
+    view=paintVenueVolume(data(50,100),facts,volume,view);
+    view.updateTime(now);
+    assert.equal(height(64),31);
+    assert.equal(height(65),0);
+    aligned();
+    assert.equal(frames.size,1);
+    step(1000);
+    step(2000);
+    assert.equal(height(64),23.25);
+    assert.equal(height(65),15.5);
+    aligned();
+    // Refresh during the transition: the new drawing starts at the *visible* height.
+    view=paintVenueVolume(data(50,150),facts,volume,view);
+    view.updateTime(now);
+    assert.equal(height(65),15.5);
+    assert.equal(frames.size,1);
+    aligned();
+    step(3000);
+    step(4000);
+    assert.equal(height(65),23.25);
+    aligned();
+    step(5000);
+    assert.equal(height(65),31);
+    aligned();
+    assert.equal(frames.size,0);
+    view=paintVenueVolume(data(50,150),facts,volume,view);
+    view.updateTime(now);
+    assert.equal(frames.size,0);
+    reduced=true;
+    view=paintVenueVolume(data(100,200),facts,volume,view);
+    view.updateTime(now);
+    assert.equal(height(64),15.5);
+    assert.equal(height(65),31);
+    aligned();
+    assert.equal(frames.size,0);
+    reduced=false;
+    view=paintVenueVolume(data(50,300),facts,volume,view);
+    assert.equal(frames.size,1);
+    view.dispose();
+    assert.equal(frames.size,0);
+  } finally {
+    view?.dispose();
+    Object.assign(global,saved);
+  }
 });

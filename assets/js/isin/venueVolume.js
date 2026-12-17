@@ -39,6 +39,19 @@ function showVenueMark(image,backing){
   image.replaceWith(canvas);
 }
 
+const VOLUME_ANIMATION_MS=2000;
+const volumeHeight=(qty,peak)=>qty>0?Math.max(1,31*qty/peak):0;
+const markerY=height=>33-height-4;
+function setVolumeBar(bar,side,height) {
+  bar.setAttribute("y",side?33:33-height);
+  bar.setAttribute("height",height);
+}
+function animatedHeight(from,to,elapsed) {
+  const progress=Math.max(0,Math.min(1,elapsed/VOLUME_ANIMATION_MS));
+  const eased=progress*progress*(3-2*progress);
+  return progress===1?to:from+(to-from)*eased;
+}
+
 // The plotted scale is a Berlin clock range inferred from the reported bins, not a venue schedule.
 const volumeClock=new Intl.DateTimeFormat("en-CA",{
   timeZone:"Europe/Berlin",year:"numeric",month:"2-digit",day:"2-digit",
@@ -52,15 +65,17 @@ function volumeTimeMarker(now,sessionDate,startHour,endHour,bins,peak) {
   const x=Math.max(startHour*12,Math.min(endHour*12,minutes/5));
   const slot=Math.min(endHour*4-1,Math.floor(x/3));
   const qty=bins?.[slot]??0;
-  const height=qty>0?Math.max(1,31*qty/peak):0;
-  const y2=33-height-4;
+  const y2=markerY(volumeHeight(qty,peak));
   const hhmm=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(Math.floor(m%60)).padStart(2,"0");
   const displayedMinutes=Math.max(startHour*60,Math.min(endHour*60,minutes));
-  return {x,y2,time:hhmm(displayedMinutes),actualTime:hhmm(minutes)};
+  return {x,y2,slot,time:hhmm(displayedMinutes),actualTime:hhmm(minutes)};
 }
 
-function paintVenueVolume(data, facts, volume) {
-  const markers=[];
+function paintVenueVolume(data, facts, volume, previous=null) {
+  const priorProfiles=previous?.profiles;
+  previous?.dispose();
+  const animate=!!previous && !document.hidden && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const markers=[],transitions=[],profiles=new Map();
   const monthly=data.nasdaq_monthly;
   if (monthly?.mic==="XNAS" && monthly.basis==="matched" && Number.isFinite(monthly.pieces) &&
       /^20\d{2}(0[1-9]|1[0-2])$/.test(monthly.month)) {
@@ -129,6 +144,10 @@ function paintVenueVolume(data, facts, volume) {
       const endHour=Math.floor(Math.max(...slots)/4)+1;
       if(slots.length)chart.setAttribute("viewBox", [startHour*12,0,(endHour-startHour)*12,66].join(" "));
       const peak=Math.max(1,...series.flatMap(bins=>Object.values(bins??{})));
+      // Retain the actually drawn heights, including an animation interrupted by a refresh.
+      const profile={dates:days.map(day=>day?.session_date),heights:[new Map(),new Map()]};
+      const prior=priorProfiles?.get(mic);
+      profiles.set(mic,profile);
       const plot=el("div","volume-plot");
       plot.append(chart);
       for(const [side,bins] of series.entries()){
@@ -143,11 +162,16 @@ function paintVenueVolume(data, facts, volume) {
           if(!qty)continue;
           const bar=svg("rect"),title=svg("title"),minutes=Number(slot)*15;
           title.textContent=days[side].session_date+" · "+String(Math.floor(minutes/60)).padStart(2,"0")+":"+String(minutes%60).padStart(2,"0")+" · "+volumeFormat.format(qty)+" Stk.";
-          const height=Math.max(1,31*qty/peak);
+          const height=volumeHeight(qty,peak),key=Number(slot),heights=profile.heights[side];
+          const priorHeight=prior?.dates[side]===profile.dates[side]?prior.heights[side].get(key):undefined;
+          // New current-day bins rise from the baseline; prior-day bars only resize when already visible.
+          const from=animate?(priorHeight??(side?height:0)):height;
+          heights.set(key,from);
           bar.setAttribute("x",slot*3);bar.setAttribute("width","2.6");
-          bar.setAttribute("y",side?33:33-height);bar.setAttribute("height",height);
+          setVolumeBar(bar,side,from);
           bar.setAttribute("class",side?"volume-before":"volume-now");
           bar.append(title);chart.append(bar);
+          if(from!==height)transitions.push({bar,side,key,heights,from,to:height});
         }
       }
       if(slots.length && today?.session_date){
@@ -159,7 +183,7 @@ function paintVenueVolume(data, facts, volume) {
         marker.append(timeLabel,pointer);
         plot.append(marker);
         chart.setAttribute("aria-label","Gemeldetes Volumen je Viertelstunde, Berliner Zeit. Heute oben, Vortag unten. Der Zeiger markiert die aktuelle Zeit auf der dargestellten Achse.");
-        markers.push({marker,timeLabel,startHour,endHour,bins:series[0],peak,date:today.session_date});
+        markers.push({marker,timeLabel,startHour,endHour,bins:series[0],peak,date:today.session_date,heights:profile.heights[0],position:null});
       }
       const hours=el("div","volume-hours");
       if(slots.length){
@@ -174,19 +198,44 @@ function paintVenueVolume(data, facts, volume) {
     }
     volume.append(frame);
   }
-  return now=>{
-    for(const {marker,timeLabel,startHour,endHour,bins,peak,date} of markers){
-      const position=volumeTimeMarker(now,date,startHour,endHour,bins,peak);
+  function alignMarker({marker,position,heights}) {
+    if(!position)return;
+    const y2=markerY(heights.get(position.slot)??0);
+    marker.style.setProperty("--volume-time-bottom",(66-y2)/66);
+  }
+  function updateTime(now) {
+    for(const entry of markers){
+      const {marker,timeLabel,startHour,endHour,bins,peak,date}=entry;
+      const position=entry.position=volumeTimeMarker(now,date,startHour,endHour,bins,peak);
       marker.hidden=!position;
       if(!position)continue;
       const fraction=(position.x-startHour*12)/((endHour-startHour)*12);
       marker.style.setProperty("--volume-time-x",fraction*100+"%");
-      marker.style.setProperty("--volume-time-bottom",(66-position.y2)/66);
+      alignMarker(entry);
       timeLabel.textContent=position.time;
       timeLabel.title=position.time===position.actualTime?"Aktuelle Berliner Zeit: "+position.time:
         "Aktuelle Berliner Zeit: "+position.actualTime+" · Begrenzung auf die dargestellte Zeitachse: "+position.time;
     }
-  };
+  }
+  let frame=null,start=null;
+  function step(now) {
+    frame=null;
+    if(start===null)start=now;
+    const elapsed=now-start;
+    for(const {bar,side,key,heights,from,to} of transitions){
+      const height=animatedHeight(from,to,elapsed);
+      heights.set(key,height);
+      setVolumeBar(bar,side,height);
+    }
+    // Read the same interpolated height as the bar, so the tip never crosses it.
+    for(const entry of markers)alignMarker(entry);
+    if(elapsed<VOLUME_ANIMATION_MS)frame=requestAnimationFrame(step);
+  }
+  if(transitions.length)frame=requestAnimationFrame(step);
+  return {profiles,updateTime,dispose(){
+    if(frame!==null)cancelAnimationFrame(frame);
+    frame=null;
+  }};
 }
 
-module.exports = { detailFact, paintVenueVolume, volumeTimeMarker };
+module.exports = { detailFact, paintVenueVolume, volumeTimeMarker, animatedHeight };
