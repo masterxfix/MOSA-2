@@ -78,7 +78,7 @@
   <main id="inhalt" class="wrap roadmap">
     <section class="road-intro" aria-labelledby="projekt-titel">
       <div>
-        <p class="eyebrow">MOSA 2 · Projektüberblick · Stand <time datetime="2026-12-16">16.12.2026</time></p>
+        <p class="eyebrow">MOSA 2 · Projektüberblick · Stand <time datetime="2026-12-17">17.12.2026</time></p>
         <h1 id="projekt-titel">Fundament <em>vor Erweiterung</em></h1>
       </div>
       <p>Wir entwickeln M2 zu einem eigenständigen, robusten, modularen und intelligenten Informationssystem. MOSA bleibt unser unabhängiges Experimentierlabor. Bewährte Erkenntnisse übernehmen wir nach Prüfung.</p>
@@ -90,9 +90,9 @@
       <div>
         <p class="eyebrow">M02 · In Arbeit<time id="start-M02" datetime="2026-12-14T19:17:26+01:00"></time></p>
         <h2 id="current-goal">Systemqualität und Betriebssicherheit</h2>
-        <h3>On hold · M02.4 · Collector-Ausfall</h3>
-        <p>Am 17.12.2026 legen wir gemeinsam die Testfälle fest und prüfen M02.4 vollständig. Die Abnahme steht noch aus.</p>
-        <p><strong>Prüfziel</strong> Einen Collector-Stillstand bei erreichbarer Webseite simulieren. Prüfen, ob das GitHub-Actions-Protokoll genau eine Warnung und nach der Rückkehr genau eine Entwarnung zeigt.</p>
+        <h3>Nächster Schritt · M02.4a · Dogado und FixWAN</h3>
+        <p><strong>M02.4 abgeschlossen · Simulation</strong> Genau eine Warnung nach 181 simulierten Sekunden und genau eine Entwarnung bei neuem Bericht. Der HTTPS-Endpunkt blieb erreichbar. Der laufende Collector blieb unverändert.</p>
+        <p><strong>Prüfziel</strong> Erreichbarkeit von innen und außen unterscheiden. Webserver, Datenabruf und letzten Kontakt aus FixWAN getrennt prüfen.</p>
         <p><strong>Abnahme für M02</strong> Ein simulierter Ausfall löst eine Meldung aus. Nach Neustart und Wiederherstellung aus einer Sicherung stimmen Datenbestand und Integritätsprüfung.</p>
         <p>Die Wiederherstellung der aktuellen Datenbank in einer getrennten Umgebung steht mit M02.6 noch aus.</p>
         <p><strong>M01 abgeschlossen · 14.12.</strong> Mit 23, 50 und 100 Werten blieb die Ladezeit unter 2,0 s. Die Messwerte stehen unter „Bereits erreicht“.</p>
@@ -102,11 +102,11 @@
         <p class="task-done"><strong>M02.1 · Systemüberwachung</strong> Die Simulation erzeugte eine Warnung und eine Entwarnung im GitHub-Actions-Protokoll. Vorerst keine externe Benachrichtigung.</p>
         <p class="task-done"><strong>M02.2 · Datenbankintegrität</strong> 24 aktuelle Kurse und 37.678 historische Einträge geprüft. Keine Dubletten, Zeitkonflikte oder fehlenden Zuordnungen.</p>
         <p class="task-done"><strong>M02.3 · Quellenausfälle</strong> Aktien und ETFs wechselten in der Simulation zur Ersatzquelle. Ohne neuen Kurs blieb der letzte gültige Stand sichtbar. Ältere Kurse überschrieben ihn nicht.</p>
-        <p><strong>M02.4 · Collector-Ausfall · On hold</strong> Meldet M2 einen Stillstand, auch wenn die Webseite erreichbar bleibt?</p>
+        <p class="task-done"><strong>M02.4 · Collector-Ausfall</strong> Isolierter Stillstand bei erreichbarem HTTPS-Endpunkt: eine Warnung und eine Entwarnung. Keine Doppelmeldung bei fehlendem, defektem oder zukünftigem Bericht. <a href="https://github.com/masterxfix/MOSA-2/actions/runs/50120993216">Prüflauf 50120993216</a>.</p>
         <p><strong>M02.4a · Dogado und FixWAN</strong> Direkt danach die Erreichbarkeit von innen und außen prüfen. Bei einem Ausfall sollen Volumen und Depotbeiträge mit dem letzten gültigen Zeitstand sichtbar bleiben.</p>
         <p><strong>M02.5 · Automatischer Wiederanlauf</strong> Läuft die Verarbeitung ohne Eingriff und ohne doppelte Einträge weiter?</p>
         <p><strong>M02.6 · Backup und Wiederherstellung</strong> Lassen sich alle Daten aus der Sicherung in einer getrennten Umgebung wiederherstellen?</p>
-        <p><strong>M02.7 · Dauerbetrieb</strong> Bleiben Ladezeiten, Fehlerraten und Datenalter über mehrere Handelstage stabil?</p>
+        <p><strong>M02.7 · Dauerbetrieb</strong> Bleiben Ladezeiten, Fehlerraten und Datenalter über mehrere Handelstage stabil? Dauerüberwachung und Meldeweg anhand normaler Laufabstände gesondert absichern.</p>
       </div>
     </section>
 
@@ -201,7 +201,7 @@
             <summary><span>Notiz für ChatGPT</span><small><time datetime="2026-12-17">17.12.2026</time></small></summary>
             <p><strong>Anbieter-Datenlabor · 17.12.2026</strong> Rheinmetall und Nel im Kursvergleich geprüft. Baader Trading liefert im Browser gettex-Treffer, der Serverabruf scheitert mit HTTP 429. Manuelle Übernahme mit WKN-Prüfung nur im Labor. Vor einer automatischen Anbindung einen freigegebenen Datenzugang und die Handelsplatzzuordnung klären. Keine Änderung am Collector.</p>
             <p><strong>Reihenfolge · 16.12.2026</strong> M02 vollständig abschließen und abnehmen. Erst danach mit M03.1 den Lesezugriff auf die OpenAI-Nutzungsdaten prüfen. Bis dahin keine Tests oder Umsetzung für M03. Beim Wechsel die M03-Prüfliste übernehmen und M04 als Vorschau öffnen.</p>
-            <p><strong>M02.4 · On hold</strong> Am 17.12.2026 zuerst den Testablauf gemeinsam festlegen. Der lokale Vorabtest mit Testdaten ergab bei 181 Sekunden genau eine Warnung und bei Rückkehr eine Entwarnung. Die 180 Sekunden sind eine Testgrenze. Offen bleibt der Nachweis in GitHub Actions bei erreichbarer Webseite. Eine Dauerüberwachung ist noch nicht eingerichtet.</p>
+            <p><strong>M02.4 · 17.12.2026</strong> Simulation bestanden (50120993216). Der echte Bericht war vorher 41,64 s und danach 46,63 s alt. HTTPS antwortete in allen drei Phasen mit der erwarteten Basic-Auth-Anforderung (HTTP 401); Chrome bestätigte danach den vollständigen Datenabruf mit HTTP 200 und 0 Volumenfehlern. 180 s bleiben eine Testgrenze; reale Ausfälle, dauerhafte Überwachung und externe Zustellung sind damit nicht nachgewiesen. Vor einem realen Eingriff M02.6 abnehmen. Als Nächstes M02.4a.</p>
             <p><strong>16.12.2026 · Verbindungsabbruch</strong> Zuerst verschwanden Volumenvergleich und Depotbeiträge, kurz darauf meldete der Browser eine Zeitüberschreitung. Um 20:19 Uhr waren die Marktdaten wieder abrufbar. Beginn, Dauer und Ursache sind offen. Beide Anzeigen nutzen denselben Datenabruf.</p>
             <p><strong>M02.4a · Prüfplan</strong> Aus FixWAN die M2-Seite, den Datenabruf und ein unabhängiges Internetziel prüfen. Von außen die M2-Seite, den Datenabruf und den letzten Kontakt aus FixWAN prüfen. Bei Verbindungsverlust lokal weiterprotokollieren und nach Rückkehr die Zeitpunkte abgleichen.</p>
             <p><strong>Abnahme</strong> Collector-Stillstand, fehlende API-Antwort, Website-Ausfall und unterbrochenen Internetzugang getrennt simulieren. Beginn, Antwortzeit, Fehler, Dauer und Wiederkehr festhalten. Bei unklarer Ursache keine Zuordnung erzwingen. Je Vorfall eine Warnung und eine Entwarnung im Actions-Protokoll. Letzte gültige Werte mit Uhrzeit als veraltet kennzeichnen und nach Rückkehr automatisch aktualisieren.</p>
@@ -251,6 +251,7 @@
             <li data-date="2026-12-16" data-event="Meldewege geprüft" data-note="Sechs simulierte Fehlerfälle">M02.1 · Im sichtbaren Tab meldete der Test einen ausbleibenden Abruf nach 30 Sekunden Wartezeit und 8 Sekunden bis zum Abbruch. Bei Sekunde 60 gelang der nächste Abruf. Der Test prüfte den Infotext im Modul. Eine unabhängige Alarmzustellung bleibt offen.</li>
             <li data-date="2026-12-16" data-event="Offene Zeile bleibt oben" data-note="Filter und Sortierung bleiben aktiv">OHB wechselte in Chrome von Platz 16 an die Spitze. Nach dem Schließen glitt die Zeile bei alphabetischer Sortierung im Filter „Ohne Beobachtete“ auf Platz 9 zurück. Bei „Beobachtet“ blieben zehn Treffer. Beim Öffnen von OHB scrollte die Seite bis ganz nach oben. Alle drei Infoblöcke waren in Chrome sichtbar. 28 Modultests bestanden (Veröffentlichungen 49740436244 und 49741761268).</li>
             <li data-date="2026-12-16" data-event="Datenalter farblich markiert" data-note="5 Minuten orange, ab 6 Minuten rot">Die Markierung ist auf eine zentrierte, 1 Pixel starke Linie über der Minutenangabe reduziert. Orange und Rot in Chrome geprüft. Ladezeit 1,46 s (49869606887).</li>
+            <li data-date="2026-12-17" data-event="Collector-Ausfall simuliert" data-note="HTTPS erreichbar · 1 Warnung · 1 Entwarnung">M02.4 · 19:02 Uhr MEZ. Zehn simulierte Zustände, sechs Berichtstests und sieben Webaktualisierungstests bestanden. In GitHub Actions antwortete der geschützte HTTPS-Endpunkt vor, während und nach dem simulierten Stillstand (644, 616, 751 ms). Authentifizierte Marktdaten in Chrome danach verfügbar (HTTP 200, 1,68 s angezeigt). Nur temporäre Berichtskopie verändert; kein realer Collector-Ausfall (50120993216).</li>
             <li data-date="2026-12-16" data-event="Collector-Bericht geprüft" data-note="Eine Warnung und eine Entwarnung">M02.1 · Der echte Bericht war 4,42 Sekunden alt. An einer Kopie löste ein Alter von 181 Sekunden eine Warnung aus. Auch als die Kopie fehlte, blieb es bei einer Warnung. Der simulierte neue Bericht löste eine Entwarnung aus (49870561928).</li>
             <li data-date="2026-12-16" data-event="Volumen je Titel geprüft" data-note="13 von 14 um 21:08 Uhr">Die 14 Einzelmengen ergaben in Chrome exakt 55.909.189 Stück. 13 Titel erfüllten die Vergleichsregeln. Der Median betrug 80,2 %. Beim übrigen Titel deckte der aktuelle Handelsplatz nur 30,3 % der Stückzahl ab. Nach der Optimierung lud die Seite in 1,49, 1,43 und 1,36 s (49889127628, 49891910291 und 49892781133). Im getrennten Windows-Test mit 23, 50 und 100 Testtiteln blieben alle 18 Ladezeiten unter 2 s. Nach einem simulierten HTTP-Fehler kehrten alle 23 Titel automatisch zurück (49890285143).</li>
             <li data-date="2026-12-16" data-event="Zeitleiste geprüft" data-note="Neun Fensterbreiten">Die Zeitleiste zeigt den Fortschritt und die Prüfschritte des aktiven Meilensteins. Im lokalen Chrome-Test bei neun Breiten von 320 bis 2.560 Pixeln ließ sich das Archiv öffnen und schließen. Es enthielt alle datierten Ereignisse (49876788210).</li>
