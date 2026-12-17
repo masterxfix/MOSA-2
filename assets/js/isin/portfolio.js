@@ -1,8 +1,10 @@
 "use strict";
 
 const { focusPercent, chartDate, weekDays } = require("./format");
+const { createBalanceMeter } = require("./balanceMeter");
 
 function createPortfolio({ store, trendBalance, listeners, paintFocus, loadStoredQuotes }) {
+  const meter=createBalanceMeter(trendBalance,listeners?.signal);
   function portfolioRequestMode(){
     if(!store.portfolioOpen)return "";
     if(store.portfolioPeriod==="day")return "1";
@@ -15,7 +17,7 @@ function createPortfolio({ store, trendBalance, listeners, paintFocus, loadStore
     paintFocus();
     if(store.portfolioOpen)loadStoredQuotes();
   },listeners);
-  let previousBalance, previousLabel, previousValue;
+  let previousSignature;
   function paintTrendBalance() {
     if(!trendBalance)return;
     const day=store.storedStatus==="ok"?store.portfolioDay:null;
@@ -24,15 +26,14 @@ function createPortfolio({ store, trendBalance, listeners, paintFocus, loadStore
     const value=available?focusPercent.format(balance):"—";
     const label=available?day.total+" Positionen":day?day.covered+" von "+day.total+" bewertbar":
       store.storedStatus==="loading"?"Wird geladen":"Daten fehlen";
-    if (previousBalance === balance && previousLabel === label && previousValue === value) return;
-    previousValue = value;
-    previousBalance = balance;
-    previousLabel = label;
-    const hint="Depot heute · "+value+" · "+label+". Kursänderung gegenüber dem letzten gespeicherten Kurs vor heute, gewichtet mit dem Positionswert zum Vortageskurs. Stückzahl aus Gesamteinsatz und Ø Kaufpreis. Balkenskala ±5 %.";
+    const signature=JSON.stringify([available,day?.date,day?.history_key,balance,label,value]);
+    if(previousSignature===signature)return;
+    previousSignature=signature;
+    const change=meter.paint(available?{balance,value,date:day.date,key:day.history_key}:null);
+    const hint="Depot heute · "+value+" · "+label+". Kursänderung gegenüber dem letzten gespeicherten Kurs vor heute, gewichtet mit dem Positionswert zum Vortageskurs. Stückzahl aus Gesamteinsatz und Ø Kaufpreis. Balkenskala ±5 %."+change;
     trendBalance.title=hint;
     trendBalance.setAttribute("aria-label",hint);
     trendBalance.dataset.direction=["down","neutral","up"][Math.sign(balance)+1];
-    trendBalance.style.setProperty("--trend-width",Math.min(1,Math.abs(balance)/0.05)*50+"%");
     trendBalance.querySelector("strong").textContent=value;
     trendBalance.querySelector("small").textContent=label;
   }

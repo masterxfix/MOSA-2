@@ -8,7 +8,7 @@
   <meta name="color-scheme" content="dark">
   <script src="assets/js/display_mode.js?v=2"></script>
   <title>MOSA 2 · Marktdaten</title>
-  <link rel="stylesheet" href="assets/css/main.css?v=volume-time-marker-3">
+  <link rel="stylesheet" href="assets/css/main.css?v=depot-equalizer-1">
   <script src="assets/js/codex_status.js?v=20261110" defer></script>
   <script src="assets/js/nova_status.js?v=nova-status-1" defer></script>
   <script src="assets/js/reader_status.js?v=reader-status-2" defer></script>
@@ -18,7 +18,7 @@
   <script src="assets/js/market_indicators.js?v=session-2" defer></script>
   <script src="assets/js/session_chart.js?v=8" defer></script>
   <script src="assets/js/market_sentiment.js?v=session-5" defer></script>
-  <script src="assets/js/isin_bundle.js?v=d53f4437deac" defer></script>
+  <script src="assets/js/isin_bundle.js?v=7829b764cdf6" defer></script>
   <script src="assets/js/timeline.js?v=10" defer></script>
   <script src="assets/js/navigation.js?v=indicator-1" defer></script>
 </head>
@@ -114,8 +114,12 @@
         <p class="eyebrow">Im Blick</p>
         <button type="button" class="trend-balance" data-trend-balance aria-pressed="false" aria-controls="market-focus-body" aria-label="Depot-Tagesperformance wird geladen">
           <span class="trend-balance-label">Depot heute</span>
-          <span class="trend-balance-track" aria-hidden="true"><i></i></span>
-          <span class="trend-balance-result"><strong>—</strong><small>Wird geladen</small></span>
+          <span class="trend-balance-track" aria-hidden="true">
+            <span class="trend-balance-side" data-side="down"><i></i></span>
+            <span class="trend-balance-side" data-side="up"><i></i></span>
+            <span class="trend-balance-peak" hidden></span>
+          </span>
+          <span class="trend-balance-result"><span class="trend-balance-readout"><span class="trend-balance-motion" aria-hidden="true"></span><strong>—</strong></span><small>Wird geladen</small></span>
         </button>
         <div data-focus-facts aria-live="polite"></div>
         <div data-indicator-list></div>

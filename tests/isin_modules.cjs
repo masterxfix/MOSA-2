@@ -56,6 +56,72 @@ test("Portfolio days use the history for the selected snapshot", () => {
   assert.equal(portfolio.portfolioRequestMode(), "days");
 });
 
+test("Depot equalizer has a signed fixed scale, animated movement and a three-second previous-value hold",()=>{
+  const {createBalanceMeter,clampBalance,BALANCE_MOVE_MS,BALANCE_HOLD_MS}=require("../assets/js/isin/balanceMeter");
+  const {focusPercent}=require("../assets/js/isin/format");
+  const button=new E("button"),track=new E("span"),peak=new E("span"),arrow=new E("span");
+  button.map={".trend-balance-track":track,".trend-balance-peak":peak,".trend-balance-motion":arrow};
+  track.style={setProperty(key,value){this[key]=value;}};
+  const scope=new AbortController(),frames=new Map(),timers=new Map();
+  let serial=0,now=0,visible=true,reduced=false;
+  const meter=createBalanceMeter(button,scope.signal,{
+    frameRequest:fn=>{frames.set(++serial,fn);return serial;},frameCancel:id=>frames.delete(id),
+    timerRequest:(fn,delay)=>{timers.set(++serial,{fn,at:now+delay});return serial;},timerCancel:id=>timers.delete(id),
+    visible:()=>visible,reduced:()=>reduced
+  });
+  const step=ms=>{now=ms;const queue=[...frames.values()];frames.clear();for(const fn of queue)fn(now);
+    for(const [id,timer] of timers)if(timer.at<=now){timers.delete(id);timer.fn();}};
+  const paint=(balance,key="holdings",date="2026-12-17")=>meter.paint({balance,key,date,value:focusPercent.format(balance)});
+  const up=()=>parseFloat(track.style["--balance-up"]),down=()=>parseFloat(track.style["--balance-down"]);
+  const close=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-8,`${actual} != ${expected}`);
+  assert.equal(clampBalance(.08),1);assert.equal(clampBalance(-.08),-1);
+  paint(.0042);close(up(),8.4);close(down(),0);assert.equal(arrow.textContent,"");assert.equal(peak.hidden,true);
+  assert.match(paint(.0057),/gestiegen/);assert.equal(arrow.textContent,"↑");assert.equal(button.dataset.movement,"up");
+  assert.equal(peak.hidden,false);close(parseFloat(track.style["--balance-peak"]),54.2);close(up(),8.4);
+  assert.equal(frames.size,1);assert.equal(timers.size,1);
+  step(0);step(BALANCE_MOVE_MS/2);close(up(),9.9);
+  const timerId=[...timers.keys()][0];
+  paint(.00570001);assert.equal([...timers.keys()][0],timerId);assert.equal(frames.size,1);
+  step(BALANCE_MOVE_MS);close(up(),11.4);assert.equal(frames.size,0);
+  step(BALANCE_HOLD_MS-1);assert.equal(peak.hidden,false);step(BALANCE_HOLD_MS);assert.equal(peak.hidden,true);
+  assert.equal(arrow.textContent,"↑","The last direction remains readable after the peak disappears");
+  assert.match(paint(.0042),/gefallen/);assert.equal(arrow.textContent,"↓");close(parseFloat(track.style["--balance-peak"]),55.7);
+  step(3000);step(3650);close(up(),9.9);
+  // An update during the transition begins at the actual visible level and crosses zero once.
+  paint(-.005);close(up(),9.9);assert.equal(frames.size,1);close(parseFloat(track.style["--balance-peak"]),54.2);
+  step(3650);step(4300);assert.ok(up()===0||down()===0);step(4950);close(up(),0);close(down(),10);
+  paint(-.002);assert.equal(arrow.textContent,"↑","A less negative daily result is an upward movement");
+  step(4950);step(6250);close(down(),4);
+  paint(.08);step(6250);step(7550);close(up(),100);
+  paint(.09);assert.equal(arrow.textContent,"↑");assert.equal(frames.size,0);close(up(),100);
+  paint(.004,"new holdings");assert.equal(button.dataset.movement,"none");assert.equal(peak.hidden,true);assert.equal(timers.size,0);close(up(),8);
+  paint(.005,"new holdings","2026-12-18");assert.equal(arrow.textContent,"");close(up(),10);
+  meter.paint(null);assert.equal(arrow.textContent,"");close(up(),0);close(down(),0);
+  paint(-.003);assert.equal(arrow.textContent,"");close(down(),6);
+  reduced=true;paint(-.002);close(down(),4);assert.equal(frames.size,0);assert.equal(peak.hidden,false);
+  visible=false;reduced=false;paint(.004);close(up(),8);assert.equal(peak.hidden,true);assert.equal(frames.size,0);
+  visible=true;paint(.005);assert.equal(frames.size,1);assert.equal(timers.size,1);
+  scope.abort();assert.equal(frames.size,0);assert.equal(timers.size,0);assert.equal(peak.hidden,true);
+});
+
+test("Depot equalizer uses live portfolio data without modifying the value or requesting quotes",()=>{
+  const store=createStore(),button=new E("button"),track=new E(),peak=new E(),arrow=new E(),strong=new E(),small=new E();
+  button.map={".trend-balance-track":track,".trend-balance-peak":peak,".trend-balance-motion":arrow,strong,small};
+  track.style={setProperty(key,value){this[key]=value;}};
+  const savedDocument=global.document,savedWindow=global.window;
+  global.document={hidden:true};global.window={matchMedia:()=>({matches:false})};
+  const scope=new AbortController();let requests=0;
+  try{
+    const portfolio=createPortfolio({store,trendBalance:button,listeners:{signal:scope.signal},loadStoredQuotes:()=>requests++});
+    store.storedStatus="ok";store.portfolioDay={return:.0057,date:"2026-12-17",history_key:"portfolio",total:14};
+    portfolio.paintTrendBalance();assert.match(strong.textContent,/0,57/);assert.equal(small.textContent,"14 Positionen");
+    store.portfolioDay.return=.0042;portfolio.paintTrendBalance();assert.match(strong.textContent,/0,42/);
+    assert.equal(button.dataset.direction,"up");assert.equal(button.dataset.movement,"down");assert.match(button.title,/Letzte Änderung:.*gefallen/);
+    assert.equal(requests,0);
+    store.storedStatus="error";portfolio.paintTrendBalance();assert.equal(strong.textContent,"—");assert.equal(button.dataset.movement,"none");
+  }finally{scope.abort();global.document=savedDocument;global.window=savedWindow;}
+});
+
 test("Contribution scaling follows the displayed set and skips identical writes", t => {
   const store = createStore(), plot = new E(), root = new E(), panel = new E();
   store.storedStatus = "ok";
