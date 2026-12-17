@@ -7,6 +7,7 @@
 const {focusPercent}=require("./format");
 const BALANCE_SCALE=0.05;
 const BALANCE_MOVE_MS=1300;
+const MEMORY_KEY="mosa2-depot-movement-v1";
 const clampBalance=value=>Math.max(-1,Math.min(1,value/BALANCE_SCALE));
 const onTrack=level=>(level+1)*50;
 const pointsFormat=new Intl.NumberFormat("de-DE",{minimumFractionDigits:2,maximumFractionDigits:2,signDisplay:"exceptZero"});
@@ -21,6 +22,30 @@ function comparable(previous,next){
 return !!previous && !!next && typeof next.key==="string" && !!next.key
 && previous.key===next.key && previous.date===next.date;
 }
+// Save only the two displayed observations, never holdings or individual prices.
+function validSnapshot(snapshot){
+return !!snapshot && Number.isFinite(snapshot.balance) && Number.isFinite(snapshot.asOf)
+&& typeof snapshot.key==="string" && !!snapshot.key && /^\d{4}-\d{2}-\d{2}$/.test(snapshot.date)
+&& snapshot.value===focusPercent.format(snapshot.balance);
+}
+function restoreMemory(storage){
+try{
+const memory=JSON.parse(storage()?.getItem(MEMORY_KEY)||"null");
+if(!validSnapshot(memory?.current))return null;
+const from=memory.from;
+if(from!==null && (!validSnapshot(from) || !comparable(from,memory.current)
+|| from.value===memory.current.value || from.asOf>memory.current.asOf))return null;
+return {current:memory.current,from,gap:memory.gap===true};
+}catch{return null;}
+}
+function saveMemory(storage,memory){
+try{
+// Do not let an older response in another tab overwrite a newer observation.
+const existing=restoreMemory(storage);
+if(existing && existing.current.asOf>memory.current.asOf)return;
+storage()?.setItem(MEMORY_KEY,JSON.stringify(memory));
+}catch{/* Storage is optional; the live display still works. */}
+}
 function createBalanceMeter(element,signal,options={}){
 const track=element?.querySelector(".trend-balance-track");
 const peak=element?.querySelector(".trend-balance-peak");
@@ -31,6 +56,7 @@ const frameRequest=options.frameRequest??(fn=>requestAnimationFrame(fn));
 const frameCancel=options.frameCancel??(id=>cancelAnimationFrame(id));
 const visible=options.visible??(()=>!document.hidden && !element.hidden);
 const reduced=options.reduced??(()=>window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+const storage=options.storage??(()=>globalThis.localStorage);
 let previous=null,shown=null,target=0,frame=null,lastChange="",disposed=false;
 function draw(level){
 if(level===shown)return;
@@ -57,23 +83,13 @@ element.dataset.movement="none";
 lastChange="";
 draw(target);
 }
-function paint(next){
-if(disposed)return "";
-if(!next || !Number.isFinite(next.balance) || !comparable(previous,next)){
-reset(next && Number.isFinite(next.balance)?next:null);
-return "";
-}
-// Keep the last measured movement visible through duplicate reads and invisible rounding changes.
-if(previous.value===next.value)return lastChange;
-const from=shown??clampBalance(previous.balance);
-const direction=next.balance>previous.balance?"up":"down";
-const change=pointsFormat.format((displayedHundredths(next.balance)-displayedHundredths(previous.balance))/100);
-lastChange=" Letzte Änderung: "+previous.value+" → "+next.value+" ("+(direction==="up"?"gestiegen":"gefallen")+", "+change+" Prozentpunkte).";
+function showMovement(old,next,gap){
+const direction=next.balance>old.balance?"up":"down";
+const change=pointsFormat.format((displayedHundredths(next.balance)-displayedHundredths(old.balance))/100);
+lastChange=(gap?" Änderung seit letzter gespeicherter Anzeige: ":" Letzte Änderung: ")+old.value+" → "+next.value+" ("+(direction==="up"?"gestiegen":"gefallen")+", "+change+" Prozentpunkte).";
 element.dataset.movement=direction;
-stopFrame();
 target=clampBalance(next.balance);
-// The marker and horizontal arrow describe the two measured endpoints, not intermediate frames.
-const oldPosition=onTrack(clampBalance(previous.balance)),newPosition=onTrack(target);
+const oldPosition=onTrack(clampBalance(old.balance)),newPosition=onTrack(target);
 track.style.setProperty("--balance-peak",oldPosition+"%");
 track.style.setProperty("--balance-arrow-left",Math.min(oldPosition,newPosition)+"%");
 track.style.setProperty("--balance-arrow-width",Math.abs(newPosition-oldPosition)+"%");
@@ -82,6 +98,45 @@ peak.hidden=false;
 arrow.hidden=false;
 delta.textContent=change+" Pp.";
 delta.hidden=false;
+}
+function paint(next){
+if(disposed)return "";
+if(!next || !Number.isFinite(next.balance)){
+// Loading/error is not a new measurement. Hide the markers, but keep the last valid pair.
+reset(null);
+return "";
+}
+next={...next,asOf:Number.isFinite(next.asOf)?next.asOf:Date.now()};
+const saved=restoreMemory(storage);
+const usable=saved && comparable(saved.current,next) && saved.current.asOf<=next.asOf;
+if(!comparable(previous,next)){
+reset(next);
+if(usable){
+if(saved.current.value===next.value){
+// Repaint the exact stored endpoints, no animation on mount.
+if(saved.from)showMovement(saved.from,saved.current,saved.gap);
+target=clampBalance(next.balance);
+return lastChange;
+}
+showMovement(saved.current,next,true);
+saveMemory(storage,{current:next,from:saved.current,gap:true});
+}else if(validSnapshot(next)){
+saveMemory(storage,{current:next,from:null,gap:false});
+}
+return lastChange;
+}
+// Keep the last measured movement visible through duplicate reads and invisible rounding changes.
+if(previous.value===next.value)return lastChange;
+const from=shown??clampBalance(previous.balance);
+stopFrame();
+// If a second tab already observed this endpoint, reuse its last movement rather than inventing a new one.
+if(usable && saved.current.asOf>=previous.asOf && saved.current.value===next.value && saved.from){
+showMovement(saved.from,saved.current,saved.gap);
+}else{
+const old=usable && saved.current.asOf>previous.asOf?saved.current:previous;
+showMovement(old,next,false);
+if(validSnapshot(next) && validSnapshot(old))saveMemory(storage,{current:next,from:old,gap:false});
+}
 previous=next;
 if(!visible() || reduced() || from===target){draw(target);return lastChange;}
 let start=null;
@@ -103,7 +158,7 @@ disposed=true;stopFrame();hideMarkers();
 },{once:true});
 return {paint};
 }
-module.exports={createBalanceMeter,clampBalance,BALANCE_MOVE_MS};
+module.exports={createBalanceMeter,clampBalance,BALANCE_MOVE_MS,MEMORY_KEY};
     },
     "./cells": function (module, require) {
 "use strict";
@@ -1565,7 +1620,7 @@ store.storedStatus==="loading"?"Wird geladen":"Daten fehlen";
 const signature=JSON.stringify([available,day?.date,day?.history_key,balance,label,value]);
 if(previousSignature===signature)return;
 previousSignature=signature;
-const change=meter.paint(available?{balance,value,date:day.date,key:day.history_key}:null);
+const change=meter.paint(available?{balance,value,date:day.date,key:day.history_key,asOf:store.marketClock?.asOf}:null);
 const hint="Depot heute · "+value+" · "+label+". Kursänderung gegenüber dem letzten gespeicherten Kurs vor heute, gewichtet mit dem Positionswert zum Vortageskurs. Stückzahl aus Gesamteinsatz und Ø Kaufpreis. Balkenskala ±5 %."+change;
 trendBalance.title=hint;
 trendBalance.setAttribute("aria-label",hint);

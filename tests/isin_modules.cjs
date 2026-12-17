@@ -108,6 +108,61 @@ test("Depot equalizer keeps the previous marker and a horizontal arrow to the me
   scope.abort();assert.equal(frames.size,0);assert.equal(peak.hidden,true);assert.equal(arrow.hidden,true);assert.equal(delta.hidden,true);
 });
 
+test("Depot equalizer restores the last movement on a fresh page and keeps the cache through loading",()=>{
+  const {createBalanceMeter,MEMORY_KEY}=require("../assets/js/isin/balanceMeter");
+  const {focusPercent}=require("../assets/js/isin/format");
+  const values=new Map();
+  let writes=0,stamp=1000;
+  const storage={getItem:key=>values.get(key),setItem:(key,value)=>{writes++;values.set(key,value);}};
+  const snapshot=(balance,key="holdings",date="2026-12-17")=>({balance,key,date,value:focusPercent.format(balance),asOf:++stamp});
+  function mount(useStorage=()=>storage){
+    const button=new E(),track=new E(),peak=new E(),arrow=new E(),delta=new E();
+    button.map={".trend-balance-track":track,".trend-balance-peak":peak,".trend-balance-motion":arrow,".trend-balance-delta":delta};
+    track.style={setProperty(key,value){this[key]=value;}};
+    const scope=new AbortController();
+    const meter=createBalanceMeter(button,scope.signal,{storage:useStorage,visible:()=>false});
+    return {meter,button,track,peak,arrow,delta,scope};
+  }
+  let page=mount();
+  page.meter.paint(null);
+  page.meter.paint(snapshot(.0085));
+  assert.equal(page.delta.hidden,true);
+  page.meter.paint(snapshot(.0084));
+  assert.equal(page.delta.textContent,"-0,01 Pp.");
+  assert.equal(page.button.dataset.movement,"down");
+  const positions={...page.track.style};
+  const saved=values.get(MEMORY_KEY),count=writes;
+  page.scope.abort();assert.equal(values.get(MEMORY_KEY),saved);
+  page=mount();
+  page.meter.paint(null);assert.equal(values.get(MEMORY_KEY),saved);
+  assert.match(page.meter.paint(snapshot(.0084)),/Letzte Änderung:.*gefallen/);
+  assert.equal(page.delta.hidden,false);assert.equal(page.delta.textContent,"-0,01 Pp.");
+  for(const key of ["--balance-peak","--balance-arrow-left","--balance-arrow-width","--balance-end"])assert.equal(page.track.style[key],positions[key]);
+  assert.equal(writes,count);
+  page.meter.paint(snapshot(.0084));assert.equal(writes,count);
+  // A transient read failure must not destroy the valid pair.
+  page.meter.paint(null);assert.equal(page.delta.hidden,true);
+  page.meter.paint(snapshot(.0084));assert.equal(page.delta.textContent,"-0,01 Pp.");
+  page.scope.abort();page=mount();
+  assert.match(page.meter.paint(snapshot(.0088)),/seit letzter gespeicherter Anzeige/);
+  assert.equal(page.delta.textContent,"+0,04 Pp.");
+  page.scope.abort();page=mount();
+  assert.match(page.meter.paint(snapshot(.0088)),/seit letzter gespeicherter Anzeige/);
+  page.meter.paint(snapshot(.0086));assert.equal(page.delta.textContent,"-0,02 Pp.");
+  page.scope.abort();page=mount();
+  page.meter.paint(snapshot(.0086,"holdings","2026-12-18"));assert.equal(page.delta.hidden,true);
+  page.meter.paint(snapshot(.009,"holdings","2026-12-18"));assert.equal(page.delta.hidden,false);
+  page.scope.abort();page=mount();
+  page.meter.paint(snapshot(.009,"different holdings","2026-12-18"));assert.equal(page.delta.hidden,true);
+  // Corrupt/disabled storage must be harmless.
+  values.set(MEMORY_KEY,"{bad");
+  page.scope.abort();page=mount();
+  page.meter.paint(snapshot(.007));assert.equal(page.delta.hidden,true);
+  page.scope.abort();page=mount(()=>{throw Error("blocked");});
+  page.meter.paint(snapshot(.007));page.meter.paint(snapshot(.008));assert.equal(page.delta.textContent,"+0,10 Pp.");
+  page.scope.abort();
+});
+
 test("Depot equalizer uses live portfolio data without modifying the value or requesting quotes",()=>{
   const store=createStore(),button=new E("button"),track=new E(),peak=new E(),arrow=new E(),delta=new E(),strong=new E(),small=new E();
   button.map={".trend-balance-track":track,".trend-balance-peak":peak,".trend-balance-motion":arrow,".trend-balance-delta":delta,strong,small};
