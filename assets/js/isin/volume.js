@@ -410,7 +410,7 @@ function paintPressure(cell,item,detail=false) {
   const delayed=item?.pressureView?.delayed??item?.delayed;
   let title=item?.error?"Auswertung nicht verfügbar":!r?"Kein vergleichbares Volumen":
     "Bis "+r.until+" Uhr nicht bestimmbar";
-  let label="—",direction="unknown",summary=title;
+  let label="—",direction="unknown",summary=r && !item?.error?"Nicht bestimmbar":title;
   if (share!==null) {
     const [arrow,name,color]=pressureLabels[p.level];
     direction=color;
@@ -418,7 +418,7 @@ function paintPressure(cell,item,detail=false) {
     const percent=volumeFormat.format(Math.round(100*ratio))+" %";
     const side=color==="neutral"?" Kaufanteil":color==="up"?" Kauf":" Verkauf";
     label=arrow+" "+percent+(color==="neutral"?" Kauf":"")+(delayed?" ⏱":"");
-    summary=(color==="neutral"?"Ausgeglichen":percent+side)+" · bis "+r.until+(delayed?" ⏱":"");
+    summary=(color==="neutral"?"Ausgeglichen":percent+side)+(delayed?" ⏱":"");
     const single=p.mic??(p.contributors?.length===1?p.contributors[0]:null);
     const limited=p.limited || (item.markets && r.venues.length<item.markets.length);
     if (single) {
