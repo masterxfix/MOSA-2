@@ -39,12 +39,25 @@ def main():
 
     def send(data, expected):
         req = Request(URL, data=json.dumps(data).encode(), method="POST",
-                      headers={"Authorization": authorization, "Content-Type": "application/json"})
+                      headers={"Authorization": authorization, "Content-Type": "application/json",
+                               "User-Agent": "M2-FixWAN-Test/1.0"})
         try:
             with opener.open(req, timeout=10) as r:
                 reply = json.loads(r.read(4096))
         except HTTPError as e:
-            raise SystemExit("HTTP " + str(e.code) + " – Test beendet. Keine Zugangsdaten ausgegeben.")
+            known = {"server_auth_required", "method", "body_limit", "test_inactive", "busy",
+                     "invalid_json", "invalid_sample", "sequence_conflict", "sequence_or_time",
+                     "test_storage_unavailable", "content_type"}
+            status = None
+            try:
+                with e:
+                    decoded = json.loads(e.read(1024))
+                    if isinstance(decoded, dict) and isinstance(decoded.get("status"), str):
+                        status = decoded["status"]
+            except (ValueError, OSError):
+                pass
+            detail = status if status in known else "keine bekannte M2-JSON-Antwort"
+            raise SystemExit(f"HTTP {e.code} | {detail} – Test beendet.")
         if reply.get("status") != expected:
             raise SystemExit("Unerwarteter Teststatus. Test beendet.")
         event = reply["event"]

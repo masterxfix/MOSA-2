@@ -76,7 +76,8 @@ def protected_probe():
     opener = build_opener(NoRedirect())
     for method in ("GET", "POST"):
         data = b'{}' if method == "POST" else None
-        req = Request(URL, data=data, method=method, headers={"Content-Type": "application/json"})
+        req = Request(URL, data=data, method=method, headers={"Content-Type": "application/json",
+                                                           "User-Agent": "M2-FixWAN-Test/1.0"})
         try:
             with opener.open(req, timeout=8) as response:
                 raise RuntimeError("unexpected unauthenticated response")
