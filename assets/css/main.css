@@ -1123,7 +1123,7 @@ m2-timeline { display: block; container-type: inline-size; }
 .volume-plot svg { width:100%; height:var(--volume-plot-height); display:block; background:linear-gradient(to bottom,transparent calc(50% - .5px),var(--muted) 50%,transparent calc(50% + .5px)); }
 .volume-time-marker { position:absolute; inset:0; color:var(--text); pointer-events:none; }
 .volume-time-marker[hidden] { display:none; }
-.volume-time-label { position:absolute; top:0; left:clamp(0px,calc(var(--volume-time-x) - 22px),calc(100% - 44px)); width:44px; text-align:center; font-size:.76rem; font-weight:650; line-height:15px; font-variant-numeric:tabular-nums; pointer-events:auto; }
+.volume-time-label { position:absolute; top:0; left:clamp(0px,calc(var(--volume-time-x) - 22px),calc(100% - 44px)); width:44px; text-align:center; font-size:.76rem; font-weight:400; line-height:15px; font-variant-numeric:tabular-nums; pointer-events:auto; }
 .volume-time-line { position:absolute; left:var(--volume-time-x); top:15px; bottom:calc(var(--volume-plot-height) * var(--volume-time-bottom)); border-left:1px solid currentColor; }
 .volume-time-line::after { content:""; position:absolute; width:5px; height:5px; bottom:1px; left:-3px; border-right:1px solid currentColor; border-bottom:1px solid currentColor; transform:rotate(45deg); }
 .volume-hours { display:flex; justify-content:space-between; color:var(--muted); font-size:.62rem; }
