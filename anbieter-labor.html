@@ -4,17 +4,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="MOSA 2: manuelles Datenlabor für drei Kursanbieter ohne Datenbankspeicherung.">
+  <meta name="description" content="MOSA 2: manuelles Datenlabor für Kursvergleiche ohne Datenbankspeicherung.">
   <meta name="color-scheme" content="dark">
   <script src="assets/js/display_mode.js?v=2"></script>
   <title>MOSA 2 · Anbieter-Datenlabor</title>
   <link rel="stylesheet" href="assets/css/main.css?v=footer-pin-1">
   <link rel="stylesheet" href="assets/css/provider_lab.css?v=1">
+  <link rel="stylesheet" href="assets/css/lab_compare.css?v=1">
   <script src="assets/js/codex_status.js?v=20261110" defer></script>
   <script src="assets/js/nova_status.js?v=nova-status-1" defer></script>
   <script src="assets/js/reader_status.js?v=reader-status-2" defer></script>
   <script src="assets/js/nova_chat.js?v=m2-chat-1" defer></script>
-  <script src="assets/js/provider_lab.js?v=1" defer></script>
+  <script src="assets/js/lab_compare.js?v=1" defer></script>
   <script src="assets/js/page_load_time.js?v=1" defer></script>
 </head>
 <body class="market-page provider-lab-page" data-site-shell>
@@ -71,26 +72,19 @@
     </nav>
   </header>
   <main id="inhalt" class="wrap" data-provider-lab>
-    <section class="hero home-hero market-hero provider-lab-intro" aria-labelledby="lab-heading">
-      <div class="hero-copy">
-        <p class="eyebrow">MOSA 2 · Manuelles Quellenlabor</p>
-        <h1 id="lab-heading">Was liefern<br><em>die drei Anbieter?</em></h1>
-        <p class="context-note">Lang &amp; Schwarz, Tradegate BSX und Börse Frankfurt. Die Seite zeigt sowohl normalisierte Werte als auch zusätzliche gelieferte Originalfelder. Fehlende Werte und HTTP-Fehler bleiben sichtbar.</p>
-        <p class="context-note">Kein Collector-Start, keine DB-Registrierung, keine DB-Schreib- oder Leseaktion. Nur beim Klick auf „Abfragen“ werden die fünf bestehenden M2-Anbieterabrufe für die eingegebene ISIN einmal ausgeführt. Keine dauerhafte Speicherung.</p>
-      </div>
-    </section>
-    <section class="market-section" aria-labelledby="lab-form-heading">
-      <a class="text-link provider-lab-back" href="marktdaten.html">Zurück zu Marktdaten</a>
-      <h2 id="lab-form-heading">ISIN prüfen</h2>
+    <section class="lab-compare" aria-labelledby="lab-heading">
+      <a class="text-link" href="marktdaten.html">← Marktdaten</a>
+      <h1 id="lab-heading">Anbieter im Vergleich</h1>
+      <p>Vergleiche Kurse und Volumen für eine Aktie oder einen ETF. Baader Bank ist als Testquelle dabei.</p>
       <form data-provider-lab-form class="isin-form" autocomplete="off">
-        <label for="provider-lab-isin">ISIN (Aktie oder ETF)</label>
+        <label for="provider-lab-isin">ISIN</label>
         <div class="isin-form-row">
           <input id="provider-lab-isin" name="isin" type="text" maxlength="12" minlength="12"
-            pattern="[A-Za-z]{2}[A-Za-z0-9]{9}[0-9]" placeholder="z. B. KYG9830T1067" required spellcheck="false">
+            pattern="[A-Za-z]{2}[A-Za-z0-9]{9}[0-9]" placeholder="z. B. DE0007030009" required spellcheck="false">
           <button type="submit">Abfragen</button>
         </div>
       </form>
-      <p class="provider-lab-status" data-provider-lab-status role="status">Noch keine Abfrage ausgeführt.</p>
+      <p class="provider-lab-status" data-provider-lab-status role="status">Einmalige Abfrage ohne Speicherung.</p>
       <div data-provider-lab-results aria-live="off"></div>
       <noscript><p>Für die manuelle Anbieterdiagnose JavaScript aktivieren.</p></noscript>
     </section>
