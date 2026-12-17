@@ -48,3 +48,24 @@ Die versuchsweise Grenze von 180 Sekunden bezieht sich auf das Ende des Laufs in
 Lokal mit `python3 -B -m unittest discover -s tests -p test_collector_watch.py -v` reproduzierbar. Fünf Prüfungen des Berichts und sieben Tests der Webaktualisierung bestanden. Die Ereignisse stehen im temporären SQLite-Protokoll und als zwei ausdrücklich simulierte GitHub-Hinweise im Prüflauf. Der Test öffnet die Datenbank je Prüfung neu. Zwischen separaten Actions-Läufen bleibt sie nicht erhalten.
 
 Der Workflow `m2-watch-check.yml` läuft bei relevanten Änderungen und auf manuellen Aufruf. Eine laufende unabhängige Überwachung mit dauerhaftem Zustand und bestätigter Zustellung steht aus. Vor einem realen Eingriff Sicherung und getrennte Wiederherstellung prüfen.
+
+
+## M02.4 · Collector-Ausfall bei erreichbarem Webserver (17.12.2026)
+
+[Prüflauf 50120993216](https://github.com/masterxfix/MOSA-2/actions/runs/50120993216), Stand c092f44. Um 19:02 Uhr MEZ wurde der echte private Bericht ausschließlich gelesen. Vor der Simulation war er 41,64 s, danach 46,63 s alt; beide Messungen waren frisch. Eine temporäre Kopie und eine temporäre SQLite-Datei dienten als Testzustand. Es wurde weder der Collector angehalten noch die DB oder ein Cronjob verändert.
+
+| Simulierte Zeit | Kopie | Ereignis | Unabhängiger HTTPS-Test |
+|---:|---|---|---|
+| 0 s | frisch | – | TLS/HTTP 401, Basic-Auth, 644 ms |
+| 180 s | frisch | – | – |
+| 181 s | veraltet | genau eine Warnung | TLS/HTTP 401, Basic-Auth, 616 ms |
+| 240 s | veraltet | keine Doppelwarnung | – |
+| 300/360 s | fehlt | keine Doppelwarnung | – |
+| 380 s | ungültig | keine Entwarnung | – |
+| 400 s | Zukunft (+10 s) | keine Entwarnung | – |
+| 420 s | neuer gültiger Zeitstempel | genau eine Entwarnung | TLS/HTTP 401, Basic-Auth, 751 ms |
+| 480 s | frisch | keine Wiederholung | – |
+
+Die unabhängigen HTTPS-Prüfungen waren echte, nicht simulierte GETs der geschützten Marktdaten-HTML-Adresse ohne Zugangsdaten, ohne Ausführen von JavaScript und ohne Provider-/DB-Abfrage. HTTP 401 mit Basic-Auth belegt die Erreichbarkeit des geschützten Webservers, **nicht** das vollständige Laden der Seite. Um 19:02:31 MEZ, unmittelbar danach, bestätigte Chrome einen erfolgreichen authentifizierten Marktdatenabruf (HTTP 200, 0 Volumenfehler, 14 Depotpositionen, angezeigte Seitenladezeit 1,68 s). Der Ablauf erzeugte genau zwei Ereignisse im temporären SQLite-Protokoll und ausdrücklich als Simulation bezeichnete GitHub-Annotations. Sechs Python- und sieben Webaktualisierungstests bestanden.
+
+**Abnahme M02.4:** vereinbarte isolierte Stillstandssimulation bestanden. Die 180 s sind weiterhin eine Testgrenze, keine produktiv garantierte Meldefrist. Weder ein echter Prozessstillstand noch tatsächlicher Wiederanlauf (M02.5) oder die Wiederherstellung aus Sicherung (M02.6) sind durch den Test nachgewiesen. Das bestehende Actions-Prüfprotokoll bleibt der gewählte Meldeweg; eine von manuellen Läufen unabhängige Dauerüberwachung mit persistentem Alarmzustand und belastbarem Intervall steht noch aus. Vor einem realen Eingriff zuerst die getrennte Wiederherstellung abnehmen. Nächster Schritt M02.4a: Dogado/FixWAN und getrennte Verbindungsfehler prüfen.
