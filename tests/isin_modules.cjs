@@ -429,7 +429,7 @@ test("The ring rotates as one: all connectors point outward to the correct uncha
   assert.equal(narrow.count,3);
 });
 
-test("SVG ring rotates as a group without truncating any dash at 12 o'clock",t=>{
+test("SVG ring rotates as a group without truncating any dash at 12 o'clock and only shows non-neutral arrows",t=>{
   const {paintVolumeGroup}=require("../assets/js/isin/volume");
   const {E}=require("./fixtures/isin_dom.cjs");
   const dots=[{left:275.5,top:130},{left:275.5,top:219.5},{left:124.5,top:130},{left:124.5,top:130}];
@@ -459,8 +459,22 @@ test("SVG ring rotates as a group without truncating any dash at 12 o'clock",t=>
   const body=node("div"),note=node("p");
   const levels=Object.fromEntries(Array.from({length:14},(_,i)=>[String(i),i<5?"high":i<7?"normal":"low"]));
   paintVolumeGroup(body,note,node,{total:14,known:14,reported:100,
-    distribution:{total:14,count:14,counts:{high:5,normal:2,low:7},levels}}, "ok",new Map());
+    distribution:{total:14,count:14,counts:{high:5,normal:2,low:7},levels}}, "ok",new Map(),
+    new Map([["0",{arrow:"→",label:"Neutral"}],["1",{arrow:"↑",label:"Steigend"}],["2",{arrow:"↓",label:"Fallend"}]]));
   const distribution=body.firstElementChild.children[1];
+  const high=distribution.children.find(c=>c.className==="volume-key").children[0];
+  const titles=high.children.find(c=>c.className==="volume-aliases").children;
+  const byTrend=arrow=>titles.find(title=>title.dataset.trend===arrow);
+  assert.equal(byTrend("→").children.length,1);
+  assert.equal(byTrend("↑").children[1].textContent,"↑");
+  assert.equal(byTrend("↓").children[1].textContent,"↓");
+  assert.equal(byTrend("—").children[1].textContent,"—");
+  assert.match(high.getAttribute("aria-label"),/Neutral/);
+  high.events.pointerenter({pointerType:"mouse"});
+  const tip=distribution.children.find(c=>c.className==="volume-members");
+  assert.doesNotMatch(tip.textContent,/→/);
+  assert.match(tip.textContent,/↑/);
+  assert.match(tip.textContent,/↓/);
   const chart=distribution.children.find(c=>c.className==="volume-ring").children[0];
   const arcGroup=chart.children[0];
   assert.equal(arcGroup.tagName,"g");

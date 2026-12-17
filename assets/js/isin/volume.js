@@ -98,6 +98,12 @@ function ringDistribution(group,ratings) {
   return {levels,counts,count:values.length,total:group.total,range,issues,median:titleMedian(values)};
 }
 
+// Neutral is meaningful for the comparison, but needs no visible arrow in the ring.
+function visibleVolumeTrend(trend) {
+  const arrow=trend?.arrow??"—";
+  return arrow==="→"?"":arrow;
+}
+
 function volumeSlices(g,names,trends=new Map()) {
   const aliases=volumeAliases(g.levels??{},names);
   let start=0;
@@ -273,7 +279,9 @@ function createGroupView(body,node) {
     const items=shown.map((name,j)=>{
       const trend=s.trends[j];
       const tag=node("span","volume-title");
-      tag.append(node("span","",s.aliases[j]),node("b","",trend?.arrow??"—"));
+      tag.append(node("span","",s.aliases[j]));
+      const arrow=visibleVolumeTrend(trend);
+      if(arrow)tag.append(node("b","",arrow));
       tag.dataset.trend=trend?.arrow??"—";
       tag.title=name+" · "+(trend?.label??"Kein Kursvergleich");
       return tag;
@@ -300,7 +308,7 @@ function createGroupView(body,node) {
     });
     if (index>=0) {
       const {label,members,count,trends}=entries[index].slice;
-      tip.replaceChildren(node("strong","",label+" · "+count),node("span","",members.map((name,j)=>name+" "+(trends[j]?.arrow??"—")).join(" · ")));
+      tip.replaceChildren(node("strong","",label+" · "+count),node("span","",members.map((name,j)=>[name,visibleVolumeTrend(trends[j])].filter(Boolean).join(" ")).join(" · ")));
     }
   }
   for(const [i,[,name,color]] of bands.entries()){
