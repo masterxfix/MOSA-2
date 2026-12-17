@@ -2778,6 +2778,8 @@ center.append(total,node("span","","Titel"));
 const svg=tag=>document.createElementNS("http://www.w3.org/2000/svg",tag);
 const chart=svg("svg");
 chart.setAttribute("viewBox","0 0 40 40");
+const arcGroup=svg("g");
+chart.append(arcGroup);
 ring.append(chart,center);
 const key=node("div","volume-key"),tip=node("div","volume-members");
 const distribution=node("div","volume-distribution");
@@ -2805,8 +2807,10 @@ if(next===geometry)return;
 geometry=next;
 const layout=layoutVolumeRing(slices,markers,rotation);
 rotation=layout.rotation;
-entries.forEach(({arc,path},i)=>{
-arc.style.strokeDashoffset=String(-slices[i].start-rotation);
+// Rotate the complete SVG group, not the individual dash offsets:
+// offsets outside the original path would truncate a sector at 12 o'clock.
+arcGroup.setAttribute("transform","rotate("+rotation*3.6+" 20 20)");
+entries.forEach(({path},i)=>{
 const line=layout.leaders[i];
 if(!line){path.removeAttribute("d");return;}
 const {start,bend,end}=line;
@@ -2863,7 +2867,7 @@ for(const [attr,value] of Object.entries({cx:20,cy:20,r:16,pathLength:100,fill:"
 arc.setAttribute(attr,String(value));
 // Update arcs and leaders together, including during data refreshes.
 arc.style.transitionProperty="stroke-width, opacity, filter";
-chart.append(arc);
+arcGroup.append(arc);
 const button=node("button",""),dot=node("i",""),amount=node("strong","");
 button.type="button";
 dot.style.backgroundColor=color;
@@ -2899,7 +2903,7 @@ const entry=entries[i],{arc,button,amount}=entry;
 if (!entry.slice || entry.slice.length!==s.length || entry.slice.start!==s.start || entry.slice.slot!==s.slot) {
 button.classList.toggle("volume-raised",s.slot!==i);
 arc.style.strokeDasharray=s.length+" 100";
-arc.style.strokeDashoffset=String(-s.start-rotation);
+arc.style.strokeDashoffset=String(-s.start);
 }
 paintNames(entry,s);
 entry.slice=s;

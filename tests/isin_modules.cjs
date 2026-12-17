@@ -429,6 +429,51 @@ test("The ring rotates as one: all connectors point outward to the correct uncha
   assert.equal(narrow.count,3);
 });
 
+test("SVG ring rotates as a group without truncating any dash at 12 o'clock",t=>{
+  const {paintVolumeGroup}=require("../assets/js/isin/volume");
+  const {E}=require("./fixtures/isin_dom.cjs");
+  const dots=[{left:275.5,top:130},{left:275.5,top:219.5},{left:124.5,top:130},{left:124.5,top:130}];
+  let dot=0;
+  const node=(tag,className,text="")=>{
+    const el=new E(tag);
+    el.className=className;
+    el.textContent=text;
+    el.before=child=>el.parentNode.insertBefore(child,el);
+    el.removeAttribute=name=>delete el.attributes[name];
+    el.style={setProperty(){}};
+    el.classList={toggle(){}};
+    if(className==="volume-ring"){
+      el.clientWidth=100;
+      el.getBoundingClientRect=()=>({left:150,top:150,width:100,height:100});
+    }
+    if(tag==="i"){
+      const p=dots[dot++];
+      el.getBoundingClientRect=()=>({...p,width:0,height:0});
+    }
+    return el;
+  };
+  const doc=global.document,observer=global.ResizeObserver;
+  global.ResizeObserver=class {observe(){}};
+  global.document={createElementNS:(_,tag)=>node(tag)};
+  t.after(()=>{global.document=doc;global.ResizeObserver=observer;});
+  const body=node("div"),note=node("p");
+  const levels=Object.fromEntries(Array.from({length:14},(_,i)=>[String(i),i<5?"high":i<7?"normal":"low"]));
+  paintVolumeGroup(body,note,node,{total:14,known:14,reported:100,
+    distribution:{total:14,count:14,counts:{high:5,normal:2,low:7},levels}}, "ok",new Map());
+  const distribution=body.firstElementChild.children[1];
+  const chart=distribution.children.find(c=>c.className==="volume-ring").children[0];
+  const arcGroup=chart.children[0];
+  assert.equal(arcGroup.tagName,"g");
+  assert.notEqual(arcGroup.attributes.transform,"rotate(0 20 20)");
+  let start=0;
+  for(const [i,count] of [5,2,7,0].entries()){
+    const arc=arcGroup.children[i];
+    assert.equal(arc.style.strokeDashoffset,String(-start));
+    assert.equal(arc.style.strokeDasharray,count/14*100+" 100");
+    start+=count/14*100;
+  }
+});
+
 test("Ring and list share individual ratings, aggregate and cache retain their own cutoff",()=>{
   const {volumeSlices,currentRating}=require("../assets/js/isin/volume");
   const store=createStore();
