@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   pressure:
-    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2: Einmalig gepruefte Handelsdruckanzeige auf Testseite veroeffentlichen' && github.event.before == '618a5822467925d47f59a85288b9f3ff57c922d2'
+    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'Publish M2 pressure display on testsite once' && github.event.before == '5c1d553feef9c7d86e013b81a6ea56763de6c8e3'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -24,7 +24,7 @@ jobs:
           persist-credentials: false
       - name: Check reviewed parent and generated files
         run: |
-          test "$(git rev-parse HEAD^)" = "618a5822467925d47f59a85288b9f3ff57c922d2"
+          test "$(git rev-parse HEAD^)" = "5c1d553feef9c7d86e013b81a6ea56763de6c8e3"
           test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/m2-pressure-display-once.yml"
           python3 -B scripts/build_pages.py --check
           node --test tests/isin_modules.cjs
