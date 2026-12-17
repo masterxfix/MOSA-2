@@ -1,9 +1,18 @@
 "use strict";
 
+const {focusPercent}=require("./format");
 const BALANCE_SCALE=0.05;
 const BALANCE_MOVE_MS=1300;
 const clampBalance=value=>Math.max(-1,Math.min(1,value/BALANCE_SCALE));
 const onTrack=level=>(level+1)*50;
+const pointsFormat=new Intl.NumberFormat("de-DE",{minimumFractionDigits:2,maximumFractionDigits:2,signDisplay:"exceptZero"});
+
+// Subtract the same rounded percentages the user sees, not a relative percent change.
+function displayedHundredths(balance){
+  const number=focusPercent.formatToParts(balance).filter(part=>["plusSign","minusSign","integer","decimal","fraction"].includes(part.type))
+    .map(part=>part.type==="decimal"?".":part.value).join("");
+  return Math.round(Number(number)*100);
+}
 
 // The measured return and the movement since the last comparable snapshot are separate.
 function comparable(previous,next){
@@ -15,7 +24,8 @@ function createBalanceMeter(element,signal,options={}){
   const track=element?.querySelector(".trend-balance-track");
   const peak=element?.querySelector(".trend-balance-peak");
   const arrow=element?.querySelector(".trend-balance-motion");
-  if(!track || !peak || !arrow)return {paint:()=>""};
+  const delta=element?.querySelector(".trend-balance-delta");
+  if(!track || !peak || !arrow || !delta)return {paint:()=>""};
   const frameRequest=options.frameRequest??(fn=>requestAnimationFrame(fn));
   const frameCancel=options.frameCancel??(id=>cancelAnimationFrame(id));
   const visible=options.visible??(()=>!document.hidden && !element.hidden);
@@ -36,6 +46,8 @@ function createBalanceMeter(element,signal,options={}){
   function hideMarkers(){
     peak.hidden=true;
     arrow.hidden=true;
+    delta.hidden=true;
+    delta.textContent="";
   }
   function reset(next){
     stopFrame();hideMarkers();
@@ -55,7 +67,8 @@ function createBalanceMeter(element,signal,options={}){
     if(previous.value===next.value)return lastChange;
     const from=shown??clampBalance(previous.balance);
     const direction=next.balance>previous.balance?"up":"down";
-    lastChange=" Letzte Änderung: "+previous.value+" → "+next.value+" ("+(direction==="up"?"gestiegen":"gefallen")+").";
+    const change=pointsFormat.format((displayedHundredths(next.balance)-displayedHundredths(previous.balance))/100);
+    lastChange=" Letzte Änderung: "+previous.value+" → "+next.value+" ("+(direction==="up"?"gestiegen":"gefallen")+", "+change+" Prozentpunkte).";
     element.dataset.movement=direction;
     stopFrame();
     target=clampBalance(next.balance);
@@ -64,8 +77,11 @@ function createBalanceMeter(element,signal,options={}){
     track.style.setProperty("--balance-peak",oldPosition+"%");
     track.style.setProperty("--balance-arrow-left",Math.min(oldPosition,newPosition)+"%");
     track.style.setProperty("--balance-arrow-width",Math.abs(newPosition-oldPosition)+"%");
+    track.style.setProperty("--balance-end",newPosition+"%");
     peak.hidden=false;
     arrow.hidden=false;
+    delta.textContent=change+" Pp.";
+    delta.hidden=false;
     previous=next;
     if(!visible() || reduced() || from===target){draw(target);return lastChange;}
     let start=null;

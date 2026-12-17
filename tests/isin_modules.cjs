@@ -59,8 +59,8 @@ test("Portfolio days use the history for the selected snapshot", () => {
 test("Depot equalizer keeps the previous marker and a horizontal arrow to the measured endpoint",()=>{
   const {createBalanceMeter,clampBalance,BALANCE_MOVE_MS}=require("../assets/js/isin/balanceMeter");
   const {focusPercent}=require("../assets/js/isin/format");
-  const button=new E("button"),track=new E("span"),peak=new E("span"),arrow=new E("span");
-  button.map={".trend-balance-track":track,".trend-balance-peak":peak,".trend-balance-motion":arrow};
+  const button=new E("button"),track=new E("span"),peak=new E("span"),arrow=new E("span"),delta=new E("span");
+  button.map={".trend-balance-track":track,".trend-balance-peak":peak,".trend-balance-motion":arrow,".trend-balance-delta":delta};
   track.style={setProperty(key,value){this[key]=value;}};
   const scope=new AbortController(),frames=new Map();
   let serial=0,visible=true,reduced=false;
@@ -74,6 +74,7 @@ test("Depot equalizer keeps the previous marker and a horizontal arrow to the me
   const close=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-8,`${actual} != ${expected}`);
   const markers=(old,next,direction)=>{
     assert.equal(button.dataset.movement,direction);assert.equal(peak.hidden,false);assert.equal(arrow.hidden,false);
+    assert.equal(delta.hidden,false);close(parseFloat(track.style["--balance-end"]),next);
     close(parseFloat(track.style["--balance-peak"]),old);
     close(parseFloat(track.style["--balance-arrow-left"]),Math.min(old,next));
     close(parseFloat(track.style["--balance-arrow-width"]),Math.abs(next-old));
@@ -81,33 +82,35 @@ test("Depot equalizer keeps the previous marker and a horizontal arrow to the me
     close(tip,next);
   };
   assert.equal(clampBalance(.08),1);assert.equal(clampBalance(-.08),-1);
-  paint(.0042);close(up(),8.4);close(down(),0);assert.equal(arrow.hidden,true);assert.equal(peak.hidden,true);
-  assert.match(paint(.0057),/gestiegen/);markers(54.2,55.7,"up");close(up(),8.4);assert.equal(frames.size,1);
+  paint(.0042);close(up(),8.4);close(down(),0);assert.equal(arrow.hidden,true);assert.equal(peak.hidden,true);assert.equal(delta.hidden,true);
+  assert.match(paint(.0057),/\+0,15 Prozentpunkte/);markers(54.2,55.7,"up");assert.equal(delta.textContent,"+0,15 Pp.");close(up(),8.4);assert.equal(frames.size,1);
   step(0);step(BALANCE_MOVE_MS/2);close(up(),9.9);
   paint(.00570001);markers(54.2,55.7,"up");assert.equal(frames.size,1);
   step(BALANCE_MOVE_MS);close(up(),11.4);assert.equal(frames.size,0);
-  step(60000);markers(54.2,55.7,"up");
-  assert.match(paint(.0042),/gefallen/);markers(55.7,54.2,"down");
+  step(60000);markers(54.2,55.7,"up");assert.equal(delta.textContent,"+0,15 Pp.");
+  assert.match(paint(.0042),/-0,15 Prozentpunkte/);markers(55.7,54.2,"down");assert.equal(delta.textContent,"-0,15 Pp.");
   step(60000);step(60650);close(up(),9.9);
   // An update during the transition begins at the actual visible level and crosses zero once.
-  paint(-.005);close(up(),9.9);assert.equal(frames.size,1);markers(54.2,45,"down");
+  paint(-.005);close(up(),9.9);assert.equal(frames.size,1);markers(54.2,45,"down");assert.equal(delta.textContent,"-0,92 Pp.");
   step(60650);step(61300);assert.ok(up()===0||down()===0);step(61950);close(up(),0);close(down(),10);
-  paint(-.002);markers(45,48,"up");step(61950);step(63250);close(down(),4);
+  paint(-.002);markers(45,48,"up");assert.equal(delta.textContent,"+0,30 Pp.");step(61950);step(63250);close(down(),4);
   paint(.08);step(63250);step(64550);close(up(),100);
   paint(.09);markers(100,100,"up");assert.equal(frames.size,0);close(up(),100);
   paint(.004,"new holdings");assert.equal(button.dataset.movement,"none");assert.equal(peak.hidden,true);assert.equal(arrow.hidden,true);close(up(),8);
   paint(.005,"new holdings","2026-12-18");assert.equal(arrow.hidden,true);close(up(),10);
-  meter.paint(null);assert.equal(arrow.hidden,true);close(up(),0);close(down(),0);
+  meter.paint(null);assert.equal(arrow.hidden,true);assert.equal(delta.hidden,true);assert.equal(delta.textContent,"");close(up(),0);close(down(),0);
   paint(-.003);assert.equal(arrow.hidden,true);close(down(),6);
   reduced=true;paint(-.002);close(down(),4);assert.equal(frames.size,0);markers(47,48,"up");
   visible=false;reduced=false;paint(.004);close(up(),8);markers(48,54,"up");assert.equal(frames.size,0);
   visible=true;paint(.005);assert.equal(frames.size,1);markers(54,55,"up");
-  scope.abort();assert.equal(frames.size,0);assert.equal(peak.hidden,true);assert.equal(arrow.hidden,true);
+  // A raw change below 0.005 points still shows the difference between the two rounded visible numbers.
+  paint(.005749,"new context");paint(.005751,"new context");assert.equal(delta.textContent,"+0,01 Pp.");
+  scope.abort();assert.equal(frames.size,0);assert.equal(peak.hidden,true);assert.equal(arrow.hidden,true);assert.equal(delta.hidden,true);
 });
 
 test("Depot equalizer uses live portfolio data without modifying the value or requesting quotes",()=>{
-  const store=createStore(),button=new E("button"),track=new E(),peak=new E(),arrow=new E(),strong=new E(),small=new E();
-  button.map={".trend-balance-track":track,".trend-balance-peak":peak,".trend-balance-motion":arrow,strong,small};
+  const store=createStore(),button=new E("button"),track=new E(),peak=new E(),arrow=new E(),delta=new E(),strong=new E(),small=new E();
+  button.map={".trend-balance-track":track,".trend-balance-peak":peak,".trend-balance-motion":arrow,".trend-balance-delta":delta,strong,small};
   track.style={setProperty(key,value){this[key]=value;}};
   const savedDocument=global.document,savedWindow=global.window;
   global.document={hidden:true};global.window={matchMedia:()=>({matches:false})};

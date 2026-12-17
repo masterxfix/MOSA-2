@@ -1191,7 +1191,7 @@ m2-timeline { display: block; container-type: inline-size; }
 .trend-balance[data-direction="up"] { --trend-color:var(--gain); }
 .trend-balance[data-direction="down"] { --trend-color:var(--loss); }
 .trend-balance-label { display:flex; align-items:center; gap:.4rem; }
-.trend-balance-track { position:relative; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:2px; height:.82rem; --balance-up:0%; --balance-down:0%; --balance-peak:50%; --balance-arrow-left:50%; --balance-arrow-width:0%; }
+.trend-balance-track { position:relative; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:2px; height:.82rem; --balance-up:0%; --balance-down:0%; --balance-peak:50%; --balance-arrow-left:50%; --balance-arrow-width:0%; --balance-end:50%; }
 .trend-balance-track::after { content:""; position:absolute; left:50%; inset-block:-2px; width:1px; background:var(--text); transform:translateX(-50%); }
 /* Fixed +/-5% scale; the two masks give each half 25 evenly spaced LED segments. */
 .trend-balance-side { position:relative; min-width:0; background:var(--line); mask-image:repeating-linear-gradient(to right,#000 0 3.1%,transparent 3.1% 4%); }
@@ -1210,7 +1210,8 @@ m2-timeline { display: block; container-type: inline-size; }
 .trend-balance-motion { position:absolute; z-index:2; top:-10px; height:1px; left:var(--balance-arrow-left); width:var(--balance-arrow-width); background:var(--balance-motion,var(--text)); }
 .trend-balance-motion::after { content:""; position:absolute; top:50%; right:0; width:5px; height:5px; background:var(--balance-motion,var(--text)); clip-path:polygon(0 0,100% 50%,0 100%); transform:translateY(-50%); }
 .trend-balance[data-movement="down"] .trend-balance-motion::after { right:auto; left:0; transform:translateY(-50%) rotate(180deg); }
-.trend-balance-peak[hidden],.trend-balance-motion[hidden] { display:none; }
+.trend-balance-delta { position:absolute; top:calc(100% + 3px); left:clamp(2.1rem,var(--balance-end),calc(100% - 2.1rem)); transform:translateX(-50%); color:var(--balance-motion,var(--text)); font-size:.65rem; line-height:1; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.trend-balance-peak[hidden],.trend-balance-motion[hidden],.trend-balance-delta[hidden] { display:none; }
 .trend-balance-result { display:grid; min-width:5.25rem; text-align:right; line-height:1.3; color:var(--trend-color); font-variant-numeric:tabular-nums; }
 .trend-balance-result strong { white-space:nowrap; }
 .trend-balance-result small { font-size:.68rem; }
