@@ -748,14 +748,17 @@ test("Venue volume time marker follows Berlin time and stays above the current b
   const now=Date.parse("2026-12-17T15:15:00Z");
   const date="2026-12-17";
   const bins={65:100,66:50};
-  assert.deepEqual(volumeTimeMarker(now,date,7,22,bins,100),{x:195,y1:-9,y2:-2});
-  assert.deepEqual(volumeTimeMarker(now+15*60000,date,7,22,bins,100),{x:198,y1:6.5,y2:13.5});
+  assert.deepEqual(volumeTimeMarker(now,date,7,22,bins,100),{x:195,y2:-2,time:"16:15",actualTime:"16:15"});
+  assert.deepEqual(volumeTimeMarker(now+15*60000,date,7,22,bins,100),{x:198,y2:13.5,time:"16:30",actualTime:"16:30"});
   const empty=volumeTimeMarker(now+30*60000,date,7,22,bins,100);
-  assert.deepEqual(empty,{x:201,y1:22,y2:29});
+  assert.deepEqual(empty,{x:201,y2:29,time:"16:45",actualTime:"16:45"});
   assert.equal(volumeTimeMarker(now+60000,date,7,22,bins,100).x,195.2);
   assert.equal(volumeTimeMarker(now,date,9,17,bins,100).x,195);
   // A plotted endpoint is not a verified closing time.
-  assert.equal(volumeTimeMarker(now,date,9,16,bins,100).x,192);
+  const endpoint=volumeTimeMarker(now,date,9,16,bins,100);
+  assert.equal(endpoint.x,192);
+  assert.equal(endpoint.time,"16:00");
+  assert.equal(endpoint.actualTime,"16:15");
   assert.equal(volumeTimeMarker(now,"2026-12-16",7,22,bins,100),null);
   assert.equal(volumeTimeMarker(now,date,17,17,bins,100),null);
   assert.equal(volumeTimeMarker(Date.parse("2026-07-17T14:15:00Z"),"2026-07-17",7,22,bins,100).x,195);

@@ -54,7 +54,9 @@ function volumeTimeMarker(now,sessionDate,startHour,endHour,bins,peak) {
   const qty=bins?.[slot]??0;
   const height=qty>0?Math.max(1,31*qty/peak):0;
   const y2=33-height-4;
-  return {x,y1:y2-7,y2};
+  const hhmm=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(Math.floor(m%60)).padStart(2,"0");
+  const displayedMinutes=Math.max(startHour*60,Math.min(endHour*60,minutes));
+  return {x,y2,time:hhmm(displayedMinutes),actualTime:hhmm(minutes)};
 }
 
 function paintVenueVolume(data, facts, volume) {
@@ -112,7 +114,9 @@ function paintVenueVolume(data, facts, volume) {
         image.src="assets/venues/"+icon;
         label.append(image);
       }
-      venue.append(label);
+      const heading=el("div","volume-market-heading");
+      heading.append(label);
+      venue.append(heading);
       const svg=tag=>document.createElementNS("http://www.w3.org/2000/svg",tag);
       const chart=svg("svg");
       chart.setAttribute("preserveAspectRatio","none");
@@ -125,12 +129,16 @@ function paintVenueVolume(data, facts, volume) {
       const endHour=Math.floor(Math.max(...slots)/4)+1;
       if(slots.length)chart.setAttribute("viewBox", [startHour*12,0,(endHour-startHour)*12,66].join(" "));
       const peak=Math.max(1,...series.flatMap(bins=>Object.values(bins??{})));
+      const plot=el("div","volume-plot");
+      plot.append(chart);
       for(const [side,bins] of series.entries()){
         const value=days[side]?.venues?.[mic];
         const amount=el("small",side?"volume-before":"volume-now",value==null?"—":volumeFormat.format(value));
         if(value>0 && !Object.keys(bins??{}).length)amount.append(" · nur Tagesstand");
-        if(side && slots.length)venue.append(chart);
-        venue.append(amount);
+        if(side){
+          if(slots.length)venue.append(plot);
+          venue.append(amount);
+        }else heading.append(el("span","volume-market-dot","·"),amount);
         for(const [slot,qty] of Object.entries(bins??{})){
           if(!qty)continue;
           const bar=svg("rect"),title=svg("title"),minutes=Number(slot)*15;
@@ -143,13 +151,15 @@ function paintVenueVolume(data, facts, volume) {
         }
       }
       if(slots.length && today?.session_date){
-        const marker=svg("line");
-        marker.setAttribute("class","volume-time-marker");
-        marker.setAttribute("visibility","hidden");
-        marker.setAttribute("aria-hidden","true");
-        chart.append(marker);
-        chart.setAttribute("aria-label","Gemeldetes Volumen je Viertelstunde, Berliner Zeit. Heute oben, Vortag unten. Der kurze Strich markiert die aktuelle Zeit auf der dargestellten Achse.");
-        markers.push({marker,startHour,endHour,bins:series[0],peak,date:today.session_date});
+        const marker=el("div","volume-time-marker");
+        const timeLabel=el("span","volume-time-label");
+        const pointer=el("span","volume-time-line");
+        pointer.setAttribute("aria-hidden","true");
+        marker.hidden=true;
+        marker.append(timeLabel,pointer);
+        plot.append(marker);
+        chart.setAttribute("aria-label","Gemeldetes Volumen je Viertelstunde, Berliner Zeit. Heute oben, Vortag unten. Der Zeiger markiert die aktuelle Zeit auf der dargestellten Achse.");
+        markers.push({marker,timeLabel,startHour,endHour,bins:series[0],peak,date:today.session_date});
       }
       const hours=el("div","volume-hours");
       if(slots.length){
@@ -165,14 +175,16 @@ function paintVenueVolume(data, facts, volume) {
     volume.append(frame);
   }
   return now=>{
-    for(const {marker,startHour,endHour,bins,peak,date} of markers){
+    for(const {marker,timeLabel,startHour,endHour,bins,peak,date} of markers){
       const position=volumeTimeMarker(now,date,startHour,endHour,bins,peak);
-      marker.setAttribute("visibility",position?"visible":"hidden");
+      marker.hidden=!position;
       if(!position)continue;
-      marker.setAttribute("x1",position.x);
-      marker.setAttribute("x2",position.x);
-      marker.setAttribute("y1",position.y1);
-      marker.setAttribute("y2",position.y2);
+      const fraction=(position.x-startHour*12)/((endHour-startHour)*12);
+      marker.style.setProperty("--volume-time-x",fraction*100+"%");
+      marker.style.setProperty("--volume-time-bottom",(66-position.y2)/66);
+      timeLabel.textContent=position.time;
+      timeLabel.title=position.time===position.actualTime?"Aktuelle Berliner Zeit: "+position.time:
+        "Aktuelle Berliner Zeit: "+position.actualTime+" · Begrenzung auf die dargestellte Zeitachse: "+position.time;
     }
   };
 }
