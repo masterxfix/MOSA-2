@@ -96,7 +96,13 @@ function createDetails({ store, paintTracking, dbRegistry, trendBalance, contrib
     button?.setAttribute("aria-controls",panel.id);
     owner.after(row);
     animateDetail(detail,true);
-    let shown=null,loading=false;
+    let shown=null,loading=false,updateVolumeTime=null;
+    const tickVolumeTime=()=>{
+      if(!document.hidden && store.openDetail===detail)updateVolumeTime?.(marketNow(store));
+    };
+    const volumeTimer=setInterval(tickVolumeTime,15000);
+    request.signal.addEventListener("abort",()=>clearInterval(volumeTimer),{once:true});
+    document.addEventListener("visibilitychange",tickVolumeTime,{signal:request.signal});
     async function readVolume(initial=false) {
       if(loading || store.openDetail!==detail)return;
       loading=true;
@@ -111,12 +117,13 @@ function createDetails({ store, paintTracking, dbRegistry, trendBalance, contrib
         if(store.openDetail!==detail)return;
         if (!initial) {
           // Refresh the open chart only. Monthly facts are already attached to this row.
-          paintVenueVolume({...data,nasdaq_monthly:null},facts,volume);
+          updateVolumeTime=paintVenueVolume({...data,nasdaq_monthly:null},facts,volume);
         } else {
           detail.fundamentals=data.fundamentals??null;
           paintFocusFacts(detail,storedQuotes.get(isin));
-          paintVenueVolume(data, facts, volume);
+          updateVolumeTime=paintVenueVolume(data, facts, volume);
         }
+        tickVolumeTime();
         shown=data.daily_volume?.pieces??null;
         const item=store.ratings.get(isin);
         if (!detail.comparison && data.daily_volume && item?.markets) {

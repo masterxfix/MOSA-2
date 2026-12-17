@@ -708,7 +708,13 @@ button?.setAttribute("aria-expanded","true");
 button?.setAttribute("aria-controls",panel.id);
 owner.after(row);
 animateDetail(detail,true);
-let shown=null,loading=false;
+let shown=null,loading=false,updateVolumeTime=null;
+const tickVolumeTime=()=>{
+if(!document.hidden && store.openDetail===detail)updateVolumeTime?.(marketNow(store));
+};
+const volumeTimer=setInterval(tickVolumeTime,15000);
+request.signal.addEventListener("abort",()=>clearInterval(volumeTimer),{once:true});
+document.addEventListener("visibilitychange",tickVolumeTime,{signal:request.signal});
 async function readVolume(initial=false) {
 if(loading || store.openDetail!==detail)return;
 loading=true;
@@ -723,12 +729,13 @@ if(data.status!=="ok"||data.isin!==isin)throw Error("MARKET_DETAIL");
 if(store.openDetail!==detail)return;
 if (!initial) {
 // Refresh the open chart only. Monthly facts are already attached to this row.
-paintVenueVolume({...data,nasdaq_monthly:null},facts,volume);
+updateVolumeTime=paintVenueVolume({...data,nasdaq_monthly:null},facts,volume);
 } else {
 detail.fundamentals=data.fundamentals??null;
 paintFocusFacts(detail,storedQuotes.get(isin));
-paintVenueVolume(data, facts, volume);
+updateVolumeTime=paintVenueVolume(data, facts, volume);
 }
+tickVolumeTime();
 shown=data.daily_volume?.pieces??null;
 const item=store.ratings.get(isin);
 if (!detail.comparison && data.daily_volume && item?.markets) {
@@ -2472,7 +2479,25 @@ data[i+3]=Math.round(data[i+3]*alpha);
 ctx.putImageData(pixels,0,0);
 image.replaceWith(canvas);
 }
+// The plotted scale is a Berlin clock range inferred from the reported bins, not a venue schedule.
+const volumeClock=new Intl.DateTimeFormat("en-CA",{
+timeZone:"Europe/Berlin",year:"numeric",month:"2-digit",day:"2-digit",
+hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"
+});
+function volumeTimeMarker(now,sessionDate,startHour,endHour,bins,peak) {
+if(!sessionDate || !Number.isFinite(now) || !(endHour>startHour))return null;
+const time=Object.fromEntries(volumeClock.formatToParts(now).map(({type,value})=>[type,value]));
+if(sessionDate!==[time.year,time.month,time.day].join("-"))return null;
+const minutes=Number(time.hour)*60+Number(time.minute)+Number(time.second)/60;
+const x=Math.max(startHour*12,Math.min(endHour*12,minutes/5));
+const slot=Math.min(endHour*4-1,Math.floor(x/3));
+const qty=bins?.[slot]??0;
+const height=qty>0?Math.max(1,31*qty/peak):0;
+const y2=33-height-4;
+return {x,y1:y2-7,y2};
+}
 function paintVenueVolume(data, facts, volume) {
+const markers=[];
 const monthly=data.nasdaq_monthly;
 if (monthly?.mic==="XNAS" && monthly.basis==="matched" && Number.isFinite(monthly.pieces) &&
 /^20\d{2}(0[1-9]|1[0-2])$/.test(monthly.month)) {
@@ -2556,6 +2581,15 @@ bar.setAttribute("class",side?"volume-before":"volume-now");
 bar.append(title);chart.append(bar);
 }
 }
+if(slots.length && today?.session_date){
+const marker=svg("line");
+marker.setAttribute("class","volume-time-marker");
+marker.setAttribute("visibility","hidden");
+marker.setAttribute("aria-hidden","true");
+chart.append(marker);
+chart.setAttribute("aria-label","Gemeldetes Volumen je Viertelstunde, Berliner Zeit. Heute oben, Vortag unten. Der kurze Strich markiert die aktuelle Zeit auf der dargestellten Achse.");
+markers.push({marker,startHour,endHour,bins:series[0],peak,date:today.session_date});
+}
 const hours=el("div","volume-hours");
 if(slots.length){
 const ticks=endHour-startHour>=2?[startHour,(startHour+endHour)/2,endHour]:[startHour,endHour];
@@ -2569,8 +2603,19 @@ frame.append(venue);
 }
 volume.append(frame);
 }
+return now=>{
+for(const {marker,startHour,endHour,bins,peak,date} of markers){
+const position=volumeTimeMarker(now,date,startHour,endHour,bins,peak);
+marker.setAttribute("visibility",position?"visible":"hidden");
+if(!position)continue;
+marker.setAttribute("x1",position.x);
+marker.setAttribute("x2",position.x);
+marker.setAttribute("y1",position.y1);
+marker.setAttribute("y2",position.y2);
 }
-module.exports = { detailFact, paintVenueVolume };
+};
+}
+module.exports = { detailFact, paintVenueVolume, volumeTimeMarker };
     },
     "./volume": function (module, require) {
 "use strict";
