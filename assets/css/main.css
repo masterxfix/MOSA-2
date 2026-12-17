@@ -1196,7 +1196,12 @@ m2-timeline { display: block; container-type: inline-size; }
 .focus-facts-grid dd { color:var(--text); margin:.15rem 0; font-size:clamp(.94rem,1.3vw,1.24rem); font-weight:550; }
 .focus-facts-grid dd[data-direction="up"] { color:var(--gain); }
 .focus-facts-grid dd[data-direction="down"] { color:var(--loss); }
-.focus-purchase-change { margin-inline-start:.3rem; font-size:.75em; white-space:nowrap; }
+.focus-purchase-change {
+  display:inline-block; margin-inline-start:.3rem; padding:1px 5px;
+  border:1px solid color-mix(in srgb,currentColor 35%,transparent); border-radius:4px;
+  background:color-mix(in srgb,currentColor 14%,transparent);
+  font-size:.75em; line-height:1.35; white-space:nowrap;
+}
 .focus-facts-grid a,.focus-facts-grid small { color:var(--muted); font-size:.68rem; }
 
 [data-indicator-list] { grid-column:1 / -1; min-width:0; container:indicators / inline-size; }
