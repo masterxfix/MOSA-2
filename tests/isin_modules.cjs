@@ -891,6 +891,59 @@ test("Venue volume time marker follows Berlin time and stays above the current b
   assert.equal(volumeTimeMarker(Date.parse("2026-07-17T14:15:00Z"),"2026-07-17",7,22,bins,100).x,195);
 });
 
+function volumeDetail(t){
+  const {paintVenueVolume}=require("../assets/js/isin/venueVolume");
+  const saved=global.document;
+  class Node extends E {
+    append(...items){super.append(...items.map(item=>typeof item==="string"?Object.assign(new E("text"),{text:item}):item));}
+  }
+  global.document={hidden:true,createElement:tag=>new Node(tag),createElementNS:(_,tag)=>new Node(tag)};
+  const volume=new Node("dd"),facts=new Node("dl");
+  const changes=node=>node.className==="volume-change"?[node]:node.children.flatMap(changes);
+  let view;
+  t.after(()=>{view?.dispose();global.document=saved;});
+  return (now,before,total)=>{
+    const day=(date,venues)=>venues && {session_date:date,venues,pieces:Object.values(venues).reduce((a,b)=>a+b,0)};
+    const today=day("2026-12-18",now),prior=day("2026-12-17",before);
+    if(total!==undefined)today.pieces=total;
+    view=paintVenueVolume({daily_volume:today,sessions:[today,prior].filter(Boolean)},facts,volume,view);
+    return changes(volume);
+  };
+}
+
+test("Daily volume compares the two printed totals and matches each venue by MIC on refresh",t=>{
+  const render=volumeDetail(t);
+  const prior={XOSL:1375539,XFRA:104448,XGAT:1308696};
+  const labels=render({XFRA:113565,XGAT:1601835,XOSL:2599213},prior);
+  assert.deepEqual(labels.map(n=>n.textContent),["+54,72 %","+8,73 %","+22,40 %","+88,96 %"]);
+  assert.equal(labels[0].parentNode.tagName,"strong");
+  assert.match(labels[0].title,/17\.12\.2026 \(2\.788\.683 Stk\.\)/);
+  assert.match(labels[1].parentNode.textContent,/113\.565\+8,73 % · nur Tagesstand/);
+  assert.ok(labels.every(n=>n.dataset.direction==="up" && n.parentNode.parentNode.className!=="volume-before"));
+  const updated=render({XFRA:52224,XGAT:1308696,XOSL:0},prior);
+  assert.deepEqual(updated.slice(1).map(n=>[n.textContent,n.dataset.direction]),
+    [["-50,00 %","down"],["0,00 %","flat"],["-100,00 %","down"]]);
+  assert.equal(updated.length,4);
+});
+
+test("Missing volumes, unlike venue sets and a zero base cannot manufacture a daily percentage",t=>{
+  const render=volumeDetail(t);
+  assert.equal(render(null,{XFRA:10}).length,0);
+  assert.equal(render({XFRA:50},null).length,0);
+  assert.equal(render({XFRA:50},{XFRA:0}).length,0);
+  assert.equal(render({XFRA:null},{XFRA:12}).length,0);
+  assert.equal(render({XFRA:-1},{XFRA:12}).length,0);
+  for(const labels of [
+    render({XFRA:20,XGAT:7},{XFRA:10,XOSL:12}),
+    render({XFRA:20},{XFRA:10,XGAT:12}),
+    render({XFRA:20},{XFRA:10},99)
+  ]){
+    assert.equal(labels.length,1);
+    assert.equal(labels[0].parentNode.tagName,"small");
+    assert.equal(labels[0].textContent,"+100,00 %");
+  }
+});
+
 test("New volume bars grow for two seconds and the time pointer follows their actual height",()=>{
   const {paintVenueVolume,animatedHeight}=require("../assets/js/isin/venueVolume");
   const saved={document:global.document,window:global.window,requestAnimationFrame:global.requestAnimationFrame,cancelAnimationFrame:global.cancelAnimationFrame};

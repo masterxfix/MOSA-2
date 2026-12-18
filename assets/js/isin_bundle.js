@@ -2692,6 +2692,35 @@ module.exports = { orderRows, createTable };
 "use strict";
 const { venueInfo } = require("./marketMetadata");
 const { volumeFormat } = require("./format");
+// Compare the two printed quantities, independently of the intraday volume rating.
+const signedVolumePercent=new Intl.NumberFormat("de-DE",{
+style:"percent",minimumFractionDigits:2,maximumFractionDigits:2,signDisplay:"exceptZero"
+});
+const validPieces=value=>Number.isSafeInteger(value) && value>=0;
+function comparableTotals(today,prior) {
+const mics=Object.keys(today.venues??{});
+return mics.length>0 && mics.length===Object.keys(prior.venues??{}).length &&
+[today,prior].every(day=>mics.every(mic=>validPieces(day.venues[mic])) &&
+mics.reduce((sum,mic)=>sum+day.venues[mic],0)===day.pieces);
+}
+function appendVolumeChange(amount,today,prior,mic) {
+if(!today || !prior || !(prior.session_date<today.session_date))return;
+if(!mic && !comparableTotals(today,prior)){
+amount.title="Kein Gesamtvergleich · Die gemeldeten Handelsplätze oder Stückzahlen sind nicht vergleichbar.";
+return;
+}
+const current=mic?today.venues?.[mic]:today.pieces;
+const base=mic?prior.venues?.[mic]:prior.pieces;
+if(!validPieces(current) || !validPieces(base) || base===0)return;
+const change=document.createElement("span");
+change.className="volume-change";
+change.textContent=signedVolumePercent.format((current-base)/base);
+change.dataset.direction=current>base?"up":current<base?"down":"flat";
+change.title=(today.closed?"Tagesvolumen":"Bisher gemeldetes Volumen")+
+" gegenüber dem Tagesstand vom "+prior.session_date.split("-").reverse().join(".")+
+" ("+volumeFormat.format(base)+" Stk.)";
+amount.append(change);
+}
 function detailFact(container,label,value) {
 const item=document.createElement("div");
 const term=document.createElement("dt"), data=document.createElement("dd");
@@ -2798,6 +2827,7 @@ dot.title=day.closed?"Handelstag beendet":"Laufender Handelstag";
 label.append(dot," ");
 }
 const amount=el("strong","",day?volumeFormat.format(day.pieces)+" Stk.":"—");
+if(!side)appendVolumeChange(amount,today,days[1]);
 label.append(el("small","",(side?"↓ ":"↑ ")+(day?.session_date.split("-").reverse().join(".")??"—")),amount);
 legend.append(label);
 }
@@ -2840,6 +2870,7 @@ plot.append(chart);
 for(const [side,bins] of series.entries()){
 const value=days[side]?.venues?.[mic];
 const amount=el("small",side?"volume-before":"volume-now",value==null?"—":volumeFormat.format(value));
+if(!side)appendVolumeChange(amount,today,days[1],mic);
 if(value>0 && !Object.keys(bins??{}).length)amount.append(" · nur Tagesstand");
 if(side){
 if(slots.length)venue.append(plot);
