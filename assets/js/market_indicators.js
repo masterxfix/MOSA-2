@@ -135,7 +135,7 @@
       labels:["Extreme Fear","Fear","Neutral","Greed","Extreme Greed"],colors:palette,
       ticks:[[0,"0 · Extreme Fear"],[50,"50 · Neutral"],[100,"Extreme Greed · 100"]],
       unit:"",digits:1,rolling:true,verifyLabel:true,chartId:"sentiment-chart",caption:"Indexverlauf",
-      periods:["day","five","week","all"],stats:snapshotStats,tint:true,
+      periods:["day","five","week","all"],stats:snapshotStats,tint:true,hideWithInstrument:true,
       comparison:"Vortag",stamp:"Quellenstand",sessionChart:{snapshots:true},
       note:"Vergleich mit dem letzten gespeicherten Stand des vorherigen US-Handelstags. Der Index reicht von 0 bis 100."},
     {id:"vix",name:"Cboe VIX",source:"Cboe",url:"https://www.cboe.com/tradable_products/vix/vix_historical_data",
