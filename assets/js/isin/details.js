@@ -2,7 +2,7 @@
 const { marketNow } = require("./store");
 const { impulse, paintImpulse } = require("./impulse");
 
-const { fmtPrice, displayUnit, date } = require("./format");
+const { date } = require("./format");
 const { paintComparison, paintPressure } = require("./volume");
 const { detailFact, paintVenueVolume } = require("./venueVolume");
 
@@ -64,8 +64,6 @@ function createDetails({ store, paintTracking, dbRegistry, trendBalance, contrib
     const volume=detailFact(facts,"Tagesvolumen","Wird geladen …");
     volume.setAttribute("role","status");
     const quote=storedQuotes.get(isin);
-    const bid=fmtPrice(quote?.bid),ask=fmtPrice(quote?.ask);
-    if(bid!=="—"&&ask!=="—")detailFact(facts,"Geld / Brief",bid+" / "+ask+" "+displayUnit(quote.unit||quote.currency));
     if(quote?.captured_at)detailFact(facts,"Kurs erfasst",date(quote.captured_at));
     const request=new AbortController();
     const detail={isin,owner,row,panel,request};
