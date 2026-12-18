@@ -1,5 +1,7 @@
 "use strict";
 
+const { displayable } = require("./readState");
+
 const { focusPercent, chartDate, weekDays } = require("./format");
 const { createBalanceMeter } = require("./balanceMeter");
 
@@ -20,7 +22,7 @@ function createPortfolio({ store, trendBalance, listeners, paintFocus, loadStore
   let previousSignature;
   function paintTrendBalance() {
     if(!trendBalance)return;
-    const day=store.storedStatus==="ok"?store.portfolioDay:null;
+    const day=displayable(store)?store.portfolioDay:null;
     const available=Number.isFinite(day?.return);
     const balance=available?day.return:0;
     const value=available?focusPercent.format(balance):"—";
@@ -38,7 +40,7 @@ function createPortfolio({ store, trendBalance, listeners, paintFocus, loadStore
     trendBalance.querySelector("small").textContent=label;
   }
   function paintPortfolioDays(body,note,node,scrollFromEnd){
-    if(store.storedStatus!=="ok" || !store.portfolioHistory || store.portfolioHistory.key!==store.portfolioDay?.history_key){
+    if(!displayable(store) || !store.portfolioHistory || store.portfolioHistory.key!==store.portfolioDay?.history_key){
       body.append(node("p","focus-note",store.storedStatus==="error"?"Tageswerte konnten nicht geladen werden.":"Tageswerte werden geladen …"));
       return;
     }

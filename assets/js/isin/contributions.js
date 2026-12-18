@@ -1,5 +1,7 @@
 "use strict";
 
+const { displayable } = require("./readState");
+
 const { focusPercent } = require("./format");
 
 function createContributions({ store, root, scope, listeners }) {
@@ -90,7 +92,7 @@ function createContributions({ store, root, scope, listeners }) {
 
   let lastContributions;
   function renderContributions(names,watched){
-    const day=store.storedStatus==="ok"?store.portfolioDay:null;
+    const day=displayable(store)?store.portfolioDay:null;
     const entries=watched
       ?[...registeredAssets.values()].filter(asset=>asset.tracking==="watch")
         .map(({isin})=>[isin,{contribution:day?.watch_returns?.[isin]}])

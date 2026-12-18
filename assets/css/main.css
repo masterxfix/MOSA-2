@@ -281,6 +281,16 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
 .not-started li::before { content: "–"; margin-right: 8px; }
 .market-page .hero { max-width: 950px; padding-bottom: 60px; }
 .market-page .hero .intro { max-width: 600px; }
+.market-read-notice:not([hidden]) {
+  margin:1.25rem 0 0;
+  padding:.45rem 0 0;
+  border-top:1px solid #ef901b;
+  color:var(--text);
+  font-size:.86rem;
+  font-variant-numeric:tabular-nums;
+}
+.market-read-notice[data-level="late"] { border-color:#ed4949; }
+.market-read-notice:not([hidden]) + .market-hero { padding-top:1.25rem; }
 .market-page .market-hero { max-width: none; align-items:start; }
 /* Project timeline */
 m2-timeline { display: block; container-type: inline-size; }

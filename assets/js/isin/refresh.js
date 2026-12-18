@@ -1,11 +1,14 @@
 "use strict";
 
 const { applySnapshot } = require("./store");
+const { readNotice } = require("./readState");
 
 function createRefresh({ store, root, scope, marketView, paint, applyRatings, portfolioRequestMode }) {
   const withVolume=Boolean(marketView && root.querySelector("[data-volume-rating]"));
   const storedRoot=root===document ? document.querySelector("[data-isin-stored-quotes]") : root;
   const countdownLabel=root.querySelector("[data-isin-next-check]");
+  const notice=marketView && root.querySelector("[data-market-read-notice]");
+  let failures=0;
   const readInfo=marketView && root.querySelector("[data-observation-count]");
   const localClock=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",timeStyle:"medium"});
   const READ_INTERVAL=30000;
@@ -65,7 +68,7 @@ function createRefresh({ store, root, scope, marketView, paint, applyRatings, po
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
     cancelRead=()=>{clearTimeout(timer);controller.abort();};
     store.storedRead=Promise.resolve().then(async()=>{
-      let reused=false,asOf=NaN;
+      let reused=false,asOf=NaN,problem="";
       let httpStatus=0, volume={ok:!withVolume,errors:0};
       const mode=portfolioRequestMode();
       try {
@@ -79,15 +82,23 @@ function createRefresh({ store, root, scope, marketView, paint, applyRatings, po
         const result=await response.json();
         if(result.status!=="ok" || !Array.isArray(result.items) || (marketView && !Array.isArray(result.registered)))throw Error("MARKET_READ");
         if (scope.signal.aborted) return;
-        applySnapshot(store, result);
+        if(controller.signal.aborted)throw Error("READ_TIMEOUT");
+        applySnapshot(store, result, Boolean(marketView));
+        store.retainLast=false;
         if (withVolume) {
           asOf=store.marketClock?.asOf??NaN;
           volume=applyRatings(result.volume);
+          if(!volume.ok)problem="volume";
           stampDeadline=Number.isFinite(asOf) ? started+(900000-asOf%900000) : Infinity;
           reused=result.volume?.status==="unchanged";
         }
         store.storedStatus="ok";
-      } catch { store.storedStatus="error"; }
+      } catch(error) {
+        store.storedStatus="error";
+        store.retainLast=Boolean(store.marketClock && !storedStopped);
+        problem=storedStopped?"access":error?.message==="OLD_REVISION"?"old":
+          controller.signal.aborted?"timeout":"read";
+      }
       finally {
         clearTimeout(timer);
         cancelRead=null;
@@ -101,11 +112,18 @@ function createRefresh({ store, root, scope, marketView, paint, applyRatings, po
           storedRoot.dataset.isinReadHttp=String(httpStatus);
           storedRoot.dataset.volumeErrors=String(volume.errors);
         }
+        if(notice){
+          failures=problem?failures+1:0;
+          const message=readNotice(store,problem);
+          if(notice.textContent!==message)notice.textContent=message;
+          notice.hidden=!message;
+          notice.dataset.level=storedStopped || failures>1?"late":"warning";
+        }
         paint({refreshContributions:true});
         if(marketView)storedRoot.dataset.dataSuccess=String(store.storedStatus==="ok" && volume.ok);
         if(readInfo && withVolume){
           const ok=store.storedStatus==="ok" && volume.ok;
-          const state=!ok ? "Abruf unvollständig" : !store.volumeStamp ? "Volumen ohne Cache-Freigabe" :
+          const state=!ok ? "Abruf unvollständig · "+readNotice(store,problem) : !store.volumeStamp ? "Volumen ohne Cache-Freigabe" :
             "Volumen "+(reused?"wiederverwendet":"geladen")+" · Cache "+store.volumeStamp.slice(0,12);
           const when=Number.isFinite(asOf) ? "Server "+localClock.format(asOf) : "Browser "+localClock.format(Date.now());
           readInfo.title="Abruf "+readCount+" · "+when+" Uhr (Berlin) · "+

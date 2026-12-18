@@ -66,7 +66,7 @@ function harness({reducedMotion=false,market=true,entries=initial,lifecycle=fals
         assert.equal(opts.cache,'no-store');
         if(hold)await new Promise(resolve=>{release=resolve;});
         const ratings={status:"ok",errors:0,items:{[a]:{rating:{level:'normal',percent:100,days:4,until:'12:00',venues:['test']}}}};
-        return {ok:http===200,status:http,json:async()=>({status:'ok',items,registered,volume:ratings})};
+        return {ok:http===200,status:http,json:async()=>({status:'ok',as_of:new TestDate().toISOString().replace('Z',String(calls.length).padStart(3,'0')+'Z'),items,registered,volume:ratings})};
       }
       assert.equal(url,'api/isin_quote.php');
       assert.equal(opts.method,'POST');
@@ -185,7 +185,7 @@ function harness({reducedMotion=false,market=true,entries=initial,lifecycle=fals
     market_at: "2026-11-08 12:00:00.000000Z", observed_at: "2026-11-08 12:00:01.000000Z"})));
   await movement.advance(30000);
   assert.deepEqual(prices(), ["neutral", "neutral"]);
-  movement.update([{...stored[0],currency:"USD",price:"12.00"}, stored[1]]);
+  movement.update([{...stored[0],currency:"USD",price:"12.00"}, {...stored[1],market_at:"2026-11-08 12:00:02.000000Z",observed_at:"2026-11-08 12:00:02.000000Z"}]);
   await movement.advance(30000);
   assert.deepEqual(prices(), ["neutral", "up"]);
   const chart=harness({initialItems:[{...stored[0],history:[[1794139080,"9"],[1794139140,"10"]]}]});

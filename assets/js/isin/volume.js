@@ -1,6 +1,7 @@
 "use strict";
 
 
+const { volumeScope } = require("./readState");
 const { volumeFormat } = require("./format");
 
 const intradayPieces=g=>g.reported-(g.dayOnly??0);
@@ -602,7 +603,9 @@ function createVolume({ store }) {
   }
   function applyRatings(batch) {
     let errors=0;
-    const reuse=batch?.status==="unchanged" && store.volumeStamp && batch.stamp===store.volumeStamp;
+    const scope=store.marketClock && volumeScope(store);
+    const reuse=batch?.status==="unchanged" && store.volumeStamp && batch.stamp===store.volumeStamp &&
+      (!scope || scope===store.lastVolume?.scope);
     if (!reuse) store.volumeGroup=batch?.group??null;
     for (const [isin,asset] of registeredAssets) {
       if (asset.has_session_volume===false) continue;
@@ -618,13 +621,28 @@ function createVolume({ store }) {
       const g=store.volumeGroup;
       store.volumeGroup={...g,distribution:ringDistribution(g,ratings)};
     }
+    const group=store.volumeGroup;
+    const validGroup=!scope || (group?.levels && !group.error && Number.isSafeInteger(group.total)
+      && Object.keys(group.levels).length===group.total);
+    const complete=!errors && batch?.errors===0 && (reuse || (batch?.status==="ok" && validGroup));
+    if(scope){
+      if(complete){
+        store.lastVolume={scope,asOf:store.marketClock.asOf,group:store.volumeGroup,ratings:new Map(ratings)};
+      }else if(store.lastVolume?.scope===scope){
+        store.volumeGroup=store.lastVolume.group;
+        ratings.clear();
+        for(const [id,value] of store.lastVolume.ratings)ratings.set(id,value);
+      }else{
+        store.lastVolume=null;
+      }
+    }
     const detail=store.openDetail;
     detail?.refreshVolume?.(ratings.get(detail.isin));
     if (detail?.pressure) paintPressure(detail.pressure,ratings.get(detail.isin),true);
     if (detail?.comparison) paintComparison(detail.comparison,ratings.get(detail.isin));
-    const ok=!errors && (reuse || batch?.status==="ok") && batch?.errors===0;
+    const ok=Boolean(complete);
     store.volumeStamp=ok && /^[a-f0-9]{64}$/.test(batch.stamp) ? batch.stamp : null;
-    return {ok:Boolean(ok),errors};
+    return {ok,errors};
   }
 
   return { volumeLevels, paintVolumeCell, applyRatings };

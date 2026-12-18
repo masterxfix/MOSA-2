@@ -353,6 +353,7 @@ module.exports = { createChartReader };
     },
     "./charts": function (module, require) {
 "use strict";
+const { displayable } = require("./readState");
 const { paintVolumeGroup, currentRating } = require("./volume");
 const { createChartReader } = require("./chartData");
 const { logoUrls, typeLabel, paintInstrument, instrumentCountryFlag } = require("./instruments");
@@ -388,7 +389,8 @@ const chartRequest = useDay ? null : reader.select(isin, quote);
 const range=chartRequest?.ranges?.[chartPeriod];
 const period=store.portfolioOpen?store.portfolioPeriod:chartPeriod;
 const multipleDays=store.portfolioOpen && period!=="day";
-const signature=JSON.stringify([store.portfolioOpen,store.portfolioOpen && [store.portfolioDay,store.storedStatus],period,range?.count,chartRequest?.error,isin,name,fullName,logos,country,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,itemForVolume,!isin && !store.portfolioOpen && [store.volumeGroup,store.storedStatus,[...store.displayNames],[...store.ringTrends]],store.openDetail?.fundamentals]);
+const readStatus=displayable(store)?"ok":store.storedStatus;
+const signature=JSON.stringify([store.portfolioOpen,store.portfolioOpen && [store.portfolioDay,readStatus],period,range?.count,chartRequest?.error,isin,name,fullName,logos,country,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,itemForVolume,!isin && !store.portfolioOpen && [store.volumeGroup,readStatus,[...store.displayNames],[...store.ringTrends]],store.openDetail?.fundamentals]);
 if(signature===focusSignature)return;
 focusSignature=signature;
 for (const panel of root.querySelectorAll("[data-hide-with-instrument]")) {
@@ -459,7 +461,7 @@ paintPortfolioDays(body,note,node,scrollFromEnd);
 return;
 }
 if(!isin && !store.portfolioOpen){
-paintVolumeGroup(body,note,node,store.volumeGroup,store.storedStatus,store.displayNames,store.ringTrends);
+paintVolumeGroup(body,note,node,store.volumeGroup,readStatus,store.displayNames,store.ringTrends);
 return;
 }
 const unit=store.portfolioOpen?"%":quote?displayUnit(quote.unit||quote.currency):"";
@@ -483,9 +485,9 @@ delete pair.dataset.direction;
 paintNumericText(pair.lastElementChild,value,unit);
 return pair;
 };
-if(store.portfolioOpen)metric("Tagesperformance",Number.isFinite(store.portfolioDay?.return)?focusPercent.format(store.portfolioDay.return):"—");
+if(store.portfolioOpen)metric("Tagesperformance",displayable(store) && Number.isFinite(store.portfolioDay?.return)?focusPercent.format(store.portfolioDay.return):"—");
 else metric("Letzter Kurs",quote?fmtPrice(quote.price)+" "+unit:"—");
-const points=store.portfolioOpen?(store.storedStatus==="ok" && store.portfolioDay?.points || []):range?.points || (chartPeriod==="day" ? quote?.history || [] : []);
+const points=store.portfolioOpen?(displayable(store) && store.portfolioDay?.points || []):range?.points || (chartPeriod==="day" ? quote?.history || [] : []);
 if(points.length>=2){
 const prices=points.map(point=>Number(point[1]));
 const low=Math.min(...prices),high=Math.max(...prices);
@@ -596,6 +598,7 @@ module.exports = { createCharts };
     },
     "./contributions": function (module, require) {
 "use strict";
+const { displayable } = require("./readState");
 const { focusPercent } = require("./format");
 function createContributions({ store, root, scope, listeners }) {
 const { registeredAssets } = store;
@@ -679,7 +682,7 @@ renderContributions(names,watched);
 }
 let lastContributions;
 function renderContributions(names,watched){
-const day=store.storedStatus==="ok"?store.portfolioDay:null;
+const day=displayable(store)?store.portfolioDay:null;
 const entries=watched
 ?[...registeredAssets.values()].filter(asset=>asset.tracking==="watch")
 .map(({isin})=>[isin,{contribution:day?.watch_returns?.[isin]}])
@@ -1590,6 +1593,7 @@ module.exports = { instrumentInfo, venueInfo };
     },
     "./portfolio": function (module, require) {
 "use strict";
+const { displayable } = require("./readState");
 const { focusPercent, chartDate, weekDays } = require("./format");
 const { createBalanceMeter } = require("./balanceMeter");
 function createPortfolio({ store, trendBalance, listeners, paintFocus, loadStoredQuotes }) {
@@ -1609,7 +1613,7 @@ if(store.portfolioOpen)loadStoredQuotes();
 let previousSignature;
 function paintTrendBalance() {
 if(!trendBalance)return;
-const day=store.storedStatus==="ok"?store.portfolioDay:null;
+const day=displayable(store)?store.portfolioDay:null;
 const available=Number.isFinite(day?.return);
 const balance=available?day.return:0;
 const value=available?focusPercent.format(balance):"—";
@@ -1627,7 +1631,7 @@ trendBalance.querySelector("strong").textContent=value;
 trendBalance.querySelector("small").textContent=label;
 }
 function paintPortfolioDays(body,note,node,scrollFromEnd){
-if(store.storedStatus!=="ok" || !store.portfolioHistory || store.portfolioHistory.key!==store.portfolioDay?.history_key){
+if(!displayable(store) || !store.portfolioHistory || store.portfolioHistory.key!==store.portfolioDay?.history_key){
 body.append(node("p","focus-note",store.storedStatus==="error"?"Tageswerte konnten nicht geladen werden.":"Tageswerte werden geladen …"));
 return;
 }
@@ -1707,13 +1711,70 @@ return {...retained, unchanged:true};
 }
 module.exports = { valid, sourceKey, confirmedTypes, validQuote, compareTimestamp, updateQuote };
     },
+    "./readState": function (module, require) {
+"use strict";
+const { todayInBerlin } = require("./format");
+const { compareTimestamp } = require("./quotes");
+// Keep the exact server revision separate from the running display clock.
+// Normalise the fractional part before comparing (MySQL supplies microseconds).
+function revision(value) {
+if(typeof value!=="string")return null;
+const match=/^(\d{4}-\d\d-\d\d)[ T](\d\d:\d\d:\d\d)(?:\.(\d{1,6}))?Z$/.exec(value);
+if(!match)return null;
+const stamp=match[1]+"T"+match[2]+"."+(match[3]||"").padEnd(6,"0")+"Z";
+const ms=Date.parse(stamp);
+if(!Number.isFinite(ms) || new Date(ms).toISOString().slice(0,23)!==stamp.slice(0,23))return null;
+return {stamp,asOf:ms};
+}
+function acceptRevision(store,value,required) {
+const next=revision(value);
+if(!next && (required || store.marketClock || value!=null))throw Error("INVALID_REVISION");
+if(store.marketClock && compareTimestamp(next.stamp,store.marketClock.stamp)<=0)
+throw Error("OLD_REVISION");
+return next;
+}
+// A failed read must never count as a successful registry verification.
+function displayable(store) {
+return store.storedStatus==="ok" || Boolean(store.retainLast && store.marketClock);
+}
+const stampFormat=new Intl.DateTimeFormat("de-DE",{
+timeZone:"Europe/Berlin",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit"
+});
+function readNotice(store,problem) {
+if(!problem)return "";
+if(problem==="access")return "Zugriff unterbrochen · Aktualisierung angehalten. Bitte Zugang prüfen und Ansicht neu öffnen.";
+const stamp=ms=>stampFormat.format(ms)+" Uhr";
+const volume=store.lastVolume?.asOf;
+if(problem==="volume")return volume ?
+"Volumen und Handelsdruck veraltet · Letzter vollständiger Abruf "+stamp(volume) :
+"Volumen und Handelsdruck unvollständig · Automatischer Neuversuch";
+const reason=problem==="old"?"Ältere oder doppelte Antwort verworfen":
+problem==="timeout"?"Zeitüberschreitung":"Abruf fehlgeschlagen";
+if(!store.marketClock)return reason+" · Noch kein bestätigter Datenstand";
+const last=store.marketClock.asOf;
+const extra=!volume ? " · Volumen unvollständig" :
+volume!==last ? " · Volumen und Handelsdruck "+stamp(volume) : "";
+const label=volume===last?"Kurse, Depot und Volumen veraltet":"Kurse und Depot veraltet";
+return label+" · Letzter erfolgreicher Abruf "+stamp(last)+extra+" · "+reason;
+}
+// A ring, its table cells and pressure readings belong to one coherent batch.
+// Never reuse it across a Berlin day boundary, listing edit or watchlist change.
+function volumeScope(store) {
+const ids=Array.from(store.registeredAssets,([isin,a])=>isin+"/"+(a.tracking||"")).sort();
+return todayInBerlin(store.marketClock.asOf)+"|"+ids.join("|");
+}
+module.exports={acceptRevision,displayable,readNotice,volumeScope};
+    },
     "./refresh": function (module, require) {
 "use strict";
 const { applySnapshot } = require("./store");
+const { readNotice } = require("./readState");
 function createRefresh({ store, root, scope, marketView, paint, applyRatings, portfolioRequestMode }) {
 const withVolume=Boolean(marketView && root.querySelector("[data-volume-rating]"));
 const storedRoot=root===document ? document.querySelector("[data-isin-stored-quotes]") : root;
 const countdownLabel=root.querySelector("[data-isin-next-check]");
+const notice=marketView && root.querySelector("[data-market-read-notice]");
+let failures=0;
 const readInfo=marketView && root.querySelector("[data-observation-count]");
 const localClock=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",timeStyle:"medium"});
 const READ_INTERVAL=30000;
@@ -1773,7 +1834,7 @@ const started=performance.now();
 const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
 cancelRead=()=>{clearTimeout(timer);controller.abort();};
 store.storedRead=Promise.resolve().then(async()=>{
-let reused=false,asOf=NaN;
+let reused=false,asOf=NaN,problem="";
 let httpStatus=0, volume={ok:!withVolume,errors:0};
 const mode=portfolioRequestMode();
 try {
@@ -1787,15 +1848,23 @@ if(!response.ok)throw Error("MARKET_READ");
 const result=await response.json();
 if(result.status!=="ok" || !Array.isArray(result.items) || (marketView && !Array.isArray(result.registered)))throw Error("MARKET_READ");
 if (scope.signal.aborted) return;
-applySnapshot(store, result);
+if(controller.signal.aborted)throw Error("READ_TIMEOUT");
+applySnapshot(store, result, Boolean(marketView));
+store.retainLast=false;
 if (withVolume) {
 asOf=store.marketClock?.asOf??NaN;
 volume=applyRatings(result.volume);
+if(!volume.ok)problem="volume";
 stampDeadline=Number.isFinite(asOf) ? started+(900000-asOf%900000) : Infinity;
 reused=result.volume?.status==="unchanged";
 }
 store.storedStatus="ok";
-} catch { store.storedStatus="error"; }
+} catch(error) {
+store.storedStatus="error";
+store.retainLast=Boolean(store.marketClock && !storedStopped);
+problem=storedStopped?"access":error?.message==="OLD_REVISION"?"old":
+controller.signal.aborted?"timeout":"read";
+}
 finally {
 clearTimeout(timer);
 cancelRead=null;
@@ -1809,11 +1878,18 @@ storedRoot.dataset.isinReadDurationMs=String(Math.round(performance.now()-starte
 storedRoot.dataset.isinReadHttp=String(httpStatus);
 storedRoot.dataset.volumeErrors=String(volume.errors);
 }
+if(notice){
+failures=problem?failures+1:0;
+const message=readNotice(store,problem);
+if(notice.textContent!==message)notice.textContent=message;
+notice.hidden=!message;
+notice.dataset.level=storedStopped || failures>1?"late":"warning";
+}
 paint({refreshContributions:true});
 if(marketView)storedRoot.dataset.dataSuccess=String(store.storedStatus==="ok" && volume.ok);
 if(readInfo && withVolume){
 const ok=store.storedStatus==="ok" && volume.ok;
-const state=!ok ? "Abruf unvollständig" : !store.volumeStamp ? "Volumen ohne Cache-Freigabe" :
+const state=!ok ? "Abruf unvollständig · "+readNotice(store,problem) : !store.volumeStamp ? "Volumen ohne Cache-Freigabe" :
 "Volumen "+(reused?"wiederverwendet":"geladen")+" · Cache "+store.volumeStamp.slice(0,12);
 const when=Number.isFinite(asOf) ? "Server "+localClock.format(asOf) : "Browser "+localClock.format(Date.now());
 readInfo.title="Abruf "+readCount+" · "+when+" Uhr (Berlin) · "+
@@ -2367,7 +2443,8 @@ module.exports = { KEY, restore, save };
 "use strict";
 const { restore } = require("./storage");
 const { fmtPrice } = require("./format");
-const { valid, validQuote } = require("./quotes");
+const { acceptRevision, displayable } = require("./readState");
+const { valid, validQuote, compareTimestamp } = require("./quotes");
 function createStore(busy = false) {
 return {
 entries: restore(),
@@ -2377,6 +2454,8 @@ ratings: new Map(),
 ringTrends: new Map(),
 volumeStamp: null,
 volumeGroup: null,
+lastVolume: null,
+retainLast: false,
 displayNames: new Map(),
 storedStatus: "loading",
 storedRead: null,
@@ -2398,7 +2477,10 @@ function marketNow(store, tick=clockTick()) {
 const clock=store.marketClock;
 return clock ? clock.asOf+Math.max(0,tick-clock.tick) : Date.now();
 }
-function applySnapshot(store, result) {
+function applySnapshot(store, result, requireTime=false) {
+const next=acceptRevision(store,result.as_of,requireTime);
+if(requireTime && store.portfolioDay && (!result.portfolio_day || !result.portfolio_day.positions))
+throw Error("INCOMPLETE_PORTFOLIO");
 const { storedQuotes, registeredAssets, ratings } = store;
 const fresh=new Map();
 for(const item of result.items) {
@@ -2406,11 +2488,17 @@ if(!item || !["stored","stale"].includes(item.status) || !valid(item.isin))conti
 const utc=value=>typeof value==="string"?value.replace(" ","T"):"";
 const source=item.venue?.toLowerCase().startsWith(item.source?.toLowerCase())?item.venue:item.source+" · "+item.venue;
 const quote={...item,source,provider:"stored",captured_at:utc(item.observed_at),market_at:utc(item.market_at)};
-if (!validQuote(quote,item.isin)) continue;
+if (!validQuote(quote,item.isin)) {
+if(requireTime && storedQuotes.has(item.isin))throw Error("INVALID_QUOTE");
+continue;
+}
 const previous = storedQuotes.get(item.isin);
 quote.direction = "neutral";
 if (previous && previous.currency === quote.currency
 && (previous.unit || previous.currency) === (quote.unit || quote.currency)) {
+// Keep portfolio totals and quotes from the same response if a source regresses.
+if(next && previous.source===quote.source && previous.quote_type===quote.quote_type &&
+compareTimestamp(quote.market_at,previous.market_at)<0)throw Error("OLD_REVISION");
 if (previous.price !== quote.price && fmtPrice(previous.price) !== fmtPrice(quote.price)) {
 quote.direction = Number(quote.price) > Number(previous.price) ? "up" : "down";
 } else if (previous.market_at === quote.market_at && previous.captured_at === quote.captured_at
@@ -2428,9 +2516,9 @@ assets.set(asset.isin,{isin:asset.isin,name:asset.name,instrument_type,quotes:[]
 has_session_volume:asset.has_session_volume,isin_country:asset.isin_country,
 reference_venue:asset.reference_venue,listingHints:result.listing_hints?.[asset.isin]});
 }
+if(requireTime && assets.size!==result.registered.length)throw Error("INVALID_REGISTRY");
 // Publish only after validating the complete response. Keep shared Map references.
-const asOf=typeof result.as_of==="string" ? Date.parse(result.as_of.replace(" ","T").replace(/(\.\d{3})\d+Z$/,"$1Z")) : NaN;
-store.marketClock=Number.isFinite(asOf) ? {asOf,tick:clockTick()} : null;
+store.marketClock=next ? {...next,tick:clockTick()} : null;
 registeredAssets.clear();
 for (const isin of ratings.keys()) if (!assets.has(isin)) ratings.delete(isin);
 for (const [isin, asset] of assets) {
@@ -2445,7 +2533,7 @@ if(store.portfolioDay?.days)store.portfolioHistory={key:store.portfolioDay.histo
 }
 // Use the instrument return, never the weighted contribution to the portfolio.
 function dailyReturn(store, isin) {
-if (store.storedStatus !== "ok") return null;
+if (!displayable(store)) return null;
 const day = store.portfolioDay;
 const value = day?.positions?.[isin]?.daily_return ?? day?.watch_returns?.[isin];
 return Number.isFinite(value) ? value : null;
@@ -2840,6 +2928,7 @@ module.exports = { detailFact, paintVenueVolume, volumeTimeMarker, animatedHeigh
     },
     "./volume": function (module, require) {
 "use strict";
+const { volumeScope } = require("./readState");
 const { volumeFormat } = require("./format");
 const intradayPieces=g=>g.reported-(g.dayOnly??0);
 function groupVerdict(g) {
@@ -3416,7 +3505,9 @@ cell.setAttribute("aria-label",value);
 }
 function applyRatings(batch) {
 let errors=0;
-const reuse=batch?.status==="unchanged" && store.volumeStamp && batch.stamp===store.volumeStamp;
+const scope=store.marketClock && volumeScope(store);
+const reuse=batch?.status==="unchanged" && store.volumeStamp && batch.stamp===store.volumeStamp &&
+(!scope || scope===store.lastVolume?.scope);
 if (!reuse) store.volumeGroup=batch?.group??null;
 for (const [isin,asset] of registeredAssets) {
 if (asset.has_session_volume===false) continue;
@@ -3432,13 +3523,28 @@ if(!reuse && store.volumeGroup?.levels){
 const g=store.volumeGroup;
 store.volumeGroup={...g,distribution:ringDistribution(g,ratings)};
 }
+const group=store.volumeGroup;
+const validGroup=!scope || (group?.levels && !group.error && Number.isSafeInteger(group.total)
+&& Object.keys(group.levels).length===group.total);
+const complete=!errors && batch?.errors===0 && (reuse || (batch?.status==="ok" && validGroup));
+if(scope){
+if(complete){
+store.lastVolume={scope,asOf:store.marketClock.asOf,group:store.volumeGroup,ratings:new Map(ratings)};
+}else if(store.lastVolume?.scope===scope){
+store.volumeGroup=store.lastVolume.group;
+ratings.clear();
+for(const [id,value] of store.lastVolume.ratings)ratings.set(id,value);
+}else{
+store.lastVolume=null;
+}
+}
 const detail=store.openDetail;
 detail?.refreshVolume?.(ratings.get(detail.isin));
 if (detail?.pressure) paintPressure(detail.pressure,ratings.get(detail.isin),true);
 if (detail?.comparison) paintComparison(detail.comparison,ratings.get(detail.isin));
-const ok=!errors && (reuse || batch?.status==="ok") && batch?.errors===0;
+const ok=Boolean(complete);
 store.volumeStamp=ok && /^[a-f0-9]{64}$/.test(batch.stamp) ? batch.stamp : null;
-return {ok:Boolean(ok),errors};
+return {ok,errors};
 }
 return { volumeLevels, paintVolumeCell, applyRatings };
 }

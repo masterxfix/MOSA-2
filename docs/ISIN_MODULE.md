@@ -6,7 +6,7 @@
 | --- | --- |
 | Gemeinsamer Zustand, validierte Momentaufnahme, lokale Liste | store.js, storage.js |
 | ISIN, Zeitvergleich, manuelle Kurse, Anfragen und Register | quotes.js, manual.js, requests.js, registry.js |
-| Sichtbarkeit, 30-Sekunden-Takt, Abbruch | refresh.js |
+| Sichtbarkeit, 30-Sekunden-Takt, Abbruch, Serverzeit und Ausfallhinweise | refresh.js, readState.js |
 | Stammdaten, Namen, Logos, Zahlen und Berliner Zeit | marketMetadata.js, instruments.js, format.js |
 | Sortierung, Filter, Tabellenmodell, Zeilen und Zellen | filters.js, table.js, rows.js, cells.js |
 | Kursimpuls aus der Tagesreihe, Zeitfenster und Signalstärke | impulse.js, table.js, rows.js, filters.js, details.js |
@@ -31,3 +31,11 @@ Der Collector erzeugt im bestehenden Durchlauf versionierte Profile und Bewertun
 `config/market_metadata.json` bündelt optionale Kurzbezeichnungen und Logo-Präferenzen sowie belegte Referenzbörsen je ISIN. Der Seitenbau erzeugt `assets/js/isin/marketMetadata.js` und `api/market_reference_venues.php`. Beide Ausgaben werden mit `--check` geprüft. Bei Änderungen auch die betroffenen generierten Dateien veröffentlichen. Die Oberfläche benötigt keinen zusätzlichen Abruf. Ohne Eintrag gelten automatische Kürzung, Standardlogo und MIC als Ersatzname. Der Katalog beeinflusst weder Kursauswahl noch Bewertung.
 
 Der Collector ermittelt die Zuordnung von Handelsplätzen zu Ausführungsdateien aus `EXECUTION_FORMATS` in `api/market_day_volume.php`. Die Prüfung der Abschlusszeiten und Belege liegt in `session_close.php`. Der Adapter `hong_kong_volume.php` verarbeitet Tagesmeldungen im bestehenden Minutenlauf mit derselben Sperre und denselben Abrufgrenzen.
+
+### M02.4a · Störungen beim Marktdatenabruf
+
+Der letzte bestätigte Stand bleibt in der geöffneten Ansicht im Speicher. Die Berliner Uhrzeit im Hinweis bezeichnet den letzten erfolgreichen Serverabruf. Der originale Kurszeitpunkt und das Vergleichsfenster des Volumens behalten ihre eigene Bedeutung. Beim ersten Fehler erscheint eine orange Linie, ab dem zweiten aufeinanderfolgenden Fehler eine rote. HTTP 401 und 403 stoppen weiterhin die Aktualisierung. Bei einem erfolglosen Erstabruf gibt es keine Ersatzwerte.
+
+Vor dem Austausch des Zustands prüft M2 die UTC-Revision auf Mikrosekunden, bei identischer Quelle und Einheit auch den Marktzeitpunkt. Ein zurückgewiesener Abruf kann weder die Marktuhr zurücksetzen noch eine Registeränderung bestätigen. Ein isolierter Volumenfehler erhält die zusammengehörigen alten Bewertungen nur für denselben Berliner Tag und dieselben Titel samt Beobachtungsstatus. Der nächste Abruf fordert die vollständigen Bewertungen an. Die bisherigen Aktualisierungsintervalle und Anbieterabrufe bleiben unverändert.
+
+Die Ausfalltests in `tests/market_recovery.cjs` verwenden den echten Abruf- und Anzeigecode mit einer simulierten Uhr, einer Testoberfläche und kontrollierten Antworten. Echte WAN-Ausfälle und Collector-Neustarts sind gesonderte Prüfungen.

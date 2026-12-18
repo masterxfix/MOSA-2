@@ -2,7 +2,8 @@
 
 const { restore } = require("./storage");
 const { fmtPrice } = require("./format");
-const { valid, validQuote } = require("./quotes");
+const { acceptRevision, displayable } = require("./readState");
+const { valid, validQuote, compareTimestamp } = require("./quotes");
 
 function createStore(busy = false) {
   return {
@@ -13,6 +14,8 @@ function createStore(busy = false) {
     ringTrends: new Map(),
     volumeStamp: null,
     volumeGroup: null,
+    lastVolume: null,
+    retainLast: false,
     displayNames: new Map(),
     storedStatus: "loading",
     storedRead: null,
@@ -36,7 +39,10 @@ function marketNow(store, tick=clockTick()) {
   return clock ? clock.asOf+Math.max(0,tick-clock.tick) : Date.now();
 }
 
-function applySnapshot(store, result) {
+function applySnapshot(store, result, requireTime=false) {
+  const next=acceptRevision(store,result.as_of,requireTime);
+  if(requireTime && store.portfolioDay && (!result.portfolio_day || !result.portfolio_day.positions))
+    throw Error("INCOMPLETE_PORTFOLIO");
   const { storedQuotes, registeredAssets, ratings } = store;
   const fresh=new Map();
   for(const item of result.items) {
@@ -44,11 +50,17 @@ function applySnapshot(store, result) {
     const utc=value=>typeof value==="string"?value.replace(" ","T"):"";
     const source=item.venue?.toLowerCase().startsWith(item.source?.toLowerCase())?item.venue:item.source+" · "+item.venue;
     const quote={...item,source,provider:"stored",captured_at:utc(item.observed_at),market_at:utc(item.market_at)};
-    if (!validQuote(quote,item.isin)) continue;
+    if (!validQuote(quote,item.isin)) {
+      if(requireTime && storedQuotes.has(item.isin))throw Error("INVALID_QUOTE");
+      continue;
+    }
     const previous = storedQuotes.get(item.isin);
     quote.direction = "neutral";
     if (previous && previous.currency === quote.currency
         && (previous.unit || previous.currency) === (quote.unit || quote.currency)) {
+      // Keep portfolio totals and quotes from the same response if a source regresses.
+      if(next && previous.source===quote.source && previous.quote_type===quote.quote_type &&
+         compareTimestamp(quote.market_at,previous.market_at)<0)throw Error("OLD_REVISION");
       if (previous.price !== quote.price && fmtPrice(previous.price) !== fmtPrice(quote.price)) {
         quote.direction = Number(quote.price) > Number(previous.price) ? "up" : "down";
       } else if (previous.market_at === quote.market_at && previous.captured_at === quote.captured_at
@@ -66,9 +78,9 @@ function applySnapshot(store, result) {
       has_session_volume:asset.has_session_volume,isin_country:asset.isin_country,
       reference_venue:asset.reference_venue,listingHints:result.listing_hints?.[asset.isin]});
   }
+  if(requireTime && assets.size!==result.registered.length)throw Error("INVALID_REGISTRY");
   // Publish only after validating the complete response. Keep shared Map references.
-  const asOf=typeof result.as_of==="string" ? Date.parse(result.as_of.replace(" ","T").replace(/(\.\d{3})\d+Z$/,"$1Z")) : NaN;
-  store.marketClock=Number.isFinite(asOf) ? {asOf,tick:clockTick()} : null;
+  store.marketClock=next ? {...next,tick:clockTick()} : null;
   registeredAssets.clear();
   for (const isin of ratings.keys()) if (!assets.has(isin)) ratings.delete(isin);
   for (const [isin, asset] of assets) {
@@ -84,7 +96,7 @@ function applySnapshot(store, result) {
 
 // Use the instrument return, never the weighted contribution to the portfolio.
 function dailyReturn(store, isin) {
-  if (store.storedStatus !== "ok") return null;
+  if (!displayable(store)) return null;
   const day = store.portfolioDay;
   const value = day?.positions?.[isin]?.daily_return ?? day?.watch_returns?.[isin];
   return Number.isFinite(value) ? value : null;

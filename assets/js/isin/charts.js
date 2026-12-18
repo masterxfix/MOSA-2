@@ -1,5 +1,7 @@
 "use strict";
 
+const { displayable } = require("./readState");
+
 const { paintVolumeGroup, currentRating } = require("./volume");
 const { createChartReader } = require("./chartData");
 const { logoUrls, typeLabel, paintInstrument, instrumentCountryFlag } = require("./instruments");
@@ -37,7 +39,8 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
     const range=chartRequest?.ranges?.[chartPeriod];
     const period=store.portfolioOpen?store.portfolioPeriod:chartPeriod;
     const multipleDays=store.portfolioOpen && period!=="day";
-    const signature=JSON.stringify([store.portfolioOpen,store.portfolioOpen && [store.portfolioDay,store.storedStatus],period,range?.count,chartRequest?.error,isin,name,fullName,logos,country,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,itemForVolume,!isin && !store.portfolioOpen && [store.volumeGroup,store.storedStatus,[...store.displayNames],[...store.ringTrends]],store.openDetail?.fundamentals]);
+    const readStatus=displayable(store)?"ok":store.storedStatus;
+    const signature=JSON.stringify([store.portfolioOpen,store.portfolioOpen && [store.portfolioDay,readStatus],period,range?.count,chartRequest?.error,isin,name,fullName,logos,country,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,itemForVolume,!isin && !store.portfolioOpen && [store.volumeGroup,readStatus,[...store.displayNames],[...store.ringTrends]],store.openDetail?.fundamentals]);
     if(signature===focusSignature)return;
     focusSignature=signature;
     for (const panel of root.querySelectorAll("[data-hide-with-instrument]")) {
@@ -108,7 +111,7 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
       return;
     }
     if(!isin && !store.portfolioOpen){
-      paintVolumeGroup(body,note,node,store.volumeGroup,store.storedStatus,store.displayNames,store.ringTrends);
+      paintVolumeGroup(body,note,node,store.volumeGroup,readStatus,store.displayNames,store.ringTrends);
       return;
     }
     const unit=store.portfolioOpen?"%":quote?displayUnit(quote.unit||quote.currency):"";
@@ -132,9 +135,9 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
       paintNumericText(pair.lastElementChild,value,unit);
       return pair;
     };
-    if(store.portfolioOpen)metric("Tagesperformance",Number.isFinite(store.portfolioDay?.return)?focusPercent.format(store.portfolioDay.return):"—");
+    if(store.portfolioOpen)metric("Tagesperformance",displayable(store) && Number.isFinite(store.portfolioDay?.return)?focusPercent.format(store.portfolioDay.return):"—");
     else metric("Letzter Kurs",quote?fmtPrice(quote.price)+" "+unit:"—");
-    const points=store.portfolioOpen?(store.storedStatus==="ok" && store.portfolioDay?.points || []):range?.points || (chartPeriod==="day" ? quote?.history || [] : []);
+    const points=store.portfolioOpen?(displayable(store) && store.portfolioDay?.points || []):range?.points || (chartPeriod==="day" ? quote?.history || [] : []);
     if(points.length>=2){
       const prices=points.map(point=>Number(point[1]));
       const low=Math.min(...prices),high=Math.max(...prices);

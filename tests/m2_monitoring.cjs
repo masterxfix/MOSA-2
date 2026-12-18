@@ -21,7 +21,7 @@ for(const fault of [401,403,"HTTP 503","invalid snapshot","timeout","volume"]) {
         if(fault==="timeout")return new Promise((resolve,reject)=>
           signal.addEventListener("abort",()=>reject(signal.reason),{once:true}));
       }
-      return {ok:true,status:200,json:async()=>({status:"ok",items:[],registered:[],
+      return {ok:true,status:200,json:async()=>({status:"ok",as_of:new Date(Date.now()).toISOString(),items:[],registered:[],
         volume:{status:calls===2 && fault==="volume"?"error":"ok"}})};
     });
     const store={storedQuotes:new Map(),registeredAssets:new Map(),ratings:new Map(),nextStoredAt:null};
