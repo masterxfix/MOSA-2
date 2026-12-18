@@ -2659,13 +2659,14 @@ timeZone:"Europe/Berlin",year:"numeric",month:"2-digit",day:"2-digit",
 hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"
 });
 function volumeTimeMarker(now,sessionDate,startHour,endHour,bins,peak) {
-if(!sessionDate || !Number.isFinite(now) || !(endHour>startHour))return null;
+if(!Number.isFinite(now) || !(endHour>startHour))return null;
 const time=Object.fromEntries(volumeClock.formatToParts(now).map(({type,value})=>[type,value]));
-if(sessionDate!==[time.year,time.month,time.day].join("-"))return null;
+const currentSession=sessionDate===[time.year,time.month,time.day].join("-");
 const minutes=Number(time.hour)*60+Number(time.minute)+Number(time.second)/60;
 const x=Math.max(startHour*12,Math.min(endHour*12,minutes/5));
-const slot=Math.min(endHour*4-1,Math.floor(x/3));
-const qty=bins?.[slot]??0;
+// The clock keeps moving without today’s volume; never align it with stale session bars.
+const slot=currentSession?Math.min(endHour*4-1,Math.floor(x/3)):null;
+const qty=slot===null?0:bins?.[slot]??0;
 const y2=markerY(volumeHeight(qty,peak));
 const hhmm=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(Math.floor(m%60)).padStart(2,"0");
 const displayedMinutes=Math.max(startHour*60,Math.min(endHour*60,minutes));
@@ -2774,7 +2775,7 @@ bar.append(title);chart.append(bar);
 if(from!==height)transitions.push({bar,side,key,heights,from,to:height});
 }
 }
-if(slots.length && today?.session_date){
+if(slots.length){
 const marker=el("div","volume-time-marker");
 const timeLabel=el("span","volume-time-label");
 const pointer=el("span","volume-time-line");
@@ -2783,7 +2784,7 @@ marker.hidden=true;
 marker.append(timeLabel,pointer);
 plot.append(marker);
 chart.setAttribute("aria-label","Gemeldetes Volumen je Viertelstunde, Berliner Zeit. Heute oben, Vortag unten. Der Zeiger markiert die aktuelle Zeit auf der dargestellten Achse.");
-markers.push({marker,timeLabel,startHour,endHour,bins:series[0],peak,date:today.session_date,heights:profile.heights[0],position:null});
+markers.push({marker,timeLabel,startHour,endHour,bins:series[0],peak,date:today?.session_date,heights:profile.heights[0],position:null});
 }
 const hours=el("div","volume-hours");
 if(slots.length){

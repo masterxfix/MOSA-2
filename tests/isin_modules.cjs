@@ -884,7 +884,9 @@ test("Venue volume time marker follows Berlin time and stays above the current b
   assert.equal(endpoint.x,192);
   assert.equal(endpoint.time,"16:00");
   assert.equal(endpoint.actualTime,"16:15");
-  assert.equal(volumeTimeMarker(now,"2026-12-16",7,22,bins,100),null);
+  const withoutToday={x:195,y2:29,slot:null,time:"16:15",actualTime:"16:15"};
+  assert.deepEqual(volumeTimeMarker(now,"2026-12-16",7,22,bins,100),withoutToday);
+  assert.deepEqual(volumeTimeMarker(now,null,7,22,undefined,100),withoutToday);
   assert.equal(volumeTimeMarker(now,date,17,17,bins,100),null);
   assert.equal(volumeTimeMarker(Date.parse("2026-07-17T14:15:00Z"),"2026-07-17",7,22,bins,100).x,195);
 });
@@ -971,4 +973,52 @@ test("New volume bars grow for two seconds and the time pointer follows their ac
     view?.dispose();
     Object.assign(global,saved);
   }
+});
+
+test("Volume clock remains visible across Berlin day rollover before today's first volume",()=>{
+  const {paintVenueVolume}=require("../assets/js/isin/venueVolume");
+  const saved=global.document;
+  class VolumeNode extends E {
+    constructor(tag){super(tag);this.props={};this.style={setProperty:(name,value)=>{this.props[name]=value;}};}
+    append(...items){super.append(...items.map(item=>typeof item==="string"?Object.assign(new E("text"),{text:item}):item));}
+  }
+  global.document={hidden:false,createElement:tag=>new VolumeNode(tag),createElementNS:(_,tag)=>new VolumeNode(tag)};
+  const facts=new VolumeNode("dl"),volume=new VolumeNode("dd");
+  const search=(root,predicate)=>predicate(root)?root:root.children.map(n=>search(n,predicate)).find(Boolean);
+  const marker=()=>search(volume,n=>n.className==="volume-time-marker");
+  const previous={session_date:"2026-12-17",pieces:100,venues:{XETR:100},intervals:{XETR:{36:60,69:40}}};
+  const now=Date.parse("2026-12-18T06:38:00Z");
+  const base=(66-29)/66;
+  let view;
+  try {
+    view=paintVenueVolume({daily_volume:null,sessions:[previous]},facts,volume);
+    view.updateTime(now);
+    assert.ok(marker(),"Existing historical plot must have a time marker");
+    assert.equal(marker().hidden,false);
+    assert.equal(marker().props["--volume-time-x"],"0%");
+    assert.equal(marker().props["--volume-time-bottom"],base);
+    assert.equal(marker().children[0].textContent,"09:00");
+    assert.match(marker().children[0].title,/07:38/);
+    assert.equal(search(volume,n=>n.tagName==="rect"&&n.getAttribute("class")==="volume-now"),undefined);
+    view.updateTime(Date.parse("2026-12-18T09:30:00Z"));
+    assert.equal(marker().children[0].textContent,"10:30");
+    assert.equal(marker().hidden,false);
+    view.updateTime(Date.parse("2026-12-18T21:05:00Z"));
+    assert.equal(marker().props["--volume-time-x"],"100%");
+    assert.equal(marker().children[0].textContent,"18:00");
+    view.dispose();
+    // If the previous drawing spans midnight before the next refresh, do not align with yesterday's bars.
+    view=paintVenueVolume({daily_volume:previous,sessions:[previous]},facts,volume);
+    view.updateTime(Date.parse("2026-12-17T08:00:00Z"));
+    assert.ok(marker().props["--volume-time-bottom"]>base);
+    view.updateTime(Date.parse("2026-12-18T08:00:00Z"));
+    assert.equal(marker().hidden,false);
+    assert.equal(marker().props["--volume-time-bottom"],base);
+    view.dispose();
+    const today={...previous,session_date:"2026-12-18"};
+    view=paintVenueVolume({daily_volume:today,sessions:[today,previous]},facts,volume);
+    view.updateTime(Date.parse("2026-12-18T08:00:00Z"));
+    assert.ok(marker().props["--volume-time-bottom"]>base);
+    assert.equal(marker().hidden,false);
+  } finally {view?.dispose();global.document=saved;}
 });
