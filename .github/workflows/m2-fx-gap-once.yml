@@ -1,0 +1,44 @@
+name: M2 ECB dated recovery once
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m2-fx-gap-once.yml']
+permissions: {contents: read}
+concurrency:
+  group: m2-focus-fundamentals
+  cancel-in-progress: false
+jobs:
+  import:
+    if: github.repository == 'masterxfix/MOSA-2' && github.ref == 'refs/heads/main' && github.event.before == '859a72faf4ea237be9541f0330bd962666d23776' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 verify the missing ECB fixing with the dated ECB series'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: shivammathur/setup-php@bf6b4fbd49ca58e4608c9c89fba0b8d90bd2a39f
+        with:
+          php-version: '8.4'
+          extensions: pdo_mysql, simplexml
+          coverage: none
+          tools: none
+      - run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
+      - name: Validate reviewed records
+        run: |
+          python3 -B scripts/fundamentals_focus_import.py --check
+          php -l scripts/fundamentals/focus_apply.php
+          php -l scripts/fundamentals/focus_fx.php
+      - name: Require reviewed main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: Archive original ECB series and verify only 17 December on an independent connection
+        env:
+          EXPECTED_COMMIT: ${{ github.sha }}
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+          MOSA_TEST_DB_PASSWORD: ${{ secrets.MOSA_TEST_DB_PASSWORD }}
+        run: python3 -B scripts/fundamentals_focus_import.py --fx-only --day 2026-12-17

@@ -5,13 +5,17 @@ use PDO;
 use function Mosa2\Phase2\check;
 use function Mosa2\Fundamentals\{insert,query,digest};
 
-function parseExchangeRates(string $raw,string $today): array {
-    check(strlen($raw)<=65536 && !str_contains(strtoupper($raw),'<!DOCTYPE'),'fx_xml_input');
+function parseExchangeRates(string $raw,string $today,?string $target=null): array {
+    check(strlen($raw)<=($target===null?65536:262144) && !str_contains(strtoupper($raw),'<!DOCTYPE'),'fx_xml_input');
     $xml=simplexml_load_string($raw,\SimpleXMLElement::class,LIBXML_NONET);
     check($xml!==false,'fx_xml');
     $xml->registerXPathNamespace('gesmes','http://www.gesmes.org/xml/2002-08-01');
     $xml->registerXPathNamespace('e','http://www.ecb.int/vocabulary/2002-08-01/eurofxref');
     $sets=$xml->xpath('/gesmes:Envelope/e:Cube/e:Cube[@time]');
+    if($target!==null){
+        check(is_array($sets) && count($sets)<=100,'fx_series');
+        $sets=array_values(array_filter($sets,static fn($set)=>(string)$set->attributes()['time']===$target));
+    }
     check(count($sets)===1,'fx_set');
     $day=(string)$sets[0]->attributes()['time'];
     $date=\DateTimeImmutable::createFromFormat('!Y-m-d',$day,new \DateTimeZone('UTC'));
@@ -32,7 +36,7 @@ function exchangeRates(PDO $db,PDO $reader,array $feed): int {
     $raw=$feed['xml'];$archive=$feed['archive'];$hash=hash('sha256',$raw);
     check($archive['durable']===true && $archive['sha256']===$hash && $archive['bytes']===strlen($raw),'fx_evidence');
     $now=gmdate('Y-m-d H:i:s');
-    [$day,$rates]=parseExchangeRates($raw,substr($now,0,10));
+    [$day,$rates]=parseExchangeRates($raw,substr($now,0,10),$feed['history_day']??null);
     $stamp=$day.' 16:00:00'; // Post-publication cutoff; never use the rate for earlier trades.
     $db->beginTransaction();
     try{
@@ -45,7 +49,7 @@ function exchangeRates(PDO $db,PDO $reader,array $feed): int {
             // Presentation-only changes in the XML do not revise a fixing. The rows below verify every value.
         }else{
             $file=insert($db,'m2_files',['source_id'=>$sid,'storage_backend'=>'dogado_private_file','storage_key'=>$archive['storage_key'],'mime_type'=>'application/xml','byte_size'=>strlen($raw),'sha256'=>hex2bin($hash),'observed_at'=>$now,'created_at'=>$now]);
-            $fid=insert($db,'m2_provider_fetches',['fetch_key'=>$key,'source_id'=>$sid,'file_id'=>$file,'payload_sha256'=>hex2bin($hash),'payload_bytes'=>strlen($raw),'content_type'=>'application/xml','observed_at'=>$now,'http_status'=>200,'parser_key'=>'ecb_daily_reference','parser_version'=>'1','parse_status'=>'parsed','created_at'=>$now]);
+            $fid=insert($db,'m2_provider_fetches',['fetch_key'=>$key,'source_id'=>$sid,'file_id'=>$file,'payload_sha256'=>hex2bin($hash),'payload_bytes'=>strlen($raw),'content_type'=>'application/xml','observed_at'=>$now,'http_status'=>200,'parser_key'=>isset($feed['history_day'])?'ecb_history_reference':'ecb_daily_reference','parser_version'=>'1','parse_status'=>'parsed','created_at'=>$now]);
             foreach($rates as $ccy=>$rate)insert($db,'m2_market_fx_rates',['source_id'=>$sid,'fetch_id'=>$fid,'event_key'=>digest(['ecb_daily',$day,$ccy]),'base_currency'=>'EUR','quote_currency'=>$ccy,'rate_type'=>'reference','market_at'=>$stamp,'rate'=>$rate]);
         }
         $verify=static function(PDO $connection)use($fid,$rates){

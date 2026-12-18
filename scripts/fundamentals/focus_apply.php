@@ -69,7 +69,11 @@ function run(array $input): array {
         try{$facts=readback($reader,$receipt);}finally{$reader->rollBack();}
         $summary[$isin]=($summary[$isin]??0)+count($facts);
     }
-    if(isset($input['fx']))$summary['ECB']=exchangeRates($db,$reader,$input['fx']);
+    if(isset($input['fx'])){
+        $fx=$input['fx'];
+        $summary['ECB']=exchangeRates($db,$reader,$fx);
+        [$summary['date']]=parseExchangeRates($fx['xml'],gmdate('Y-m-d'),$fx['history_day']??null);
+    }
     return $summary;
 }
 if(realpath($_SERVER['SCRIPT_FILENAME']??'')===__FILE__){
@@ -78,6 +82,13 @@ if(realpath($_SERVER['SCRIPT_FILENAME']??'')===__FILE__){
         if(($argv[1]??null)==='--check'){
             $sample='<gesmes:Envelope xmlns:gesmes="http://www.gesmes.org/xml/2002-08-01" xmlns="http://www.ecb.int/vocabulary/2002-08-01/eurofxref"><Cube><Cube time="2026-12-07"><Cube currency="NOK" rate="11.48"/></Cube></Cube></gesmes:Envelope>';
             check(parseExchangeRates($sample,'2026-12-08')===['2026-12-07',['NOK'=>'11.48']],'fx_namespace_regression');
+            $series=str_replace('</Cube></Cube>', '</Cube><Cube time="2026-12-08"><Cube currency="NOK" rate="11.51"/></Cube></Cube>', $sample);
+            check(parseExchangeRates($series,'2026-12-08','2026-12-07')===['2026-12-07',['NOK'=>'11.48']],'fx_day_selection');
+            foreach([null,'2026-12-06'] as $target){
+                try{parseExchangeRates($series,'2026-12-08',$target);}
+                catch(\Throwable $e){continue;}
+                throw new \RuntimeException('fx_ambiguous_or_missing_day');
+            }
             foreach($input as $plan){
                 $plan['archive']=['storage_key'=>'offline/evidence.json','durable'=>true]+$plan['stored_evidence'];
                 validate($plan);storedFile($plan);
