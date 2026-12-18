@@ -116,6 +116,8 @@ Nach jedem gemeinsam festgelegten Zwischenziel bewerten wir kurz, was gut funkti
 
 **EZB-Nachlieferung (18.12.2026)** Ein neuer Tagesabruf kann eine ältere Lücke offenlassen. Bei einem fehlenden Referenztag die datierte EZB-Reihe und den unabhängigen Datenbankabgleich für diesen Tag verwenden. Automatische Wiederholungen beim Import auf Zeitüberschreitungen vor erfolgreichem Verbindungsaufbau begrenzen.
 
+**Tagesvolumen in der Detailzeile (18.12.2026)** Bei Änderungen an der Volumenbewertung die Prozente neben den Stückzahlen separat prüfen. Sie vergleichen die beiden sichtbaren Tagesstände. Der Volumenring nutzt ein gemeinsames Zeitfenster. Eine geänderte Auswahl der Handelsplätze verhindert den Gesamtvergleich, übereinstimmende Einzelplätze bleiben vergleichbar. Die Prüffälle dazu stehen in `tests/isin_modules.cjs`.
+
 ## 5. Modularität, Wiederverwendung und Token-Effizienz
 
 - Fachlogik in kleinen eigenständig testbaren Modulen mit expliziten Abhängigkeiten pflegen. Vor einer Erweiterung vorhandene Bausteine und ihre Aufrufer prüfen. Gemeinsame Daten je Ansicht einmal halten, laufende Abfragen teilen und beim Verlassen Listener, Timer und Abrufe beenden.
