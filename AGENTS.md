@@ -112,6 +112,10 @@ Nach jedem gemeinsam festgelegten Zwischenziel bewerten wir kurz, was gut funkti
 
 **M02.4a · HTTPS-Testclient (17.12.2026):** HTTP 403 ohne M2-JSON zuerst anhand der Hosting-/WAF-Protokolle lokalisieren; bei Dogado blockierte ModSecurity den generischen Python-urllib-User-Agent. Testclient eindeutig und wahrheitsgemäß als `M2-FixWAN-Test/1.0` kennzeichnen. WAF, TLS, Basic Auth und Host-Key-Prüfung unverändert lassen. Keine Zugangsdaten oder fremde Antwortinhalte protokollieren. Empfangszeit und lokale Erfassungszeit getrennt prüfen; Doppelmeldungen dürfen die Empfangszeit nicht verlängern. Ein erfolgreicher isolierter Meldekanal mit simuliertem Sendestopp ist kein Nachweis eines realen WAN-Ausfalls oder dauerhafter Überwachung.
 
+**M02.4a · Marktdatenanzeige (18.12.2026)** Bei simulierten Abrufstörungen zusätzlich die sichtbaren Werte von Volumen, Depot und Beiträgen prüfen. Ein erhaltener Altstand braucht eine erkennbare Zeitangabe und bleibt ein fehlgeschlagener Abruf. Bei älteren oder wiederholten Antworten müssen Register, Kursalter und Depot konsistent bleiben. Volumen nur für denselben Berliner Tag und dieselbe Titelauswahl wiederverwenden. Mit `node --test tests/market_recovery.cjs` auch die automatische Rückkehr prüfen.
+
+**EZB-Nachlieferung (18.12.2026)** Ein neuer Tagesabruf kann eine ältere Lücke offenlassen. Bei einem fehlenden Referenztag die datierte EZB-Reihe und den unabhängigen Datenbankabgleich für diesen Tag verwenden. Automatische Wiederholungen beim Import auf Zeitüberschreitungen vor erfolgreichem Verbindungsaufbau begrenzen.
+
 ## 5. Modularität, Wiederverwendung und Token-Effizienz
 
 - Fachlogik in kleinen eigenständig testbaren Modulen mit expliziten Abhängigkeiten pflegen. Vor einer Erweiterung vorhandene Bausteine und ihre Aufrufer prüfen. Gemeinsame Daten je Ansicht einmal halten, laufende Abfragen teilen und beim Verlassen Listener, Timer und Abrufe beenden.
