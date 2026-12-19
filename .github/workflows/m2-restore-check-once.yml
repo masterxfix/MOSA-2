@@ -7,7 +7,7 @@ permissions: {contents: read}
 jobs:
   restore:
     concurrency: m2-market-qualified-release
-    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.before == 'acc20a427c11e25f2fa2410282130814a8ac0db6' && github.event.head_commit.message == 'M02.6 restore next IDs and compare full named constraints'
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.before == '4b5ceb57b67ddcf7cc49160d5c0425a28c7456d9' && github.event.head_commit.message == 'M02.6 verify effective column types and charset alongside strict DDL'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

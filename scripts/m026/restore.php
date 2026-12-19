@@ -98,36 +98,26 @@ function m026_published(PDO $db,string $now): int {
     return count($actual);
 }
 
-// InnoDB can report a different next ID after loading explicit keys. Restore
-// the saved value on the isolated copy and insist on reading it back exactly.
-function m026_compare(PDO $db,string $name,array $expected,array $actual,array &$report): void {
-    [$from,$pk]=$expected;
-    [$to,$targetPk]=$actual;
+// An explicit charset before COLLATE can reappear when SHOW CREATE is
+// replayed. First compare the effective SQL types, character sets and
+// collations of every column. Keep all other DDL, including next IDs, exact.
+function m026_compare(array $expected,array $actual,array &$report): void {
+    [$from,$pk,$columns]=$expected;
+    [$to,$targetPk,$targetColumns]=$actual;
     m026_require($pk===$targetPk,'pk');
-    if ($from===$to) return;
-    $pattern='/ AUTO_INCREMENT=([0-9]{1,20}) /';
-    preg_match($pattern,$from,$a);
-    preg_match($pattern,$to,$b);
-    if (($a[1]??'1')!==($b[1]??'1')) {
-        $table=m026_id($name);
-        $db->exec("ALTER TABLE $table AUTO_INCREMENT=".($a[1]??'1'));
-        $to=$db->query("SHOW CREATE TABLE $table")->fetch()[1];
-        $report['reset_ids']++;
-    }
-    if ($from===$to) return;
-    // A server can list named constraints in another order. Match their full
-    // text, including names and definitions. Keep exact column and index order.
-    $split=static function(string $ddl): array {
-        $fixed=$constraints=[];
-        foreach (explode("\n",$ddl) as $line) {
-            if (str_starts_with($line,'  CONSTRAINT ')) $constraints[]=rtrim($line,',');
-            else $fixed[]=$line;
+    foreach ($columns as $i=>$column) {
+        if ($column!==($targetColumns[$i]??null)) {
+            $report['type_column']=$i+1;
+            throw new RuntimeException('column type');
         }
-        sort($constraints,SORT_STRING);
-        return [$fixed,$constraints];
-    };
-    if ($split($from)===$split($to)) {
-        $report['reordered']++;
+    }
+    m026_require($columns===$targetColumns,'columns');
+    if ($from===$to) return;
+    $normalize=static fn($ddl)=>preg_replace(
+        '/^(  `[a-z][a-z0-9_]*` (?:enum|char|varchar)\([^\n]*?\)) CHARACTER SET utf8mb4(?= COLLATE utf8mb4_)/m',
+        '$1',$ddl);
+    if ($normalize($from)===$normalize($to)) {
+        $report['explicit_charset']++;
         return;
     }
     $lines=explode("\n",$to);
@@ -141,7 +131,7 @@ function m026_compare(PDO $db,string $name,array $expected,array $actual,array &
     throw new RuntimeException('ddl difference');
 }
 
-$report=['reset_ids'=>0,'reordered'=>0];
+$report=['explicit_charset'=>0];
 $stage=1;
 $idx=-1;
 try {
@@ -171,7 +161,7 @@ try {
     m026_require(!array_sum(m026_objects($db)) && m026_ledger($db)===$plan['ledger'],'contract');
     foreach ($names as $idx=>$name) {
         $stage=6;
-        m026_compare($db,$name,$layout[$name],$restored[$name],$report);
+        m026_compare($layout[$name],$restored[$name],$report);
         $stage=7;
         $checked=$db->query('CHECK TABLE '.m026_id($name))->fetchAll();
         m026_require(count($checked)===1 && array_slice($checked[0],2)===['status','OK'],'check');

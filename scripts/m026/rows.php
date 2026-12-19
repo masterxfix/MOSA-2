@@ -13,13 +13,19 @@ function m026_structure(PDO $db,array $names): array {
         WHERE TABLE_SCHEMA=DATABASE() AND INDEX_NAME='PRIMARY' ORDER BY TABLE_NAME,SEQ_IN_INDEX") as [$name,$col]) {
         $pk[$name][]=m026_id($col);
     }
+    $columns=[];
+    foreach ($db->query("SELECT TABLE_NAME,COLUMN_NAME,COLUMN_TYPE,CHARACTER_SET_NAME,COLLATION_NAME
+        FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() ORDER BY TABLE_NAME,ORDINAL_POSITION")
+        as [$t,$column,$type,$charset,$collation]) {
+        $columns[$t][]=[$column,$type,$charset,$collation];
+    }
     $layout=[];
     foreach ($names as $name) {
         $table=m026_id($name);
         $ddl=$db->query('SHOW CREATE TABLE '.$table)->fetch()[1];
         m026_require(str_starts_with($ddl,"CREATE TABLE $table (") && str_contains($ddl,' ENGINE=InnoDB')
             && !empty($pk[$name]),'ddl');
-        $layout[$name]=[$ddl,implode(',',$pk[$name])];
+        $layout[$name]=[$ddl,implode(',',$pk[$name]),$columns[$name]];
     }
     return $layout;
 }
@@ -73,7 +79,8 @@ function m026_capture(array $plan): void {
         foreach ($layout as $name=>[$ddl,$order]) {
             // Inserts may advance the next ID after the consistent read began.
             $normalize=static fn($s)=>preg_replace('/ AUTO_INCREMENT=[0-9]+ /',' ',$s);
-            m026_require($normalize($ddl)===$normalize($end[$name][0]) && $order===$end[$name][1],'drift');
+            m026_require($normalize($ddl)===$normalize($end[$name][0]) && $order===$end[$name][1]
+                && $layout[$name][2]===$end[$name][2],'drift');
         }
     } finally { $db->rollBack(); }
     $emit(json_encode($stats,JSON_THROW_ON_ERROR)."\n",true);
