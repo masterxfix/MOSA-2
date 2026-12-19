@@ -1,0 +1,305 @@
+(function () {
+  "use strict";
+  const esc = value => String(value).replace(/[&<>"']/g, ch =>
+    ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[ch]);
+  const fmt = (n,dec=0) => Number.isFinite(n) ? n.toLocaleString("de-DE",{maximumFractionDigits:dec}) : "–";
+  const clock = new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",hour:"2-digit",minute:"2-digit",second:"2-digit"});
+  const time = ts => ts == null ? "–" : clock.format(ts*1000);
+  const hhmm = ts => time(ts).slice(0,5);
+  const date = day => day.split("-").reverse().join(".");
+  const percent = (a,b) => b ? fmt(100*a/b,2)+" %" : "–";
+  const elapsed = n => n==null ? "–" : n<60 ? n+" s" : n<3600 ? fmt(n/60,1)+" min" : fmt(n/3600,1)+" h";
+  const sum = (rows,key) => rows.reduce((acc,r)=>acc+r[key],0);
+
+  // The face is a fixed scale. Only the pointer saturates. The readout retains the actual value.
+  function meter(title,n,max,unit,foot,scale,tone) {
+    const point = (fraction,r) => {
+      const a=(fraction-.5)*Math.PI*.74;
+      return [(115+Math.sin(a)*r).toFixed(2),(113-Math.cos(a)*r).toFixed(2)].join(",");
+    };
+    const f=n==null?0:Math.min(1,n/max);
+    const marks=Array.from({length:61},(_,i)=>{
+      const v=i/60,major=i%15===0;
+      const color=n==null?"var(--line)":v>f?"var(--hm-faint)":"currentColor";
+      const [x,y]=point(v,74).split(",");
+      return `<path d="M${point(v,101)}L${point(v,major?85:i%3===0?89:92)}" stroke="${color}" stroke-width="2.1"/>`+
+        (major?`<text x="${x}" y="${y}" dy=".36em">${fmt(max*v/scale,2)}</text>`:"");
+    }).join("");
+    const needle=n==null?"":`<path d="M111.8 113L${point(f,97)}L118.2 113Z" fill="currentColor"/>
+      <circle cx="115" cy="113" r="7" fill="var(--bg)" stroke="currentColor" stroke-width="1.5"/>
+      <circle cx="115" cy="113" r="2.5" fill="currentColor"/>`;
+    return `<div class="hm-meter ${tone}">
+      <svg viewBox="0 0 230 126" aria-hidden="true">
+        <path d="M${point(0,107)} A107 107 0 0 1 ${point(1,107)}" fill="none" stroke="var(--line)"/>
+        ${marks}<text x="115" y="75" class="hm-unit">${scale===1000?"s":unit}</text>${needle}
+      </svg>
+      <div><h2>${title}</h2><strong>${fmt(n, n<10?2:0)} <small>${unit}</small></strong><span>${foot}</span></div>
+    </div>`;
+  }
+  function status(d) {
+    const {pulse:p,probe:v,history:h,live,now}=d;
+    const tick=d.recent.at(-1);
+    if(!p||!tick) return ["warn","Sammlerdaten fehlen"];
+    if(p.age>180 || now-tick.end>180) return ["bad","Sammlerdaten veraltet"];
+    if(p.errors||p.lost||tick.bad||tick.failed) return ["bad","Sammler prüfen"];
+    if(live && (!h.last || now-h.last.at>120))return [!h.expected?"wait":"warn",!h.expected?"Erste Messung steht aus":"Messreihe prüfen"];
+    if(h?.last?.warning||v?.warning)return ["bad","Prüfung auffällig"];
+    if(!v || now-v.at>(live?370:3900) || !v.titles || v.matched==null || v.db==null || v.reader==null)
+      return ["warn",live?"Abgleich ausstehend":"Probe fehlt oder ist veraltet"];
+    if(!d.venues?.length)return ["warn","Platzdaten fehlen"];
+    if(v.matched+v.advanced!==v.titles || v.reader>2000 || h?.broken)return ["warn","Prüfung auffällig"];
+    return live?["ok","Aktuelle Prüfung unauffällig"]:["ready","Bereitschaft"];
+  }
+  function deck(d) {
+    const {pulse:p,probe:v,live,now}=d;
+    const lag=p?.age, old=!v||now-v.at>(live?370:3900),stale=!p||lag>180;
+    const label=v?(old?"Veraltet · ":"")+time(v.at):"Keine Messung";
+    const tag=live?"Messung":"Probe";
+    const n=v?.titles, match=v?.matched;
+    const progress=n&&match!=null?match/n*100:0;
+    return meter("Lebenszeichen",lag,180,"s",p?"Sammler · "+time(p.at):"Keine Meldung",1,stale?"hm-bad":"hm-green")+
+      meter("Datenbank",v?.db,100,"ms",tag+" · "+label,1,old?"hm-warn":"hm-cyan")+
+      meter("Marktdaten",v?.reader,2000,"ms","Server · "+label,1000,old||v?.reader>2000?"hm-warn":"hm-cyan")+
+      `<div class="hm-match"><h2>Kursabgleich</h2>
+      <strong>${fmt(match)} <small>/ ${fmt(n)} Titel</small></strong>
+      <div class="hm-track" style="--pct:${progress}%;--steps:${Math.max(n||1,10)}"><i></i></div>
+      <span>${!v?"Noch kein Abgleich":old?"Letzter Stand veraltet":v.advanced?fmt(v.advanced)+" inzwischen neuer":match===n?"Anzeige und Speicher stimmen überein":"Zuordnung prüfen"}</span></div>`;
+  }
+  function heat(v) {
+    return v==null?"hm-na":v===0?"hm-clear":v===1?"hm-low":v<=4?"hm-mid":"hm-high";
+  }
+  function band(label,values) {
+    return `<div class="hm-row"><span>${label}</span>${values.map(v=>`<i class="${heat(v)}" title="${label} · ${fmt(v)}">${v?fmt(v):""}</i>`).join("")}</div>`;
+  }
+  function bars(items,empty) {
+    const peak=Math.max(0,...items.map(i=>i.n??0));
+    return `<div class="hm-bars">${items.map(({label,desc,n,tone},i)=>
+      `<button type="button" class="${tone}" data-index="${i}" aria-label="${esc(desc)}" title="${esc(desc)}">
+        <span style="height:${n==null?0:peak?Math.max(3,95*n/peak):3}%"></span>
+        <small>${label}</small></button>`).join("")}</div><span class="hm-scale">${empty}</span>`;
+  }
+  const value = (a,i,mode) => mode==="http"?a[i].http:mode==="interval"?(i?a[i].at-a[i-1].at:null):a[i].end-a[i].at;
+  function tickDetail(a,i) {
+    const r=a[i];
+    return `<b>${time(r.at)}</b> · ${fmt(r.end-r.at)} s · ${r.http-r.bad}/${r.http} HTTP erfolgreich · ${r.titles} Titel · ${r.none} ohne Kurs · ${r.failed} Fehler`;
+  }
+  function ticks(a,mode) {
+    if(!a.length)return '<p class="hm-empty">Kein Laufprotokoll verfügbar</p>';
+    const unit=mode==="http"?"":" s";
+    const items=a.map((r,i)=>{
+      const n=value(a,i,mode);
+      return {label:hhmm(r.at),desc:time(r.at)+" · "+fmt(n)+unit+" · "+r.bad+" HTTP-Fehler · "+r.failed+" Kursfehler",
+        n,tone:r.bad||r.failed?"hm-bad":i===a.length-1?"hm-green":"hm-cyan"};
+    });
+    const peak=Math.max(...items.map(i=>i.n??-1));
+    return `<div class="hm-chart" style="--cols:${a.length}">
+      <div class="hm-plot"><span>${peak<0?"–":fmt(peak)+unit}</span>${bars(items,"0")}</div>
+      ${band("HTTP-Fehler",a.map(r=>r.http?r.bad:null))}
+      ${band("Kursfehler",a.map(r=>r.titles?r.failed:null))}
+      </div>`;
+  }
+  function places(rows) {
+    if(!rows?.length)return `<p class="hm-empty">${rows?"Keine Meldungen in den letzten sieben Tagen":"Handelsplätze derzeit nicht abrufbar"}</p>`;
+    return `<table><thead><tr><th>Platz</th><th>Stand</th><th>Bestätigt / Titel</th><th>Verzug P95</th></tr></thead>
+      <tbody>${rows.map(r=>`<tr><th scope="row">${esc(r.name)}</th><td>${date(r.day).slice(0,6)}</td>
+      <td><div class="hm-ratio"><div class="hm-track" style="--pct:${100*r.complete/r.total}%;--steps:${r.total}"><i></i></div>
+      <b>${r.complete} / ${r.total}</b></div></td><td>${elapsed(r.p95)}</td></tr>`).join("")}</tbody></table>
+      <div class="hm-key"><span class="hm-green">Bestätigt</span><span class="hm-open">Abschluss offen</span></div>`;
+  }
+  function hourDetail(h) {
+    const gap=h.expected-h.seen;
+    return `<b>${hhmm(h.at)} Uhr</b> · ${h.broken?"Archiv nicht lesbar":!h.expected?"Noch keine abgeschlossene Minute":
+      `${h.seen} gemessen · ${gap} Lücken · ${h.seen-h.ok} auffällig · ${fmt(h.http)} HTTP-Fehler · ${fmt(h.ticks)} Kursfehler · ${h.reads} Serverabrufe`}`;
+  }
+  function timeline(h) {
+    const items=h.hours.map(r=>({n:r.p95,label:time(r.at).slice(0,2),
+      desc:hhmm(r.at)+" Uhr · "+r.seen+"/"+r.expected+" Messungen · P95 "+fmt(r.p95)+" ms",
+      tone:r.p95>2000?"hm-warn":"hm-cyan"}));
+    const max=Math.max(0,...items.map(i=>i.n??0));
+    const stripes=h.hours.map(r=>{
+      const pieces=(r.marks+".".repeat(60-r.expected)).match(/(.)\1*/g);
+      return `<div>${pieces.map(s=>`<i class="hm-${({"+":"clear","!":"high","-":"gap",".":"future"})[s[0]]}" style="flex:${s.length}"></i>`).join("")}</div>`;
+    }).join("");
+    return `<div class="hm-chart hm-history" style="--cols:${items.length}">
+      <div class="hm-row hm-minutes"><span>Minuten</span>${stripes}</div>
+      <div class="hm-plot"><span>P95<br>${max?fmt(max)+" ms":"–"}</span>${bars(items,"0")}</div>
+      ${band("HTTP-Fehler",h.hours.map(x=>x.http))}
+      ${band("Kursfehler",h.hours.map(x=>x.ticks))}
+      ${band("Sammler",h.hours.map(x=>x.pulse))}
+      ${band("Volumen",h.hours.map(x=>x.volume))}
+      ${band("Daten / API",h.hours.map(x=>x.data))}
+      </div>
+      <div class="hm-key"><span class="hm-green">Unauffällig</span><span class="hm-bad">Auffällig</span>
+      <span class="hm-warn">Messlücke</span><span class="hm-muted">Ohne Wert</span>
+      <em>${h.first?"Erster neuer Kurs bestätigt · "+time(h.first):"Noch kein neuer Kurs bestätigt"}</em></div>`;
+  }
+  function planned(start,runs) {
+    const schedule=Array.from({length:24},(_,i)=>`<div><i></i><small>${String(i).padStart(2,"0")}</small></div>`).join("");
+    return `<div class="hm-plan"><div><b>Messbeginn · ${date(start)} · 00:00 Uhr</b>
+      <span>${runs?fmt(runs)+" Probeläufe · letzter Archivtest bestanden":"Archivtest ausstehend"}</span></div>
+      <div class="hm-hours">${schedule}</div></div>`;
+  }
+
+  function mount(main) {
+    const $=q=>main.querySelector(q);
+    const scope=new AbortController(), options={signal:scope.signal};
+    const panel=$("[data-panel]"), sync=$("[data-refresh]"), notice=$(".hm-notice"), led=$(".hm-status");
+    const graph=$("[data-ticks]"),log=$("[data-timeline]"),picker=$(".hm-picker");
+    let last=null,shown=null,mode="duration",timer=null,busy=false,selection=null,archive=null;
+    let pinned=null,focusHour=null;
+    const setStatus=(color,label)=>{led.dataset.state=color;led.textContent=label;};
+    function selectPoint(root,index) {
+      const hour=root===log;
+      const a=hour?shown?.hours:last?.recent;
+      if(!a?.[index])return;
+      root.querySelectorAll("button[data-index]").forEach(b=>b.setAttribute("aria-pressed",String(+b.dataset.index===index)));
+      $(hour?"[data-hour]":"[data-readout]").innerHTML=hour?hourDetail(a[index]):tickDetail(a,index);
+    }
+    function bindChart(root) {
+      for(const type of ["click","pointerover","focusin","keydown"]){
+        root.addEventListener(type,e=>{
+          let b=e.target.closest("[data-index]");
+          if(!b && type==="pointerover"){
+            const cell=e.target.closest(".hm-row > :not(span)");
+            if(cell)b=root.querySelectorAll("button")[Array.from(cell.parentElement.children).indexOf(cell)-1];
+          }
+          if(!b)return;
+          if(type==="keydown"){
+            if(e.key==="ArrowLeft")b.previousElementSibling?.focus();
+            if(e.key==="ArrowRight")b.nextElementSibling?.focus();
+            return;
+          }
+          const i=+b.dataset.index;
+          if(type==="click"){
+            if(root===graph)pinned=pinned===last.recent[i].at?null:last.recent[i].at;
+            else focusHour=focusHour===i?null:i;
+          }
+          selectPoint(root,i);
+        },options);
+      }
+      root.addEventListener("pointerleave",()=>restore(root),options);
+    }
+    function restore(root) {
+      if(root===graph) {
+        const a=last.recent;
+        const i=a.findIndex(r=>r.at===pinned);
+        selectPoint(root,i<0?a.length-1:i);
+      }else if(shown)selectPoint(root,focusHour??Math.max(0,shown.hours.findLastIndex(r=>r.expected)));
+    }
+    function chart(root,html) {
+      const index=root.contains(document.activeElement)?document.activeElement.dataset.index:null;
+      root.innerHTML=html;
+      if(index!=null)root.querySelectorAll("button")[+index]?.focus({preventScroll:true});
+      else restore(root);
+    }
+    function renderLog(h) {
+      shown=h;
+      $("[data-hour]").textContent="";
+      picker.hidden=!h;
+      const count=$("[data-count]");
+      if(!h){
+        $("[data-period]").textContent="Geplant · Berliner Zeit";
+        count.textContent="Jede Minute · 21 Tage Archiv";
+        log.innerHTML=planned(last.start,last.probe?.runs);
+        return;
+      }
+      $("[data-date]").textContent=date(h.day);
+      $("[data-period]").textContent="Stunden · Berlin";
+      $("[data-step='-1']").disabled=h.day<=last.min;
+      $("[data-step='1']").disabled=$("[data-today]").disabled=h.day>=last.today;
+      count.textContent=[fmt(h.seen)+" / "+fmt(h.expected)+" Minuten",fmt(h.expected-h.seen)+" Lücken",
+        h.seen?percent(h.ok,h.seen)+" unauffällig":null,h.p95!=null?"P95 "+fmt(h.p95)+" ms":null,
+        h.broken?h.broken+" Archivfehler":null].filter(Boolean).join("  ·  ");
+      chart(log,timeline(h));
+    }
+    function renderTicks() {
+      const a=last.recent;
+      const http=sum(a,"http");
+      const old=a.length && last.now-a.at(-1).end>180;
+      $("[data-runs]").textContent=old?"Läufe veraltet":a.length+" Läufe"+(http?" · "+percent(http-sum(a,"bad"),http)+" HTTP erfolgreich":"");
+      $("[data-readout]").textContent="";
+      chart(graph,ticks(a,mode));
+    }
+    function show(d) {
+      if(last && d.now<last.now)return;
+      last=d;
+      setStatus(...status(d));
+      $("[data-clock]").textContent=date(d.today)+" · "+time(d.now)+" Berlin";
+      $(".hm-deck").innerHTML=deck(d);
+      renderTicks();
+      $("[data-venues]").innerHTML=places(d.venues);
+      if(!selection || selection<d.min || selection===d.today){
+        selection=null;
+        renderLog(d.history);
+      }
+      panel.hidden=false;
+      notice.hidden=true;
+    }
+    async function read(day,signal) {
+      const response=await fetch("api/health.php"+(day?"?day="+encodeURIComponent(day):""),
+        {credentials:"same-origin",cache:"no-store",signal,redirect:"error"});
+      if(!response.ok)throw Error();
+      const data=await response.json();
+      if(data.status!=="ok" || !Number.isInteger(data.now) || (day && data.history?.day!==day))throw Error();
+      return data;
+    }
+    async function browse(day) {
+      archive?.abort();
+      if(day===last.today){
+        selection=null;focusHour=null;renderLog(last.history);return;
+      }
+      if(day<last.min||day>last.today)return;
+      const op=archive=new AbortController(),timeout=setTimeout(()=>op.abort(),5000);
+      try{
+        const data=await read(day,op.signal);
+        if(archive!==op || scope.signal.aborted || day<last.min)return;
+        selection=day;focusHour=null;renderLog(data.history);
+      }catch{
+        if(archive===op && !scope.signal.aborted)$("[data-hour]").textContent="Abruf für "+date(day)+" fehlgeschlagen. Vorige Ansicht bleibt erhalten.";
+      }finally{clearTimeout(timeout);}
+    }
+    function schedule() {
+      clearTimeout(timer);
+      if(scope.signal.aborted||document.hidden)return;
+      const delay=last && notice.hidden ? (60+36-last.now%60)%60||60 : 30;
+      timer=setTimeout(refresh,delay*1000);
+    }
+    let pending;
+    async function refresh() {
+      if(busy||scope.signal.aborted)return;
+      busy=true;sync.disabled=true;clearTimeout(timer);
+      const op=pending=new AbortController(),timeout=setTimeout(()=>op.abort(),5000);
+      try{
+        const d=await read(null,op.signal);
+        if(!scope.signal.aborted)show(d);
+      }catch{
+        if(scope.signal.aborted)return;
+        setStatus("bad","Abruf fehlgeschlagen");
+        notice.textContent=(last?"Letzter Stand von "+time(last.now)+" Uhr. ":"Keine Messwerte verfügbar. ")+"M2 versucht es in 30 Sekunden erneut.";
+        notice.hidden=false;
+      }finally{
+        clearTimeout(timeout);busy=false;sync.disabled=false;schedule();
+      }
+    }
+    bindChart(graph);bindChart(log);
+    sync.addEventListener("click",refresh,options);
+    $(".hm-switch").addEventListener("click",e=>{
+      const b=e.target.closest("[data-mode]");
+      if(!b || !last)return;
+      mode=b.dataset.mode;
+      main.querySelectorAll("[data-mode]").forEach(el=>el.setAttribute("aria-pressed",String(el===b)));
+      renderTicks();
+    },options);
+    picker.addEventListener("click",e=>{
+      const b=e.target.closest("button");
+      if(!b||!shown)return;
+      const day=new Date(shown.day+"T12:00:00Z");
+      day.setUTCDate(day.getUTCDate()+Number(b.dataset.step||0));
+      browse(b.hasAttribute("data-today")?last.today:day.toISOString().slice(0,10));
+    },options);
+    document.addEventListener("visibilitychange",()=>{if(document.hidden)clearTimeout(timer);else refresh();},options);
+    window.addEventListener("pageshow",e=>{if(e.persisted)refresh();},options);
+    return {ready:refresh(),dispose(){scope.abort();pending?.abort();archive?.abort();clearTimeout(timer);}};
+  }
+  window.MosaHealth={mount};
+}());

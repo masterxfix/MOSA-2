@@ -11,6 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]
 PAGES = {
     "index.html": ("overview", "Projektüberblick", "Finanzdaten mit Kontext",
                    "MOSA 2: persönliche, finanzorientierte Daten- und KI-Plattform. Projektziel, geprüfte Ergebnisse und nächste Entwicklungsschritte."),
+    "gesundheitsmonitor.html": ("health", "Gesundheitsmonitor", "Projektüberblick · Gesundheitsmonitor",
+                                "MOSA 2: Laufzeiten, Datenqualität und Betrieb der Marktdatenerfassung."),
     "marktdaten.html": ("market", "Marktdaten", "Gespeicherte Marktdaten",
                         "MOSA 2: persönliche, finanzorientierte Daten- und KI-Plattform. Gespeicherte Marktdaten, Datenstatus und Messungen der Testumgebung."),
     "wochenanalyse.html": ("week", "Wochenanalyse", "Marktdaten · Wochenanalyse",
@@ -85,9 +87,10 @@ def render(filename, quote_version):
         current = ' aria-current="page"' if file == filename else ''
         links.append(f'      <a href="{href}" data-page="{page}" data-project-label="{escape(page_label)}"'
                      f' data-description="{escape(page_description)}"{current}>{escape(name)}</a>')
-    # Keep both market destinations one click away, grouped in the shared navigation.
-    links[1:3] = ['      <span class="market-links">' + links[1].strip()
-                  + '<span aria-hidden="true">›</span>' + links[2].strip() + '</span>']
+    # Keep project and market destinations one click away, grouped in the shared navigation.
+    for pos in (2, 0):
+        links[pos:pos+2] = ['      <span class="market-links">' + links[pos].strip()
+                            + '<span aria-hidden="true">›</span>' + links[pos+1].strip() + '</span>']
     # The diagnostic lab is a separate full-page destination, not a fourth SPA Main fragment.
     # Use one header anchor across all built pages.
     nav = "\n".join(links + ['      <a href="anbieter-labor.html">Anbieter-Datenlabor</a>'])
@@ -98,6 +101,7 @@ def render(filename, quote_version):
                'rolling_number.js?v=3', 'market.js?v=page-shell-1', 'market_indicators.js?v=session-3', 'session_chart.js?v=8',
                'market_sentiment.js?v=session-5',
                f'isin_bundle.js?v={quote_version}',
+               'health.js?v=' + hashlib.sha256((ROOT / 'assets/js/health.js').read_bytes()).hexdigest()[:12],
                'timeline.js?v=10', 'navigation.js?v=' + hashlib.sha256(
                    (ROOT / 'assets/js/navigation.js').read_bytes()).hexdigest()[:12]]
     scripts = "\n".join(f'  <script src="assets/js/{src}" defer></script>' for src in scripts)
@@ -113,6 +117,7 @@ def render(filename, quote_version):
   <title>MOSA 2 · {escape(title)}</title>
   <link rel="stylesheet" href="assets/css/main.css?v=market-read-1">
   <link rel="stylesheet" href="assets/css/week.css?v=6">
+  <link rel="stylesheet" href="assets/css/health.css?v={hashlib.sha256((ROOT / 'assets/css/health.css').read_bytes()).hexdigest()[:12]}">
 {scripts}
 </head>
 <body{stored} class="{key}-page" data-site-shell>
@@ -205,7 +210,10 @@ def market_metadata():
     js.extend(["function instrumentInfo(isin) { return instruments.get(isin); }",
                "function venueInfo(mic) { return venues.get(mic) ?? {name:mic}; }",
                "module.exports = { instrumentInfo, venueInfo };"])
-    return {"api/market_reference_venues.php": "\n".join(php) + "\n",
+    labels = ["<?php", "// Generated from config/market_metadata.json.", "return ["]
+    labels.extend(f"    '{mic}'=>{quote(v['name'])}," for mic, v in venues.items())
+    return {"api/health_venues.php": "\n".join(labels + ["];"]) + "\n",
+            "api/market_reference_venues.php": "\n".join(php) + "\n",
             "assets/js/isin/marketMetadata.js": "\n".join(js) + "\n"}
 
 

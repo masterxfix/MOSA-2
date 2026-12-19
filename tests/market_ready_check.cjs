@@ -16,7 +16,7 @@ async function check(useChannel, page="market") {
   const frames=[],tasks=[],releases=[];
   const module = {mount:()=>({ready:new Promise(resolve=>releases.push(resolve))})};
   let loaded;
-  const window = {addEventListener(name,fn){if(name==="load")loaded=fn;},MosaIsinLookup:module,MosaMarketSentiment:module,MosaWeek:module};
+  const window = {addEventListener(name,fn){if(name==="load")loaded=fn;},MosaIsinLookup:module,MosaMarketSentiment:module,MosaWeek:module,MosaHealth:module};
   const context = {location:{href:url},document,window,URL,performance:{now:()=>2350},
     requestAnimationFrame:cb=>frames.push(cb),ResizeObserver:class{observe(){}}};
   if(useChannel) context.MessageChannel = class {
@@ -24,7 +24,7 @@ async function check(useChannel, page="market") {
     port2={close(){},postMessage:()=>tasks.push(()=>this.port1.onmessage())};
   };
   vm.runInNewContext(code,context);
-  assert.equal(releases.length,page==="week"?1:page==="market"?2:0);
+  assert.equal(releases.length,["week","health"].includes(page)?1:page==="market"?2:0);
   await flush();
   assert.equal(frames.length,0);
   loaded();
@@ -41,7 +41,7 @@ async function check(useChannel, page="market") {
   assert.equal(time.textContent,"2,35 s");
 }
 async function main(){
-  for(const page of ["overview","market","week","home","ai","doku"]){
+  for(const page of ["overview","market","week","health","home","ai","doku"]){
     await check(true,page);
     await check(false,page);
   }

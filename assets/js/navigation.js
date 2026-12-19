@@ -55,7 +55,8 @@
     timing.setAttribute("aria-label", "Seitenladezeit wird gemessen");
     timing.removeAttribute("title");
     const modules = current.dataset.page === "market" ? [window.MosaIsinLookup, window.MosaMarket, window.MosaMarketSentiment] :
-      current.dataset.page === "week" ? [window.MosaWeek] : [];
+      current.dataset.page === "week" ? [window.MosaWeek] :
+      current.dataset.page === "health" ? [window.MosaHealth] : [];
     const sessions = modules.filter(module => module?.mount).map(module => module.mount(main));
     dispose = () => sessions.forEach(session => session.dispose());
     Promise.allSettled([documentReady, ...sessions.map(session => session.ready)]).then(async () => {
@@ -168,6 +169,6 @@
   mount(0);
   if (initialUrl.hash) {
     // Correct the native fragment jump at load, then again after initial data has rendered.
-    documentReady.then(paint).then(alignInitialFragment);
+    documentReady.then(afterRender).then(alignInitialFragment);
   }
 }());

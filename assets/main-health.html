@@ -1,0 +1,58 @@
+  <main id="inhalt" class="wrap hm">
+    <div class="hm-head">
+      <h1>Gesundheitsmonitor</h1>
+      <span class="hm-status" role="status" data-state="wait">Messwerte werden geladen …</span>
+      <div class="hm-sync">
+        <span data-clock></span>
+        <button type="button" data-refresh aria-label="Messwerte aktualisieren" title="Aktualisieren">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 5v6h-6M4 19v-6h6M20 11a8 8 0 0 0-14-4M4 13a8 8 0 0 0 14 4"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="hm-notice" role="alert" hidden></div>
+    <div data-panel hidden>
+      <section class="hm-deck" aria-label="Aktueller Systemzustand"></section>
+      <div class="hm-split">
+        <section>
+          <div class="hm-caption"><h2>Sammler <small data-runs></small></h2>
+            <div class="hm-switch" role="group" aria-label="Verlauf wählen">
+              <button type="button" data-mode="duration" aria-pressed="true">Laufzeit</button>
+              <button type="button" data-mode="interval" aria-pressed="false">Abstand</button>
+              <button type="button" data-mode="http" aria-pressed="false">Anfragen</button>
+            </div>
+          </div>
+          <div data-ticks></div>
+          <div class="hm-detail" data-readout></div>
+        </section>
+        <section>
+          <div class="hm-caption"><h2>Handelsplätze <small>Volumenmeldungen</small></h2></div>
+          <div data-venues></div>
+        </section>
+      </div>
+      <section class="hm-log">
+        <div class="hm-caption">
+          <h2>Systemverlauf <small data-period></small></h2>
+          <div class="hm-picker" role="group" aria-label="Messtag wählen" hidden>
+            <button type="button" data-step="-1" aria-label="Vorheriger Messtag">‹</button>
+            <span data-date></span>
+            <button type="button" data-step="1" aria-label="Nächster Messtag">›</button>
+            <button type="button" data-today>Heute</button>
+          </div>
+          <span data-count></span>
+        </div>
+        <div data-timeline></div>
+        <div class="hm-detail" data-hour></div>
+      </section>
+      <details class="hm-help">
+        <summary>So misst M2</summary>
+        <div>
+          <p><b>Pegel</b> Das Lebenszeichen zeigt das Alter der letzten Sammlermeldung. 180 Sekunden sind eine vorläufige Warngrenze. Datenbank und Marktdaten zeigen die Dauer des letzten geprüften Lesevorgangs auf dem Server. Die Ladezeit im Browser steht unten auf der Seite.</p>
+          <p><b>Sammler</b> Je Säule ein Durchlauf. Der Abstand bezieht sich auf den vorherigen Start. HTTP-Fehler und Fehler der Kursverarbeitung zählen getrennt. „Ohne Kurs“ bedeutet, dass kein verwendbarer Kurs vorlag. Eine unveränderte Meldung ist kein Fehler.</p>
+          <p><b>Handelsplätze</b> Je Platz zählt der letzte gemeldete Handelstag der vergangenen sieben Kalendertage. Pro Titel und Platz zählt nur die letzte gespeicherte Volumenmeldung. „Offen“ bedeutet, dass die Bestätigung des Tagesabschlusses aussteht. Verzug misst die Zeit von der Marktmeldung bis zur Erfassung.</p>
+          <p><b>Systemverlauf</b> Bis zu 21 Berliner Kalendertage. Jede abgeschlossene Minute zählt einmal. Grün bedeutet eine Messung mit frischem Lebenszeichen ohne erfassten Fehler. Lücken bleiben unbekannt. Die Quote bezieht sich auf gemessene Minuten, nicht auf die Erreichbarkeit von außen. Fehler je Stunde erscheinen zum Zeitpunkt der Prüfung.</p>
+          <p><b>Serverabruf</b> Alle fünf Minuten, werktags zusätzlich jede Minute von 08:45 bis 09:30 Uhr in Berlin und von 08:30 bis 10:30 Uhr in New York. P95 bezeichnet den Wert, den mindestens 95 % der Messungen einhalten. Probeläufe bleiben außerhalb der Zeitreihe.</p>
+        </div>
+      </details>
+    </div>
+    <noscript>Für die Anzeige der Messwerte bitte JavaScript aktivieren.</noscript>
+  </main>
