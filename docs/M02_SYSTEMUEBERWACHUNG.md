@@ -117,3 +117,40 @@ Die Messreihe lief von 13:11:01 bis 13:11:26 Uhr MEZ. Alle 18 Verbindungsprüfun
 Der unabhängige Abgleich ergab `M024A_NORMAL_PASS rows 6 warnings 0 duplicates 0 span_s 25`. Die Sitzung wurde unmittelbar danach geschlossen und mit `M024A_EXPIRED_PASS` sowie in Chrome mit `test_inactive` geprüft. Der einmalige Workflow wurde danach aus dem aktiven Bestand entfernt. Keine Portfreigabe, keine Änderung an Collector, Netzwerk oder Marktdatenbank.
 
 Belegt ist der Normalbetrieb über diese 25 Sekunden. Dauerüberwachung und Verhalten bei einem echten WAN-Ausfall bleiben offen. Vor einem realen Eingriff ist die Wiederherstellung in getrennter Umgebung gemäß M02.6 abzunehmen.
+
+### M02.4a · Ausfall und automatische Nachlieferung
+
+Die erste Pi-Fassung beendete ihre Schleife beim ersten fehlgeschlagenen Versand. Für die Generalprobe sind Erfassung und Zustellung getrennt. Der Pi schreibt den Messzeitpunkt, drei Prüfergebnisse, Laufkennung und eine fortlaufende Nummer vor jedem Sendeversuch in eine private SQLite-Datei. Ein eigener Thread sendet die älteste offene Messung. Er hält während eines Netzaufrufs keine Datenbanksperre. Bei einem vorübergehenden Verbindungsfehler versucht er es spätestens beim nächsten Messimpuls nach dem fehlgeschlagenen Versuch erneut. Auch ohne weitere Messungen kann er die Warteschlange leeren.
+
+Eine gültige Quittung muss exakt zu Nummer, Messzeitpunkt, Testmodus und Messwerten passen. Geht die Antwort nach dem Speichern verloren, kann derselbe Datensatz erneut eingehen. Der Empfänger antwortet dann mit dem unveränderten ersten Empfangszeitpunkt. Geänderte Daten unter einer vergebenen Nummer werden abgewiesen. Die Daten bleiben unter `~/.local/state/mosa2/fixwan` im privaten Laufverzeichnis (0700) in `measurements.sqlite` (0600). Die Zugangsdaten bleiben im Arbeitsspeicher. Unbestätigte Messungen werden bei einem Neustart im selben gültigen Testlauf nach dem Abgleich mit dem Server erneut gesendet. Erfolgt der Abbruch vor dem ersten erfolgreichen Verbindungsaufbau, ist noch kein Testlauf bestätigt. Ein automatischer Programmstart nach einem Neustart ist hier nicht eingerichtet.
+
+**Nachvollziehbarkeit.** Der erzeugte Pi-Block `scripts/fixwan_normal_pi.sh` enthält dieselben Module `scripts/fixwan_pi.py` und `scripts/fixwan_delivery.py`, die wir testen. Nach Änderungen mit `python3 -B scripts/build_fixwan_pi.py` neu erzeugen und mit `--check` prüfen. Der Server legt den Modus fest. Die bisherige Normalmessung bleibt auf sechs Werte begrenzt. Für die Generalprobe akzeptiert der separate Modus `replay` maximal 108 Werte. Kein Webzugang wird durch einen Simulationstest aktiviert.
+
+**Prüfablauf.** Die Aktion `M2 FixWAN rehearsal` läuft in einer isolierten GitHub-Umgebung ohne Zugang zum Heimnetz oder zu Dogado. Der PHP-Empfänger nutzt temporäre private Dateien. Der Test erzeugt die LAN- und Internetprüfergebnisse und löst beim Versand einen Zeitüberschreitungsfehler aus. Die Messintervalle, SQLite-Schreibvorgänge, Sendewiederholungen, Quittungen und der Abgleich mit dem PHP-Empfänger laufen tatsächlich. Die Messreihe umfasst drei Zeiträume, jeweils mit Beginn und ohne Ende des Intervalls.
+
+| Zeit ab Start | Messungen | Erwarteter Stand |
+|---|---|---|
+| 0 bis 120 s | 1–24 | 24 beim Empfänger |
+| 120 bis 420 s | 25–84 | 60 im lokalen Speicher offen, 24 beim Empfänger |
+| 420 bis 540 s | 85–108 | Alle 108 bestätigt, keine offenen Messungen |
+
+Die Beobachtung verwendet den letzten serverseitig bekannten Messpunkt. Erst wenn dessen Alter 30 Sekunden überschreitet, wird beim nächsten Fünf-Sekunden-Takt eine Kontaktlücke gemeldet. Die Alarmschwelle ist ein Testwert. Eine Nachlieferung mit alter Messzeit reicht nicht zur Entwarnung. Die Zuordnung zum simulierten WAN-Ausfall setzt lokale Prüfergebnisse für den gesamten Zeitraum voraus. Die Warnung und Entwarnung erscheinen nur im Actions-Protokoll.
+
+Für den schnellen Prüflauf mit PHP CLI und Python 3 dient `python3 -B tests/test_fixwan_delivery.py -v`. Die neunminütige Variante startet mit `python3 -B tests/fixwan_rehearsal.py --realtime`. Vor dem Einsatz am realen Anschluss bleiben M02.6, ein neuer begrenzter Testzugang und die gesonderte Kontrolle der Messung am Pi erforderlich.
+
+#### 19.12.2026 · Generalprobe bestanden
+
+[Neunminütiger Lauf 50487051275](https://github.com/masterxfix/MOSA-2/actions/runs/50487051275) · 540,00 Sekunden, 108 gespeicherte Messungen, 108 Einträge beim Empfänger und 108 passende Quittungen. Kein doppelter Eintrag, keine offene Messung. Die folgenden Werte wurden dem Ablaufprotokoll entnommen.
+
+| Sekunde | Nr. | Lokal offen | Beim Empfänger | Ereignis |
+|---:|---:|---:|---:|---|
+| 115 | 24 | 0 | 24 | Letzte Meldung vor der Unterbrechung |
+| 120 | 25 | 1 | 24 | Erste fehlgeschlagene Übertragung |
+| 150 | 31 | 7 | 24 | Einmalige Warnung wegen Kontaktverlust |
+| 415 | 84 | 60 | 24 | Letzte Messung ohne Verbindung |
+| 420 | 85 | 0 | 85 | Nachlieferung und aktuelle Messung bestätigt, einmalige Entwarnung |
+| 535 | 108 | 0 | 108 | Letzte Messung vor Ablauf der neun Minuten |
+
+Der Beobachter ordnete den Ausfall erst nach dem Abgleich aller 60 nachgelieferten Messungen dem simulierten WAN-Verlust zu. Das Leeren der Warteschlange bis zur Prüfung von Nr. 85 ist ein Ergebnis des lokalen Testempfängers. Die Übertragungsdauer aus dem Heimnetz zu Dogado ist separat zu messen.
+
+[Zusätzlicher Prüflauf 50487571505](https://github.com/masterxfix/MOSA-2/actions/runs/50487571505) · 13 Tests der Warteschlange. Im beschleunigten Test des erzeugten Pi-Blocks ging die Antwort auf Nr. 40 verloren. Ein wiederholter Sendeversuch führte zur Bestätigung des ursprünglichen Eintrags. Alle 108 Datensätze blieben eindeutig. Diese absichtliche Wiederholung gehörte nur zum Zusatztest.
