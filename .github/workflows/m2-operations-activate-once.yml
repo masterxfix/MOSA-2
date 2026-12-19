@@ -1,0 +1,36 @@
+name: M2 operations activation
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m2-operations-activate-once.yml']
+permissions: {contents: read}
+concurrency:
+  group: m2-market-qualified-release
+  cancel-in-progress: false
+jobs:
+  activate:
+    if: github.repository == 'masterxfix/MOSA-2' && github.ref == 'refs/heads/main' && github.actor == 'masterxfix' && github.event.head_commit.message == 'M02.7 prepare private minute measurements from 21 December with two verified automatic standby runs'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {persist-credentials: false, fetch-depth: 0}
+      - run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
+      - name: Test clock, capture and private storage
+        run: |
+          php -l scripts/m027/monitor.php
+          php tests/test_m027.php
+          python3 -B -m unittest discover -s tests -p test_collector_watch.py -q
+      - name: Only activate current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: Verify the private observer and two scheduled runs
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+        run: PYTHONPATH=scripts python3 -B scripts/m027/install.py
