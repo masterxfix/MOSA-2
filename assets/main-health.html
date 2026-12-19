@@ -57,6 +57,17 @@
           </div>
         </div>
         <div data-storage-body></div>
+        <section class="hc" data-capacity aria-labelledby="hc-title">
+          <div class="hm-caption">
+            <h2 id="hc-title">Kapazität &amp; Reserven <small data-capacity-date></small></h2>
+            <div class="hm-switch" role="group" aria-label="Paketverbrauch anzeigen">
+              <button type="button" data-estimate="0" aria-pressed="true">Ablesung</button>
+              <button type="button" data-estimate="1" aria-pressed="false">M2-Modell</button>
+            </div>
+            <span class="hc-source" data-capacity-source></span>
+          </div>
+          <div data-capacity-body aria-live="polite"></div>
+        </section>
       </section>
       <details class="hm-help">
         <summary>So misst M2</summary>
@@ -69,6 +80,9 @@
           <p><b>Speicher</b> M2 liest zweimal pro Stunde die MySQL-Schätzung für Tabellendaten und zusätzliche Indizes. Das Marktarchiv zählt je verknüpfter komprimierter Datei die gespeicherte Größe einmal. Die Summe umfasst diese beiden Bereiche. Zum Hostingpaket gehören weitere Datenbanken, Websites und Postfächer.</p>
           <p><b>Wachstum</b> Der Stand um 23:59 Uhr Berliner Zeit schließt den Tag ab. Jede Säule zeigt die Änderung zum vorigen Abend. Für Handelstage zählt M2 Montag bis Freitag mit mindestens einem neu gespeicherten Kurs desselben Tages. Ihr Durchschnitt enthält das gesamte Wachstum an diesen Tagen. Fehlende Messungen bleiben offen.</p>
           <p><b>Hochrechnung</b> Nach 7 oder 30 vollständigen Tagesabständen rechnet M2 die durchschnittliche tägliche Änderung ab dem letzten Abschluss 30 Kalendertage weiter. Bei Lücken oder veralteten Werten entfällt die Hochrechnung. Sprünge durch die Speicherverwaltung und spätere Bereinigungen können das Ergebnis beeinflussen.</p>
+          <p><b>Paket</b> Die Ablesung stammt aus den beiden Dogado-Ansichten. Beide beziehen sich auf dasselbe Paket. Die Werte werden von Hand aktualisiert. Der Datenbankzähler erfasst belegte Plätze. Ab 70 % markiert M2 „Beobachten“, ab 85 % „Warnung“, ab 95 % „Kritisch“.</p>
+          <p><b>M2-Anteil</b> Die Quote vergleicht Datenbank und Marktarchiv mit dem jeweils gemeldeten Verbrauch. Für den Vergleich rechnet M2 mit einer Milliarde Byte je GB. Abweichende Zählweisen der Anbieter sind möglich. Die Quoten sind Näherungen.</p>
+          <p><b>M2-Modell</b> Nur die Änderung des erfassten M2-Speichers seit der Ablesung fließt ein. Alle übrigen Daten bleiben im Modell konstant. Die Restlaufzeit nutzt unabhängig von der Bereichswahl den gesamten M2-Zuwachs über 7 oder 30 vollständige Tagesabstände. Die beiden Quellen ergeben zwei Szenarien. Andere Websites, Postfächer und Datenbanken können die tatsächliche Reserve verändern.</p>
         </div>
       </details>
     </div>

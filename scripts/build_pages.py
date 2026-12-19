@@ -101,6 +101,7 @@ def render(filename, quote_version):
                'rolling_number.js?v=3', 'market.js?v=page-shell-1', 'market_indicators.js?v=session-3', 'session_chart.js?v=8',
                'market_sentiment.js?v=session-5',
                f'isin_bundle.js?v={quote_version}',
+               'health_capacity.js?v=' + hashlib.sha256((ROOT / 'assets/js/health_capacity.js').read_bytes()).hexdigest()[:12],
                'health_storage.js?v=' + hashlib.sha256((ROOT / 'assets/js/health_storage.js').read_bytes()).hexdigest()[:12],
                'health.js?v=' + hashlib.sha256((ROOT / 'assets/js/health.js').read_bytes()).hexdigest()[:12],
                'timeline.js?v=10', 'navigation.js?v=' + hashlib.sha256(

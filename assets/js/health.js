@@ -240,7 +240,7 @@
       },1000);
       renderTicks();
       $("[data-venues]").innerHTML=places(d.venues);
-      storage?.update(d.storage,d.today);
+      storage?.update(d.storage,d.today,d.capacity);
       if(!selection || selection<d.min || selection===d.today){
         selection=null;
         renderLog(d.history);

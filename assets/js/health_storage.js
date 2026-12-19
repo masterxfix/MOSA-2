@@ -140,9 +140,12 @@
   function mount(el,options) {
     if(!el)return null;
     const body=el.querySelector("[data-storage-body]"), stamp=el.querySelector("[data-storage-date]");
+    const capacity=window.MosaCapacity?.mount(el.querySelector("[data-capacity]"),options,{de,dayDE,shift,trend,bytes});
+    let reading=null;
     let report=null,today=null,kind="all",span=7,model=null,note="",selected=null;
     function render() {
       const current=report?.current;
+      capacity?.update(reading,report,today,span);
       stamp.classList.toggle("hm-warn",!!report?.stale||!current||current.archive==null);
       stamp.textContent=!current?"Messung fehlt":(report.stale?"Veraltet · ":current.archive==null?"Archivwert fehlt · ":"Stand · ")+
         dayDE(current.day)+" · "+clock.format(current.at*1000);
@@ -183,8 +186,10 @@
       const n=el.querySelector("[data-growth-note]");
       if(n)n.textContent=note;
     },options);
-    return {update(r,day){
-      if(report && r && r.current.at===report.current.at && r.stale===report.stale && today===day)return;
+    return {update(r,day,quota){
+      if(report && r && r.current.at===report.current.at && r.stale===report.stale && today===day &&
+          JSON.stringify(reading)===JSON.stringify(quota))return;
+      reading=quota;
       report=r;today=day;
       try{render();}catch{report=null;render();}
     }};

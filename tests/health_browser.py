@@ -8,8 +8,10 @@ from playwright.sync_api import sync_playwright
 
 root = Path(__file__).resolve().parents[1]
 fixture = json.loads(subprocess.check_output(["php", "tests/test_health.php", "--fixture"], cwd=root))
+package = json.loads(subprocess.check_output(["php", "tests/test_health_capacity.php", "--fixture"], cwd=root))
 for key, data in json.loads(subprocess.check_output(["php", "tests/test_storage_api.php", "--fixture"], cwd=root)).items():
     fixture[key]["storage"] = data
+    fixture[key]["capacity"] = dict(package)
 mode = "ready"
 errors = []
 
@@ -49,9 +51,22 @@ with sync_playwright() as p:
     page.locator(".hs-table").first.click()
     assert page.locator("[data-table-detail]").inner_text() == before
     assert page.locator(".hs-pending").is_visible()
+    capacity = page.locator("[data-capacity]")
+    assert "150 GB" in capacity.inner_text() and "131,7 GB" in capacity.inner_text()
+    assert "142,42 GB" in capacity.inner_text() and "manuell" in capacity.inner_text()
+    assert page.locator(".hc-slots .is-used").count() == 5
+    assert page.locator(".hc-slots i").count() == 50
+    assert page.locator(".hc-future .hs-line b").all_inner_texts() == ["–","–"]
+    reading = page.locator(".hc-disk").inner_text()
+    page.get_by_role("button", name="M2-Modell", exact=True).click()
+    assert "Schätzung" in capacity.inner_text()
+    assert page.locator(".hc-disk").inner_text() != reading
+    page.get_by_role("button", name="Ablesung", exact=True).click()
+    assert page.locator(".hc-disk").inner_text() == reading
     assert "26.12.2026" in page.locator("[data-growth-note]").inner_text()
     page.get_by_role("button", name="30 Tage", exact=True).click()
     assert "18.01.2027" in page.locator("[data-growth-note]").inner_text()
+    assert "18.01.2027" in capacity.inner_text()
     page.get_by_text("Abstand", exact=True).click()
     page.locator("[data-ticks] button").nth(2).click()
     assert "2/3 HTTP" in page.locator("[data-readout]").inner_text()
@@ -59,9 +74,12 @@ with sync_playwright() as p:
     page.locator("[data-refresh]").click()
     page.wait_for_selector(".hm-history")
     assert page.locator("[data-slot]").count() == 30
+    scenario = page.locator(".hc-future .hs-line b").all_inner_texts()
+    assert len(scenario)==2 and "–" not in scenario
     assert "–" not in page.locator(".hs-metrics").inner_text()
     total = page.locator(".hs-metrics").inner_text()
     page.get_by_role("button", name="Datenbank", exact=True).click()
+    assert page.locator(".hc-future .hs-line b").all_inner_texts() == scenario
     assert page.locator(".hs-metrics").inner_text() != total
     page.get_by_role("button", name="Marktarchiv", exact=True).click()
     page.get_by_role("button", name="7 Tage", exact=True).click()
@@ -77,6 +95,12 @@ with sync_playwright() as p:
     for width in (320, 390, 768, 1152, 1366, 1920):
         page.set_viewport_size({"width":width,"height":920})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+        assert capacity.evaluate("el=>el.scrollWidth<=el.clientWidth+1"), width
+    fixture["live"]["capacity"].update(pleskGB=142.5,oneHomeGB=127.5,databases=35)
+    page.locator("[data-refresh]").click()
+    page.locator('.hc-row[data-level="3"]').wait_for()
+    assert "Kritisch" in capacity.inner_text() and "Warnung" in capacity.inner_text()
+    assert "Beobachten" in capacity.inner_text()
     mode = "fail"
     page.locator("[data-refresh]").click()
     page.wait_for_selector(".hm-notice")
@@ -87,10 +111,13 @@ with sync_playwright() as p:
     page.locator("[data-refresh]").click()
     page.get_by_text("Sammlerdaten veraltet", exact=True).wait_for()
     assert page.get_by_text("Speichermessung zurzeit nicht verfügbar", exact=True).is_visible()
+    assert "150 GB" in capacity.inner_text()
+    assert page.get_by_role("button", name="M2-Modell", exact=True).is_disabled()
+    assert "M2-Messung fehlt" in capacity.inner_text()
     page.get_by_role("link", name="Projektüberblick", exact=True).click()
     page.wait_for_selector("#gelber-zettel")
     page.get_by_role("link", name="Gesundheitsmonitor", exact=True).click()
     page.wait_for_selector(".hm-history")
     assert not errors, errors
-    print("PASS Chrome standby, detail, live, history, error, stale pulse, six widths and navigation")
+    print("PASS Chrome package readings, forecast, warnings, standby, live, history, error, stale pulse, six widths, navigation")
     browser.close()

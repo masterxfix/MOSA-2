@@ -261,6 +261,11 @@ function serve():void {
                 require_once __DIR__.'/health_storage.php';
                 $result['storage']=storage($base);
             }catch(Throwable){} // The rest of the monitor remains available.
+            $result['capacity']=null;
+            try{
+                require_once __DIR__.'/health_capacity.php';
+                $result['capacity']=capacity($base,$result['today']);
+            }catch(Throwable){}
         }
         echo json_encode(['status'=>'ok']+$result,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
     }catch(Throwable $e){
