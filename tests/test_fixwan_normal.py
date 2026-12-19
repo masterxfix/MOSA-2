@@ -20,6 +20,39 @@ def healthy():
 
 
 class Tests(unittest.TestCase):
+    def test_replay_observer_waits_for_current_healthy_receipt(self):
+        events=[]
+        for i in range(108):
+            offline = 24 <= i < 84
+            at = 100+5*i
+            events.append(dict(kind="replay",seq=i+1,observed_utc=at,
+                received_utc=520+(i-24)//3 if offline else (max(540,at) if i>=84 else at),
+                lan=True,outside_a=not offline,outside_b=not offline))
+        clock=[99]
+        def read(_, name):
+            if name=="session.json":
+                return dict(mode="replay",run=fx.RUN,issued=98,expires=1778)
+            return dict(run=fx.RUN,duplicates=int(clock[0]>=530),
+                        events=[e for e in events if e["received_utc"] <= clock[0]])
+        def tick(delay):
+            clock[0]+=delay
+        with patch.object(fx,"fixed_dir"),patch.object(fx,"read",read),patch.object(
+                fx,"time",Mock(time=lambda:clock[0],sleep=tick)),redirect_stdout(io.StringIO()) as out:
+            fx.observe_replay(None)
+        log=out.getvalue()
+        self.assertIn("WAN offline 60 received 108 retries 1 warnings 1 recoveries 1",log)
+        self.assertEqual(log.count("::warning"),1)
+        self.assertEqual(log.count("::notice"),1)
+        self.assertLess(log.index("M024A_PROGRESS 24 "),log.index("::warning"))
+        self.assertLess(log.index("M024A_PROGRESS 84 "),log.index("::notice"))
+        # A partial series, a missing tick, multiple gaps, or failed LAN cannot prove WAN loss.
+        self.assertEqual(fx.replay_evidence(events[:-1])[0],"UNGEKLAERT")
+        for change in (dict(observed_utc=1),dict(lan=False),dict(outside_a=True),
+                       dict(outside_a=True,outside_b=True),dict(received_utc=351)):
+            altered=events.copy()
+            altered[50]={**altered[50],**change}
+            self.assertEqual(fx.replay_evidence(altered)[0],"UNGEKLAERT")
+
     def test_normal(self):
         rows = fx.normal_rows(healthy(), [], 99, 132)
         self.assertEqual(len(rows), 6)
