@@ -1,0 +1,54 @@
+name: M2 collector qualification
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m2-recovery-qualification-once.yml']
+permissions: {contents: read}
+concurrency:
+  group: m2-market-qualified-release
+  cancel-in-progress: false
+jobs:
+  activate:
+    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'Check scheduled M2 collector and release baseline read-only'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false, fetch-depth: 0}
+      - run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
+      - name: Confirm one M2 pin and its active entrypoint read-only
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+        run: |
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import os, re, subprocess, hashlib, json
+          from pathlib import Path
+          import market_release_check as r
+          sha=os.environ["GITHUB_SHA"]
+          entry="scripts/market_collector/mosa_tick.php"
+          periodic=r.releases.PERIODIC
+          with r.ssh.ssh_client(r.testsite.configuration(),{},r.paramiko) as transport:
+              binary,_=r.remote.capability(transport)
+              cron=r.run(transport,'/usr/bin/crontab -l')
+              active=[l for l in cron.splitlines() if entry.encode() in l and not l.lstrip().startswith(b'#')]
+              if len(active)!=1 or active[0].split()[:5]!=[b'*']*5:
+                  raise ValueError('single minute job required')
+              prefix=periodic+"/releases/"
+              pin,=re.findall(re.escape(prefix)+r"([a-f0-9]{40})/"+re.escape(entry),active[0].decode())
+              subprocess.run(["git","merge-base","--is-ancestor",pin,sha],check=True)
+              package={row["path"] for row in json.loads(Path("docs/database/collector_release_contract_schema6_v1.json").read_text())["files"]}|set(r.releases.EXTRAS)
+              changed=sorted(package.intersection(subprocess.check_output(["git","diff","--name-only",pin,sha],text=True).splitlines()))
+              print("M025_PIN",pin,"minute=1 files",len(package),"diff",changed,flush=True)
+              with r.paramiko.SFTPClient.from_transport(transport) as sftp:
+                  with sftp.open(prefix+pin+"/"+entry,"rb") as f:
+                      if f.read(524288)!=subprocess.check_output(["git","show",pin+":"+entry]):
+                          raise ValueError("entrypoint drift")
+                  with sftp.open(periodic+"/state/quote-audit.json","rb") as f:
+                      ticks=json.loads(f.read(2097152))
+              print("M025_LIVE",len(r.php(transport,binary,r.PROGRESS)),"bound projections",len(ticks),"ticks","matching",sum(t["release"]==pin for t in ticks),"results",sorted({i["result"] for t in ticks for i in t["items"].values()}))
+          PY
