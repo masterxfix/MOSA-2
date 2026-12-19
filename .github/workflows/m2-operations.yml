@@ -1,0 +1,41 @@
+name: M2 operations report
+on:
+  workflow_dispatch:
+  schedule:
+    # UTC, independent of the exact start of the minute job in Berlin.
+    - cron: '37 0,7,9,14,16,22 * * *'
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/m2-operations.yml
+      - scripts/m027/review.py
+      - tests/test_m027.py
+      - tests/test_m027.php
+permissions: {contents: read}
+concurrency:
+  group: m2-operations-report
+  cancel-in-progress: false
+jobs:
+  report:
+    if: github.repository == 'masterxfix/MOSA-2' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {persist-credentials: false}
+      - name: Validate ingestion, calendar and summaries
+        run: |
+          php tests/test_m027.php
+          PYTHONPATH=scripts python3 -B -m unittest discover -s tests -p test_m027.py -v
+          node tests/market_ready_check.cjs
+          command -v google-chrome
+          python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt playwright==1.56.0
+      - name: Read private measurements and check the protected web endpoint
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+        run: PYTHONPATH=scripts python3 -B scripts/m027/review.py

@@ -1,0 +1,274 @@
+"""M02.7. Read the independent minute journal and publish only aggregate diagnostics."""
+from collections import Counter
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+import base64
+import json
+import math
+import os
+import re
+import shutil
+import stat
+import subprocess
+import time
+import zlib
+
+from collector_watch import probe_web
+
+BERLIN = ZoneInfo("Europe/Berlin")
+NEW_YORK = ZoneInfo("America/New_York")
+START = date(2026, 12, 21)
+TOP = Path(__file__).resolve().parents[2]
+
+
+def require(ok, reason):
+    if not ok:
+        raise RuntimeError(reason)
+
+
+def percentile(values, p):
+    if not values:
+        return None
+    data = sorted(values)
+    return data[math.ceil(p * len(data) / 100) - 1]
+
+
+def us_day(key):
+    code = "const c=require('./assets/js/market_indicators.js'); console.log(JSON.stringify(c.session(process.argv[1])))"
+    return json.loads(subprocess.check_output(["node", "-e", code, key], cwd=TOP))
+
+
+def midnight(day):
+    return int(datetime.combine(day, datetime.min.time(), BERLIN).timestamp())
+
+
+def summarize(day, samples, now):
+    start, stop = midnight(day), midnight(day + timedelta(days=1))
+    # Exclude the open minute. Absence and failures must never improve coverage.
+    ceiling = min(stop, now // 60 * 60)
+    minutes = {}
+    for row in samples:
+        stamp = row["time"]
+        require(start <= stamp < stop and row["day"] == day.isoformat() and stamp <= now + 5, "invalid day")
+        if stamp < ceiling:
+            slot = stamp // 60
+            require(slot not in minutes, "duplicate minute")
+            minutes[slot] = row
+    expected = max(0, (ceiling-start)//60)
+    rows = [minutes[k] for k in sorted(minutes)]
+    reports, ticks, issues = {}, {}, Counter()
+    readers, ages, busy, volume_lags = [], [], [], []
+    us = us_day(day.isoformat())
+    coverage, venues = Counter(), set()
+    first = None
+    audit_errors = 0
+    for row in rows:
+        issues.update(row['problems'])
+        if row.get('event'):
+            issues['event_'+row['event']] += 1
+        beat = row.get("heartbeat")
+        if beat:
+            reports[beat['start']] = beat
+        if row.get("ticks") is None:
+            audit_errors += 1
+        for tick in row.get("ticks") or []:
+            if start <= tick["start"] < ceiling:
+                ticks[tick["start"]] = tick
+        if row.get("confirmed") and first is None:
+            first = row['confirmed']['checked']
+        if 'reader_ms' in row:
+            readers.append(row['reader_ms'])
+        local = datetime.fromtimestamp(row['time'], BERLIN)
+        ny = local.astimezone(NEW_YORK).strftime("%H%M")
+        in_window = us and '0830' <= ny <= '1030'
+        if in_window and 'reader_ms' in row:
+            busy.append(row['reader_ms'])
+        db = row.get("db")
+        if db:
+            coverage["positions"] += db['count']
+            coverage["missing"] += db['missing']
+            coverage["invalid"] += db['invalid']
+            for quote in db["quotes"].values():
+                # Age of the current quote and delay of the original feed are separate.
+                if quote[2] >= start:
+                    ages.append(max(0,row['time']-quote[2]))
+                    if in_window:
+                        coverage['us_quotes'] += 1
+            if in_window:
+                for isin, book in db["volumes"].items():
+                    for venue, v in book.items():
+                        venues.add((isin, venue))
+                        if v[1] and v[2] and v[2]>=v[1]:
+                            volume_lags.append(v[2]-v[1])
+    counts = Counter()
+    for tick in ticks.values():
+        for key in ("http", "http_failed", "titles", "failed", "unavailable"):
+            counts[key] += tick[key]
+    starts = sorted(ticks)
+    gaps = [b-a for a,b in zip(starts, starts[1:])]
+    valid = len(rows)==expected and audit_errors==0
+    return dict(day=day.isoformat(), minutes=len(rows), expected=expected, gaps=expected-len(rows),
+                ticks=len(ticks), reports=len(reports), tick_gap_p95_s=percentile(gaps,95),
+                tick_gap_max_s=max(gaps,default=None), audit_errors=audit_errors,
+                heartbeat_age_max_s=max((r['heartbeat']['age_s'] for r in rows if r.get('heartbeat')),default=None),
+                http=counts['http'], http_failed=counts['http_failed'],
+                http_error_pct=round(100*counts['http_failed']/counts['http'],2) if counts['http'] else None,
+                attempts=counts['titles'], failed=counts['failed'], unavailable=counts['unavailable'],
+                reads=len(readers), reader_p95_ms=percentile(readers,95), reader_max_ms=max(readers,default=None),
+                reads_over_2s=sum(v>2000 for v in readers), age_today_p95_s=percentile(ages,95),
+                matched_today_at=datetime.fromtimestamp(first,BERLIN).strftime('%H:%M:%S') if first else None,
+                us_session=us, us_reader_p95_ms=percentile(busy,95), us_venue_pairs=len(venues),
+                us_volume_lag_p95_s=percentile(volume_lags,95), coverage=dict(coverage), issues=dict(issues),
+                complete=bool(valid and stop<=ceiling and rows and not any(issues.values())))
+
+
+def read_file(fs, path, limit=2097152):
+    info=fs.lstat(path)
+    require(stat.S_ISREG(info.st_mode) and info.st_size<=limit and not info.st_mode & 0o077, "private file")
+    with fs.open(path, "rb") as f:
+        data=f.read(limit+1)
+    require(len(data)<=limit, "private file size")
+    return data
+
+
+def unzip(raw):
+    inflater=zlib.decompressobj(31)
+    out=inflater.decompress(raw,16777216)
+    require(inflater.eof and not inflater.unused_data, "incomplete or oversized archive")
+    return json.loads(out)
+
+
+def review(fs, folder, now):
+    today=datetime.fromtimestamp(now,BERLIN).date()
+    if today<START:
+        probe=json.loads(read_file(fs,folder+"/standby.json"))
+        require(probe['active'] is False and probe['runs']>=2 and not probe['problems']
+                and probe['start']==START.isoformat() and -5<=now-probe['at']<3900, "standby not confirmed")
+        print("M027_STANDBY",probe['runs'],probe['titles'],probe['matched'],probe['reader_ms'])
+        return []
+    last=json.loads(read_file(fs,folder+"/last.json"))
+    require(-5<=now-last["time"]<155, "minute journal stale")
+    keys=sorted(fs.listdir(folder))
+    result=[]
+    for day in (today-timedelta(days=1), today):
+        if day<START:
+            continue
+        samples=[]
+        for name in keys:
+            if re.fullmatch(day.isoformat()+r'-\d\d-[+-]\d{4}\.json\.gz',name):
+                rows=unzip(read_file(fs,folder+'/'+name))
+                require(len(rows)<=60, "invalid hour")
+                samples.extend(rows.values())
+        result.append(summarize(day,samples,now))
+    print("M027_LAST",now-last["time"],"seconds",json.dumps(last["problems"]))
+    return result
+
+def benchmark(raw):
+    """Render the checked out shell with an in-memory read from the M2 test host. No outbound browser traffic."""
+    from playwright.sync_api import sync_playwright
+    from urllib.parse import urlparse
+    payload=unzip(base64.b64decode(raw,validate=True))
+    ms=payload['ms']
+    require(0<ms<30000 and payload['data']['registered'], "empty render input")
+    def serve(route):
+        path=urlparse(route.request.url)
+        name=path.path.lstrip('/')
+        if path.hostname!="m2.invalid":
+            route.abort()
+        elif name=="api/market.php" and path.query.startswith("view=registered"):
+            time.sleep(ms/1000)
+            route.fulfill(json=payload['data'])
+        elif (name=="marktdaten.html" or name.startswith("assets/")) and (TOP/name).resolve().is_relative_to(TOP) and (TOP/name).is_file():
+            route.fulfill(path=TOP/name)
+        else:
+            route.fulfill(status=404,json={})
+    with sync_playwright() as p:
+        browser=p.chromium.launch(executable_path=shutil.which("google-chrome"),headless=True)
+        page=browser.new_page(viewport={'width':1920,'height':1080},timezone_id="Europe/Berlin",service_workers="block")
+        page.route("**/*",serve)
+        page.goto("https://m2.invalid/marktdaten.html",timeout=30000)
+        page.wait_for_function("""() => document.body.dataset.dataSuccess==='true'
+            && !!document.querySelector('[data-page-load-time]')?.title
+            && document.querySelectorAll('[data-isin-table] tr').length>0""",timeout=20000)
+        title=page.locator("[data-page-load-time]").inner_text()
+        count=page.locator("[data-isin-table] tr").count()
+        browser.close()
+    value,unit=title.split()
+    require(unit in ('ms','s'),"browser metric")
+    return dict(reader_ms=ms,synthetic_ms=round(float(value.replace(',','.'))*(1000 if unit=='s' else 1)),rows=count)
+
+
+def publish(rows):
+    for row in rows:
+        print("M027_DAY",json.dumps(row,sort_keys=True))
+    summary=os.environ.get('GITHUB_STEP_SUMMARY')
+    if not summary:
+        return
+    with open(summary,'a',encoding='utf-8') as f:
+        print('## M02.7 · Dauerbetrieb\n',file=f)
+        print('Erfasst werden geschlossene Minuten in Berliner Zeit. Kursalter bezieht sich auf heutige Kurse. Die Warngrenze von 180 Sekunden ist vorläufig.\n',file=f)
+        if not rows:
+            print('Bereitschaft geprüft. Die Messreihe beginnt am 21.12.2026 um 00:00 Uhr MEZ.',file=f)
+            return
+        print('| Datum | Minuten | Lücken | Läufe | Abstand P95 | Leser P95 | HTTP-Fehler | Ohne Kurs | Kursalter P95 | Erste Zuordnung heute |',file=f)
+        print('|---|---:|---:|---:|---:|---:|---:|---:|---:|---|',file=f)
+        def unit(v,s):return '–' if v is None else str(v)+' '+s
+        for r in rows:
+            print('|',r["day"],'|',str(r["minutes"])+'/'+str(r["expected"]),'|',r['gaps'],'|',r['ticks'],'|',
+                  unit(r['tick_gap_p95_s'],'s'),'|',unit(r['reader_p95_ms'],'ms'),'|',
+                  unit(r['http_error_pct'],'%'),'|',r['unavailable'],'|',unit(r['age_today_p95_s'],'s'),'|',
+                  r['matched_today_at'] or '–','|',file=f)
+        print('\nDer Bericht misst den serverseitigen Marktdatenabruf. Browser- und HTTPS-Proben werden separat ausgewiesen.',file=f)
+
+
+def main():
+    import market_release_check as r
+    from m027.install import ROOT, active, CRON, MARKET, LABEL
+    web,code,elapsed=probe_web()
+    print("M027_HTTPS",web,code,elapsed)
+    summary=os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary,"a",encoding="utf-8") as f:
+            print(f'HTTPS · {code} · {elapsed} ms. Eine Anmeldeaufforderung belegt nur die Erreichbarkeit.\n',file=f)
+    for attempt in range(2):
+        try:
+            with r.ssh.ssh_client(r.testsite.configuration(),{},r.paramiko) as transport:
+                cron=r.run(transport,CRON)
+                observers=active(cron,LABEL)
+                require(len(active(cron,MARKET))==1 and len(observers)==1 and observers[0].split()[:5]==[b'*']*5,
+                        "unexpected schedule")
+                script,=re.findall(re.escape(ROOT)+r"/[0-9a-f]{40}/monitor\.php",observers[0].decode())
+                with r.paramiko.SFTPClient.from_transport(transport) as fs:
+                    require(read_file(fs,script)==(TOP/'scripts/m027/monitor.php').read_bytes(),"observer revision mismatch")
+                    rows=review(fs,ROOT+"/data",int(time.time()))
+                binary,_=r.remote.capability(transport)
+                probe=json.loads(r.run(transport,binary+" "+script+" --probe"))
+                print("M027_READER",probe)
+                raw=r.run(transport,binary+" "+script+" --render")
+            break
+        except (OSError,r.paramiko.SSHException,r.remote.ProbeError):
+            if attempt:
+                raise
+            time.sleep(8)
+    publish(rows)
+    render=benchmark(raw)
+    print("M027_ISOLATED_CHROME",render)
+    if summary:
+        with open(summary,'a',encoding='utf-8') as f:
+            print(f"\nChrome im Prüfsystem · {render['synthetic_ms']} ms mit {render['reader_ms']} ms Serverzeit. "
+                  "Lokale Seitenkopie mit aktuellen Marktdaten, ohne Webübertragung und Zusatzindizes.",file=f)
+    if any(row['gaps'] or row['issues'] or row['failed'] or row['audit_errors'] or row['reads_over_2s'] for row in rows):
+        print('M027_REVIEW Zeitreihe mit Auffälligkeiten. Einzelheiten im Tagesprotokoll.')
+    require(web in ("protected_http_reachable","market_html_reachable"), "HTTPS check")
+    require(not probe['problems'] and probe['titles'] and probe['matched']+probe['advanced']==probe['titles'],
+            "live probe unhealthy")
+
+
+if __name__=="__main__":
+    try:
+        main()
+    except Exception as exc:
+        # Never disclose provider payloads, account names or output of a failed remote command.
+        print("M027_REVIEW_FAILED",type(exc).__name__)
+        raise SystemExit(1)
