@@ -69,7 +69,8 @@ class Tests(unittest.TestCase):
         self.assertEqual(block[-1], "M2_PI")
         code={"__name__":"test"}
         exec(compile("\n".join(block[1:-1]),"pi","exec"),code)
-        self.assertEqual((code["RUN"],code["URL"],code["COUNT"]),(fx.RUN,fx.URL,fx.COUNT))
+        self.assertEqual((code["RUN"],code["URL"],code["LIMITS"]["normal"]),(fx.RUN,fx.URL,fx.COUNT))
+        self.assertEqual(code["LIMITS"]["replay"],108)
         self.assertIn(fx.RUN,(ROOT/"api/fixwan_test_heartbeat.php").read_text())
         opener=Mock()
         seen=[]
@@ -86,17 +87,22 @@ class Tests(unittest.TestCase):
             f.status=201 if req.data else 200
             return f
         opener.open.side_effect=reply
+        def ticks(sender, probe, count, on_sample):
+            for i in range(count):
+                on_sample(sender.put(105+5*i,probe()))
         with tempfile.TemporaryDirectory() as d, patch.dict(code,dict(
                 build_opener=lambda *a:opener, gateway=lambda:"local", lan=lambda addr:True,
-                outside=lambda addr:True, time=Mock(time=Mock(side_effect=range(105,135,5)),monotonic=lambda:1),
-                tempfile=Mock(mkdtemp=lambda **k:d),getpass=Mock(getpass=lambda s:"dummy",GetPassWarning=Warning)
+                outside=lambda addr:True, collect=ticks, state_dir=lambda mode:Path(d)/mode,
+                getpass=Mock(getpass=lambda s:"dummy",GetPassWarning=Warning)
                 )), patch.object(Path,"is_file",return_value=True), patch.object(Path,"read_bytes",
-                return_value=b"Raspberry Pi 5 Model B Rev"), redirect_stdout(io.StringIO()):
+                return_value=b"Raspberry Pi 5 Model B Rev"), redirect_stdout(io.StringIO()) as out:
             code["run"]()
-            log=Path(d)/'samples.jsonl'
-            self.assertEqual(log.stat().st_mode & 0o777, 0o600)
-            self.assertNotIn("dummy",log.read_text())
-            self.assertEqual(len(log.read_text().splitlines()),12)
+            box=code["Outbox"](Path(d)/"normal",fx.RUN,"normal")
+            self.assertEqual(box.path.stat().st_mode & 0o777, 0o600)
+            self.assertNotIn(b"dummy",box.path.read_bytes())
+            self.assertEqual(len(box.rows()),6)
+            self.assertEqual(box.pending(),0)
+            self.assertIn('FERTIG · 6 Quittungen geprüft',out.getvalue())
             self.assertEqual(seen,healthy()["events"])
 
 if __name__=="__main__":
