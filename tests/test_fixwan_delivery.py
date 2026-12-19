@@ -187,6 +187,53 @@ class Delivery(unittest.TestCase):
             self.assertEqual(post(dict(first,kind='normal'),now+20)[0],400)
 
     @unittest.skipUnless(shutil.which("php"), "PHP CLI required")
+    def test_pasteable_client_recovers_through_php(self):
+        # Use the generated Pi command, not a second implementation of its retry logic.
+        program = (Path(__file__).resolve().parents[1]/'scripts/fixwan_normal_pi.sh').read_text()
+        code = {"__name__":"test"}
+        exec(compile("\n".join(program.splitlines()[1:-1]),"pi","exec"),code)
+        with receiver(self.root) as (run, now, post):
+            box = code["Outbox"](self.root/'device',run,'replay')
+            failed_once = set()
+            clock = [0]
+
+            def transport(row):
+                if 25 <= clock[0] <= 84:
+                    raise TimeoutError
+                result = post(row, now+5*clock[0])
+                # Crash after committing number 40, before the Pi gets its receipt.
+                if row["seq"] == 40 and not failed_once:
+                    failed_once.add(40)
+                    raise ConnectionResetError
+                return result
+
+            def ticks(sender, probe, count, on_sample):
+                self.assertEqual(count,108)
+                for i in range(1, count+1):
+                    clock[0]=i
+                    on_sample(sender.put(now+5*i, DOWN if 25 <= i <= 84 else UP))
+                    if i in (24,108):
+                        end = time.monotonic()+3
+                        while box.pending() and time.monotonic()<end:
+                            time.sleep(.01)
+                        self.assertEqual(box.pending(),0)
+                    if i == 84:
+                        self.assertEqual(box.pending(),60)
+
+            original = code["Sender"]
+            code["Sender"] = lambda q,request:original(q,request,retry=.02)
+            code["collect"] = ticks
+            with redirect_stdout(io.StringIO()) as out:
+                code["measure"](box,transport,{"count":0},Mock())
+            self.assertIn('108 Quittungen geprüft',out.getvalue())
+            self.assertEqual(failed_once,{40})
+            import json
+            state = json.loads((self.root/'server'/'state.json').read_text())
+            self.assertEqual(state["duplicates"],1)
+            self.assertEqual([x['seq'] for x in state['events']],list(range(1,109)))
+            self.assertEqual([x['received_utc'] for x in state['events']],[t for _,t in box.rows()])
+
+    @unittest.skipUnless(shutil.which("php"), "PHP CLI required")
     def test_accelerated_108(self):
         with tempfile.TemporaryDirectory() as name:
             folder = Path(name)
