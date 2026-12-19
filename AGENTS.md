@@ -120,6 +120,8 @@ Nach jedem gemeinsam festgelegten Zwischenziel bewerten wir kurz, was gut funkti
 
 **Wochenanalyse · 19.12.2026** Die sichtbare aktuelle Woche wächst ab Montag mit den gespeicherten Meldungen. Für den Wechsel zum Wochenabschluss am Samstag um 00 Uhr und zur nächsten Woche am Montag um 00 Uhr gilt die Berliner Serverzeit. Die Rechenprüfung vergleicht die Summen aller sichtbaren Titel, Wochentage und Handelsplätze. Marktkennungen mit demselben Anzeigenamen im Ring zusammenfassen und die einzelnen Mengen in der Detailansicht erhalten. Fehlende Tagesstände, gemeldete Nullwerte und unbestätigte Abschlüsse getrennt prüfen. Der Wochenlauf muss am letzten Tag mit Meldungen wieder die Rangliste und Summe des aktuellen Stands zeigen. Die 30-Sekunden-Aktualisierung bei verborgenem Tab und im Archiv aussetzen. Prüffälle in `tests/test_market_week.php`, `tests/week.cjs`, `tests/week_live.cjs` und `tests/market_ready_check.cjs`.
 
+**US-Vergleich · 19.12.2026** Die Watchlist zeigte, dass eine fehlende Börsenzuordnung wie ein US-Anteil von null wirken kann. Fehlende Referenzen offen kennzeichnen. Depotgewicht und Handelsvolumen getrennt behandeln. Für den Stundenvergleich nur vollständige Kurspaare je Titel, Tag und Quelle verwenden. Mittelwert und Median über dieselbe Auswahl prüfen. Rangfolge, Tagesabgrenzung, Lücken und Zeitumstellung sind in `tests/week_signals.cjs` und `tests/test_market_week_us.php` abgedeckt.
+
 ## 5. Modularität, Wiederverwendung und Token-Effizienz
 
 - Fachlogik in kleinen eigenständig testbaren Modulen mit expliziten Abhängigkeiten pflegen. Vor einer Erweiterung vorhandene Bausteine und ihre Aufrufer prüfen. Gemeinsame Daten je Ansicht einmal halten, laufende Abfragen teilen und beim Verlassen Listener, Timer und Abrufe beenden.
