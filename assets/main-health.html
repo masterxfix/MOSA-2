@@ -43,6 +43,21 @@
         <div data-timeline></div>
         <div class="hm-detail" data-hour></div>
       </section>
+      <section class="hm-storage" data-storage aria-labelledby="hm-storage-title">
+        <div class="hm-caption">
+          <h2 id="hm-storage-title">Speicher &amp; Wachstum <small data-storage-date></small></h2>
+          <div class="hm-switch" role="group" aria-label="Speicherverlauf wählen">
+            <button type="button" data-kind="all" aria-pressed="true">Zusammen</button>
+            <button type="button" data-kind="db" aria-pressed="false">Datenbank</button>
+            <button type="button" data-kind="archive" aria-pressed="false">Marktarchiv</button>
+          </div>
+          <div class="hm-switch" role="group" aria-label="Zeitraum für den Zuwachs">
+            <button type="button" data-range="7" aria-pressed="true">7 Tage</button>
+            <button type="button" data-range="30" aria-pressed="false">30 Tage</button>
+          </div>
+        </div>
+        <div data-storage-body></div>
+      </section>
       <details class="hm-help">
         <summary>So misst M2</summary>
         <div>
@@ -51,6 +66,9 @@
           <p><b>Handelsplätze</b> Je Platz zählt der letzte gemeldete Handelstag der vergangenen sieben Kalendertage. Pro Titel und Platz zählt nur die letzte gespeicherte Volumenmeldung. Auch ohne bestätigten Tagesabschluss liegt eine Meldung vor. Der Abstand zwischen Marktzeit und Erfassung kann bei seltenem Handel oder später Bestätigung mehrere Stunden betragen.</p>
           <p><b>Systemverlauf</b> Bis zu 21 Berliner Kalendertage. Jede abgeschlossene Minute zählt einmal. Grün bedeutet eine Messung mit frischem Lebenszeichen ohne erfassten Fehler. Lücken bleiben unbekannt. Die Quote bezieht sich auf gemessene Minuten, nicht auf die Erreichbarkeit von außen. Fehler je Stunde erscheinen zum Zeitpunkt der Prüfung.</p>
           <p><b>Serverabruf</b> Alle fünf Minuten, werktags zusätzlich jede Minute von 08:45 bis 09:30 Uhr in Berlin und von 08:30 bis 10:30 Uhr in New York. P95 bezeichnet den Wert, den mindestens 95 % der Messungen einhalten. Probeläufe bleiben außerhalb der Zeitreihe.</p>
+          <p><b>Speicher</b> M2 liest zweimal pro Stunde die MySQL-Schätzung für Tabellendaten und zusätzliche Indizes. Das Marktarchiv zählt je verknüpfter komprimierter Datei die gespeicherte Größe einmal. Die Summe umfasst diese beiden Bereiche. Zum Hostingpaket gehören weitere Datenbanken, Websites und Postfächer.</p>
+          <p><b>Wachstum</b> Der Stand um 23:59 Uhr Berliner Zeit schließt den Tag ab. Jede Säule zeigt die Änderung zum vorigen Abend. Für Handelstage zählt M2 Montag bis Freitag mit mindestens einem neu gespeicherten Kurs desselben Tages. Ihr Durchschnitt enthält das gesamte Wachstum an diesen Tagen. Fehlende Messungen bleiben offen.</p>
+          <p><b>Hochrechnung</b> Nach 7 oder 30 vollständigen Tagesabständen rechnet M2 die durchschnittliche tägliche Änderung ab dem letzten Abschluss 30 Kalendertage weiter. Bei Lücken oder veralteten Werten entfällt die Hochrechnung. Sprünge durch die Speicherverwaltung und spätere Bereinigungen können das Ergebnis beeinflussen.</p>
         </div>
       </details>
     </div>

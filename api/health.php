@@ -252,8 +252,16 @@ function serve():void {
         }
         if(array_diff(array_keys($_GET),['day']) || (isset($_GET['day']) && !is_string($_GET['day'])))
             throw new \InvalidArgumentException();
-        $result=snapshot(dirname(__DIR__,2).'/private/mosa2-collector/periodic',time(),$_GET['day']??null);
-        if(!isset($_GET['day']))$result['venues']=venues($result['today']);
+        $base=dirname(__DIR__,2).'/private/mosa2-collector/periodic';
+        $result=snapshot($base,time(),$_GET['day']??null);
+        if(!isset($_GET['day'])){
+            $result['venues']=venues($result['today']);
+            $result['storage']=null;
+            try{
+                require_once __DIR__.'/health_storage.php';
+                $result['storage']=storage($base);
+            }catch(Throwable){} // The rest of the monitor remains available.
+        }
         echo json_encode(['status'=>'ok']+$result,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
     }catch(Throwable $e){
         http_response_code($e instanceof \InvalidArgumentException?400:503);

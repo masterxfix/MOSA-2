@@ -148,6 +148,7 @@
     const scope=new AbortController(), options={signal:scope.signal};
     const panel=$("[data-panel]"), sync=$("[data-refresh]"), notice=$(".hm-notice"), led=$(".hm-status");
     const graph=$("[data-ticks]"),log=$("[data-timeline]"),picker=$(".hm-picker");
+    const storage=window.MosaStorage?.mount($("[data-storage]"),options);
     let last=null,shown=null,mode="duration",timer=null,busy=false,selection=null,archive=null;
     let pinned=null,focusHour=null,ageTimer;
     const setStatus=(color,label)=>{led.dataset.state=color;led.textContent=label;};
@@ -239,6 +240,7 @@
       },1000);
       renderTicks();
       $("[data-venues]").innerHTML=places(d.venues);
+      storage?.update(d.storage,d.today);
       if(!selection || selection<d.min || selection===d.today){
         selection=null;
         renderLog(d.history);
