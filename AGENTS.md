@@ -96,6 +96,8 @@ Nach jedem gemeinsam festgelegten Zwischenziel bewerten wir kurz, was gut funkti
 
 **Privaten Collector wirklich aktivieren:** Ein erfolgreiches SFTP-Release ist noch keine laufende Änderung. Bei gepinnten Dogado-Minutenjobs den tatsächlich aktiven Cron-/Plesk-Zielpfad nach dem Deployment read-only prüfen, ausschließlich den beauftragten M2-Job kontrolliert auf das verifizierte Release umstellen und den neuen Pfad erneut auslesen. Erst ein echter Collector-Lauf mit Anbieter-HTTP-Nachweis, Observation-/Current-Readback und Anzeige auf der verwendeten M2-Testseite zählt als fertig. Andere Cronjobs und MOSA bleiben unverändert.
 
+**M02.5 · Wiederanlauf des Kurs-Collectors (19.12.2026)** Die Position in der Titelliste erst nach dem Bearbeitungsversuch unter der weiterhin gehaltenen Scheduler-Sperre fortschreiben. Bei Änderungen an Rotation, Speicherung oder Current den isolierten Test `m2-collector-recovery.yml` ausführen. Beim Abbruch zwischen dem Speichern der Beobachtung und der Aktualisierung von Current muss die Wiederholung dieselbe Beobachtungs-ID verwenden. Einen konkurrierenden Start und den bereits vor dem Abbruch geplanten Folgelauf mitprüfen. Im laufenden System die Reihenfolge über den Versionswechsel, den Kursursprung und den nächsten frischen Anbieterkurs getrennt belegen. Ein unveränderter Wochenendkurs belegt keinen neuen Schreibvorgang.
+
 **Zeit und Status ehrlich melden:** Unnötige Wartezeiten vermeiden; fehlende Live-Prüfungen als offen kennzeichnen, niemals als Erfolg.
 
 **Automatik zuverlässig entwickeln:** Nur auf der vorgesehenen Seite ausführen, parallele Abrufe verhindern und Zeit-/Feiertagslogik mit simulierter Zeit testen.

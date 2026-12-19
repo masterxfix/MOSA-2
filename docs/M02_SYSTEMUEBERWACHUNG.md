@@ -249,3 +249,40 @@ PY
 Das vollständige Ergebnis lautet `(108, 108, 0)`. Fehlt eine Quittung, zunächst Nummer und Messzeit mit dem Serverprotokoll abgleichen. Eine erneute WAN-Unterbrechung kann die fehlende Quittung des früheren Laufs nicht nachweisen.
 
 **Projektüberblick.** [Veröffentlichung 50494122258](https://github.com/masterxfix/MOSA-2/actions/runs/50494122258) bestätigte beide Dateien nach dem Hochladen per SHA-256. Der [isolierte Chrome-Test 50494267830](https://github.com/masterxfix/MOSA-2/actions/runs/50494267830) prüfte die Projektdateien bei 390 und 1.920 Pixeln Breite. Beim Aufruf und beim Zurückwechseln von Home waren sechs von acht Punkten erledigt, M02.5 aktiv und der Gelbe Zettel zugeklappt. Der isolierte Test misst keine Ladezeit auf Dogado.
+
+## M02.5 · Automatischer Wiederanlauf des Kurs-Collectors · 19.12.2026
+
+**Befund.** Der [lesende Abgleich 50494804866](https://github.com/masterxfix/MOSA-2/actions/runs/50494804866) bestätigte den einzelnen Minutenjob, die aktive Einstiegsdatei und 24 Berichte desselben Releases. Der bisherige Ablauf schrieb den nächsten Listenplatz bereits bei der Auswahl. Ein Prozessabbruch vor dem Speichern übersprang den offenen Titel bis zur nächsten Runde.
+
+**Korrektur.** Der Collector bestimmt den nächsten Listenplatz zunächst im Speicher. Erst wenn die Verarbeitung des Titels zurückkehrt und die MySQL-Verbindung noch die Scheduler-Sperre hält, ersetzt er die geschützte Positionsdatei atomar. Ein regulär beendeter Versuch ohne verwertbaren Kurs lässt die Runde weiterlaufen. Die geordnete Liste der aktiven Titel, das Dateiformat und die bestehende Dublettenprüfung bleiben unverändert.
+
+### Isolierter Nachweis
+
+Der [erste Prüflauf 50495076314](https://github.com/masterxfix/MOSA-2/actions/runs/50495076314) prüfte die Fortsetzung nach vier harten Prozessabbrüchen. Im [zweiten Prüflauf 50495330063](https://github.com/masterxfix/MOSA-2/actions/runs/50495330063) war der Folgelauf vor jedem Abbruch auf vier Sekunden später angesetzt. Der erste Titel war bereits verarbeitet. Im zweiten Titel wartete der Testprozess an der jeweiligen Prüfstelle. Ein konkurrierender Aufruf durfte weder den Listenplatz noch die Berichte verändern. Anschließend beendete der Test nur seinen eigenen PHP-Kindprozess mit SIGKILL. Die Datenbank gab die Sperre frei. Der vorgemerkte Folgelauf setzte jeweils beim offenen zweiten Titel an. Der Test setzte keine Position und keine Daten zurück.
+
+| Zeitpunkt des Abbruchs | Ergebnis beim nächsten Versuch |
+| --- | --- |
+| Beim Abruf | Der offene Kurs wurde einmal gespeichert. |
+| In der offenen Transaktion | MySQL verwarf den unbestätigten Eintrag. Der nächste Versuch speicherte ihn einmal. |
+| Nach dem Speichern des Kurses, vor der Aktualisierung von Current | Der bestehende Eintrag behielt seine ID. Current wurde mit diesem Ursprung verknüpft. |
+| Nach der Aktualisierung von Current, vor dem Fortschreiben der Position | Die Wiederholung erkannte den unveränderten Kurs. Die Verarbeitung ging zum nächsten Titel über. |
+
+Vier Testtitel mit vier Marktzeitpunkten ergaben genau 16 Einträge. Alle Preise und ursprünglichen IDs blieben erhalten. Nach jeder Runde hatten 4 von 4 aktuellen Kursen den passenden Ursprung einschließlich Handelszeit, Erfassungszeit und Prüfsumme. Die 111 Szenarien zur Quellenauswahl und die Tests der Rotation bestanden ebenfalls.
+
+**Reproduzierbarkeit.** Der Actions-Workflow `m2-collector-recovery.yml` ist manuell und bei Änderungen an den betroffenen Dateien ausführbar. Er verwendet MySQL 8.0.46 mit den neun M2-Migrationen und einer leeren, temporären Datenbank. Nur in einer Testkopie werden der Verbindungsaufbau und die Anbieterantworten ersetzt, externe Folgeaufgaben einschließlich der Volumenberechnung ausgelassen und die Haltepunkte eingefügt. Sperre, Kursverarbeitung, Schreiblogik, Current und Fortschrittsdatei durchlaufen den M2-Code. Der Test benötigt keine Hosting-Zugänge.
+
+**Grenzen.** Der Nachweis gilt für die Kursrotation bei stabiler Titelliste. M2 fragt den offenen Titel erneut ab. Ein inzwischen verschwundener Anbieterstand lässt sich dadurch nicht rekonstruieren. Ein regulärer Versuch ohne verfügbaren Kurs und ein abgebrochener Versuch sind getrennte Fälle. Die vier Sekunden sind ein Testintervall. Auf der Testumgebung ruft der Minutenjob den Collector auf.
+
+### Regulärer Minutenjob auf der M2-Testumgebung
+
+[Veröffentlichung und Abgleich 50495517510](https://github.com/masterxfix/MOSA-2/actions/runs/50495517510) prüfte die 97 privaten Dateien des aktiven Pakets gegen `689f7ad25ddf2b5d67e08b623c9404fc39f4c858` und las alle 97 Dateien der neuen Fassung zurück. Der einzelne Minutenjob verwendet seitdem `0c4da302b9e23251add5a8a3a42e245d8cacad01`. Der Zeitplan blieb unverändert. Auf Dogado wurde kein Prozess abgebrochen.
+
+**Paket für spätere Vergleiche.** Allein `scripts/market_collector/mosa_tick.php` wurde aus der geprüften Revision übernommen (SHA-256 `79ea4645605a1e47ee34b1bb7e6ddb3ed9fb671adb3f7199bae3dee49dc7ff56`). Die anderen 96 Dateien stammen aus dem vorherigen Paket. Insbesondere blieben `api/market_day_volume.php` und `api/market_volume_batch.php` privat auf dem bisherigen Stand. Beide Dateien unterscheiden sich vom Git-Stand der neuen Revision. Beim nächsten Paketvergleich diese Herkunft berücksichtigen. Keine Volumenänderung, zusätzliche Aufgabe oder Schemaänderung durch diesen Wechsel.
+
+- Am 19.12.2026 von 14:58:01 bis 15:02:11 Uhr MEZ erfassten fünf reguläre Durchläufe jeweils fünf Titel. Ab dem letzten Titel des Vorgängers war die Reihenfolge lückenlos. Die Zeitfenster überschnitten sich nicht.
+- Alle 25 aktiven Titel hatten vor und nach der Runde den passenden Kursursprung. Bei den aktuellen Kursen gab es keinen Rückschritt und keine neue Dublette.
+- Die Quellendienste antworteten 125-mal mit HTTP 200. Kein neuer Kurs wurde veröffentlicht. Der letzte gültige Stand blieb erhalten. Diese Prüfung umfasst keinen neuen Live-Schreibvorgang.
+
+**Ergebnis.** M02.5 ist für den vereinbarten isolierten Wiederanlauf bestanden. Für M02.7 bleibt die Kontrolle beim ersten neuen Anbieterkurs offen. Handelszeit, gespeicherte Beobachtung, Current und Anzeige müssen übereinstimmen. Fehlerraten, Kursalter und Laufabstände über mehrere Handelstage messen und den Meldeweg gesondert absichern.
+
+**Projektüberblick.** [Veröffentlichung 50496410176](https://github.com/masterxfix/MOSA-2/actions/runs/50496410176) brach beim ersten Versuch wegen eines SFTP-Timeouts vor dem Hochladen ab. Beim zweiten Versuch stimmten die SHA-256-Prüfsummen beider veröffentlichten Dateien. In Chrome zeigten der Rückweg aus den Marktdaten und der direkte Aufruf sieben von acht erledigten Punkten, M02.5 auf OK, M02.7 aktiv und den Gelben Zettel zugeklappt. Die Marktdaten mit 25 Titeln luden in 1,51 s. Der Projektüberblick benötigte 1,09 s beim Zurückwechseln und 215 ms beim erneuten Aufruf. Das sind Einzelmessungen.
