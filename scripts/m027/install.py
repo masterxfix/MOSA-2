@@ -86,7 +86,7 @@ def install():
                 if result.get("release")!=sha or result["at"] in evidence:
                     continue
                 print("M027_AUTOMATIC",result,flush=True)
-                if not healthy(result):
+                if not healthy(result) or not result.get('archive_verified'):
                     raise ValueError("observer health")
                 evidence[result["at"]]=result
                 if len(evidence)>=2 and 45<=max(evidence)-min(evidence)<=90:

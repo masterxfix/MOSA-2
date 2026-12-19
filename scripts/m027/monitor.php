@@ -181,6 +181,11 @@ function compareView(array $payload,array $rows,int $midnight):array {
 function fullRead(array $clock,int $ts,bool $pending,bool $recovering):bool {
     return $pending || $recovering || $clock['de_window'] || $clock['us_window'] || intdiv($ts,60)%5===0;
 }
+function offset(int $ts):int {
+    // Keep probes away from the top-of-minute source and database burst.
+    // A late invocation must stay in the same minute, never wait for the next one.
+    return max(0,25-$ts%60);
+}
 function collect(int $ts,array $prev,bool $force=false):array {
     $clock=clockInfo($ts);
     $sameDay=($prev['day']??null)===$clock['day'];
@@ -282,12 +287,31 @@ function main(array $args):void {
         $old=is_file($file)?jsonFile($file):[];
         if(($old['release']??null)===basename(__DIR__) && ($old['runs']??0)>=2
             && empty($old['problems']) && intdiv($ts,3600)===intdiv($old['at'],3600))return;
-        $probe=status(collect($ts,[],true));
+        sleep(offset($ts));
+        $sample=collect(time(),[],true);
+        $probe=status($sample);
+        // Verify the live filesystem and real sample format without seeding the series.
+        $trial=$dir.'/.trial-'.bin2hex(random_bytes(6));
+        ensure(mkdir($trial,0700));
+        try {
+            persist($trial,$sample);
+            $files=glob($trial.'/*.json.gz');
+            ensure(count($files)===1);
+            $check=json_decode(gzdecode(file_get_contents($files[0])),true,64,JSON_THROW_ON_ERROR);
+            ensure(count($check)===1 && reset($check)['time']===$probe['at']
+                && jsonFile($trial.'/last.json')['time']===$probe['at']);
+            $probe['archive_verified']=true;
+        } finally {
+            foreach(glob($trial.'/*') as $path)unlink($path);
+            rmdir($trial);
+        }
         $probe['release']=basename(__DIR__);
         $probe['runs']=($old['release']??null)===$probe['release']?1+$old['runs']:1;
         replaceFile($file,json_encode($probe,JSON_THROW_ON_ERROR));
         return;
     }
+    sleep(offset($ts));
+    $ts=time();
     $prev=is_file($last)?jsonFile($last):[];
     if(intdiv($prev['time']??0,60)>=intdiv($ts,60))return;
     persist($dir,collect($ts,$prev));
