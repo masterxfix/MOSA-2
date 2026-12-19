@@ -62,7 +62,9 @@ def check_layout(page):
     assert page.locator(".hm-split").count()==3
     for width in (320,390,768,1152,1366,1640,1920,2560):
         page.set_viewport_size({"width":width,"height":920})
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),width
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (width, page.evaluate(
+            """Array.from(document.querySelectorAll('main *')).filter(e => e.getBoundingClientRect().right>innerWidth)
+               .slice(0,8).map(e=>[e.tagName,e.className,e.getBoundingClientRect().right])"""))
         assert edit.evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width
         assert page.locator("[data-capacity]").evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width
         assert (bounds("health")["y"]==bounds("capacity")["y"]) == (width>1150),width

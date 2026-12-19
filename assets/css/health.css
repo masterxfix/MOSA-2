@@ -108,10 +108,11 @@
 .hm td:nth-child(2) { color:var(--muted); }
 .hm td:nth-child(4) { width:36%; padding-left:5%; }
 .hm-ratio b { min-width:1.55em; font-weight:500; }
-.hm-plan { display:grid; grid-template-columns:auto 1fr; gap:var(--hm-gutter); align-items:center; }
+.hm-plan { display:grid; grid-template-columns:auto minmax(0,1fr); gap:var(--hm-gutter); align-items:center; }
 .hm-plan b { font-weight:500; color:var(--hm-cyan); }
 .hm-plan span { display:block; color:var(--muted); font-size:.75rem; margin-top:4px; }
-.hm-hours { display:grid; grid-template-columns:repeat(24,1fr); gap:var(--gap,4px); text-align:center; color:var(--muted); }
+.hm-hours { display:grid; grid-template-columns:repeat(24,minmax(0,1fr)); gap:var(--gap,4px); text-align:center; color:var(--muted); }
+.hm-hours small { display:block; width:max-content; position:relative; left:50%; transform:translateX(-50%); }
 .hm-hours i { display:block; height:13px; margin-bottom:4px; border-top:1px solid var(--line); background:repeating-linear-gradient(90deg,var(--hm-soft) 0 3px,transparent 3px 5px); }
 .hm-help { margin-top:14px; }
 .hm-help summary { cursor:pointer; width:fit-content; margin-left:auto; }
@@ -144,7 +145,7 @@
   .hm-match .hm-track { width:85%; }
   .hm-meter svg { width:90%; flex:auto; }
   .hm-switch,.hm-key em,[data-count] { margin-left:0; }
-  .hm-plan { grid-template-columns:1fr; gap:14px; }
+  .hm-plan { grid-template-columns:minmax(0,1fr); gap:14px; }
   .hm-chart { --axis:68px; --gap:2px; font-size:.68rem; }
   .hm-row>i { font-size:0; }
   .hm td:nth-child(4) { width:30%; padding-left:4%; }
@@ -331,7 +332,7 @@
   .hm-editor { position:static; flex-basis:100%; order:5; box-shadow:none; padding:10px; }
   .hm-editor li { grid-template-columns:minmax(0,1fr) repeat(3,36px); font-size:.78rem; min-height:46px; gap:0; }
   .hm-editor li button { height:40px; }
-  .hm-grip { padding-left:5px; gap:7px; }
+  .hm-grip { padding-left:5px; gap:7px; min-width:0; overflow-wrap:anywhere; }
   .hm-actions { gap:3px; }
   .hm-actions button { font-size:.75rem; min-height:38px; padding:4px 6px; }
 }

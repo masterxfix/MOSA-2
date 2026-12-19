@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   overview:
-    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.head_commit.message == 'M2 Gesundheitsmonitor modular anordnen, Kapazität unter den Gesundheitsanzeigen' && github.event.before == 'acc02689f8897d8432f48acf86d274ed5c66e012'
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.head_commit.message == 'M2 Stundenleiste und Layouteditor auch auf schmalen Bildschirmen einpassen' && github.event.before == '2529ea8e1e535eae89460ab55124d248f1093fa6'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
