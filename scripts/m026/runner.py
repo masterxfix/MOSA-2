@@ -1,5 +1,5 @@
 """M02.6. A disposable recovery drill. Only the container receives database writes."""
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 import hashlib
 import json
 import logging
@@ -83,7 +83,17 @@ def snapshot():
         fwrite(STDERR, 'CAPTURE_STOP '.(int)$e->getLine().' '.$n); exit(1);
     }
     """
-    with ssh.ssh_client(dep.configuration(), {}, paramiko) as tr:
+    with ExitStack() as stack:
+        # A connection timeout may occur before the first SSH session.
+        # Do not retry authentication, host-key failures or partial exports.
+        for attempt in range(3):
+            try:
+                tr = stack.enter_context(ssh.ssh_client(dep.configuration(), {}, paramiko))
+                break
+            except TimeoutError:
+                if attempt == 2:
+                    raise
+                time.sleep(5)
         binary, _ = remote.capability(tr)
         r = inspect(tr, binary)
         validate(r)

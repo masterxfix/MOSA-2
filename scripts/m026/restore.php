@@ -135,9 +135,13 @@ function m026_compare(array $expected,array $actual,array &$report): void {
     }
     m026_require($columns===$targetColumns,'columns');
     if ($from===$to) return;
-    $normalize=static fn($ddl)=>preg_replace(
-        '/^(  `[a-z][a-z0-9_]*` (?:enum|char|varchar)\([^\n]*?\)) CHARACTER SET utf8mb4(?= COLLATE utf8mb4_)/m',
-        '$1',$ddl);
+    $normalize=static function($ddl) {
+        $ddl=preg_replace('/(CHARACTER SET |DEFAULT CHARSET=)utf8\b/','$1utf8mb3',$ddl);
+        $ddl=preg_replace('/(COLLATE[ =])utf8_/','$1utf8mb3_',$ddl);
+        return preg_replace(
+            '/^(  `[a-z][a-z0-9_]*` (?:enum|char|varchar)\([^\n]*?\)) CHARACTER SET utf8mb4(?= COLLATE utf8mb4_)/m',
+            '$1',$ddl);
+    };
     if ($normalize(m026_explicit($expected))===$normalize(m026_explicit($actual))) {
         $report['explicit_charset']++;
         return;
@@ -164,9 +168,11 @@ try {
     $stage=2;
     m026_require((bool)stream_filter_append(STDIN,'zlib.inflate',STREAM_FILTER_READ,['window'=>31]),'gzip');
     [$now,$layout,$defaults]=m026_next();
+    $stage=21;
     $db->exec('ALTER DATABASE mosa2_restore_isolated_a'.m026_charset(...$defaults));
-    m026_require($db->query("SELECT DEFAULT_CHARACTER_SET_NAME,DEFAULT_COLLATION_NAME
-        FROM information_schema.SCHEMATA WHERE SCHEMA_NAME=DATABASE()")->fetch()===$defaults,'defaults');
+    $stage=22;
+    m026_require(m026_defaults($db)===$defaults,'defaults');
+    $stage=23;
     m026_require(count($names)===47 && array_keys($layout)===$names,'scope');
     $db->exec('SET SESSION FOREIGN_KEY_CHECKS=0');
     $stage=3;

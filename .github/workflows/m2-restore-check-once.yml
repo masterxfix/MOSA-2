@@ -7,7 +7,7 @@ permissions: {contents: read}
 jobs:
   restore:
     concurrency: m2-market-qualified-release
-    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.before == 'f66ce0910a6eaa1f84c5220951cc199eff8f112d' && github.event.head_commit.message == 'M02.6 preserve schema defaults and enum collations before replay'
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.before == '5399d0838e22551a304aad988869024db752a5f2' && github.event.head_commit.message == 'M02.6 verify three-byte UTF8 alias and preserve distinct UTF8MB4 types'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
