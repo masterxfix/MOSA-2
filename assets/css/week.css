@@ -25,6 +25,9 @@
 .wk-picker span { min-width:12em; text-align:center; }
 .wk-picker button,.wk-filter button,.wk-transport button { padding:5px 10px; border-radius:4px; color:var(--muted); min-height:30px; }
 .wk-picker button { font-size:1.35rem; line-height:1; padding:0 10px 3px; background:var(--surface); }
+.wk-phase { display:inline-flex; align-items:center; gap:7px; color:var(--muted); font-size:.76rem; }
+.wk-phase[data-live="true"] { color:var(--wk-cyan); }
+.wk-phase[data-live="true"]::before { content:""; width:6px; height:6px; background:currentColor; border-radius:50%; }
 .wk-filter,.wk-key { margin-inline-start:auto; }
 .wk-filter button[aria-pressed=true],.wk-transport button[aria-pressed=true] {
   background:color-mix(in srgb,var(--wk-cyan) 13%,var(--bg)); color:var(--wk-cyan);

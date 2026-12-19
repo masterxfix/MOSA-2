@@ -13,7 +13,7 @@
 | Chart-Abruf und Zeichnung | chartData.js, charts.js |
 | Tagesvolumen, Handelsplätze und Bewertung | venueVolume.js, volume.js, api/market_volume_batch.php |
 | Depot, Tagesverlauf und Beiträge beider Filter | portfolio.js, balanceMeter.js, contributions.js |
-| Wochenanalyse, Auswertung und Diagramme | weekly.js, weekModel.js, weekCharts.js, api/market_week.php |
+| Wochenanalyse, Auswertung und Diagramme | weekly.js, weekFeed.js, weekModel.js, weekCharts.js, api/market_week.php |
 | Watchlist-Aktionen, Detailzeile und Kennzahlen | watchlist.js, details.js, facts.js |
 
 Jeder Aufruf von mount erzeugt einen Store. Die Zuordnung eines laufenden manuellen Auftrags und die lokal gespeicherten Depotvergleichswerte überleben die Navigation. Fachmodule erhalten ihre Abhängigkeiten über CommonJS-Importe und Funktionsparameter. Der periodische Abruf liest gespeicherte Werte. Anbieterabfragen gehören ausschließlich zum manuellen Ablauf.
@@ -43,6 +43,10 @@ Die Ausfalltests in `tests/market_recovery.cjs` verwenden den echten Abruf- und 
 
 ## Wochenanalyse
 
-`MosaWeek.mount` liest über `api/market.php?view=week&back=0` die letzte abgeschlossene Woche in einer Lesetransaktion. Der Samstag um 00 Uhr Berliner Zeit eröffnet die nächste Auswertung. Der Parameter `back` erlaubt 0 bis 52 vergangene Wochen. Die Auswahl folgt dem heutigen Register. Kursreihen kommen aus dem ungekürzten Chart-Leser, Mengen aus den gespeicherten Tagesständen je Titel und Platz. Die Rangliste braucht einen ersten Montagskurs und einen letzten Freitagskurs. Tageswerte überbrücken keine Lücken. Der mittlere Kursgewinn ist gleich gewichtet. Das Abspielen und Filtern wertet nur die bereits geladenen Tage aus. Beim Verlassen enden Timer und Leseanfrage.
+`MosaWeek.mount` liest über `api/market.php?view=week&back=0` die aktuelle Kalenderwoche in einer Lesetransaktion. Der Server grenzt sie in Berliner Zeit ab Montag um 00 Uhr bis zum Abrufzeitpunkt ein, längstens bis zum Ende des Freitags. Am Wochenende bleibt der Abschluss sichtbar. Für frühere Wochen gilt `back=1` bis `52`.
 
-Prüfungen mit `php tests/test_market_week.php`, `node --test tests/week.cjs` und `node tests/market_ready_check.cjs`. Für die Veröffentlichung das vollständige gemeinsame Leserpaket sowie das Wochenmodul, CSS, Bundle, Navigation, Fragment und die Seiten mit gemeinsamem Menü berücksichtigen.
+`weekFeed.js` aktualisiert die sichtbare aktuelle Woche montags bis freitags alle 30 Sekunden. Am Wochenende wartet die Seite bis zum nächsten Montag laut Serverzeit. Verborgene Tabs pausieren und holen den Stand beim Einblenden nach. Archivwochen bleiben stehen. Beim Verlassen enden Timer und Leseanfrage. Bei einem Fehler bleibt der letzte Stand gekennzeichnet. Ältere Antworten werden verworfen.
+
+Die Auswahl folgt dem heutigen Register. Kursreihen kommen aus dem ungekürzten Chart-Leser, Mengen aus den gespeicherten Tagesständen je Titel und Platz. Die Rangliste vergleicht den ersten Montagskurs mit dem letzten Kurs des ausgewählten Tages und braucht mindestens zwei Meldungen. Tageswerte überbrücken keine Lücken. Der Durchschnitt gewichtet alle vergleichbaren Titel gleich. Der Wochenlauf überspringt Tage ohne Meldungen. Beim Aktualisieren bleiben Rückblick, Filter, Sortierung und geöffnete Details erhalten.
+
+Prüfungen mit `php tests/test_market_week.php`, `node --test tests/week.cjs tests/week_live.cjs` und `node tests/market_ready_check.cjs`. Für die Veröffentlichung das vollständige gemeinsame Leserpaket sowie das Wochenmodul, CSS, Bundle, Navigation, Fragment und die Seiten mit gemeinsamem Menü berücksichtigen.

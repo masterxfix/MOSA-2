@@ -11,23 +11,28 @@ use function Mosa2\DayVolume\totals;
 require_once __DIR__.'/observations_read.php';
 require_once __DIR__.'/market_day_volume.php';
 
-/** The latest finished Monday–Friday window. Saturday 00:00 Berlin is exclusive. */
+/** Current Berliner week or a past week. Never read future quotes or weekend sessions. */
 function window(DateTimeImmutable $now,int $back):array {
     if($back<0 || $back>52)throw new \InvalidArgumentException('week');
     $local=$now->setTimezone(new DateTimeZone('Europe/Berlin'));
-    $weeks=$back+((int)$local->format('N')<=5?1:0);
-    $monday=$local->modify('monday this week')->setTime(0,0)->modify("-$weeks weeks");
+    $today=(int)$local->format('N');
+    $running=$back===0 && $today<=5;
+    $start=$local->modify('monday this week')->setTime(0,0);
+    $monday=$start->modify("-$back weeks");
     $dates=[];
     for($i=0;$i<5;$i++)$dates[]=$monday->modify("+$i days")->format('Y-m-d');
     $utc=new DateTimeZone('UTC');
-    return ['kw'=>$monday->format('W'),'dates'=>$dates,
+    $end=$running?$local:$monday->modify('+5 days')->modify('-1 microsecond');
+    return ['kw'=>$monday->format('W'),'dates'=>$dates,'running'=>$running,
+        'through'=>$running?$today-1:4,
+        'next_monday'=>$start->modify('+1 week')->getTimestamp(),
         'start'=>$monday->setTimezone($utc)->format('Y-m-d H:i:s.u'),
-        'end'=>$monday->modify('+5 days')->modify('-1 microsecond')->setTimezone($utc)->format('Y-m-d H:i:s.u')];
+        'end'=>$end->setTimezone($utc)->format('Y-m-d H:i:s.u')];
 }
 
 /** The chart reader yields comparable observations in chronological order, without chart sampling. */
 function summarize(array $week,array $assets,iterable $prices,iterable $volumes):array {
-    $out=[];$days=array_flip($week['dates']);
+    $out=[];$days=array_flip(array_slice($week['dates'],0,$week['through']+1));
     foreach($assets as $asset){
         $asset['quotes']=$asset['volume']=array_fill(0,5,null);
         $out[$asset['isin']]=$asset;
@@ -65,12 +70,13 @@ function summarize(array $week,array $assets,iterable $prices,iterable $volumes)
                 'venues'=>array_column($group[$isin],'pieces','mic')];
         }
     }
-    return ['status'=>'ok','kw'=>$week['kw'],'dates'=>$week['dates'],'items'=>array_values($out)];
+    return ['status'=>'ok','kw'=>$week['kw'],'dates'=>$week['dates'],'running'=>$week['running'],
+        'through'=>$week['through'],'next_monday'=>$week['next_monday'],'items'=>array_values($out)];
 }
 
 function read(PDO $db,string $now,int $back):array {
     $week=window(new DateTimeImmutable($now,new DateTimeZone('UTC')),$back);
-    return readTransaction($db,static function()use($db,$week){
+    return ['as_of'=>$now.'Z']+readTransaction($db,static function()use($db,$week){
         $assets=registeredAssets($db);
         if(!$assets)return summarize($week,[],[],[]);
         $ids=array_column($assets,'isin');
@@ -81,7 +87,7 @@ function read(PDO $db,string $now,int $back):array {
             WHERE i.identifier_type='isin' AND i.is_primary=1 AND i.scope_key='' AND i.valid_to IS NULL
               AND i.normalized_value IN ($marks) AND v.session_date BETWEEN ? AND ?
             ORDER BY v.session_date,v.venue,v.observed_at,v.source_id");
-        $query->execute([...$ids,$week['dates'][0],$week['dates'][4]]);
+        $query->execute([...$ids,$week['dates'][0],$week['dates'][$week['through']]]);
         $volumes=$query->fetchAll(PDO::FETCH_ASSOC);
         return summarize($week,$assets,courseRows($db,$ids,$week['end'],$week['start']),$volumes);
     });

@@ -9,7 +9,7 @@
   <script src="assets/js/display_mode.js?v=2"></script>
   <title>MOSA 2 · Wochenanalyse</title>
   <link rel="stylesheet" href="assets/css/main.css?v=market-read-1">
-  <link rel="stylesheet" href="assets/css/week.css?v=2">
+  <link rel="stylesheet" href="assets/css/week.css?v=3">
   <script src="assets/js/codex_status.js?v=20261110" defer></script>
   <script src="assets/js/nova_status.js?v=nova-status-1" defer></script>
   <script src="assets/js/reader_status.js?v=reader-status-2" defer></script>
@@ -19,7 +19,7 @@
   <script src="assets/js/market_indicators.js?v=session-3" defer></script>
   <script src="assets/js/session_chart.js?v=8" defer></script>
   <script src="assets/js/market_sentiment.js?v=session-5" defer></script>
-  <script src="assets/js/isin_bundle.js?v=de20ffde208f" defer></script>
+  <script src="assets/js/isin_bundle.js?v=82fc553dd7ab" defer></script>
   <script src="assets/js/timeline.js?v=10" defer></script>
   <script src="assets/js/navigation.js?v=week-1" defer></script>
 </head>
@@ -79,11 +79,12 @@
   <main id="inhalt" class="wrap weekly">
     <div class="wk-title">
       <h1>Wochenanalyse</h1>
-      <div class="wk-picker" role="group" aria-label="Abgeschlossene Woche wählen">
+      <div class="wk-picker" role="group" aria-label="Woche wählen">
         <button type="button" data-shift="1" aria-label="Vorherige Woche" disabled>‹</button>
         <span data-week-date aria-live="polite">Woche wird geladen …</span>
         <button type="button" data-shift="-1" aria-label="Nächste Woche" disabled>›</button>
       </div>
+      <span class="wk-phase" data-week-phase hidden></span>
       <div class="wk-filter" role="group" aria-label="Titelauswahl">
         <button type="button" data-scope="depot" aria-pressed="true">Depot</button>
         <button type="button" data-scope="watch" aria-pressed="false">Beobachtet</button>
@@ -115,8 +116,8 @@
           <span data-week-coverage></span>
           <details>
             <summary>Berechnung &amp; Datenbasis</summary>
-            <p>Jeden Samstag ab 00 Uhr Berliner Zeit zeigt M2 die abgeschlossene Woche von Montag bis Freitag. Die Auswahl folgt dem heutigen Bestand in M2.</p>
-            <p>Die Rangliste misst vom ersten gespeicherten Montagskurs bis zum letzten Kurs des gewählten Tages. Ohne beide Randwerte entfällt die Wertung. Der Durchschnitt gewichtet alle vergleichbaren Titel gleich.</p>
+            <p>Ab Montag wächst die aktuelle Woche mit den gespeicherten Meldungen. Im sichtbaren Tab prüft M2 alle 30 Sekunden, ob neue Daten vorliegen. Ab Samstag um 00 Uhr Berliner Zeit bleibt die Woche bis einschließlich Freitag sichtbar. Die Auswahl folgt dem heutigen Bestand in M2.</p>
+            <p>An Tagen ohne Meldungen bleibt der letzte verfügbare Wochentag ausgewählt. Die Rangliste misst vom ersten gespeicherten Montagskurs bis zum letzten Kurs des gewählten Tages. Ohne beide Randwerte entfällt die Wertung. Der Durchschnitt gewichtet alle vergleichbaren Titel gleich.</p>
             <p>Die Tagesfarben zeigen die Änderung zum letzten Kurs des vorherigen Wochentags, montags zum ersten Montagskurs. Eine Lücke bleibt leer. Die Striche im Balken markieren die niedrigste und höchste erfasste Abweichung vom Startkurs.</p>
             <p>Je Titel, Tag und Handelsplatz zählt der letzte gespeicherte Mengenstand einmal. Ein Stern markiert Mengen, für die mindestens eine Abschlussbestätigung fehlt. Sie zählen mit ihrem letzten erfassten Stand. Der Ring bündelt die Marktkennungen desselben Handelsplatzes. Ein Strich steht für fehlende Daten, eine Null für gemeldete null Stück.</p>
           </details>

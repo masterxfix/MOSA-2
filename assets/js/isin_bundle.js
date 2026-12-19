@@ -3813,6 +3813,79 @@ target.replaceChildren(header,body);
 }
 module.exports={breadth,volume,venues,list,button,words};
     },
+    "./weekFeed": function (module, require) {
+"use strict";
+const { acceptRevision } = require("./readState");
+const { valid } = require("./quotes");
+const { summarize } = require("./weekModel");
+const INTERVAL=30000;
+function validate(next,back,clock) {
+const revision=acceptRevision({marketClock:clock},next?.as_of,true);
+if(next.status!=="ok"||next.dates?.length!==5||!next.dates.every(d=>/^\d{4}-\d\d-\d\d$/.test(d))||
+!Number.isInteger(next.through)||next.through<0||next.through>4||
+typeof next.running!=="boolean"||(back>0&&next.running)||(!next.running&&next.through!==4)||
+!Number.isSafeInteger(next.next_monday)||next.next_monday*1000<=revision.asOf||
+!Array.isArray(next.items)||!next.items.every(i=>valid(i.isin)&&i.quotes?.length===5&&i.volume?.length===5))
+throw Error("Invalid week");
+summarize(next.items,"all",next.through);
+return revision;
+}
+// One visible current week, one in-flight request. Weekend reports sleep until
+// Berlin's next Monday. The server supplies that instant, including the DST shift.
+function weekFeed({signal,begin,accept,failed,settled}){
+let timer,active,clock,week,offset=0,stopped=false;
+const cancel=()=>{clearTimeout(timer);active?.abort();active=null;};
+const visible=()=>!document.hidden&&!signal.aborted;
+function schedule(started,ok){
+clearTimeout(timer);
+if(!visible()||offset!==0||active||stopped)return;
+const sleep=ok&&!week.running?week.next_monday*1000-clock.asOf+250:INTERVAL;
+timer=setTimeout(()=>{if(visible())load(0,true);},Math.max(250,sleep-(performance.now()-started)));
+}
+async function load(back,auto=false){
+if(signal.aborted||back<0||back>52||(auto&&(active||stopped||!visible())))return;
+cancel();
+const started=performance.now(),ctrl=new AbortController();
+active=ctrl;
+const timeout=setTimeout(()=>ctrl.abort(),6500);
+const clear=()=>clearTimeout(timeout);
+ctrl.signal.addEventListener("abort",clear,{once:true});
+let ok=false;
+if(!auto)stopped=false;
+begin(auto);
+try{
+const response=await fetch("api/market.php?view=week&back="+back,
+{cache:"no-store",credentials:"same-origin",signal:ctrl.signal,headers:{Accept:"application/json"}});
+if(active!==ctrl)return;
+if(response.status===401||response.status===403)stopped=true;
+if(!response.ok)throw Error("week");
+const next=await response.json();
+if(active!==ctrl||signal.aborted)return;
+if(ctrl.signal.aborted)throw Error("timeout");
+const revision=validate(next,back,clock);
+if(week&&back===offset&&next.dates[0]<week.dates[0])throw Error("OLD_WEEK");
+accept(next,auto,revision);
+week=next;offset=back;clock=revision;ok=true;
+}catch{
+if(active===ctrl&&!signal.aborted)failed(back,stopped,clock);
+}finally{
+clear();
+if(active===ctrl&&!signal.aborted){
+active=null;
+settled(offset);
+schedule(started,ok);
+}
+}
+}
+document.addEventListener("visibilitychange",()=>{
+if(!visible()){clearTimeout(timer);return;}
+if(offset===0&&!active&&!stopped)load(0,true);
+},{signal});
+signal.addEventListener("abort",cancel,{once:true});
+return {load};
+}
+module.exports={weekFeed};
+    },
     "./weekModel": function (module, require) {
 "use strict";
 const { listNames } = require("./instruments");
@@ -3887,118 +3960,165 @@ module.exports={summarize,ordered};
 "use strict";
 const { summarize }=require("./weekModel");
 const { breadth, volume, venues, list, button, words }=require("./weekCharts");
-const { valid }=require("./quotes");
+const { weekFeed }=require("./weekFeed");
+const { date }=require("./format");
+function availableDays(data,scope){
+const rows=data.items.filter(i=>scope==="all"||(scope==="watch")===(i.tracking==="watch"));
+const days=[];
+for(let i=0;i<=data.through;i++){
+if(rows.some(r=>r.quotes[i]||r.volume[i]))days.push(i);
+}
+return days;
+}
 function mount(root){
 const lifecycle=new AbortController();
 const el=key=>root.querySelector("[data-week-"+key+"]");
 const content=el("content"),status=el("status"),play=root.querySelector("[data-play]");
-let data,offset=0,request,interval=null;
-const state={scope:"depot",key:"rate",dir:-1,cut:4,expanded:null};
+const phase=el("phase"),shifts=root.querySelectorAll("[data-shift]");
+let data,offset=0,interval=null,days=[],signature,stale=false;
+const state={scope:"depot",key:"rate",dir:-1,cut:0,expanded:null};
 const stop=()=>{clearInterval(interval);interval=null;play.textContent="▶ Wochenlauf";};
-const reset=()=>{stop();Object.assign(state,{cut:4,key:"rate",dir:-1,expanded:null});};
+const last=()=>days.at(-1)??0;
+function range(follow){
+days=availableDays(data,state.scope);
+if(follow||!days.includes(state.cut))state.cut=last();
+if(typeof state.key==="number"&&(state.key>state.cut||!state.cut)){state.key="rate";state.dir=-1;}
+}
+function showPhase(){
+if(!phase||!data)return;
+phase.hidden=false;
+phase.dataset.live=String(!stale&&data.running&&state.cut===last()&&!interval);
+phase.textContent=stale?"Letzter Stand":!data.running?"Wochenabschluss":
+state.cut!==last()||interval?"Rückblick":"Laufend";
+}
 function render(){
 const m=summarize(data.items,state.scope,state.cut);
 const print=d=>d.split("-").reverse().join(".");
-el("date").textContent="KW "+data.kw+" · "+print(data.dates[0]).slice(0,6)+" – "+print(data.dates[4]);
+const title="KW "+data.kw+" · "+print(data.dates[0]).slice(0,6)+" – "+print(data.dates[4]);
+if(el("date").textContent!==title)el("date").textContent=title;
+showPhase();
 for(const b of root.querySelectorAll("[data-scope]")){
 const scope=b.dataset.scope;
 const n=data.items.filter(i=>scope==="all"||(scope==="watch")===(i.tracking==="watch")).length;
 b.textContent=({depot:"Depot",watch:"Beobachtet",all:"Alle"})[scope]+" · "+n;
 b.setAttribute("aria-pressed",String(scope===state.scope));
 }
-for(const b of root.querySelectorAll("[data-cut]"))b.setAttribute("aria-pressed",String(+b.dataset.cut===state.cut));
+for(const b of root.querySelectorAll("[data-cut]")){
+const i=+b.dataset.cut;
+b.disabled=!days.includes(i);
+b.setAttribute("aria-pressed",String(!b.disabled&&i===state.cut));
+}
 const span=state.cut===4?"Woche":state.cut===0?"Montag":"Mo – "+words[state.cut];
-root.querySelector("#wk-rank").textContent="Rangliste · "+span;
+root.querySelector("#wk-rank").textContent=days.length?"Rangliste · "+span:"Rangliste";
 breadth(el("breadth"),m,state.cut);volume(el("amount"),m,state.cut);venues(el("venues"),m);
-const old=new Map([...root.querySelectorAll("[data-row]")].map(r=>[r.dataset.row,r.getBoundingClientRect().top]));
-list(el("list"),m,state);
+const target=el("list"),focused=document.activeElement?.dataset;
+const old=interval?[...root.querySelectorAll("[data-row]")]:[];
+const tops=new Map(old.map(r=>[r.dataset.row,r.getBoundingClientRect().top]));
+const detail=target.querySelector(".wk-detail");
+list(target,m,state);
+if(detail){
+const next=target.querySelector(".wk-detail");
+if(next?.id===detail.id)next.scrollLeft=detail.scrollLeft;
+}
+if(focused?.expand||focused?.sort){
+const attr=focused.expand?"expand":"sort";
+target.querySelector('[data-'+attr+'="'+CSS.escape(focused[attr])+'"]')?.focus({preventScroll:true});
+}
 if(interval && !window.matchMedia("(prefers-reduced-motion: reduce)").matches){
 for(const row of root.querySelectorAll("[data-row]")){
-const delta=old.get(row.dataset.row)-row.getBoundingClientRect().top;
+const delta=tops.get(row.dataset.row)-row.getBoundingClientRect().top;
 if(delta && row.animate)row.animate([{transform:"translateY("+delta+"px)"},{transform:"translateY(0)"}],{duration:480,easing:"ease-out"});
 }
 }
-const total=m.rows.length*(state.cut+1);
-const gaps=total-m.reported;
+const gaps=m.rows.length*(state.cut+1)-m.reported;
 const coverage=gaps===0?"":" · "+gaps+(gaps===1?" fehlender Tagesstand":" fehlende Tagesstände");
 el("coverage").textContent=m.covered+" von "+m.rows.length+" Titeln im Kursvergleich"+coverage+
 (m.partial?" · * Enthält Mengen ohne bestätigten Tagesabschluss":"");
-play.disabled=!m.rows.length || !data.items.some(i=>i.quotes.some(Boolean)||i.volume.some(Boolean));
+play.disabled=days.length<2;
 }
-async function load(back){
+function notice(){
+const waiting=!days.length;
+status.hidden=!waiting;
+status.textContent=waiting?(data.running?"Für diese Auswahl liegen noch keine Wochenwerte vor.":"Für diese Auswahl sind keine Wochenwerte gespeichert."):"";
+content.hidden=waiting;
+}
+const feed=weekFeed({
+signal:lifecycle.signal,
+begin(auto){
+if(auto)return;
 stop();
-request?.abort();
-const ctrl=new AbortController();request=ctrl;
-const timeout=setTimeout(()=>ctrl.abort(),6500);
-for(const b of root.querySelectorAll("[data-shift]"))b.disabled=true;
+for(const b of shifts)b.disabled=true;
 status.hidden=false;status.textContent="Wochenwerte werden geladen …";
 content.setAttribute("aria-busy","true");
-try{
-const response=await fetch("api/market.php?view=week&back="+back,
-{cache:"no-store",credentials:"same-origin",signal:ctrl.signal,headers:{Accept:"application/json"}});
-if(!response.ok)throw Error("week");
-const next=await response.json();
-if(request!==ctrl || lifecycle.signal.aborted)return;
-if(next.status!=="ok"||next.dates?.length!==5||!Array.isArray(next.items)||
-!next.items.every(i=>valid(i.isin)&&i.quotes?.length===5&&i.volume?.length===5))throw Error("data");
-summarize(next.items,"all");
-data=next;offset=back;reset();render();content.hidden=false;
-status.hidden=data.items.some(i=>i.quotes.some(Boolean)||i.volume.some(Boolean));
-status.textContent=status.hidden?"":"Für diese Woche sind keine Daten gespeichert.";
-}catch{
-if(request!==ctrl || lifecycle.signal.aborted)return;
+},
+accept(next,auto,revision){
+const fresh=!data||next.dates[0]!==data.dates[0];
+const follow=fresh||!auto||(!interval&&state.cut===last());
+const key=JSON.stringify([next.dates[0],next.running,next.through,next.items]);
+if(fresh){
+stop();
+Object.assign(state,{key:"rate",dir:-1,expanded:null});
+}
+data=next;stale=false;
+if(phase)phase.title="Letzter Abruf · "+date(new Date(revision.asOf).toISOString());
+if(key!==signature||!auto){
+range(follow);
+render();
+signature=key;
+}else showPhase();
+notice();
+},
+failed(back,access,clock){
+stale=true;showPhase();
+const lastRead=clock?" · Letzter Abruf "+date(new Date(clock.asOf).toISOString()):"";
 status.hidden=false;
-status.textContent=data?"Abruf fehlgeschlagen. Die angezeigte Woche bleibt erhalten. ":"Wochenwerte sind gerade nicht verfügbar. ";
+status.textContent=(access?"Zugriff unterbrochen · Aktualisierung angehalten":"Abruf fehlgeschlagen")+lastRead+" ";
 const retry=button("","Erneut versuchen");retry.dataset.retry=String(back);status.append(retry);
-}finally{
-clearTimeout(timeout);
-if(request===ctrl&&!lifecycle.signal.aborted){
+},
+settled(back){
+offset=back;
 content.setAttribute("aria-busy","false");
-for(const b of root.querySelectorAll("[data-shift]"))b.disabled=!data||offset+(+b.dataset.shift)<0||offset+(+b.dataset.shift)>52;
+for(const b of shifts)b.disabled=!data||offset+(+b.dataset.shift)<0||offset+(+b.dataset.shift)>52;
 }
-}
-}
+});
+const advance=()=>{
+const day=days.find(n=>n>state.cut);
+if(day==null){stop();showPhase();return;}
+state.cut=day;render();
+if(day===last()){stop();showPhase();}
+};
 root.addEventListener("click",event=>{
 const b=event.target.closest("button");if(!b||b.disabled)return;
 const d=b.dataset;
-if(d.retry!==undefined){load(+d.retry);return;}
+if(d.retry!==undefined){feed.load(+d.retry);return;}
 if(!data)return;
-if(d.shift){load(offset+(+d.shift));return;}
+if(d.shift){feed.load(offset+(+d.shift));return;}
 if(b===play){
-if(interval){stop();return;}
-if(state.cut===4)state.cut=0;
-else state.cut++;
+if(interval){stop();showPhase();return;}
 Object.assign(state,{key:"rate",dir:-1,expanded:null});
-if(state.cut<4){
+if(state.cut===last())state.cut=-1;
 play.textContent="Ⅱ Pause";
-interval=setInterval(()=>{
-state.cut++;render();
-if(state.cut===4)stop();
-},1700);
-}
-render();return;
+interval=setInterval(advance,1700);advance();return;
 }
 stop();
-let focus;
-if(d.scope){state.scope=d.scope;state.expanded=null;}
-else if(d.cut!==undefined){
-state.cut=+d.cut;
-if(typeof state.key==="number"&&(state.key>state.cut||state.cut===0)){state.key="rate";state.dir=-1;}
+if(d.scope){
+const follow=state.cut===last();
+state.scope=d.scope;state.expanded=null;range(follow);
+if(!stale)notice();
+}else if(d.cut!==undefined){
+state.cut=+d.cut;range(false);
 }else if(d.sort!==undefined){
 const k=/^[0-4]$/.test(d.sort)?Number(d.sort):d.sort;
 state.dir=k===state.key?-state.dir:k==="name"?1:-1;state.key=k;
-focus='[data-sort="'+d.sort+'"]';
 }else if(d.expand){
 state.expanded=state.expanded===d.expand?null:d.expand;
-focus='[data-expand="'+d.expand+'"]';
 }else return;
 render();
-if(focus)root.querySelector(focus)?.focus({preventScroll:true});
 },{signal:lifecycle.signal});
-document.addEventListener("visibilitychange",()=>{if(document.hidden)stop();},{signal:lifecycle.signal});
-return {ready:load(0),dispose(){lifecycle.abort();request?.abort();stop();}};
+document.addEventListener("visibilitychange",()=>{if(document.hidden){stop();showPhase();}},{signal:lifecycle.signal});
+return {ready:feed.load(0),dispose(){lifecycle.abort();stop();}};
 }
-module.exports={mount};
+module.exports={mount,availableDays};
     },
   };
   const cache = new Map();
