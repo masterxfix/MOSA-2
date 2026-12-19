@@ -31,13 +31,14 @@
 
   const documentReady = document.readyState === "complete" ? Promise.resolve() :
     new Promise(resolve => window.addEventListener("load", resolve, {once: true}));
-  const paint = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-
-  // Post a task from the render callback. It runs after that frame's rendering
-  // steps, even when Chrome throttles the next animation frame to one per second.
-  function marketPaint() {
-    if (typeof MessageChannel !== "function") return paint();
+  // Use one readiness boundary across views. Wait for the first rendering
+  // opportunity after data and document readiness, then post a task from it.
+  function afterRender() {
     return new Promise(resolve => requestAnimationFrame(() => {
+      if (typeof MessageChannel !== "function") {
+        requestAnimationFrame(resolve);
+        return;
+      }
       const {port1, port2} = new MessageChannel();
       port1.onmessage = () => {
         port1.close();
@@ -59,7 +60,7 @@
     dispose = () => sessions.forEach(session => session.dispose());
     Promise.allSettled([documentReady, ...sessions.map(session => session.ready)]).then(async () => {
       if (id !== view) return;
-      await (["market","week"].includes(current.dataset.page) ? marketPaint() : paint());
+      await afterRender();
       if (id !== view) return;
       if (id === 1) alignInitialFragment();
       const ms = Math.round(performance.now() - started);

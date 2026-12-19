@@ -5,17 +5,18 @@ const assert = require("node:assert/strict");
 const code = fs.readFileSync(__dirname + "/../assets/js/navigation.js", "utf8");
 const flush = () => new Promise(setImmediate);
 async function check(useChannel, page="market") {
-  const url = "https://example.test/"+(page==="week"?"wochenanalyse":"marktdaten")+".html";
+  const url = "https://example.test/"+page+".html";
   const link = {href:url, dataset:{page}};
   const nav = {querySelectorAll:()=>[link], querySelector:()=>link,
     closest:()=>({getBoundingClientRect:()=>({height:80})})};
   const time = {setAttribute(){},removeAttribute(){}};
-  const document = {readyState:"complete",body:{hasAttribute:()=>true},
+  const document = {readyState:"loading",body:{hasAttribute:()=>true},
     querySelector:key=>key==="[data-site-nav]"?nav:time, getElementById:()=>({}),
     documentElement:{style:{setProperty(){}}},addEventListener(){}};
   const frames=[],tasks=[],releases=[];
   const module = {mount:()=>({ready:new Promise(resolve=>releases.push(resolve))})};
-  const window = {addEventListener(){},MosaIsinLookup:module,MosaMarketSentiment:module,MosaWeek:module};
+  let loaded;
+  const window = {addEventListener(name,fn){if(name==="load")loaded=fn;},MosaIsinLookup:module,MosaMarketSentiment:module,MosaWeek:module};
   const context = {location:{href:url},document,window,URL,performance:{now:()=>2350},
     requestAnimationFrame:cb=>frames.push(cb),ResizeObserver:class{observe(){}}};
   if(useChannel) context.MessageChannel = class {
@@ -23,7 +24,10 @@ async function check(useChannel, page="market") {
     port2={close(){},postMessage:()=>tasks.push(()=>this.port1.onmessage())};
   };
   vm.runInNewContext(code,context);
-  assert.equal(releases.length,page==="week"?1:2);
+  assert.equal(releases.length,page==="week"?1:page==="market"?2:0);
+  await flush();
+  assert.equal(frames.length,0);
+  loaded();
   for(const release of releases) {
     await flush();
     assert.equal(frames.length,0);
@@ -36,5 +40,11 @@ async function check(useChannel, page="market") {
   (useChannel?tasks:frames).shift()();await flush();
   assert.equal(time.textContent,"2,35 s");
 }
-check(true).then(()=>check(false)).then(()=>check(true,"week")).then(()=>check(false,"week"))
-  .then(()=>console.log("PASS market and weekly readiness after data and rendering"));
+async function main(){
+  for(const page of ["overview","market","week","home","ai","doku"]){
+    await check(true,page);
+    await check(false,page);
+  }
+  console.log("PASS shared readiness after document, view data and rendering with both scheduling paths");
+}
+main().catch(error=>{console.error(error);process.exitCode=1;});

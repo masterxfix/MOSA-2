@@ -1,0 +1,96 @@
+name: M2 shared view readiness
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m2-timing-once.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mosa-2-testsite-sftp
+  cancel-in-progress: false
+
+jobs:
+  overview:
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.head_commit.message == 'M02.7 use one accurate view readiness boundary after rendering on the M2 testsite' && github.event.before == '891e2f96c67191a2a26b1b60a3987830de400486'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify that only the navigation revision changed in the generated pages
+        run: |
+          python3 -B - <<'PY'
+          import hashlib,subprocess
+          from pathlib import Path
+          code=Path("assets/js/navigation.js").read_bytes()
+          tag=hashlib.sha256(code).hexdigest()[:12].encode()
+          for name in ["assets/js/navigation.js","index.html","marktdaten.html","wochenanalyse.html","home.html","ai.html","doku.html"][1:]:
+              old=subprocess.check_output(["git","show","HEAD^:"+name])
+              if old.count(b"navigation.js?v=week-1")!=1 or old.replace(b"navigation.js?v=week-1",b"navigation.js?v="+tag)!=Path(name).read_bytes():
+                  raise ValueError("unexpected page change")
+          PY
+          python3 -B scripts/build_pages.py --check
+          node tests/market_ready_check.cjs
+      - name: Test upload isolation
+        run: python3 -m unittest discover -s tests -p 'test_deploy*.py' -v
+      - name: Install pinned SFTP client
+        run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
+      - name: Require current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: Backup explicit web files before deployment
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+          MOSA_TEST_SFTP_FILES: '["assets/js/navigation.js","index.html","marktdaten.html","wochenanalyse.html","home.html","ai.html","doku.html"]'
+          TEST_OPERATION: deploy
+        run: python3 scripts/deploy_test_sftp.py backup
+      - name: Prevent replacing unrelated testsite revisions
+        run: |
+          python3 -B - <<'PY'
+          import hashlib,json,os,subprocess
+          from pathlib import Path
+          records=json.loads((Path(os.environ["RUNNER_TEMP"])/'mosa2-web-before.json').read_text())
+          if set(records)!=set(["assets/js/navigation.js","index.html","marktdaten.html","wochenanalyse.html","home.html","ai.html","doku.html"]):raise ValueError("file scope")
+          for name,digest in records.items():
+              if digest not in [hashlib.sha256(subprocess.check_output(["git","show",rev+":"+name])).hexdigest() for rev in ("HEAD","HEAD^")]:
+                  raise ValueError("unexpected deployed revision "+name)
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: encrypted-testsite-web-backup
+          path: ${{ runner.temp }}/mosa2-web-backup.sealed.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Require current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: SFTP testsite only
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+          MOSA_TEST_SFTP_FILES: '["assets/js/navigation.js","index.html","marktdaten.html","wochenanalyse.html","home.html","ai.html","doku.html"]'
+          TEST_OPERATION: deploy
+        run: |
+          set -euo pipefail
+          python3 scripts/deploy_test_sftp.py check-config
+          case "$TEST_OPERATION" in
+            probe|deploy) python3 scripts/deploy_test_sftp.py "$TEST_OPERATION" ;;
+            *) echo 'Unsupported operation'; exit 1 ;;
+          esac
+          printf 'MOSA-2 testsite SFTP: PASS\nCommit: %s\nOperation: %s\n' "$GITHUB_SHA" "$TEST_OPERATION" >> "$GITHUB_STEP_SUMMARY"
