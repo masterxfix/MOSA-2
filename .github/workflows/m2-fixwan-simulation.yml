@@ -1,0 +1,33 @@
+name: M2 FixWAN simulations
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/m2-fixwan-simulation.yml'
+      - 'scripts/fixwan_check.py'
+      - 'tests/test_fixwan_check.py'
+      - 'tests/fixwan_market_sample.cjs'
+
+permissions:
+  contents: read
+
+jobs:
+  simulation:
+    if: github.repository == 'masterxfix/MOSA-2' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify the isolated heartbeat handler and collector checks
+        run: |
+          php tests/fixwan_test_heartbeat.php
+          python3 -B -m unittest discover -s tests -p test_collector_watch.py -v
+      - name: Check stored market data, error display and recovery
+        run: node --test tests/m2_monitoring.cjs tests/volume_refresh.cjs tests/market_recovery.cjs
+      - name: Correlate simulated observations and reject invalid evidence
+        run: python3 -B tests/test_fixwan_check.py -v
+      - name: M02.4a · Simulated timeline only
+        run: python3 -B tests/test_fixwan_check.py --report

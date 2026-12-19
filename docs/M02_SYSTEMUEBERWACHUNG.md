@@ -69,3 +69,24 @@ Der Workflow `m2-watch-check.yml` läuft bei relevanten Änderungen und auf manu
 Die unabhängigen HTTPS-Prüfungen waren echte, nicht simulierte GETs der geschützten Marktdaten-HTML-Adresse ohne Zugangsdaten, ohne Ausführen von JavaScript und ohne Provider-/DB-Abfrage. HTTP 401 mit Basic-Auth belegt die Erreichbarkeit des geschützten Webservers, **nicht** das vollständige Laden der Seite. Um 19:02:31 MEZ, unmittelbar danach, bestätigte Chrome einen erfolgreichen authentifizierten Marktdatenabruf (HTTP 200, 0 Volumenfehler, 14 Depotpositionen, angezeigte Seitenladezeit 1,68 s). Der Ablauf erzeugte genau zwei Ereignisse im temporären SQLite-Protokoll und ausdrücklich als Simulation bezeichnete GitHub-Annotations. Sechs Python- und sieben Webaktualisierungstests bestanden.
 
 **Abnahme M02.4:** vereinbarte isolierte Stillstandssimulation bestanden. Die 180 s sind weiterhin eine Testgrenze, keine produktiv garantierte Meldefrist. Weder ein echter Prozessstillstand noch tatsächlicher Wiederanlauf (M02.5) oder die Wiederherstellung aus Sicherung (M02.6) sind durch den Test nachgewiesen. Das bestehende Actions-Prüfprotokoll bleibt der gewählte Meldeweg; eine von manuellen Läufen unabhängige Dauerüberwachung mit persistentem Alarmzustand und belastbarem Intervall steht noch aus. Vor einem realen Eingriff zuerst die getrennte Wiederherstellung abnehmen. Nächster Schritt M02.4a: Dogado/FixWAN und getrennte Verbindungsfehler prüfen.
+
+## M02.4a · Dogado und FixWAN gemeinsam auswerten (19.12.2026)
+
+Beim [Pi-Test am 17.12.](https://github.com/masterxfix/MOSA-2/actions/runs/50128494603) kamen drei echte Meldungen an. Die Sendepause war simuliert. Der damalige Testzugang ist abgelaufen. Die neue Simulation benötigt weder diesen Zugang noch eine Verbindung zum Pi. Sie ändert keine Dienste und sendet keine Nachrichten.
+
+Der Workflow `m2-fixwan-simulation.yml` läuft bei Änderungen der Testdateien und auf manuellen Aufruf. Er prüft den bestehenden PHP-Empfänger in einem temporären Verzeichnis. Für den Vergleich werden die Eingaben von `collector_watch.probe_web` und dem Marktdatenleser `createRefresh` simuliert. Der registrierte Datenabruf läuft gegen lokale Antworten. Es wird keine reale Anmeldung vorgenommen. Die lokalen LAN- und Internetprüfungen des Pi sind Testdaten.
+
+| Simulierter Fall | Sicht von außen | Sicht am Pi | Einordnung |
+|---|---|---|---|
+| API | Webserver antwortet, HTML gültig, API meldet 503 | Verbindung intakt | Datenabruf gestört |
+| Website | HTML meldet 503, API liefert gültige Daten | Verbindung intakt | Seite gestört |
+| Webzugang | HTTPS, HTML und API ohne Antwort | LAN und zwei externe Ziele erreichbar | Webzugang ausgefallen, genaue Ursache offen |
+| WAN | HTML und API funktionieren, Lebenszeichen bleibt aus | Zunächst unbekannt. Zwei nachgelieferte Messungen zeigen, dass das LAN erreichbar war und beide externen Ziele nicht antworteten | Zunächst Kontaktlücke, nach der Nachlieferung Hinweis auf WAN-Störung |
+
+Jede Zeitangabe bezieht sich auf die Uhr der Simulation. Nach einem guten Start bei 0 s wird der Fehler bei 30 s beobachtet, bei 60 s wiederholt und bei 90 s erstmals die Rückkehr bestätigt. Bei 120 s folgt eine gesunde Kontrollmessung. Die 60 s dazwischen sind der beobachtete Zeitraum. Der tatsächliche Ausfallbeginn zwischen zwei Abrufen und eine garantierte Meldefrist lassen sich daraus nicht ableiten. Die Grenze von 12 s für Lebenszeichen stammt aus dem komprimierten Pi-Test. Sie ist kein Betriebswert.
+
+Die HTTPS-Prüfung ohne Anmeldung mit HTTP 401 zeigt, dass der geschützte Endpunkt antwortet. Beim angemeldeten Abruf bedeutet 401 oder 403 ein Zugangsproblem. Eine alte oder unvollständige Datenantwort mit HTTP 200 reicht nicht zur Entwarnung. Fehlende Messungen bleiben ungeklärt. Lokale Erfassung und Empfang werden getrennt ausgewertet. Für die spätere WAN-Zuordnung müssen die lokalen Prüfungen zu allen betroffenen Zeitpunkten passen. Eine einzelne nicht erreichbare Gegenstelle genügt nicht.
+
+Das SQLite-Protokoll wird je Messung erneut geöffnet. Eine laufende Störung bleibt bei ungeklärter Lage offen. Erst eine vollständige gesunde Messung schließt sie. Nach dem Test wird die temporäre Datei gelöscht. Die simulierten Warnungen und Entwarnungen bleiben im Actions-Protokoll. Kein Zeitplan, keine externe Zustellung, keine Abschaltung. Ein echter WAN-Ausfall, dauerhafte Überwachung und der Wiederanlauf bleiben gesonderte Prüfungen. Vor einem realen Eingriff gilt die getrennte Wiederherstellungsprüfung M02.6.
+
+Lokaler Test mit `python3 -B tests/test_fixwan_check.py -v`. Für die vier Ablaufprotokolle zusätzlich `python3 -B tests/test_fixwan_check.py --report` aufrufen. Node.js muss verfügbar sein.
