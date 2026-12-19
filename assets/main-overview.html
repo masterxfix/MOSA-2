@@ -13,11 +13,11 @@
       <div>
         <p class="eyebrow">M02 · In Arbeit<time id="start-M02" datetime="2026-12-14T19:17:26+01:00"></time></p>
         <h2 id="current-goal">Systemqualität und Betriebssicherheit</h2>
-        <h3>M02.4a · Nächster Schritt · WAN-Test nach M02.6</h3>
+        <h3>M02.4a · Nächster Schritt · Pi und Dogado im Heimnetz prüfen</h3>
         <p><strong>M02.4 abgeschlossen · Simulation</strong> Genau eine Warnung nach 181 simulierten Sekunden und genau eine Entwarnung bei neuem Bericht. Der HTTPS-Endpunkt blieb erreichbar. Der laufende Collector blieb unverändert.</p>
         <p><strong>Generalprobe · 108 von 108 bestätigt</strong> Während der fünfminütigen simulierten Unterbrechung speicherte der Pi-Testclient 60 Messungen lokal. Nach der Rückkehr übertrug er alle 60 automatisch. Eine Warnung, eine Entwarnung, keine doppelt gespeicherten Werte.</p>
         <p><strong>Abnahme für M02</strong> Ein simulierter Ausfall löst eine Meldung aus. Nach Neustart und Wiederherstellung aus einer Sicherung stimmen Datenbestand und Integritätsprüfung.</p>
-        <p>Die Wiederherstellung der aktuellen Datenbank in einer getrennten Umgebung steht mit M02.6 noch aus.</p>
+        <p><strong>Wiederherstellung geprüft</strong> Die Testkopie ließ sich vollständig lesen. Der Test erzeugt keine dauerhafte Sicherung. Der echte WAN-Ausfall steht noch aus.</p>
         <p><strong>M01 abgeschlossen · 14.12.</strong> Mit 23, 50 und 100 Werten blieb die Ladezeit unter 2,0 s. Die Messwerte stehen unter „Bereits erreicht“.</p>
       </div>
       <div>
@@ -28,7 +28,7 @@
         <p class="task-done"><strong>M02.4 · Collector-Ausfall</strong> Isolierter Stillstand bei erreichbarem HTTPS-Endpunkt: eine Warnung und eine Entwarnung. Keine Doppelmeldung bei fehlendem, defektem oder zukünftigem Bericht. Prüflauf 50120993216.</p>
         <p><strong>M02.4a · Dogado und FixWAN</strong> Normalbetrieb mit sechs echten Meldungen bestätigt. Nachlieferung über neun Minuten isoliert geprüft. Funktioniert der Ablauf auch bei echtem WAN-Verlust? Der Anschluss blieb während der Simulation online.</p>
         <p><strong>M02.5 · Automatischer Wiederanlauf</strong> Läuft die Verarbeitung ohne Eingriff und ohne doppelte Einträge weiter?</p>
-        <p><strong>M02.6 · Backup und Wiederherstellung</strong> Lassen sich alle Daten aus der Sicherung in einer getrennten Umgebung wiederherstellen?</p>
+        <p class="task-done"><strong>M02.6 · Backup und Wiederherstellung</strong> 863.888 Zeilen aus 47 Tabellen isoliert wiederhergestellt. Alle Prüfsummen stimmen. M2 konnte alle 25 aktiven Titel mit Kursherkunft lesen.</p>
         <p><strong>M02.7 · Dauerbetrieb</strong> Bleiben Ladezeiten, Fehlerraten und Datenalter über mehrere Handelstage stabil? Dauerüberwachung und Meldeweg anhand normaler Laufabstände gesondert absichern.</p>
       </div>
     </section>
@@ -126,9 +126,10 @@
             <p><strong>Tagesvolumen · 18.12.</strong> Tagesstände und zeitgleichen Volumenvergleich getrennt halten. Alle zehn angezeigten Prozentwerte bei NEL, PNE und IonQ in Chrome nachgerechnet. Bei null Stück am Referenztag blieb das Feld leer. Marktdaten in 1,40 s. Beim nächsten Tageswechsel vor der ersten Meldung prüfen, dass noch keine Prozentwerte erscheinen. Anschließend die Bezugsmenge kontrollieren.</p>
             <p><strong>Marktdaten · 18.12.</strong> M2 verwirft ältere und doppelte Serverstände. Bei einer Störung zeigt die geöffnete Ansicht den letzten erfolgreichen Abruf mit Berliner Uhrzeit an. Ein isolierter Volumenfehler lässt Kurse und Depot weiterlaufen. 15 neue Tests mit simulierten Antworten, Veröffentlichung 50350626368. Chrome-Sichtprüfung im Normalbetrieb mit 25 Werten in 1,22 s.</p>
             <p><strong>M02.4a · 19.12.2026</strong> Sechs echte Quittungen im Normalbetrieb (50485374862). Generalprobe in GitHub Actions (50487051275) mit 108 Messungen in 540 s. Warnung bei Nr. 31, Entwarnung bei Nr. 85. Testblock mit verloren gegangener Quittung geprüft (50487571505). Kein aktiver Testzugang und keine Dauerüberwachung.</p>
-            <p><strong>Nächster Test</strong> Vor einem echten WAN-Ausfall M02.6 abnehmen. Danach den neuen Pi-Block und den Empfänger mit einem eigenen Testzugang im Heimnetz prüfen. Mobilfunk für den Chat getrennt halten. Kontaktverlust erst anhand nachgelieferter Messungen einordnen. Fehlende Messpunkte bleiben ungeklärt.</p>
+            <p><strong>M02.6 · 19.12.</strong> Schema 9 mit neun Migrationen und 105 Fremdschlüsseln geprüft (50490278738). Sicherung mit Einmalschlüssel nach Testende entfernt. Dauerhafte Sicherung und Schlüsselaufbewahrung gesondert klären.</p>
+            <p><strong>Nächster Test</strong> Aktualisierter Pi-Block und inaktiver Testempfänger geprüft (50489997861). Erst den Chat über Mobilfunk absichern. Pi und MobaXterm im Heimnetz lassen. Im neuen Zeitfenster sechs Quittungen bei intaktem WAN beidseitig prüfen. Die getrennte Ausfallmessung erst danach gemeinsam starten.</p>
             <p><strong>Abbruch am 16.12.</strong> Der Anzeigeverlust nach einem Abruffehler wurde im Test reproduziert und behoben. Ursache und genaue Dauer der damaligen Störung bleiben ungeklärt.</p>
-            <p><strong>Reihenfolge</strong> Vor realen Eingriffen M02.6 abnehmen. Erst nach vollständiger M02-Abnahme die M03-Prüfliste übernehmen, M04 als Vorschau öffnen und mit M03.1 den Lesezugriff auf OpenAI-Nutzungsdaten prüfen.</p>
+            <p><strong>Reihenfolge</strong> Nach vollständiger M02-Abnahme die M03-Prüfliste übernehmen, M04 als Vorschau öffnen und mit M03.1 den Lesezugriff auf OpenAI-Nutzungsdaten prüfen.</p>
             <p><strong>Volumen · M02.7</strong> Ersten vollständigen deutschen Handelstag, Frankfurt nach Handelsschluss und nächste Hongkong-Meldung prüfen. Schlussmengen nur einmal zählen, Marktzeiten erhalten. Zur US-Eröffnung Abdeckung und Verzögerung je Titel und Platz messen. Meldelücken müssen den Vergleich stoppen.</p>
             <p><strong>Laufzeiten</strong> Zum Handelsstart und unter Last die Zwei-Sekunden-Grenze prüfen. Windows-Ausreißer ohne Tagesprofile (2,017 s) untersuchen. Die Profilprüfung startete am 16., 17. und 18.12. jeweils um 15:22, 10:48 und 10:34 Uhr statt um 04:17 Uhr. Zuletzt waren alle 410 Profile vorhanden (50267549374). Ausstehend sind Ursache und Fristüberwachung.</p>
             <p><strong>Weitere Anzeigetests</strong> Auf dem Smartphone Wischgesten, Detailzeile, Alterslinie und gleichzeitige Änderungen prüfen. Beim Gruppenwechsel lange Namen und Pfeile in beiden Ringspalten kontrollieren. Unter 0,3 % darf kein Richtungspfeil erscheinen. Beim VIX die Aktualisierung nach längerer Tab-Pause mit einem Neuaufruf vergleichen.</p>
@@ -191,6 +192,7 @@
             <li data-date="2026-12-19" data-event="M02.4a · Störungen" data-note="Vier isolierte Ausfallsimulationen bestanden">API, Website, Webzugang und WAN getrennt geprüft. Je Fall eine Warnung bei 30 s und eine Entwarnung bei 90 s der Simulation. Nachgelieferte Pi-Messungen halfen, die Kontaktlücke einzuordnen. Kein Eingriff in den Betrieb. GitHub Actions 50483811532. Geschützten Testempfänger für den Normalbetrieb auf Dogado geprüft (50484898462).</li>
             <li data-date="2026-12-19" data-event="Pi 5 und Dogado" data-note="6 Messungen · 6 Quittungen · kein Alarm">M02.4a · 13:11:01 bis 13:11:26 Uhr MEZ. Alle 18 Verbindungsprüfungen erfolgreich. Jede Meldung traf genau einmal ein. Messzeit und Empfang stimmten auf die protokollierte Sekunde überein. Testzugang anschließend deaktiviert und in Chrome geprüft. GitHub Actions 50485374862.</li>
             <li data-date="2026-12-19" data-event="FixWAN · Generalprobe" data-note="108 Messungen · 60 nachgeliefert">M02.4a · Neun Minuten in GitHub Actions. 24 Messungen vor, 60 während und 24 nach der simulierten Unterbrechung. Bei Nr. 31 meldete der Beobachter die Kontaktlücke, bei Nr. 85 die Rückkehr. Alle 108 Quittungen stimmten. Keine echte Netztrennung. Lauf 50487051275.</li>
+            <li data-date="2026-12-19" data-event="M02.6 · Wiederherstellung" data-note="47 Tabellen · 863.888 Zeilen geprüft">Verschlüsselte Testsicherung in einer leeren MySQL-Instanz ohne Netzwerk wiederhergestellt. Struktur, Daten, Fremdschlüssel und der Leseweg für 25 Titel geprüft. Testkopie anschließend entfernt. GitHub Actions 50490278738.</li>
             <li>Die Statusanzeigen für Codex und NOVA sind technisch angebunden.</li>
           </ul>
         </details>
