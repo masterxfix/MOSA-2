@@ -10,7 +10,8 @@
   font-variant-numeric:tabular-nums;
 }
 .hm [hidden] { display:none!important; }
-.hm button { border:0; cursor:pointer; padding:0; background:none; color:inherit; }
+.hm button { border:0; cursor:pointer; padding:0; background:none; }
+.hm :is(.hm-switch,.hm-picker,.hm-sync) button { color:inherit; }
 .hm button:disabled { opacity:.4; cursor:default; }
 .hm button:enabled:hover { color:var(--hm-cyan); }
 .hm button:focus-visible { outline:2px solid var(--hm-cyan); outline-offset:1px; }
@@ -99,8 +100,8 @@
 .hm thead th { font-size:.72rem; color:var(--muted); padding-block:0 7px; }
 .hm tr { border-bottom:1px solid var(--hm-soft); }
 .hm td:nth-child(2) { color:var(--muted); }
-.hm td:nth-child(3) { width:40%; padding-left:6%; }
-.hm-ratio b { min-width:3.3em; font-weight:500; }
+.hm td:nth-child(4) { width:36%; padding-left:5%; }
+.hm-ratio b { min-width:1.55em; font-weight:500; }
 .hm-log { padding-block:22px; border-block:1px solid var(--line); }
 .hm-plan { display:grid; grid-template-columns:auto 1fr; gap:var(--hm-gutter); align-items:center; }
 .hm-plan b { font-weight:500; color:var(--hm-cyan); }
@@ -135,7 +136,8 @@
   .hm-plan { grid-template-columns:1fr; gap:14px; }
   .hm-chart { --axis:68px; --gap:2px; font-size:.68rem; }
   .hm-row>i { font-size:0; }
-  .hm td:nth-child(3) { width:33%; padding-left:4%; }
+  .hm td:nth-child(4) { width:30%; padding-left:4%; }
+  .hm th { padding-inline:2px; }
   .hm table,.hm thead th { font-size:.71rem; }
   .hm-split .hm-bars button:not(:nth-child(4n+1)):not(:last-child) small,.hm-hours div:nth-child(even) small,.hm-history button:nth-child(even) small { visibility:hidden; }
   .hm-hours { gap:2px; font-size:.73rem; }

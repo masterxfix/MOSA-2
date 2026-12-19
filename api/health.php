@@ -10,7 +10,6 @@ use Throwable;
 
 const START='2026-12-21';
 const RETENTION=21;
-const PERIODIC=__DIR__.'/../../private/mosa2-collector/periodic';
 
 function check(bool $ok):void {
     if(!$ok)throw new RuntimeException('invalid measurement');
@@ -19,7 +18,7 @@ function berlin(int $ts):Date {
     return (new Date('@'.$ts))->setTimezone(new Zone('Europe/Berlin'));
 }
 function load(string $file,bool $gzip=false):array {
-    check(is_file($file) && !is_link($file));
+    check(is_file($file) && realpath($file)===$file);
     $raw=file_get_contents($file,false,null,0,4194305);
     check(is_string($raw) && strlen($raw)<=4194304);
     if($gzip)$raw=gzdecode($raw,16777216);
@@ -128,7 +127,7 @@ function history(string $dir,Date $date,int $now):array {
                     check($at>=$t && $at<$t+3600 && $at<=$now && $r['day']===$day
                         && intdiv($at,60)===$slot && is_array($r['problems']) && array_is_list($r['problems']));
                     $problems=$r['problems'];
-                    $candidate=['at'=>$at,'warning'=>!!$problems,'db'=>duration($r['db_ms']??null)];
+                    $candidate=['at'=>$at,'warning'=>(bool)$problems,'db'=>isset($r['db'])?duration($r['db_ms']??null):null];
                     if(isset($r['reader_ms']) || in_array('reader',$problems,true)){
                         $view=sample(['at'=>$at,'problems'=>$problems,'db_ms'=>$candidate['db'],
                             'reader_ms'=>$r['reader_ms']??null,'titles'=>$r['db']['count']??null,
@@ -152,7 +151,8 @@ function history(string $dir,Date $date,int $now):array {
                         $h[$group]+=(int)(bool)array_intersect($keys,$problems);
                     }
                     $beat=$r['heartbeat']??null;
-                    $healthy=is_array($beat) && ($beat['age_s']??PHP_INT_MAX)<=180 && !$problems && !$bad && !$failed;
+                    $healthy=is_array($beat) && ($beat['age_s']??PHP_INT_MAX)<=180 && !$problems && !$bad && !$failed
+                        && is_array($r['ticks']??null) && is_array($r['db']??null);
                     $h['marks'][intdiv($at-$t,60)]=$healthy?'+':'!';
                     $h['ok']+=(int)$healthy;
                     if(($ms=duration($r['reader_ms']??null))!==null)$times[]=$ms;
@@ -213,6 +213,9 @@ function venues(string $today):?array {
                 JOIN m2_assets a ON a.entity_id=v.asset_id AND a.status='active'
                 JOIN m2_entities e ON e.id=v.asset_id AND e.status='active'
                 WHERE v.session_date BETWEEN DATE_SUB(?,INTERVAL 6 DAY) AND ?
+                  AND EXISTS (SELECT 1 FROM m2_asset_identifiers i WHERE i.asset_id=v.asset_id AND i.identifier_type='isin'
+                    AND i.scope_key='' AND i.is_primary=1 AND i.valid_to IS NULL
+                    AND (i.valid_from IS NULL OR i.valid_from<=UTC_TIMESTAMP(6)))
                 ORDER BY v.session_date,v.observed_at,v.source_id");
             $q->execute([$today,$today]);
             return quality($q,require __DIR__.'/health_venues.php');

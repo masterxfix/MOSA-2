@@ -50,20 +50,23 @@
     if(v.matched+v.advanced!==v.titles || v.reader>2000 || h?.broken)return ["warn","Prüfung auffällig"];
     return live?["ok","Aktuelle Prüfung unauffällig"]:["ready","Bereitschaft"];
   }
+  function pulseMeter(p,age) {
+    return meter("Lebenszeichen",age,180,"s",p?"Sammler · "+time(p.at):"Keine Meldung",1,!p||age>180?"hm-bad":"hm-green");
+  }
   function deck(d) {
     const {pulse:p,probe:v,live,now}=d;
-    const lag=p?.age, old=!v||now-v.at>(live?370:3900),stale=!p||lag>180;
+    const old=!v||now-v.at>(live?370:3900);
     const label=v?(old?"Veraltet · ":"")+time(v.at):"Keine Messung";
-    const tag=live?"Messung":"Probe";
+    const db=live?d.history.last:v;
     const n=v?.titles, match=v?.matched;
     const progress=n&&match!=null?match/n*100:0;
-    return meter("Lebenszeichen",lag,180,"s",p?"Sammler · "+time(p.at):"Keine Meldung",1,stale?"hm-bad":"hm-green")+
-      meter("Datenbank",v?.db,100,"ms",tag+" · "+label,1,old?"hm-warn":"hm-cyan")+
+    return pulseMeter(p,p?.age)+
+      meter("Datenbank",db?.db,100,"ms",live?"Messung · "+time(db?.at):"Probe · "+label,1,!db||now-db.at>(live?120:3900)?"hm-warn":"hm-cyan")+
       meter("Marktdaten",v?.reader,2000,"ms","Server · "+label,1000,old||v?.reader>2000?"hm-warn":"hm-cyan")+
       `<div class="hm-match"><h2>Kursabgleich</h2>
       <strong>${fmt(match)} <small>/ ${fmt(n)} Titel</small></strong>
       <div class="hm-track" style="--pct:${progress}%;--steps:${Math.max(n||1,10)}"><i></i></div>
-      <span>${!v?"Noch kein Abgleich":old?"Letzter Stand veraltet":v.advanced?fmt(v.advanced)+" inzwischen neuer":match===n?"Anzeige und Speicher stimmen überein":"Zuordnung prüfen"}</span></div>`;
+      <span>${!v?"Noch kein Abgleich":old?"Letzter Stand veraltet":v.advanced?fmt(v.advanced)+" inzwischen neuer":n && match===n?"Anzeige und Speicher stimmen überein":"Zuordnung prüfen"}</span></div>`;
   }
   function heat(v) {
     return v==null?"hm-na":v===0?"hm-clear":v===1?"hm-low":v<=4?"hm-mid":"hm-high";
@@ -100,16 +103,16 @@
   }
   function places(rows) {
     if(!rows?.length)return `<p class="hm-empty">${rows?"Keine Meldungen in den letzten sieben Tagen":"Handelsplätze derzeit nicht abrufbar"}</p>`;
-    return `<table><thead><tr><th>Platz</th><th>Stand</th><th>Bestätigt / Titel</th><th>Verzug P95</th></tr></thead>
+    return `<table><thead><tr><th>Platz</th><th>Stand</th><th>Titel</th><th>Schluss bestätigt</th><th>Abstand P95</th></tr></thead>
       <tbody>${rows.map(r=>`<tr><th scope="row">${esc(r.name)}</th><td>${date(r.day).slice(0,6)}</td>
-      <td><div class="hm-ratio"><div class="hm-track" style="--pct:${100*r.complete/r.total}%;--steps:${r.total}"><i></i></div>
-      <b>${r.complete} / ${r.total}</b></div></td><td>${elapsed(r.p95)}</td></tr>`).join("")}</tbody></table>
-      <div class="hm-key"><span class="hm-green">Bestätigt</span><span class="hm-open">Abschluss offen</span></div>`;
+      <td>${r.total}</td><td><div class="hm-ratio"><div class="hm-track" style="--pct:${100*r.complete/r.total}%;--steps:${r.total}"><i></i></div>
+      <b>${r.complete}</b></div></td><td>${elapsed(r.p95)}</td></tr>`).join("")}</tbody></table>
+      <div class="hm-key"><span class="hm-green">Abschluss bestätigt</span><span class="hm-open">Meldung ohne Schlussbestätigung</span></div>`;
   }
   function hourDetail(h) {
     const gap=h.expected-h.seen;
     return `<b>${hhmm(h.at)} Uhr</b> · ${h.broken?"Archiv nicht lesbar":!h.expected?"Noch keine abgeschlossene Minute":
-      `${h.seen} gemessen · ${gap} Lücken · ${h.seen-h.ok} auffällig · ${fmt(h.http)} HTTP-Fehler · ${fmt(h.ticks)} Kursfehler · ${h.reads} Serverabrufe`}`;
+      `${h.seen} gemessen · ${gap} fehlend · ${h.seen-h.ok} auffällig · ${fmt(h.http)} HTTP-Fehler · ${fmt(h.ticks)} Kursfehler · ${h.reads} Serverabrufe`}`;
   }
   function timeline(h) {
     const items=h.hours.map(r=>({n:r.p95,label:time(r.at).slice(0,2),
@@ -146,7 +149,7 @@
     const panel=$("[data-panel]"), sync=$("[data-refresh]"), notice=$(".hm-notice"), led=$(".hm-status");
     const graph=$("[data-ticks]"),log=$("[data-timeline]"),picker=$(".hm-picker");
     let last=null,shown=null,mode="duration",timer=null,busy=false,selection=null,archive=null;
-    let pinned=null,focusHour=null;
+    let pinned=null,focusHour=null,ageTimer;
     const setStatus=(color,label)=>{led.dataset.state=color;led.textContent=label;};
     function selectPoint(root,index) {
       const hour=root===log;
@@ -207,7 +210,7 @@
       $("[data-period]").textContent="Stunden · Berlin";
       $("[data-step='-1']").disabled=h.day<=last.min;
       $("[data-step='1']").disabled=$("[data-today]").disabled=h.day>=last.today;
-      count.textContent=[fmt(h.seen)+" / "+fmt(h.expected)+" Minuten",fmt(h.expected-h.seen)+" Lücken",
+      count.textContent=[fmt(h.seen)+" / "+fmt(h.expected)+" Minuten",fmt(h.expected-h.seen)+" fehlend",
         h.seen?percent(h.ok,h.seen)+" unauffällig":null,h.p95!=null?"P95 "+fmt(h.p95)+" ms":null,
         h.broken?h.broken+" Archivfehler":null].filter(Boolean).join("  ·  ");
       chart(log,timeline(h));
@@ -224,8 +227,16 @@
       if(last && d.now<last.now)return;
       last=d;
       setStatus(...status(d));
-      $("[data-clock]").textContent=date(d.today)+" · "+time(d.now)+" Berlin";
+      $("[data-clock]").textContent="Stand · "+date(d.today)+" · "+time(d.now)+" Berlin";
       $(".hm-deck").innerHTML=deck(d);
+      // Advance the last known age with monotonic time only. No extra requests.
+      clearInterval(ageTimer);
+      const received=performance.now();
+      if(d.pulse && !document.hidden)ageTimer=setInterval(()=>{
+        const age=d.pulse.age+Math.floor((performance.now()-received)/1000);
+        $(".hm-meter").outerHTML=pulseMeter(d.pulse,age);
+        if(age>180 && notice.hidden)setStatus("bad","Sammlerdaten veraltet");
+      },1000);
       renderTicks();
       $("[data-venues]").innerHTML=places(d.venues);
       if(!selection || selection<d.min || selection===d.today){
@@ -244,7 +255,7 @@
       return data;
     }
     async function browse(day) {
-      archive?.abort();
+      archive?.abort();archive=null;
       if(day===last.today){
         selection=null;focusHour=null;renderLog(last.history);return;
       }
@@ -297,9 +308,9 @@
       day.setUTCDate(day.getUTCDate()+Number(b.dataset.step||0));
       browse(b.hasAttribute("data-today")?last.today:day.toISOString().slice(0,10));
     },options);
-    document.addEventListener("visibilitychange",()=>{if(document.hidden)clearTimeout(timer);else refresh();},options);
+    document.addEventListener("visibilitychange",()=>{if(document.hidden){clearTimeout(timer);clearInterval(ageTimer);}else refresh();},options);
     window.addEventListener("pageshow",e=>{if(e.persisted)refresh();},options);
-    return {ready:refresh(),dispose(){scope.abort();pending?.abort();archive?.abort();clearTimeout(timer);}};
+    return {ready:refresh(),dispose(){scope.abort();pending?.abort();archive?.abort();clearTimeout(timer);clearInterval(ageTimer);}};
   }
   window.MosaHealth={mount};
 }());

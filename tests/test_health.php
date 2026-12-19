@@ -77,6 +77,26 @@ try{
     }
     put($dir.'/2026-12-21-02-+0100.json.gz',[22=>['time'=>0]]);
     verify(snapshot($base,$now,START)['history']['broken']===1,'archive damage');
+    if(!in_array('--fixture',$argv,true)){
+        // A complete, disjoint day. Keep a realistic payload in each hourly file.
+        $full=$start+2*86400;
+        $book=array_fill(0,25,array_fill_keys(['XETR','XFRA','XGAT','XPAR','XOSL','XHKG'],['partial',$full,$full,100]));
+        for($hour=0;$hour<24;$hour++){
+            $rows=[];
+            for($m=0;$m<60;$m++){
+                $ts=$full+3600*$hour+60*$m+25;
+                $rows[intdiv($ts,60)]=['time'=>$ts,'day'=>'2026-12-23','problems'=>[],'heartbeat'=>['age_s'=>17],
+                    'ticks'=>[['http'=>25,'http_failed'=>0,'failed'=>0]],'db'=>['count'=>25,'volumes'=>$book],
+                    'db_ms'=>9,'reader_ms'=>410,'view'=>['matched'=>25,'advanced'=>0]];
+            }
+            put($dir.'/'.berlin($ts)->format('Y-m-d-H-O').'.json.gz',$rows);
+        }
+        $timer=hrtime(true);
+        $all=snapshot($base,$full+86400,'2026-12-23')['history'];
+        $ms=round((hrtime(true)-$timer)/1e6);
+        verify($all['seen']===1440 && $all['ok']===1440 && $all['reads']===1440 && $ms<1500,'full archive');
+        echo "PASS synthetic day with 1440 minutes and 216000 volume entries in $ms ms\n";
+    }
     $fixture=json_encode(compact('ready','live','past'),JSON_THROW_ON_ERROR);
     verify(!str_contains($fixture,'SECRET'),'private data');
     if(in_array('--fixture',$argv,true))echo $fixture;
