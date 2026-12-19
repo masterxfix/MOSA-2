@@ -47,3 +47,24 @@ class OperationsTest(unittest.TestCase):
         self.assertEqual(unzip(data),{'a':1})
         with self.assertRaises(RuntimeError):
             unzip(data[:-2])
+
+    def test_entire_monday_and_day_boundary(self):
+        day=date(2026,12,21)
+        start=midnight(day)
+        rows=[]
+        for i in range(1440):
+            row=self.row(start+i*60+25)
+            row['ticks'][0].update(http_failed=0,unavailable=0)
+            row['reader_ms']=900 if 9*60<=i<9*60+30 else 350
+            if 14*60+30<=i<=16*60+30:
+                row['reader_ms']=1600
+                row['db']['volumes']={'A':{'XFRA':['partial',row['time']-20,row['time']-7,112]}}
+            rows.append(row)
+        series=unzip(gzip.compress(json.dumps(rows).encode()))
+        r=summarize(day,series,start+86410)
+        self.assertEqual((r['expected'],r['minutes'],r['ticks'],r['gaps']),(1440,1440,1440,0))
+        self.assertEqual((r['de_window_reader_p95_ms'],r['us_reader_p95_ms']),(900,1600))
+        self.assertEqual((r['us_venue_pairs'],r['us_volume_lag_p95_s']),(1,13))
+        self.assertTrue(r['complete'])
+        del series[906]
+        self.assertFalse(summarize(day,series,start+86410)['complete'])

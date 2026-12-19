@@ -8,6 +8,7 @@ function at(string $s):int{return (new DateTimeImmutable($s))->getTimestamp();}
 $before=at('2026-12-20T22:59:59Z');
 ensure(!clockInfo($before)['live'] && clockInfo($before+1)['live']);
 ensure(clockInfo($before+1)['day']==='2026-12-21');
+ensure(offset($before+1)===25 && offset($before+3)===23 && offset($before+58)===0);
 ensure(clockInfo(at('2026-12-21T07:45Z'))['de_window']);
 ensure(clockInfo(at('2026-12-21T14:30Z'))['us_window']);
 ensure(clockInfo(at('2027-03-17T13:30Z'))['us_window']);

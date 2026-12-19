@@ -59,6 +59,7 @@ def summarize(day, samples, now):
     rows = [minutes[k] for k in sorted(minutes)]
     reports, ticks, issues = {}, {}, Counter()
     readers, ages, busy, volume_lags = [], [], [], []
+    opening, all_ages, feed_lags = [], [], []
     us = us_day(day.isoformat())
     coverage, venues = Counter(), set()
     first = None
@@ -84,6 +85,8 @@ def summarize(day, samples, now):
         in_window = us and '0830' <= ny <= '1030'
         if in_window and 'reader_ms' in row:
             busy.append(row['reader_ms'])
+        if day.weekday()<5 and '0845'<=local.strftime('%H%M')<'0930' and 'reader_ms' in row:
+            opening.append(row['reader_ms'])
         db = row.get("db")
         if db:
             coverage["positions"] += db['count']
@@ -91,8 +94,10 @@ def summarize(day, samples, now):
             coverage["invalid"] += db['invalid']
             for quote in db["quotes"].values():
                 # Age of the current quote and delay of the original feed are separate.
+                all_ages.append(max(0,row['time']-quote[2]))
                 if quote[2] >= start:
                     ages.append(max(0,row['time']-quote[2]))
+                    feed_lags.append(quote[3]-quote[2])
                     if in_window:
                         coverage['us_quotes'] += 1
             if in_window:
@@ -107,7 +112,7 @@ def summarize(day, samples, now):
             counts[key] += tick[key]
     starts = sorted(ticks)
     gaps = [b-a for a,b in zip(starts, starts[1:])]
-    valid = len(rows)==expected and audit_errors==0
+    valid = len(rows)==expected and audit_errors==0 and bool(ticks) and bool(readers)
     return dict(day=day.isoformat(), minutes=len(rows), expected=expected, gaps=expected-len(rows),
                 ticks=len(ticks), reports=len(reports), tick_gap_p95_s=percentile(gaps,95),
                 tick_gap_max_s=max(gaps,default=None), audit_errors=audit_errors,
@@ -117,6 +122,8 @@ def summarize(day, samples, now):
                 attempts=counts['titles'], failed=counts['failed'], unavailable=counts['unavailable'],
                 reads=len(readers), reader_p95_ms=percentile(readers,95), reader_max_ms=max(readers,default=None),
                 reads_over_2s=sum(v>2000 for v in readers), age_today_p95_s=percentile(ages,95),
+                age_all_p95_s=percentile(all_ages,95), feed_lag_today_p95_s=percentile(feed_lags,95),
+                de_window_reader_p95_ms=percentile(opening,95),
                 matched_today_at=datetime.fromtimestamp(first,BERLIN).strftime('%H:%M:%S') if first else None,
                 us_session=us, us_reader_p95_ms=percentile(busy,95), us_venue_pairs=len(venues),
                 us_volume_lag_p95_s=percentile(volume_lags,95), coverage=dict(coverage), issues=dict(issues),
@@ -171,12 +178,14 @@ def benchmark(raw):
     payload=unzip(base64.b64decode(raw,validate=True))
     ms=payload['ms']
     require(0<ms<30000 and payload['data']['registered'], "empty render input")
+    seen=[]
     def serve(route):
         path=urlparse(route.request.url)
         name=path.path.lstrip('/')
-        if path.hostname!="m2.invalid":
+        if path.hostname!="m2.test":
             route.abort()
         elif name=="api/market.php" and path.query.startswith("view=registered"):
+            seen.append(True)
             time.sleep(ms/1000)
             route.fulfill(json=payload['data'])
         elif (name=="marktdaten.html" or name.startswith("assets/")) and (TOP/name).resolve().is_relative_to(TOP) and (TOP/name).is_file():
@@ -187,12 +196,21 @@ def benchmark(raw):
         browser=p.chromium.launch(executable_path=shutil.which("google-chrome"),headless=True)
         page=browser.new_page(viewport={'width':1920,'height':1080},timezone_id="Europe/Berlin",service_workers="block")
         page.route("**/*",serve)
-        page.goto("https://m2.invalid/marktdaten.html",timeout=30000)
-        page.wait_for_function("""() => document.body.dataset.dataSuccess==='true'
-            && !!document.querySelector('[data-page-load-time]')?.title
-            && document.querySelectorAll('[data-isin-table] tr').length>0""",timeout=20000)
+        page.goto("http://m2.test/marktdaten.html",wait_until='domcontentloaded',timeout=20000)
+        try:
+            page.wait_for_function("""() => !!document.querySelector('[data-data-success="true"]')
+                && !!document.querySelector('[data-page-load-time]')?.title
+                && document.querySelectorAll('[data-isin-table] tr').length>0""",timeout=12000)
+        except Exception:
+            print('M027_RENDER_CHECK',len(seen),page.evaluate("""() => [
+                !!window.MosaIsinLookup,document.querySelectorAll('[data-isin-table] tr').length,
+                !!document.querySelector('[data-page-load-time]')?.title,
+                !!document.querySelector('[data-data-success]'),
+                !!document.querySelector('[data-data-success="true"]')]"""))
+            raise
         title=page.locator("[data-page-load-time]").inner_text()
         count=page.locator("[data-isin-table] tr").count()
+        require(seen and count>=len(payload['data']['registered']),"incomplete render")
         browser.close()
     value,unit=title.split()
     require(unit in ('ms','s'),"browser metric")
@@ -211,7 +229,7 @@ def publish(rows):
         if not rows:
             print('Bereitschaft geprüft. Die Messreihe beginnt am 21.12.2026 um 00:00 Uhr MEZ.',file=f)
             return
-        print('| Datum | Minuten | Lücken | Läufe | Abstand P95 | Leser P95 | HTTP-Fehler | Ohne Kurs | Kursalter P95 | Erste Zuordnung heute |',file=f)
+        print('| Datum | Minuten | Lücken | Läufe | Abstand P95 | Datenabruf P95 | HTTP-Fehler | Ohne Kurs | Kursalter P95 | Erste Zuordnung heute |',file=f)
         print('|---|---:|---:|---:|---:|---:|---:|---:|---:|---|',file=f)
         def unit(v,s):return '–' if v is None else str(v)+' '+s
         for r in rows:
@@ -219,7 +237,13 @@ def publish(rows):
                   unit(r['tick_gap_p95_s'],'s'),'|',unit(r['reader_p95_ms'],'ms'),'|',
                   unit(r['http_error_pct'],'%'),'|',r['unavailable'],'|',unit(r['age_today_p95_s'],'s'),'|',
                   r['matched_today_at'] or '–','|',file=f)
-        print('\nDer Bericht misst den serverseitigen Marktdatenabruf. Browser- und HTTPS-Proben werden separat ausgewiesen.',file=f)
+        print('\n| Datum | 08:45–09:30 MEZ/MESZ | US-Start ±60 min | Über 2 s | Fehler pro Titelabruf | Warnungen | Entwarnungen |',file=f)
+        print('|---|---:|---:|---:|---:|---:|---:|',file=f)
+        for r in rows:
+            print('|',r["day"],'|',unit(r["de_window_reader_p95_ms"],"ms"),'|',unit(r["us_reader_p95_ms"],"ms"),'|',
+                  r["reads_over_2s"],'|',str(r["failed"])+'/'+str(r["attempts"]),'|',
+                  r["issues"].get("event_warning",0),'|',r["issues"].get("event_recovery",0),'|',file=f)
+        print('\nP95 bezeichnet den Wert, den 95 % der Messungen höchstens erreichen. Der Bericht misst den serverseitigen Abruf. Browser und HTTPS werden separat geprüft.',file=f)
 
 
 def main():
