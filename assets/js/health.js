@@ -148,7 +148,8 @@
     const scope=new AbortController(), options={signal:scope.signal};
     const panel=$("[data-panel]"), sync=$("[data-refresh]"), notice=$(".hm-notice"), led=$(".hm-status");
     const graph=$("[data-ticks]"),log=$("[data-timeline]"),picker=$(".hm-picker");
-    const storage=window.MosaStorage?.mount($("[data-storage]"),options);
+    const storage=window.MosaStorage?.mount($("[data-storage]"),options,$("[data-capacity]"));
+    window.MosaHealthLayout?.mount(main,options);
     let last=null,shown=null,mode="duration",timer=null,busy=false,selection=null,archive=null;
     let pinned=null,focusHour=null,ageTimer;
     const setStatus=(color,label)=>{led.dataset.state=color;led.textContent=label;};
@@ -296,7 +297,7 @@
     }
     bindChart(graph);bindChart(log);
     sync.addEventListener("click",refresh,options);
-    $(".hm-switch").addEventListener("click",e=>{
+    graph.closest("section").querySelector(".hm-switch").addEventListener("click",e=>{
       const b=e.target.closest("[data-mode]");
       if(!b || !last)return;
       mode=b.dataset.mode;

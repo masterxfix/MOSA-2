@@ -10,7 +10,7 @@
   <title>MOSA 2 · Gesundheitsmonitor</title>
   <link rel="stylesheet" href="assets/css/main.css?v=market-read-1">
   <link rel="stylesheet" href="assets/css/week.css?v=6">
-  <link rel="stylesheet" href="assets/css/health.css?v=af9302b00886">
+  <link rel="stylesheet" href="assets/css/health.css?v=6b4e37b5229d">
   <script src="assets/js/codex_status.js?v=20261110" defer></script>
   <script src="assets/js/nova_status.js?v=nova-status-1" defer></script>
   <script src="assets/js/reader_status.js?v=reader-status-2" defer></script>
@@ -22,8 +22,9 @@
   <script src="assets/js/market_sentiment.js?v=session-5" defer></script>
   <script src="assets/js/isin_bundle.js?v=f0c8866b5fd3" defer></script>
   <script src="assets/js/health_capacity.js?v=6c2bd1ee74cb" defer></script>
-  <script src="assets/js/health_storage.js?v=b46f3db95011" defer></script>
-  <script src="assets/js/health.js?v=2cc70a15c633" defer></script>
+  <script src="assets/js/health_storage.js?v=47f1542a4dbd" defer></script>
+  <script src="assets/js/health_layout.js?v=15b41d4e00d8" defer></script>
+  <script src="assets/js/health.js?v=0f6eb65cab5f" defer></script>
   <script src="assets/js/timeline.js?v=10" defer></script>
   <script src="assets/js/navigation.js?v=4c5530dd5760" defer></script>
 </head>
@@ -84,6 +85,22 @@
     <div class="hm-head">
       <h1>Gesundheitsmonitor</h1>
       <span class="hm-status" role="status" data-state="wait">Messwerte werden geladen …</span>
+      <button class="hm-arrange" type="button" data-arrange aria-controls="hm-layout" aria-expanded="false" hidden>
+        <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="2" width="16" height="6" rx="1"/><rect x="2" y="12" width="9" height="6" rx="1"/><rect x="15" y="12" width="3" height="6" rx=".7"/></svg>
+        Module anordnen
+      </button>
+      <aside class="hm-editor" id="hm-layout" aria-label="Module anordnen" hidden>
+        <p>Am Griff ziehen oder mit den Pfeilen verschieben.</p>
+        <ol data-module-list></ol>
+        <p class="hm-pair-help"><i class="hm-columns" aria-hidden="true"></i> Zwei Module auf breiten Bildschirmen nebeneinander</p>
+        <span class="visually-hidden" data-layout-announce role="status"></span>
+        <div class="hm-actions">
+          <button type="button" data-layout-action="default">Standard</button>
+          <button type="button" data-layout-action="cancel">Abbrechen</button>
+          <button type="button" data-layout-action="save">Speichern</button>
+        </div>
+      </aside>
+      <span class="hm-layout-notice" data-layout-status role="status" hidden></span>
       <div class="hm-sync">
         <span data-clock></span>
         <button type="button" data-refresh aria-label="Messwerte aktualisieren" title="Aktualisieren">
@@ -93,67 +110,80 @@
     </div>
     <div class="hm-notice" role="alert" hidden></div>
     <div data-panel hidden>
-      <section class="hm-deck" aria-label="Aktueller Systemzustand"></section>
-      <div class="hm-split">
-        <section>
-          <div class="hm-caption"><h2>Sammler <small data-runs></small></h2>
-            <div class="hm-switch" role="group" aria-label="Verlauf wählen">
-              <button type="button" data-mode="duration" aria-pressed="true">Laufzeit</button>
-              <button type="button" data-mode="interval" aria-pressed="false">Abstand</button>
-              <button type="button" data-mode="http" aria-pressed="false">Anfragen</button>
+      <div class="hm-stage" data-stage>
+        <div data-module="health" data-label="Gesundheitsanzeigen">
+          <section class="hm-deck" aria-label="Aktueller Systemzustand"></section>
+        </div>
+        <div data-module="capacity" data-label="Kapazität &amp; Reserven">
+          <section class="hc hm-storage" data-capacity aria-labelledby="hc-title">
+            <div class="hm-caption">
+              <h2 id="hc-title">Kapazität &amp; Reserven <small data-capacity-date></small></h2>
+              <div class="hm-switch" role="group" aria-label="Paketverbrauch anzeigen">
+                <button type="button" data-estimate="0" aria-pressed="true">Ablesung</button>
+                <button type="button" data-estimate="1" aria-pressed="false">M2-Modell</button>
+              </div>
+              <span class="hc-source" data-capacity-source></span>
             </div>
-          </div>
-          <div data-ticks></div>
-          <div class="hm-detail" data-readout></div>
-        </section>
-        <section>
-          <div class="hm-caption"><h2>Handelsplätze <small>Volumenmeldungen</small></h2></div>
-          <div data-venues></div>
-        </section>
+            <div data-capacity-body aria-live="polite"></div>
+          </section>
+        </div>
+        <div data-module="collector" data-label="Sammler">
+          <section>
+            <div class="hm-caption"><h2>Sammler <small data-runs></small></h2>
+              <div class="hm-switch" role="group" aria-label="Verlauf wählen">
+                <button type="button" data-mode="duration" aria-pressed="true">Laufzeit</button>
+                <button type="button" data-mode="interval" aria-pressed="false">Abstand</button>
+                <button type="button" data-mode="http" aria-pressed="false">Anfragen</button>
+              </div>
+            </div>
+            <div data-ticks></div>
+            <div class="hm-detail" data-readout></div>
+          </section>
+        </div>
+        <div data-module="venues" data-label="Handelsplätze">
+          <section>
+            <div class="hm-caption"><h2>Handelsplätze <small>Volumenmeldungen</small></h2></div>
+            <div data-venues></div>
+          </section>
+        </div>
+        <div data-module="history" data-label="Systemverlauf">
+          <section class="hm-log">
+            <div class="hm-caption">
+              <h2>Systemverlauf <small data-period></small></h2>
+              <div class="hm-picker" role="group" aria-label="Messtag wählen" hidden>
+                <button type="button" data-step="-1" aria-label="Vorheriger Messtag">‹</button>
+                <span data-date></span>
+                <button type="button" data-step="1" aria-label="Nächster Messtag">›</button>
+                <button type="button" data-today>Heute</button>
+              </div>
+              <span data-count></span>
+            </div>
+            <div data-timeline></div>
+            <div class="hm-detail" data-hour></div>
+          </section>
+        </div>
+        <div data-module="storage" data-label="Speicher &amp; Wachstum">
+          <section class="hm-storage" data-storage aria-labelledby="hm-storage-title">
+            <div class="hm-caption">
+              <h2 id="hm-storage-title">Speicher &amp; Wachstum <small data-storage-date></small></h2>
+              <div class="hm-switch" role="group" aria-label="Speicherverlauf wählen">
+                <button type="button" data-kind="all" aria-pressed="true">Zusammen</button>
+                <button type="button" data-kind="db" aria-pressed="false">Datenbank</button>
+                <button type="button" data-kind="archive" aria-pressed="false">Marktarchiv</button>
+              </div>
+              <div class="hm-switch" role="group" aria-label="Zeitraum für den Zuwachs">
+                <button type="button" data-range="7" aria-pressed="true">7 Tage</button>
+                <button type="button" data-range="30" aria-pressed="false">30 Tage</button>
+              </div>
+            </div>
+            <div data-storage-body></div>
+          </section>
+        </div>
       </div>
-      <section class="hm-log">
-        <div class="hm-caption">
-          <h2>Systemverlauf <small data-period></small></h2>
-          <div class="hm-picker" role="group" aria-label="Messtag wählen" hidden>
-            <button type="button" data-step="-1" aria-label="Vorheriger Messtag">‹</button>
-            <span data-date></span>
-            <button type="button" data-step="1" aria-label="Nächster Messtag">›</button>
-            <button type="button" data-today>Heute</button>
-          </div>
-          <span data-count></span>
-        </div>
-        <div data-timeline></div>
-        <div class="hm-detail" data-hour></div>
-      </section>
-      <section class="hm-storage" data-storage aria-labelledby="hm-storage-title">
-        <div class="hm-caption">
-          <h2 id="hm-storage-title">Speicher &amp; Wachstum <small data-storage-date></small></h2>
-          <div class="hm-switch" role="group" aria-label="Speicherverlauf wählen">
-            <button type="button" data-kind="all" aria-pressed="true">Zusammen</button>
-            <button type="button" data-kind="db" aria-pressed="false">Datenbank</button>
-            <button type="button" data-kind="archive" aria-pressed="false">Marktarchiv</button>
-          </div>
-          <div class="hm-switch" role="group" aria-label="Zeitraum für den Zuwachs">
-            <button type="button" data-range="7" aria-pressed="true">7 Tage</button>
-            <button type="button" data-range="30" aria-pressed="false">30 Tage</button>
-          </div>
-        </div>
-        <div data-storage-body></div>
-        <section class="hc" data-capacity aria-labelledby="hc-title">
-          <div class="hm-caption">
-            <h2 id="hc-title">Kapazität &amp; Reserven <small data-capacity-date></small></h2>
-            <div class="hm-switch" role="group" aria-label="Paketverbrauch anzeigen">
-              <button type="button" data-estimate="0" aria-pressed="true">Ablesung</button>
-              <button type="button" data-estimate="1" aria-pressed="false">M2-Modell</button>
-            </div>
-            <span class="hc-source" data-capacity-source></span>
-          </div>
-          <div data-capacity-body aria-live="polite"></div>
-        </section>
-      </section>
       <details class="hm-help">
         <summary>So misst M2</summary>
         <div>
+          <p><b>Module anordnen</b> Ziehe einen Bereich an seine neue Position oder nutze die Pfeile. Das Spaltensymbol verbindet zwei benachbarte Bereiche oder trennt sie wieder. Auf kleinen Bildschirmen folgen sie untereinander. „Speichern“ merkt sich die Aufteilung in diesem Browser. „Standard“ zeigt die ursprüngliche Reihenfolge als Vorschau.</p>
           <p><b>Pegel</b> Das Lebenszeichen zählt die Sekunden seit der letzten bekannten Sammlermeldung. M2 holt einmal pro Minute neue Werte. 180 Sekunden sind eine vorläufige Warngrenze. Datenbank und Marktdaten zeigen die Dauer des letzten geprüften Lesevorgangs auf dem Server. Die Ladezeit im Browser steht unten auf der Seite.</p>
           <p><b>Sammler</b> Je Säule ein Durchlauf. Der Abstand bezieht sich auf den vorherigen Start. HTTP-Fehler und Fehler der Kursverarbeitung zählen getrennt. „Ohne Kurs“ bedeutet, dass kein verwendbarer Kurs vorlag. Eine unveränderte Meldung ist kein Fehler.</p>
           <p><b>Handelsplätze</b> Je Platz zählt der letzte gemeldete Handelstag der vergangenen sieben Kalendertage. Pro Titel und Platz zählt nur die letzte gespeicherte Volumenmeldung. Auch ohne bestätigten Tagesabschluss liegt eine Meldung vor. Der Abstand zwischen Marktzeit und Erfassung kann bei seltenem Handel oder später Bestätigung mehrere Stunden betragen.</p>

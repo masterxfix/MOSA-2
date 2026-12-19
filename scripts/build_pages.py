@@ -103,6 +103,7 @@ def render(filename, quote_version):
                f'isin_bundle.js?v={quote_version}',
                'health_capacity.js?v=' + hashlib.sha256((ROOT / 'assets/js/health_capacity.js').read_bytes()).hexdigest()[:12],
                'health_storage.js?v=' + hashlib.sha256((ROOT / 'assets/js/health_storage.js').read_bytes()).hexdigest()[:12],
+               'health_layout.js?v=' + hashlib.sha256((ROOT / 'assets/js/health_layout.js').read_bytes()).hexdigest()[:12],
                'health.js?v=' + hashlib.sha256((ROOT / 'assets/js/health.js').read_bytes()).hexdigest()[:12],
                'timeline.js?v=10', 'navigation.js?v=' + hashlib.sha256(
                    (ROOT / 'assets/js/navigation.js').read_bytes()).hexdigest()[:12]]

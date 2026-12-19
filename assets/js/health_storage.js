@@ -137,10 +137,10 @@
       <div class="hs-foot" data-growth-note>${caption}</div>
     </section>`;
   }
-  function mount(el,options) {
+  function mount(el,options,capacityPanel) {
     if(!el)return null;
     const body=el.querySelector("[data-storage-body]"), stamp=el.querySelector("[data-storage-date]");
-    const capacity=window.MosaCapacity?.mount(el.querySelector("[data-capacity]"),options,{de,dayDE,shift,trend,bytes});
+    const capacity=window.MosaCapacity?.mount(capacityPanel,options,{de,dayDE,shift,trend,bytes});
     let reading=null;
     let report=null,today=null,kind="all",span=7,model=null,note="",selected=null;
     function render() {

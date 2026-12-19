@@ -5,6 +5,7 @@ import shutil
 import subprocess
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
+from health_layout_browser import check_layout
 
 root = Path(__file__).resolve().parents[1]
 fixture = json.loads(subprocess.check_output(["php", "tests/test_health.php", "--fixture"], cwd=root))
@@ -45,6 +46,7 @@ with sync_playwright() as p:
     assert page.locator("[data-ticks] button").count() == 24
     assert page.locator(".hm-hours").count() == 1
     assert page.locator(".hs-table").count() == 5
+    check_layout(page)
     before = page.locator("[data-table-detail]").inner_text()
     page.locator(".hs-table").first.click()
     assert page.locator("[data-table-detail]").inner_text() != before
