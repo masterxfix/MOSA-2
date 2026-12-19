@@ -378,3 +378,36 @@ Wiederholbare Prüfungen im Projekt mit PHP, Node.js und der Testumgebung von Gi
 - `php tests/test_storage_api.php` prüft die freigegebenen Felder, veraltete Messungen und die Trennung von Test- und Echtzeitansicht.
 - `node tests/storage_trend.cjs` für beide Zeitfenster, Komponenten, Handelstage, fehlende Tage und Rückgänge.
 - `python3 -B tests/health_browser.py` mit Playwright und Chrome für die simulierte Tagesansicht, Zeitraum- und Tabellenwahl, Fehlerzustände und sechs Bildschirmbreiten.
+
+### Kapazität und Reserven · 19.12.2026
+
+Die M2-Datenbank und die Archivgrößen kommen weiterhin aus dem automatischen Messjournal. Die Vertragswerte wurden separat aus den beiden angemeldeten Ansichten von WEB M 3.0 abgelesen. In der Testumgebung ist kein automatischer Abruf der Paketstatistiken angebunden. Ein Klick auf „Aktualisieren“ liest die in M2 hinterlegte Ablesung. Das Datum der Ablesung bleibt sichtbar, ab dem achten Tag erscheint ein Altershinweis.
+
+| Quelle am 19.12.2026 | Grenze | Belegt | Frei | Anteil der M2-Referenz am gemeldeten Verbrauch |
+|---|---:|---:|---:|---:|
+| Plesk · Statistiken | 150 GB | 18,3 GB | 131,7 GB | ca. 4,10 % |
+| oneHome · Ressourcenverbrauch | 150 GB | 7,58 GB | 142,42 GB | ca. 9,90 % |
+
+Die Anzeigen beziehen sich auf dasselbe Paket. Plesk meldete für den Dienst Datenbanken allein 15,7 GB. Die Differenz von 10,72 GB beim Gesamtwert bleibt offen. Beide Ansichten führen fünf Datenbanken, oneHome nennt 50 Plätze. Die 45 übrigen Plätze sagen nichts über eine Größenbeschränkung je Datenbank aus.
+
+**Rechenweg** Die Größen werden für den Vergleich mit einer Milliarde Byte je GB umgerechnet. M2 erfasste bei der Referenzmessung 750.094.327 Byte, rund 0,50 % des Limits. Die Anteile sind Näherungswerte, da Einheit, Aktualisierungszeit und Zuordnung der Dienste in beiden Ansichten abweichen können. Das M2-Modell bildet für jede Quelle die Differenz zwischen aktueller M2-Messung und der M2-Referenz und addiert sie zum jeweiligen Paketstand. Bei gleichbleibender sonstiger Nutzung ergibt sich je Quelle eine Modellreserve. M2 teilt diese durch den durchschnittlichen Nettozuwachs je Kalendertag der letzten 7 oder 30 vollständigen Tagesabstände, unabhängig von der Wahl des Speicherbereichs. Volle Monate werden mit 30,4375 Tagen angesetzt. Über zehn Jahre erscheint nur eine Untergrenze. Ein fehlender Zeitraum, veraltete Messwerte und ausbleibender Zuwachs lassen die Zeit offen. Die Schätzung ist keine Vorhersage des tatsächlichen Vertragsverbrauchs.
+
+**Warnungen** Ab 70, 85 und 95 Prozent kennzeichnen Text und Farbe die Auslastung. Das entspricht 105 GB, 127,5 GB und 142,5 GB. Ab 100 Prozent wird die Reserve mit null angegeben. Die Warnungen erscheinen in der Ansicht. Es wird keine externe Nachricht verschickt.
+
+**Ablesung erneuern** Am selben Berliner Tag beide Paketwerte und die zeitlich passende vollständige Summe aus dem privaten M2-Journal prüfen. Das Feld `m2Bytes` trägt die Summe aus `data`, `indexes` und `archive` in Byte. Die erlaubten Felder stehen in `HOSTING_READING` in `api/health_capacity.php`. Ein geprüfter gemeinsamer Stand kann als private JSON-Datei unter `periodic/storage/data/capacity.json` mit Modus 0600 atomar bereitgestellt werden. Die Datei enthält ausschließlich die sieben Werte der Ablesung. Keine Kennwörter, Kontonamen oder Sitzungsdaten übernehmen. Bei unlesbarer oder ungültiger Datei wird der ursprüngliche datierte Ersatzstand angezeigt und die Modellrechnung ausgesetzt. Der öffentliche Leseweg bietet keine Schreibfunktion.
+
+**Prüfungen** `php tests/test_health_capacity.php` deckt die private Datei, zulässige Felder und Fehlersituationen ab. `node tests/health_capacity.cjs` prüft Schwellen, Zu- und Abnahme, Doppelzählung, Laufzeit und fehlende Werte. `tests/health_browser.py` prüft die Umschaltung und Warnungen in Chrome mit isolierten Daten.
+
+[Kapazitätsanzeige 50520268550](https://github.com/masterxfix/MOSA-2/actions/runs/50520268550) und [Projektüberblick 50520589377](https://github.com/masterxfix/MOSA-2/actions/runs/50520589377) auf der Testseite gesichert und nach dem Hochladen mit SHA-256 abgeglichen. In Chrome die getrennten Ansichten, beide Zeiträume und die Navigation geprüft. Der Gesundheitsmonitor zeigte beim nächsten automatischen Stand um 18:59 Uhr 715,4 MiB nach 715,3 MiB um 18:28 Uhr. Die Pegel im Modell reagierten auf die Differenz. Beim Zurückschalten waren die unveränderten abgelesenen Werte wieder sichtbar. Die Datumsangaben für die ersten 7 und 30 vollständigen Tagesabstände wechselten mit dem Zeitraum. Der Rückweg bestätigte 7 von 8 Punkten und M02.7 in Arbeit.
+
+Gemessene Ladezeiten in Chrome einschließlich Datenabruf
+
+| Seite | Ladezeit |
+|---|---:|
+| Gesundheitsmonitor | 258 ms, erneut 170 ms |
+| Marktdaten | 1,04 s |
+| Wochenanalyse | 509 ms |
+| AI | 115 ms |
+| Home | 141 ms |
+| Doku | 83 ms |
+| Projektüberblick | 151 ms, nach dem Abgleich 161 ms und beim Rückweg 133 ms |
