@@ -99,4 +99,21 @@ Sechs Durchgänge im Abstand von fünf Sekunden. Der Pi prüft sein lokales IPv4
 
 Der Empfänger akzeptiert je Sequenznummer genau einen unveränderlichen Datensatz. Identische Wiederholungen werden gezählt, abweichende oder ungeordnete Meldungen abgewiesen. GitHub Actions liest den privaten Teststand unabhängig zurück. Mess- und Empfangszeiten sind UTC in ganzen Sekunden. Ihre Differenz enthält auch mögliche Uhrabweichungen. Der Start wartet höchstens 15 Minuten, die private Sitzung läuft nach höchstens 20 Minuten ab und wird nach dem Test vorzeitig deaktiviert. Die Testgrenze von 12 Sekunden gilt nur innerhalb der Reihe. Erwartet werden sechs vollständige Meldungen, sechs passende Quittungen, keine Doppelmeldungen und kein Alarm. Der Test prüft keine Unterbrechung des Internetzugangs.
 
-Einmaliger Start über den GitHub-Workflow `m2-fixwan-normal-once.yml` auf main, sobald die Pi-Sitzung bereit ist. Vor der Aktivierung werden die Prüfsummen von Testblock, Empfänger und Beobachter sowie die hochgeladene PHP-Datei kontrolliert. Erst im Schritt „Observe six real Pi samples without simulated outage“ den vollständigen Block am Pi starten. Nach dem Test die Zeilen M024A_ROW, das Ergebnis M024A_NORMAL_PASS oder M024A_INCOMPLETE und die Deaktivierung M024A_EXPIRED_PASS prüfen. Ein vorhandenes privates Testverzeichnis wird nicht überschrieben.
+#### 19.12.2026 · Normalbetrieb bestätigt
+
+Der [einmalige Workflow](https://github.com/masterxfix/MOSA-2/blob/95284b6ea11c571362ce4211758e3e700f9777fd/.github/workflows/m2-fixwan-normal-once.yml) prüfte die Dateien vor der Aktivierung. Ohne Anmeldung erhielten GET und POST jeweils HTTP 401. [GitHub Actions 50485374862](https://github.com/masterxfix/MOSA-2/actions/runs/50485374862) las anschließend diese sechs Meldungen auf Dogado aus.
+
+| Nr. | Pi in UTC | Dogado in UTC | Gateway | Ziel A | Ziel B |
+|---|---|---|---|---|---|
+| 1 | 12:11:01 | 12:11:01 | Ja | Ja | Ja |
+| 2 | 12:11:06 | 12:11:06 | Ja | Ja | Ja |
+| 3 | 12:11:11 | 12:11:11 | Ja | Ja | Ja |
+| 4 | 12:11:16 | 12:11:16 | Ja | Ja | Ja |
+| 5 | 12:11:21 | 12:11:21 | Ja | Ja | Ja |
+| 6 | 12:11:26 | 12:11:26 | Ja | Ja | Ja |
+
+Die Messreihe lief von 13:11:01 bis 13:11:26 Uhr MEZ. Alle 18 Verbindungsprüfungen waren erfolgreich. Alle sechs Messungen trafen genau einmal in der richtigen Reihenfolge ein. Der Pi bestätigte vor Ort die Prüfung aller sechs Quittungen. Die protokollierten Sekunden stimmen für jedes Paar überein. Daraus lässt sich keine exakte Netzlaufzeit ableiten.
+
+Der unabhängige Abgleich ergab `M024A_NORMAL_PASS rows 6 warnings 0 duplicates 0 span_s 25`. Die Sitzung wurde unmittelbar danach geschlossen und mit `M024A_EXPIRED_PASS` sowie in Chrome mit `test_inactive` geprüft. Der einmalige Workflow wurde danach aus dem aktiven Bestand entfernt. Keine Portfreigabe, keine Änderung an Collector, Netzwerk oder Marktdatenbank.
+
+Belegt ist der Normalbetrieb über diese 25 Sekunden. Dauerüberwachung und Verhalten bei einem echten WAN-Ausfall bleiben offen. Vor einem realen Eingriff ist die Wiederherstellung in getrennter Umgebung gemäß M02.6 abzunehmen.
