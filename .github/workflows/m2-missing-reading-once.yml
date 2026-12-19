@@ -6,7 +6,7 @@ on:
 permissions: {contents: read}
 jobs:
   inspect:
-    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.head_commit.message == 'M2 fehlende Kurszuordnung aus bestehenden Abrufen lesend prüfen' && github.event.before == 'c355a43b4e2ea5283a966985240f9dc16c42a9a1'
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.head_commit.message == 'M2 Kursprüfung mit dem Versionspfad des Zeitplans abgleichen' && github.event.before == 'e2b23efe53319ddec7c5c988da173fe1bf32fba3'
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     steps:
@@ -23,7 +23,7 @@ jobs:
           MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
         run: |
           python3 -B - <<'PY'
-          import json,sys,hashlib
+          import json,sys,hashlib,re
           sys.path.insert(0,"scripts")
           import market_release_check as r
           from m027.install import active, MARKET, LABEL, CRON
@@ -80,7 +80,7 @@ jobs:
               with r.paramiko.SFTPClient.from_transport(conn) as fs:
                   for tag,local in [(MARKET,'scripts/market_collector/mosa_tick.php'),(LABEL,'scripts/m027/monitor.php')]:
                       line,=active(cron,tag)
-                      path,=[n.decode() for n in line.split() if n.endswith(b'.php') and n.startswith(r.releases.PERIODIC.encode()+b'/')]
+                      path,=re.findall(re.escape(r.releases.PERIODIC)+r'/(?:m027|releases)/[0-9a-f]{40}/(?:scripts/market_collector/mosa_tick|monitor)[.]php',line.decode())
                       assert line.split()[:5]==[b'*']*5
                       with fs.open(path,'rb') as f: content=f.read(256000)
                       print("PASS schedule",local,hashlib.sha256(content).hexdigest(),content==open(local,'rb').read())
