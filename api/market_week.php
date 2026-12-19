@@ -1,0 +1,87 @@
+<?php
+declare(strict_types=1);
+namespace Mosa2\MarketWeek;
+
+use DateTimeImmutable;
+use DateTimeZone;
+use PDO;
+use function Mosa2\ObservationRead\{courseRows,registeredAssets,readTransaction};
+use function Mosa2\DayVolume\totals;
+
+require_once __DIR__.'/observations_read.php';
+require_once __DIR__.'/market_day_volume.php';
+
+/** The latest finished Monday–Friday window. Saturday 00:00 Berlin is exclusive. */
+function window(DateTimeImmutable $now,int $back):array {
+    if($back<0 || $back>52)throw new \InvalidArgumentException('week');
+    $local=$now->setTimezone(new DateTimeZone('Europe/Berlin'));
+    $weeks=$back+((int)$local->format('N')<=5?1:0);
+    $monday=$local->modify('monday this week')->setTime(0,0)->modify("-$weeks weeks");
+    $dates=[];
+    for($i=0;$i<5;$i++)$dates[]=$monday->modify("+$i days")->format('Y-m-d');
+    $utc=new DateTimeZone('UTC');
+    return ['kw'=>$monday->format('W'),'dates'=>$dates,
+        'start'=>$monday->setTimezone($utc)->format('Y-m-d H:i:s.u'),
+        'end'=>$monday->modify('+5 days')->modify('-1 microsecond')->setTimezone($utc)->format('Y-m-d H:i:s.u')];
+}
+
+/** The chart reader yields comparable observations in chronological order, without chart sampling. */
+function summarize(array $week,array $assets,iterable $prices,iterable $volumes):array {
+    $out=[];$days=array_flip($week['dates']);
+    foreach($assets as $asset){
+        $asset['quotes']=$asset['volume']=array_fill(0,5,null);
+        $out[$asset['isin']]=$asset;
+    }
+    $berlin=new DateTimeZone('Europe/Berlin');
+    $utc=new DateTimeZone('UTC');
+    foreach($prices as $row){
+        $isin=$row['isin'];
+        if(!isset($out[$isin]) || $row['market_at']<$week['start'] || $row['market_at']>$week['end'])continue;
+        $date=(new DateTimeImmutable($row['market_at'],$utc))->setTimezone($berlin);
+        $day=$days[$date->format('Y-m-d')]??null;
+        $price=(float)$row['price'];
+        if($day===null || !is_finite($price) || $price<=0)continue;
+        $time=$date->format('H:i:s');
+        $q=$out[$isin]['quotes'][$day]??['first'=>$price,'start'=>$time,'low'=>$price,'high'=>$price,'count'=>0];
+        $q['last']=$price;$q['end']=$time;
+        $q['low']=min($q['low'],$price);$q['high']=max($q['high'],$price);
+        $q['count']++;
+        $out[$isin]['quotes'][$day]=$q;
+    }
+
+    // One session value per security, venue and date. Never sum cumulative snapshots.
+    $byDate=[];
+    foreach($volumes as $row){
+        $date=$row['session_date'];$isin=$row['isin'];$mic=$row['venue'];
+        if(!isset($days[$date],$out[$isin]) || !preg_match('/^[A-Z0-9]{4}$/D',$mic))continue;
+        if(!ctype_digit((string)$row['pieces']) || (float)$row['pieces']>9007199254740991)continue;
+        $byDate[$date][$isin][$mic]=['mic'=>$mic,'unit'=>'pieces','pieces'=>(int)$row['pieces'],
+            'kind'=>$row['basis'],'coverage'=>$row['coverage'],'session_date'=>$date];
+    }
+    foreach($byDate as $date=>$group){
+        foreach(totals($group,$date) as $isin=>$sum){
+            $out[$isin]['volume'][$days[$date]]=['pieces'=>$sum['pieces'],'partial'=>$sum['partial'],
+                'venues'=>array_column($group[$isin],'pieces','mic')];
+        }
+    }
+    return ['status'=>'ok','kw'=>$week['kw'],'dates'=>$week['dates'],'items'=>array_values($out)];
+}
+
+function read(PDO $db,string $now,int $back):array {
+    $week=window(new DateTimeImmutable($now,new DateTimeZone('UTC')),$back);
+    return readTransaction($db,static function()use($db,$week){
+        $assets=registeredAssets($db);
+        if(!$assets)return summarize($week,[],[],[]);
+        $ids=array_column($assets,'isin');
+        $marks=implode(',',array_fill(0,count($ids),'?'));
+        $query=$db->prepare("SELECT /*+ MAX_EXECUTION_TIME(1000) */ i.normalized_value isin,
+            v.session_date,v.venue,v.pieces,v.basis,v.coverage
+            FROM m2_asset_identifiers i JOIN m2_market_session_volumes v ON v.asset_id=i.asset_id
+            WHERE i.identifier_type='isin' AND i.is_primary=1 AND i.scope_key='' AND i.valid_to IS NULL
+              AND i.normalized_value IN ($marks) AND v.session_date BETWEEN ? AND ?
+            ORDER BY v.session_date,v.venue,v.observed_at,v.source_id");
+        $query->execute([...$ids,$week['dates'][0],$week['dates'][4]]);
+        $volumes=$query->fetchAll(PDO::FETCH_ASSOC);
+        return summarize($week,$assets,courseRows($db,$ids,$week['end'],$week['start']),$volumes);
+    });
+}

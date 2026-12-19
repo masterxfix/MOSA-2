@@ -53,12 +53,13 @@
     timing.textContent = "— ms";
     timing.setAttribute("aria-label", "Seitenladezeit wird gemessen");
     timing.removeAttribute("title");
-    const modules = current.dataset.page === "market" ? [window.MosaIsinLookup, window.MosaMarket, window.MosaMarketSentiment] : [];
+    const modules = current.dataset.page === "market" ? [window.MosaIsinLookup, window.MosaMarket, window.MosaMarketSentiment] :
+      current.dataset.page === "week" ? [window.MosaWeek] : [];
     const sessions = modules.filter(module => module?.mount).map(module => module.mount(main));
     dispose = () => sessions.forEach(session => session.dispose());
     Promise.allSettled([documentReady, ...sessions.map(session => session.ready)]).then(async () => {
       if (id !== view) return;
-      await (current.dataset.page === "market" ? marketPaint() : paint());
+      await (["market","week"].includes(current.dataset.page) ? marketPaint() : paint());
       if (id !== view) return;
       if (id === 1) alignInitialFragment();
       const ms = Math.round(performance.now() - started);
@@ -107,7 +108,7 @@
     const started = performance.now();
     const timeout = setTimeout(() => controller.abort(), 5000);
     try {
-      const version = "indicator-1";
+      const version = "week-1";
       const asset = new URL("assets/main-" + next.dataset.page + ".html?v=" + version, home.href);
       const response = await fetch(asset, {credentials: "same-origin", cache: "no-cache", signal: controller.signal});
       if (!response.ok || response.redirected) throw Error("Main unavailable");

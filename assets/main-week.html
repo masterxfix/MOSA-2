@@ -1,0 +1,48 @@
+  <main id="inhalt" class="wrap weekly">
+    <div class="wk-title">
+      <h1>Wochenanalyse</h1>
+      <div class="wk-picker" role="group" aria-label="Abgeschlossene Woche wählen">
+        <button type="button" data-shift="1" aria-label="Vorherige Woche" disabled>‹</button>
+        <span data-week-date aria-live="polite">Woche wird geladen …</span>
+        <button type="button" data-shift="-1" aria-label="Nächste Woche" disabled>›</button>
+      </div>
+      <div class="wk-filter" role="group" aria-label="Titelauswahl">
+        <button type="button" data-scope="depot" aria-pressed="true">Depot</button>
+        <button type="button" data-scope="watch" aria-pressed="false">Beobachtet</button>
+        <button type="button" data-scope="all" aria-pressed="false">Alle</button>
+      </div>
+    </div>
+    <div class="wk-state" role="status" data-week-status>Wochenwerte werden geladen …</div>
+    <div data-week-content hidden>
+      <div class="wk-top">
+        <section aria-label="Kursbilanz" data-week-breadth></section>
+        <section aria-label="Gemeldete Stückzahlen" data-week-amount></section>
+        <section aria-label="Volumen nach Handelsplatz" data-week-venues></section>
+      </div>
+      <section class="wk-ranking" aria-labelledby="wk-rank">
+        <div class="wk-controls">
+          <h2 id="wk-rank">Rangliste</h2>
+          <div class="wk-transport" role="group" aria-label="Verlauf ab Montag">
+            <button type="button" data-play>▶ Wochenlauf</button>
+            <button type="button" data-cut="0" aria-label="Bis Montag">Mo</button>
+            <button type="button" data-cut="1" aria-label="Bis Dienstag">Di</button>
+            <button type="button" data-cut="2" aria-label="Bis Mittwoch">Mi</button>
+            <button type="button" data-cut="3" aria-label="Bis Donnerstag">Do</button>
+            <button type="button" data-cut="4" aria-label="Ganze Woche">Fr</button>
+          </div>
+          <span class="wk-key"><span aria-hidden="true"></span>Tief und Hoch seit Montag</span>
+        </div>
+        <div class="wk-list" data-week-list></div>
+        <div class="wk-foot">
+          <span data-week-coverage></span>
+          <details>
+            <summary>Berechnung &amp; Datenbasis</summary>
+            <p>Die jüngste abgeschlossene Woche beginnt montags und endet am Freitag um Mitternacht in Berlin. Die Auswahl folgt dem heutigen Bestand in M2.</p>
+            <p>Die Rangliste misst vom ersten gespeicherten Montagskurs bis zum letzten Kurs des gewählten Tages. Ohne beide Randwerte entfällt die Wertung. Der Durchschnitt gewichtet alle vergleichbaren Titel gleich.</p>
+            <p>Die Tagesfarben zeigen die Änderung zum letzten Kurs des vorherigen Wochentags, montags zum ersten Montagskurs. Eine Lücke bleibt leer. Die Striche im Balken markieren die niedrigste und höchste erfasste Abweichung vom Startkurs.</p>
+            <p>Je Titel, Tag und Handelsplatz zählt der letzte gespeicherte Mengenstand einmal. Teilmeldungen fließen mit ihren erfassten Stückzahlen ein. Ein Strich steht für fehlende Daten, eine Null für gemeldete null Stück.</p>
+          </details>
+        </div>
+      </section>
+    </div>
+  </main>

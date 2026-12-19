@@ -7,7 +7,11 @@ header('Cache-Control: no-store, private');
 header('X-Content-Type-Options: nosniff');
 if(($_SERVER['REQUEST_METHOD']??'GET')!=='GET'){http_response_code(405);header('Allow: GET');echo '{"status":"error"}';exit;}
 $view=$_GET['view']??'current';
-if(!is_string($view)||!in_array($view,['current','observations','best','registered','detail','volume_rating','chart'],true)){http_response_code(400);echo '{"status":"error"}';exit;}
+if(!is_string($view)||!in_array($view,['current','observations','best','registered','detail','volume_rating','chart','week'],true)){http_response_code(400);echo '{"status":"error"}';exit;}
+$back=$_GET['back']??'0';
+if($view==='week'&&(!is_string($back)||!preg_match('/^(?:[0-9]|[1-4][0-9]|5[0-2])$/D',$back))){
+    http_response_code(400);echo '{"status":"error"}';exit;
+}
 $isin=$_GET['isin']??null;
 if(in_array($view,['detail','volume_rating','chart'],true)&&(!is_string($isin)||preg_match('/^[A-Z]{2}[A-Z0-9]{9}[0-9]$/D',$isin)!==1)){
     http_response_code(400);echo '{"status":"error"}';exit;
@@ -23,6 +27,10 @@ try{
     $now=(new DateTimeImmutable('now',new DateTimeZone('UTC')))->format('Y-m-d H:i:s.u');
     $folder=dirname(__DIR__,2)."/private/mosa2-collector/periodic/state/market-evidence";
     $result=match($view){
+        'week' => (static function()use($pdo,$now,$back){
+            require_once __DIR__.'/market_week.php';
+            return \Mosa2\MarketWeek\read($pdo,$now,(int)$back);
+        })(),
         'chart' => \Mosa2\ObservationRead\chart($pdo,$isin,$now),
         'volume_rating' => (static function()use($pdo,$folder,$now,$isin){
             require_once __DIR__.'/market_day_volume.php';

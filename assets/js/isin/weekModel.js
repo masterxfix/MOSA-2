@@ -1,0 +1,65 @@
+"use strict";
+
+const { listNames } = require("./instruments");
+const { venueInfo } = require("./marketMetadata");
+
+function change(value, base) {
+  return value>0 && base>0 ? (value-base)/base : null;
+}
+function sum(values) {
+  const available=values.filter(Number.isSafeInteger);
+  if(!available.length)return null;
+  const total=available.reduce((a,b)=>a+b,0);
+  if(!Number.isSafeInteger(total))throw Error("volume range");
+  return total;
+}
+
+function series(item, cut) {
+  const quotes=item.quotes.slice(0,cut+1), volumes=item.volume.slice(0,cut+1);
+  const base=quotes[0]?.first, close=quotes[cut]?.last;
+  const rate=cut===0 && quotes[0]?.count<2 ? null : change(close,base);
+  const daily=quotes.map((q,i)=>i===0 && q?.count<2 ? null : change(q?.last,i===0?base:quotes[i-1]?.last));
+  const lows=quotes.filter(Boolean).map(q=>q.low), highs=quotes.filter(Boolean).map(q=>q.high);
+  const venues=[...new Set(volumes.flatMap(v=>Object.keys(v?.venues||{})))];
+  return {isin:item.isin, full:item.name, quotes, volumes, base, close, rate, daily, venues,
+    low:change(Math.min(...lows),base), high:change(Math.max(...highs),base),
+    pieces:sum(volumes.map(v=>v?.pieces)), incomplete:volumes.some(v=>!v||v.partial),
+    missing:quotes.some(q=>!q)};
+}
+
+function summarize(items, scope, cut=4) {
+  const chosen=items.filter(i=>scope==="all" || (i.tracking==="watch")===(scope==="watch"));
+  const names=listNames(chosen.map(i=>({...i,instrument_type:i.asset_class==="equity"?"stock":i.asset_class})));
+  const rows=chosen.map(item=>({...series(item,cut),name:names.get(item.isin)}));
+  const ranked=rows.filter(r=>r.rate!==null);
+  const scale=Math.max(.001,...ranked.flatMap(r=>[r.high,-r.low]));
+  const mean=ranked.length?ranked.reduce((n,r)=>n+r.rate,0)/ranked.length:null;
+  const up=ranked.filter(r=>r.rate>0).length, down=ranked.filter(r=>r.rate<0).length;
+  const days=Array.from({length:cut+1},(_,i)=>{
+    const rates=rows.map(r=>r.daily[i]).filter(Number.isFinite);
+    return {up:rates.filter(d=>d>0).length,down:rates.filter(d=>d<0).length,n:rates.length,
+      pieces:sum(rows.map(r=>r.volumes[i]?.pieces)),
+      reported:rows.filter(r=>r.volumes[i]).length, partial:rows.filter(r=>r.volumes[i]?.partial).length};
+  });
+  const pieces=sum(days.map(d=>d.pieces)), amounts=new Map();
+  for(const row of rows)for(const v of row.volumes)for(const [mic,n] of Object.entries(v?.venues||{})){
+    amounts.set(mic,(amounts.get(mic)||0)+n);
+  }
+  const venues=[...amounts].map(([mic,n])=>({mic,name:venueInfo(mic).name,pieces:n}))
+    .sort((a,b)=>b.pieces-a.pieces||a.name.localeCompare(b.name,"de"));
+  if(sum(venues.map(v=>v.pieces))!==pieces)throw Error("volume mismatch");
+  return {rows,mean,scale,days,pieces,venues,up,down,flat:ranked.length-up-down,covered:ranked.length,
+    reported:days.reduce((a,d)=>a+d.reported,0),partial:days.reduce((a,d)=>a+d.partial,0)};
+}
+
+function ordered(rows, key, direction) {
+  const value=r=>typeof key==="number"?r.daily[key]:r[key];
+  return [...rows].sort((a,b)=>{
+    const x=value(a),y=value(b);
+    if((x==null)!==(y==null))return x==null?1:-1;
+    const cmp=typeof x==="string"?x.localeCompare(y,"de"):x-y;
+    return cmp*direction || a.name.localeCompare(b.name,"de");
+  });
+}
+
+module.exports={summarize,ordered};

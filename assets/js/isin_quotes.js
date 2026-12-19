@@ -106,5 +106,6 @@ function mount(root) {
   }};
 }
 
+globalThis.MosaWeek=Object.freeze(require("./isin/weekly"));
 globalThis.MosaIsinLookup=Object.freeze({valid,mount});
 if (!document.querySelector("[data-site-shell]")) mount(document);
