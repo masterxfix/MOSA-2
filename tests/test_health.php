@@ -71,7 +71,7 @@ try{
     $past=snapshot($base,$now,START)+['status'=>'ok'];
     verify($past['history']['expected']===1440 && !isset($past['pulse']),'past day');
     foreach(['2027-03-28'=>23,'2027-10-31'=>25] as $key=>$len){
-        $date=new Date($key,new Zone('Europe/Berlin'));
+        $date=new \DateTimeImmutable($key,new \DateTimeZone('Europe/Berlin'));
         $dst=history($dir,$date,$date->getTimestamp()+100000);
         verify(count($dst['hours'])===$len && $dst['expected']===$len*60,'DST');
     }

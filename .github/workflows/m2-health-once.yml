@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   overview:
-    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.head_commit.message == 'M2 Gesundheitsmonitor im Projektüberblick mit Messarchiv und Sammlerverlauf' && github.event.before == 'fa9e5e25ddc51c50452a20d8bd4babb0c12c53c8'
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.head_commit.message == 'M2 Zeitzonen im isolierten Archivtest ausdrücklich laden' && github.event.before == 'cd5103e36de10363a98ccad30b02a0c2ddf2c681'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
