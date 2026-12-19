@@ -104,6 +104,8 @@ Nach jedem gemeinsam festgelegten Zwischenziel bewerten wir kurz, was gut funkti
 
 **Speicher und Wachstum · 19.12.2026** Die private Speichermessung schreibt getrennt vom M02.7-Minutenarchiv. Vor einem Eingriff Zeitplan und aktive Revision aus der [Betriebsdokumentation](docs/M02_SYSTEMUEBERWACHUNG.md) abgleichen. Nur aufeinanderfolgende Berliner Tagesstände um 23:59 Uhr vergleichen. Den Zuwachs an Handelstagen und die Hochrechnung über Kalendertage getrennt prüfen. Gezählt werden die geschätzte Datenbankgröße und die verknüpften komprimierten Marktdateien. Den Vertragsverbrauch separat behandeln. Bei Paketänderungen die datierte Ablesung und ihre M2-Referenz gemeinsam prüfen (siehe Betriebsdokumentation). Plesk und oneHome beschreiben dasselbe Paket. Die Werte niemals addieren. Im Modell nur die Änderung seit der Referenz berücksichtigen und bei einer Messlücke die Restlaufzeit offenlassen. Bei neuen Tabellen die deutsche Bezeichnung in `assets/js/health_storage.js` ergänzen.
 
+**Anordnung im Gesundheitsmonitor · 19.12.2026** Die sechs Module haben eigene Positionen und können sich eine Zeile teilen. Schalter im zugehörigen Bereich suchen. Bei Änderungen an Diagrammen oder Beschriftungen auch die schmale Spaltenansicht und die Bereitschaft vor dem Messbeginn prüfen. Die Anordnung nur in einem isolierten Testprofil speichern oder zurücksetzen. Prüfanleitung und Speicherschlüssel in der [Betriebsdokumentation](docs/M02_SYSTEMUEBERWACHUNG.md).
+
 **Zeit und Status ehrlich melden:** Unnötige Wartezeiten vermeiden; fehlende Live-Prüfungen als offen kennzeichnen, niemals als Erfolg.
 
 **Automatik zuverlässig entwickeln:** Nur auf der vorgesehenen Seite ausführen, parallele Abrufe verhindern und Zeit-/Feiertagslogik mit simulierter Zeit testen.

@@ -411,3 +411,29 @@ Gemessene Ladezeiten in Chrome einschließlich Datenabruf
 | Home | 141 ms |
 | Doku | 83 ms |
 | Projektüberblick | 151 ms, nach dem Abgleich 161 ms und beim Rückweg 133 ms |
+
+### Anordnung im Gesundheitsmonitor · 19.12.2026
+
+Die Standardansicht beginnt mit den Gesundheitsanzeigen. Darunter folgen Kapazität und Reserven, anschließend Sammler und Handelsplätze in einer gemeinsamen Zeile, der Systemverlauf und Speicher und Wachstum. Die Hilfe bleibt unter den Messbereichen.
+
+Über „Module anordnen“ lassen sich die sechs Bereiche am Griff oder mit den Pfeiltasten verschieben. Das Spaltensymbol verbindet zwei aufeinanderfolgende einzelne Module oder löst eine gemeinsame Zeile auf. Ein Tausch der beiden Seiten erhält die Verbindung. Beim Verschieben eines Partners an eine entfernte Position löst sie sich. Bei einer Fensterbreite bis einschließlich 1.150 Pixeln folgen die Module untereinander. Die Aufteilung auf größeren Bildschirmen bleibt gespeichert. Die inneren Diagramme und Beschriftungen richten sich nach der Breite ihres jeweiligen Moduls.
+
+„Speichern“ schreibt ausschließlich eine Liste der Modulkennungen je Zeile unter `m2-health-layout-v1` in den lokalen Speicher des aktuellen Browsers. „Standard“ zeigt die Ausgangsanordnung. Nach dem Speichern der Standardansicht entfernt M2 nur diesen Schlüssel. „Abbrechen“ oder Escape stellen die gespeicherte Ansicht wieder her. Escape während einer Ziehbewegung bricht zunächst den einzelnen Vorgang ab. Falls der Browser den Speicher sperrt, bleibt die gewählte Ansicht für den aktuellen Seitenaufruf erhalten. Die Oberfläche zeigt dann einen Hinweis.
+
+`assets/js/health_layout.js` bewegt die vorhandenen Bereiche ohne erneuten Datenabruf. Bei ungültigen oder doppelten Kennungen wird die Standardanordnung verwendet. Später hinzugefügte Module erscheinen am Ende. Die Sammlerschalter gehören unmittelbar zum Diagramm. Kapazität und Wachstum teilen weiterhin den Zeitraum und dieselbe Messung. Die automatische Messung, die Datenbank und die Paketablesung bleiben unverändert.
+
+`node tests/health_layout.cjs` prüft alle 36 Start- und Zielkombinationen, gültige Zeilen, Paare und gespeicherte Einstellungen. `python3 -B tests/health_browser.py` führt auch `tests/health_layout_browser.py` gegen isolierte Testdaten in einem flüchtigen Chrome-Profil aus. Das deckt Ziehen, Pfeile, Trennen und Verbinden, Abbrechen, Neuladen, Seitenwechsel, ungültige Einstellungen und das Zurücksetzen ab. Die Prüfung umfasst acht Fensterbreiten von 320 bis 2.560 Pixeln einschließlich der Stundenleiste in Bereitschaft.
+
+[Veröffentlichung der Ansicht 50522452401](https://github.com/masterxfix/MOSA-2/actions/runs/50522452401) und [Projektstand 50523009942](https://github.com/masterxfix/MOSA-2/actions/runs/50523009942) mit Sicherung und SHA-256-Abgleich auf der Testseite. Im verbundenen Chrome wurden die Instrumente, die darunterliegende Kapazitätsansicht, der Sammler sowie die sechs Zeilen im Editor visuell geprüft. Beim Test der Vorschau ließen sich die Kapazität nach oben und die Handelsplätze in eine eigene Zeile verschieben. Abbrechen stellte die Standardansicht wieder her. Keine persönliche Einstellung wurde gespeichert. Der Monitor zeigte um 19:19 Uhr 25 von 26 Zuordnungen. In der Markttabelle war ein registrierter Titel ohne gespeicherten Kurs sichtbar. Beim nächsten Handelstag nach Lieferung eines Kurses erneut prüfen. Rückweg zum Projektüberblick mit M02.7 in Arbeit und sieben von acht Punkten bestätigt.
+
+In Chrome gemessene Seitenladezeiten einschließlich Datenabruf
+
+| Seite | Ladezeit |
+|---|---:|
+| Gesundheitsmonitor | 650 ms, im zweiten Tab 547 ms, beim erneuten Aufruf 179 ms |
+| Marktdaten | 1,61 s und 1,45 s |
+| Wochenanalyse | 1,44 s |
+| Home | 159 ms |
+| AI | 118 ms |
+| Doku | 189 ms |
+| Projektüberblick | 218 ms, nach Abgleich 138 ms, beim Rückweg 131 ms |
