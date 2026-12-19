@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   test:
-    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.before == 'b3502ac838f8391b410eea493d6067a8a02f22a1' && github.event.head_commit.message == 'M02.4a: Normalmessung vorbereiten und geschützten Empfänger prüfen'
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.before == 'b56699c0e0d723f7d8c932234db3acaa364ce6ab' && github.event.head_commit.message == 'M02.4a isolated normal heartbeat endpoint preparation'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -20,7 +20,7 @@ jobs:
           persist-credentials: false
       - name: Scope and isolated tests
         run: |
-          test "$(git rev-parse HEAD^)" = "b3502ac838f8391b410eea493d6067a8a02f22a1"
+          test "$(git rev-parse HEAD^)" = "b56699c0e0d723f7d8c932234db3acaa364ce6ab"
           bash -n scripts/fixwan_normal_pi.sh
           python3 -B tests/test_fixwan_normal.py -v
           python3 -B tests/test_fixwan_check.py -v
