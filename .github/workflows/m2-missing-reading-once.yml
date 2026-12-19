@@ -1,0 +1,88 @@
+name: M2 inspect missing readings
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m2-missing-reading-once.yml']
+permissions: {contents: read}
+jobs:
+  inspect:
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.head_commit.message == 'M2 fehlende Kurszuordnung aus bestehenden Abrufen lesend prüfen' && github.event.before == 'c355a43b4e2ea5283a966985240f9dc16c42a9a1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
+      - name: Read only missing coverage counts, source types and ages on test site
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+        run: |
+          python3 -B - <<'PY'
+          import json,sys,hashlib
+          sys.path.insert(0,"scripts")
+          import market_release_check as r
+          from m027.install import active, MARKET, LABEL, CRON
+          src=r.DB+r"""
+          $db->exec('SET SESSION max_execution_time=2000');
+          $state=$base.'/private/mosa2-collector/periodic';
+          $probe=json_decode(file_get_contents($state.'/m027/data/standby.json'),true);
+          $known=['missing','origin','database','reader','projection','volume','heartbeat','rating','trial_180s','audit'];
+          $checks=array_values(array_intersect($probe['problems'],$known));
+          $items=$db->query("SELECT i.normalized_value isin,a.entity_id asset,
+            (SELECT COUNT(*) FROM m2_market_observations o WHERE o.asset_id=a.entity_id) observations
+            FROM m2_asset_identifiers i JOIN m2_assets a ON a.entity_id=i.asset_id AND a.status='active'
+            JOIN m2_entities e ON a.entity_id=e.id AND e.status='active' AND e.entity_type='asset'
+            LEFT JOIN m2_market_current c ON c.asset_id=a.entity_id
+            WHERE i.identifier_type='isin' AND i.is_primary=1 AND i.scope_key='' AND i.valid_to IS NULL
+            AND (i.valid_from IS NULL OR i.valid_from<=UTC_TIMESTAMP(6)) AND c.observation_id IS NULL LIMIT 6")->fetchAll();
+          $ticks=json_decode(file_get_contents($state.'/state/quote-audit.json'),true);
+          $q=$db->prepare("SELECT f.parser_key, f.observed_at, d.storage_key, LOWER(HEX(d.sha256)) sha
+           FROM m2_provider_fetches f JOIN m2_files d ON d.id=f.file_id AND d.entity_id=f.asset_id AND d.source_id=f.source_id
+           WHERE f.asset_id=? AND d.storage_backend='dogado_private_market_ndjson_gzip_v1' AND d.byte_size BETWEEN 1 AND 65536
+           AND f.http_status BETWEEN 200 AND 299 ORDER BY f.id DESC LIMIT 20");
+          $out=[];
+          foreach($items as $item){
+            $facts=[];$stats=[];$keys=[];
+            foreach($ticks as $tick){
+              $hit=$tick['items'][$item['isin']]??null;
+              if(!$hit)continue;
+              $stats[]=[substr($tick['start'],0,19),in_array($hit['result'],['PASS','UNCHANGED','UNAVAILABLE'])?$hit['result']:'error',count($hit['http'])];
+              foreach($hit['offers'] as $name=>$offer){
+                if(!preg_match('/^[a-z_]{1,48}$/D',$name))continue;
+                $stamp=is_string($offer[0])?strtotime($offer[0]):false;
+                $facts[$name]=[$stamp?gmdate('Y-m-d H:i:s',$stamp):null,$stamp?strtotime($tick['end'])-$stamp:null,
+                  is_numeric($offer[3])&&$offer[3]>0,is_numeric($offer[1])&&is_numeric($offer[2])];
+              }
+            }
+            $q->execute([$item['asset']]);
+            foreach($q as $file){
+              $key=$file['parser_key'];if(isset($keys[$key])||!preg_match('/^market_response_[a-z_]{1,64}$/D',$key))continue;
+              $sha=$file['sha'];
+              if($file['storage_key']!==substr($sha,0,2).'/'.$sha.'.ndjson.gz')continue;
+              $z=file_get_contents($state.'/state/market-evidence/'.$file['storage_key'],false,null,0,65537);
+              if(hash('sha256',$z)!==$sha)continue;
+              $rec=json_decode(gzdecode($z,262144),true);
+              $keys[$key]=array_values(array_filter(array_keys($rec['evidence']??[]),fn($key)=>is_string($key)&&preg_match('/^[A-Za-z_]{1,48}$/D',$key)));
+            }
+            $out[]=['previous'=>(int)$item['observations'],'tries'=>count($stats),'last'=>end($stats),'offers'=>$facts,'archive_fields'=>$keys];
+          }
+          $db->rollBack();
+          echo json_encode(['issues'=>$checks,'coverage'=>[$probe['matched'],$probe['titles']],'no_current'=>$out],JSON_THROW_ON_ERROR);
+          """
+          with r.ssh.ssh_client(r.testsite.configuration(), {}, r.paramiko) as conn:
+              cron=r.run(conn,CRON)
+              binary,_=r.remote.capability(conn)
+              with r.paramiko.SFTPClient.from_transport(conn) as fs:
+                  for tag,local in [(MARKET,'scripts/market_collector/mosa_tick.php'),(LABEL,'scripts/m027/monitor.php')]:
+                      line,=active(cron,tag)
+                      path,=[n.decode() for n in line.split() if n.endswith(b'.php') and n.startswith(r.releases.PERIODIC.encode()+b'/')]
+                      assert line.split()[:5]==[b'*']*5
+                      with fs.open(path,'rb') as f: content=f.read(256000)
+                      print("PASS schedule",local,hashlib.sha256(content).hexdigest(),content==open(local,'rb').read())
+              print('PASS diagnostic',json.dumps(r.php(conn,binary,src),separators=(',',':'))[:2800])
+          PY
