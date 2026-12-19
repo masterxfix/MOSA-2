@@ -198,3 +198,52 @@ Der Beobachter für den anschließenden Ausfallversuch prüft im Abstand von zwe
 [GitHub Actions 50490610133](https://github.com/masterxfix/MOSA-2/actions/runs/50490610133) · Der Pi 5 sendete mit dem aktualisierten [Messprogramm](https://github.com/masterxfix/MOSA-2/blob/8e03f5f08e8c6c26933165145336ef86223886c9/scripts/fixwan_normal_pi.sh) zwischen 14:12:13 und 14:12:38 Uhr MEZ sechs aufeinanderfolgende Messungen im Abstand von fünf Sekunden. Alle sechs Prüfungen des Gateways und alle zwölf externen Verbindungsprüfungen waren erfolgreich. Dogado bestätigte jede Sequenz genau einmal. Die Zeiten der Messung und des Eingangs stimmen auf die protokollierte Sekunde überein. Das Protokoll enthält weder Warnungen noch Duplikate.
 
 Die lokale Abschlusszeile mit sechs geprüften Quittungen wurde am Pi bestätigt. GitHub Actions deaktivierte den Zugang anschließend. Der angemeldete Abruf in Chrome bestätigte den inaktiven Zustand. Der Anschluss blieb im gesamten Test verfügbar. Die beiden aktiven Netzwerkschnittstellen am PC beweisen für sich allein keinen vom Heimanschluss unabhängigen Internetzugang. Vor der getrennten Ausfallmessung den Chat über Mobilfunk absichern und MobaXterm über das Heimnetz mit dem Pi verbinden.
+
+### M02.4a · Gemeinsame Messung im Heimnetz am 19.12.2026
+
+Für diesen Lauf wurden der Pi-Block und der geschützte Empfänger mit einer [eigenen Testkennung bereitgestellt](https://github.com/masterxfix/MOSA-2/actions/runs/50491802657). Die Prüfsummen der beiden Dateien wurden vor der Freischaltung überprüft. Die lokale Messung und die Übertragung liefen getrennt. Der [Beobachter in GitHub Actions](https://github.com/masterxfix/MOSA-2/actions/runs/50491905093) las den privaten Eingang bei Dogado. Der Nutzer bestätigte vor dem Test den Mobilfunkzugang zum Chat auf dem Smartphone.
+
+Die [unabhängige Startprüfung](https://github.com/masterxfix/MOSA-2/actions/runs/50492029311) bestätigte den Empfang der ersten sechs Messungen nach zwei Verbindungszeitüberschreitungen beim zusätzlichen Fernzugriff. Die Zeitüberschreitungen betrafen den Kontrollabruf und traten vor der festgestellten Kontaktlücke auf. Die Aufzeichnung begann um 14:18:58 Uhr MEZ. Maßgeblich sind die tatsächlichen Messungen mit laufender Nummer und lokaler Zeit. Die für die Generalprobe verwendeten Messnummern bilden keine Vorgabe für die Auswertung.
+
+| Uhrzeit MEZ | Beobachtung auf Dogado | Beleg |
+|---|---|---|
+| 14:21:37 | 32 Einträge, alle drei Prüfungen jeweils erfolgreich. Letzter Messpunkt um 14:21:33 Uhr | [Abruf 1](https://github.com/masterxfix/MOSA-2/actions/runs/50492461625/attempts/1) |
+| 14:22:44 | Weiterhin 32 Einträge, letzte Messung 71 Sekunden alt | [Abruf 2](https://github.com/masterxfix/MOSA-2/actions/runs/50492461625/attempts/2) |
+| 14:23:59 | Weiterhin 32 Einträge, letzte Messung 146 Sekunden alt | [Abruf 3](https://github.com/masterxfix/MOSA-2/actions/runs/50492461625/attempts/3) |
+| 14:28:19 | 108 Eingänge, keine doppelte Übertragung am Empfänger, Testzugang inaktiv | [Abruf 5](https://github.com/masterxfix/MOSA-2/actions/runs/50492461625/attempts/5) |
+
+Der vierte zusätzliche Abruf erreichte Dogado nicht rechtzeitig. Die unabhängige Langzeitbeobachtung lief weiter. Für die zeitliche Einordnung zählen die im Empfänger gespeicherten Paare aus Messzeit und Eingangszeit. Die Uhrzeiten in dieser Tabelle und der Auswertung beziehen sich auf Europe/Berlin.
+
+| Abschnitt | Messungen | Ergebnis |
+|---|---:|---|
+| 14:18:58 bis 14:21:33 | 1–32 | Gateway und beide externen Ziele erreichbar |
+| 14:21:38 bis 14:26:58 | 33–97 | 65 lokale Messungen mit erreichbarem Gateway und zwei nicht erreichbaren externen Zielen |
+| 14:27:03 bis 14:27:53 | 98–108 | Alle drei Ziele wieder erreichbar |
+
+**Kontakt und Rückkehr.** Die Warnung erschien um 14:22:05 Uhr. Zu diesem Zeitpunkt belegten die ausbleibenden Meldungen einen Kontaktverlust. Erst die Nachlieferung zeigte, dass der Pi weiterlief und bei allen 108 Prüfungen sein LAN-Gateway erreichte. Jedes externe Ziel war bei 43 von 108 Messungen erreichbar. Beide fielen bei denselben 65 Messungen aus. Der Fünf-Sekunden-Takt grenzt die Dauer der beobachteten Störung auf etwa 5 Minuten und 25 Sekunden ein. Die exakten Zeitpunkte des Ziehens und Einsteckens des Kabels lassen sich daraus nicht ablesen.
+
+**Nachlieferung.** Die 65 gespeicherten Messungen trafen zwischen 14:27:02 und 14:27:06 Uhr bei Dogado ein. Die älteste Meldung war beim Eingang 324 Sekunden alt. Der Empfänger verzeichnete 108 eindeutige Nummern und keine erneute Einlieferung bereits bestätigter Nummern. Verbindungsversuche ohne Serverkontakt sind darin nicht enthalten. Die Entwarnung folgte um 14:27:08 Uhr nach Eingang der aktuellen Messung Nr. 98 mit drei erfolgreichen Prüfungen. Es blieb bei einer Warnung und einer Entwarnung im GitHub-Actions-Protokoll.
+
+**Rückweg.** Der Nutzer bestätigte die wiederhergestellte Internetverbindung. Nach dem Neustart des PCs war die Terminalausgabe in MobaXterm nicht mehr sichtbar. Der serverseitige Eingang aller Meldungen ist belegt. Die lokale Bestätigung der 108 Quittungen ist noch offen. Der Beobachter bestätigte die Deaktivierung um 14:28:06 Uhr. Die unabhängige Kontrolle um 14:28:19 Uhr las die abgelaufene Sitzung erneut aus.
+
+**Abgrenzung.** Dieser Test belegt das Verhalten des befristeten Pi-Programms und des Testempfängers. Er lokalisiert keine Fehlerstelle beim Anbieter. Für den Dauerbetrieb bleiben insbesondere die Verfügbarkeit des externen Beobachters, das Meldeziel und die Schwellwerte zu prüfen. Der automatische Wiederanlauf des Markt-Collectors ist eine eigene Aufgabe in M02.5.
+
+#### Lokaler Nachweis bei geschlossener Terminalsitzung
+
+Die Messungen liegen im Benutzerverzeichnis des Pi. Bei Verlust der Terminalausgabe auf dem PC zuerst im selben Pi-Konto den gespeicherten Stand prüfen. Der folgende Aufruf öffnet die Datei dieses Laufs ausschließlich zum Lesen. Die Reihenfolge der Ausgabe ist Messungen, geprüfte Quittungen, offene Übertragungen.
+
+```bash
+python3 -IB - <<'PY'
+from pathlib import Path
+import sqlite3
+
+run = "m024a-35a0290ba3c5"
+path = Path.home()/".local/state/mosa2/fixwan"/(run+"-replay")/"measurements.sqlite"
+db = sqlite3.connect(path.as_uri()+"?mode=ro", uri=True)
+assert db.execute("SELECT run,mode FROM session WHERE id=1").fetchone() == (run,"replay")
+print(db.execute("SELECT count(*),count(received),count(*)-count(received) FROM queue").fetchone())
+db.close()
+PY
+```
+
+Das vollständige Ergebnis lautet `(108, 108, 0)`. Fehlt eine Quittung, zunächst Nummer und Messzeit mit dem Serverprotokoll abgleichen. Eine erneute WAN-Unterbrechung kann die fehlende Quittung des früheren Laufs nicht nachweisen.
