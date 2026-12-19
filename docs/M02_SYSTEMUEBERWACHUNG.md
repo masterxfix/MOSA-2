@@ -154,3 +154,41 @@ Für den schnellen Prüflauf mit PHP CLI und Python 3 dient `python3 -B tests/te
 Der Beobachter ordnete den Ausfall erst nach dem Abgleich aller 60 nachgelieferten Messungen dem simulierten WAN-Verlust zu. Das Leeren der Warteschlange bis zur Prüfung von Nr. 85 ist ein Ergebnis des lokalen Testempfängers. Die Übertragungsdauer aus dem Heimnetz zu Dogado ist separat zu messen.
 
 [Zusätzlicher Prüflauf 50487571505](https://github.com/masterxfix/MOSA-2/actions/runs/50487571505) · 13 Tests der Warteschlange. Im beschleunigten Test des erzeugten Pi-Blocks ging die Antwort auf Nr. 40 verloren. Ein wiederholter Sendeversuch führte zur Bestätigung des ursprünglichen Eintrags. Alle 108 Datensätze blieben eindeutig. Diese absichtliche Wiederholung gehörte nur zum Zusatztest.
+
+## M02.6 · Wiederherstellung der M2-Testdatenbank am 19.12.2026
+
+Der [Lesezugriff im Prüflauf 50488465630](https://github.com/masterxfix/MOSA-2/actions/runs/50488465630) erfasste neun Migrationen mit ihren Prüfsummen und 47 InnoDB-Tabellen mit Primärschlüssel. Die Tabellenstatistik gab nur eine Schätzung ab. Für die Abnahme zählen die tatsächlich gelesenen Zeilen. Der [erste Versuch 50488995687](https://github.com/masterxfix/MOSA-2/actions/runs/50488995687) endete mit einem Rechtefehler beim Aufräumen. Er liefert keinen Nachweis für eine Wiederherstellung.
+
+### Ablauf und Grenzen
+
+1. Der Abgleich mit den SQL-Migrationen prüft den vollständigen Tabellenbestand. Die Prüfung der Metadaten nutzt eine reine Lesetransaktion. Für die Daten öffnet das Lesekonto auf Dogado eine eigene konsistente InnoDB-Momentaufnahme. Der Collector läuft weiter. Die Messung schließt spätere Schreibvorgänge aus.
+2. Der Export enthält die Tabellendefinitionen und alle Spalten in Primärschlüsselreihenfolge. Pro Tabelle werden die Zeilen gezählt und über ihre eindeutige Darstellung einschließlich NULL und Binärdaten wird eine SHA-256-Prüfsumme berechnet.
+3. Der Runner speichert die komprimierte Sicherung verschlüsselt mit AES-256-GCM in einem privaten temporären Verzeichnis. Nach Schließen der Quellverbindung liest er die Sicherung zurück und prüft die Integrität. Eine verkürzte Testdatei und ein abweichender Kontext müssen in den Vorprüfungen scheitern.
+4. Eine leere MySQL-Instanz mit deaktiviertem Netzwerk und temporärem Datenverzeichnis nimmt die Daten über einen lokalen Socket auf. Der Prüfer liest die Tabellen erneut und vergleicht Struktur, Anzahl und Prüfsumme. Er prüft zusätzlich jede Fremdschlüsselbeziehung auf verwaiste Einträge, führt CHECK TABLE aus und ruft für die aktiven ISINs den M2-Leseweg mit Prüfung der Herkunft auf.
+5. Die Testkopie, der isolierte Container und der Einmalschlüssel sind auf den Lauf begrenzt. Es gibt kein Datenbankartefakt zum Herunterladen. Eine regelmäßige Sicherung mit getrennt verwahrtem Wiederherstellungsschlüssel und definierter Aufbewahrung muss separat belegt werden. Eine Rücksicherung auf Dogado oder ein Neustart des Collectors gehört nicht zu diesem Test.
+
+Die [zweite Prüfung 50489156392](https://github.com/masterxfix/MOSA-2/actions/runs/50489156392) stoppte beim Vergleich der Tabellendefinitionen. [Lauf 50489417768](https://github.com/masterxfix/MOSA-2/actions/runs/50489417768) grenzte die Differenz auf die Spalte `event_kind` in `m2_market_trades` ein. Die Zählerstände der automatisch vergebenen IDs und die Reihenfolge der benannten Einschränkungen erklärten sie nicht. [Der folgende Lauf 50489632772](https://github.com/masterxfix/MOSA-2/actions/runs/50489632772) erkannte zusätzlich abweichende Spaltenmetadaten bei `m2_market_quote_levels.side`. [Lauf 50489860282](https://github.com/masterxfix/MOSA-2/actions/runs/50489860282) stoppte vor dem Import bei der Prüfung der Datenbankvorgaben. Der [gesonderte Metadatenabruf 50490114087](https://github.com/masterxfix/MOSA-2/actions/runs/50490114087) belegte `utf8` und `utf8_general_ci` für die Datenbank und eine ENUM-Spalte, daneben drei ENUM-Spalten mit `utf8mb4`. Bei der Übertragung wird die Bezeichnung `utf8` nach Prüfung der Zeichenbreite auf `utf8mb3` abgebildet. `utf8mb4` bleibt eigenständig. Der Import setzt die Datenbankvorgaben und die Zeichensätze und Sortierregeln der ENUM-Spalten ausdrücklich anhand der Quellmetadaten. Die abschließende Prüfung vergleicht Datentyp, Zeichensatz und Sortierregel je Spalte separat. Erst wenn diese Metadaten stimmen, gleicht der Prüfer die Schreibweise geerbter und expliziter Zeichensatzangaben in der Tabellendefinition an. Abweichende Werte, Definitionen oder Folgezähler brechen die Prüfung ab.
+
+### Ergebnis der [Wiederherstellungsprüfung 50490278738](https://github.com/masterxfix/MOSA-2/actions/runs/50490278738)
+
+Messzeit am 19.12.2026 um 13:59:38 Uhr MEZ (12:59:38 UTC). Die verschlüsselte Datei umfasste 83.475.419 Byte. Die Erfassung einschließlich Vorprüfung dauerte 17,23 s. Rücklesen, Wiederherstellen und Prüfen dauerten zusammen 44,31 s.
+
+| Prüfung | Ergebnis |
+|---|---|
+| Migrationen | 9 |
+| Struktur, CHECK TABLE und Inhaltsprüfsummen | 47 von 47 Tabellen |
+| Zeilen im geprüften Bestand | 863.888 |
+| Fremdschlüssel ohne verwaiste Einträge | 105 |
+| Zeilen in m2_market_observations | 47.203 |
+| Zeilen in m2_market_current | 102 |
+| Aktive Titel mit geprüfter Kursherkunft | 25 |
+
+Bei drei Tabellen unterschied sich die Schreibweise der Zeichensatzangaben. Die effektiven Spaltentypen, Zeichensätze und Sortierregeln stimmten überein. Die Testinstanz und die temporäre Datei wurden entfernt. Das Ergebnis gilt für den gemessenen Stand von Schema 9. M02.5 und der echte WAN-Verlust bleiben getrennte Prüfungen.
+
+### M02.4a · Vorbereitung des nächsten Testfensters
+
+Die aktualisierte Empfangsdatei und der erzeugte Pi-Block verwenden dieselbe neue Testkennung. Die Veröffentlichung allein öffnet kein Testfenster. Der erste gemeinsame Lauf prüft sechs neue Quittungen bei intakter Verbindung. Vor einem Eingriff am Anschluss muss der Chat unabhängig über Mobilfunk erreichbar sein. Pi und lokales Terminal bleiben im Heimnetz. Der Pi darf über den Hotspot keine Ersatzroute bekommen.
+
+Der Beobachter für den anschließenden Ausfallversuch prüft im Abstand von zwei Sekunden die gespeicherten Meldungen. Bei mehr als 30 Sekunden ohne aktuelle Messung meldet er eine Kontaktlücke. Erst eine nach der Warnung erfasste, höchstens zehn Sekunden alte Meldung mit drei erfolgreichen Prüfungen zählt als Rückkehr. Die nachträgliche Auswertung verlangt eine durchgehende Zeitreihe, lokal erreichbares Gateway und zwei ausgefallene externe Prüfziele im betroffenen Zeitraum. Reihenfolge, Wiederholungen und Empfangszeiten werden gesondert geprüft. Der Befund betrifft die Verbindung des Pi zu den Prüfzielen. Eine genaue Fehlerstelle beim Anbieter lässt sich daraus nicht ableiten.
+
+[Vorbereitung 50489997861](https://github.com/masterxfix/MOSA-2/actions/runs/50489997861) · Die Prüfung des Beobachters mit 108 Einträgen und einer wiederholten Übertragung lief mit simulierten Zeitpunkten. GET und POST ohne Anmeldung ergaben HTTP 401. Mit Anmeldung bestätigte Chrome den inaktiven Testempfänger. Die Bereitstellung startete keine Sitzung.
