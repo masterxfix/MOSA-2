@@ -156,7 +156,7 @@ def replay(cmd, payload):
     res = call(cmd + [json.dumps(contract())], payload, timeout=600)
     stats = json.loads(res.stdout)
     if res.returncode:
-        fields = ('stage','index','errno','line','explicit_charset','type_column','ddl_line','ddl_column')
+        fields = ('stage','index','errno','line','explicit_charset','type_column','diff_name','diff_type','diff_charset','diff_collation','ddl_line','ddl_column')
         print('M026_STOP', {k: int(stats[k]) for k in fields if k in stats})
         raise RuntimeError('replay')
     require(set(stats) == {'tables','rows','foreign_keys','migrations','published','observations','current',

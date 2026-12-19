@@ -68,7 +68,9 @@ function m026_capture(array $plan): void {
         $now=$db->query('SELECT UTC_TIMESTAMP(6)')->fetchColumn();
         m026_require(m026_ledger($db)===$plan['ledger'],'migrations');
         $layout=m026_structure($db,$plan['tables']);
-        $emit(json_encode([$now,$layout],JSON_THROW_ON_ERROR)."\n");
+        $defaults=$db->query("SELECT DEFAULT_CHARACTER_SET_NAME,DEFAULT_COLLATION_NAME
+            FROM information_schema.SCHEMATA WHERE SCHEMA_NAME=DATABASE()")->fetch();
+        $emit(json_encode([$now,$layout,$defaults],JSON_THROW_ON_ERROR)."\n");
         $db->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY,false);
         foreach ($layout as $name=>[$ddl,$order]) {
             $stats[$name]=m026_rows($db,$name,$order,$emit);

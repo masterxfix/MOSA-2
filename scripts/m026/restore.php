@@ -98,6 +98,25 @@ function m026_published(PDO $db,string $now): int {
     return count($actual);
 }
 
+// Pin inherited enum options to their effective values from the source.
+function m026_charset(string $charset,string $collation): string {
+    m026_require(in_array($charset,['utf8mb4','utf8mb3','ascii','latin1'],true)
+        && preg_match('/^[a-z0-9_]+$/D',$collation)===1 && str_starts_with($collation,$charset.'_'),'charset');
+    return " CHARACTER SET $charset COLLATE $collation";
+}
+
+function m026_explicit(array $definition): string {
+    [$ddl,,$columns]=$definition;
+    foreach ($columns as [$column,$type,$charset,$collation]) {
+        if (!str_starts_with($type,'enum(')) continue;
+        $prefix='  '.m026_id($column).' '.$type;
+        $pattern='/^'.preg_quote($prefix,'/').'(?: CHARACTER SET [a-z0-9_]+)?(?: COLLATE [a-z0-9_]+)?(?= )/m';
+        $ddl=preg_replace_callback($pattern,static fn()=>$prefix.m026_charset($charset,$collation),$ddl,-1,$n);
+        m026_require($n===1,'enum');
+    }
+    return $ddl;
+}
+
 // An explicit charset before COLLATE can reappear when SHOW CREATE is
 // replayed. First compare the effective SQL types, character sets and
 // collations of every column. Keep all other DDL, including next IDs, exact.
@@ -108,6 +127,9 @@ function m026_compare(array $expected,array $actual,array &$report): void {
     foreach ($columns as $i=>$column) {
         if ($column!==($targetColumns[$i]??null)) {
             $report['type_column']=$i+1;
+            foreach (['name','type','charset','collation'] as $j=>$key) {
+                $report['diff_'.$key]=(int)($column[$j]!==($targetColumns[$i][$j]??null));
+            }
             throw new RuntimeException('column type');
         }
     }
@@ -116,7 +138,7 @@ function m026_compare(array $expected,array $actual,array &$report): void {
     $normalize=static fn($ddl)=>preg_replace(
         '/^(  `[a-z][a-z0-9_]*` (?:enum|char|varchar)\([^\n]*?\)) CHARACTER SET utf8mb4(?= COLLATE utf8mb4_)/m',
         '$1',$ddl);
-    if ($normalize($from)===$normalize($to)) {
+    if ($normalize(m026_explicit($expected))===$normalize(m026_explicit($actual))) {
         $report['explicit_charset']++;
         return;
     }
@@ -141,15 +163,23 @@ try {
     $names=$plan['tables'];
     $stage=2;
     m026_require((bool)stream_filter_append(STDIN,'zlib.inflate',STREAM_FILTER_READ,['window'=>31]),'gzip');
-    [$now,$layout]=m026_next();
+    [$now,$layout,$defaults]=m026_next();
+    $db->exec('ALTER DATABASE mosa2_restore_isolated_a'.m026_charset(...$defaults));
+    m026_require($db->query("SELECT DEFAULT_CHARACTER_SET_NAME,DEFAULT_COLLATION_NAME
+        FROM information_schema.SCHEMATA WHERE SCHEMA_NAME=DATABASE()")->fetch()===$defaults,'defaults');
     m026_require(count($names)===47 && array_keys($layout)===$names,'scope');
     $db->exec('SET SESSION FOREIGN_KEY_CHECKS=0');
     $stage=3;
     foreach ($names as $idx=>$name) {
-        $ddl=$layout[$name][0];
+        $ddl=m026_explicit($layout[$name]);
         m026_require(str_starts_with($ddl,'CREATE TABLE '.m026_id($name).' (')
             && str_contains($ddl,' ENGINE=InnoDB') && !str_contains($ddl,';'),'ddl');
         $db->exec($ddl);
+    }
+    $stage=11;
+    $empty=m026_structure($db,$names);
+    foreach ($names as $idx=>$name) {
+        if ($empty[$name][2]!==$layout[$name][2]) m026_compare($layout[$name],$empty[$name],$report);
     }
     $stage=4;
     foreach ($names as $idx=>$name) m026_load($db,$name);
