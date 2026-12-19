@@ -122,6 +122,8 @@ Nach jedem gemeinsam festgelegten Zwischenziel bewerten wir kurz, was gut funkti
 
 **US-Vergleich · 19.12.2026** Die Watchlist zeigte, dass eine fehlende Börsenzuordnung wie ein US-Anteil von null wirken kann. Fehlende Referenzen offen kennzeichnen. Depotgewicht und Handelsvolumen getrennt behandeln. Für den Stundenvergleich nur vollständige Kurspaare je Titel, Tag und Quelle verwenden. Mittelwert und Median über dieselbe Auswahl prüfen. Rangfolge, Tagesabgrenzung, Lücken und Zeitumstellung sind in `tests/week_signals.cjs` und `tests/test_market_week_us.php` abgedeckt.
 
+**Siegertreppchen · 19.12.2026** Die Punktwertung folgt der aktiven Auswahl und dem gewählten Wochentag, unabhängig von der Tabellensortierung. Beide Abspieltasten nutzen denselben Wochenlauf. Das Fortsetzen springt sofort zum nächsten verfügbaren Tag. Ist dieser der letzte, endet der Lauf ohne weiteren Timer. Fehlende Tagesänderungen, leere Stufen und Gleichstände mit `tests/week_podium.cjs` und `tests/week_live.cjs` prüfen.
+
 ## 5. Modularität, Wiederverwendung und Token-Effizienz
 
 - Fachlogik in kleinen eigenständig testbaren Modulen mit expliziten Abhängigkeiten pflegen. Vor einer Erweiterung vorhandene Bausteine und ihre Aufrufer prüfen. Gemeinsame Daten je Ansicht einmal halten, laufende Abfragen teilen und beim Verlassen Listener, Timer und Abrufe beenden.

@@ -42,7 +42,7 @@ async function setup(t,initial){
   const controls=(key,values)=>values.map(v=>{const b=create("button");b.dataset[key]=String(v);return b;});
   const shifts=controls("shift",[1,-1]),cuts=controls("cut",[0,1,2,3,4]),scopes=controls("scope",["depot","watch","all"]);
   const play=create("button"),rank=create(),fields={};
-  for(const k of ["phase","date","amount","list","breadth","status","content","venues","coverage","spread","leaders","exposure","hours"])fields[k]=create();
+  for(const k of ["phase","date","amount","list","breadth","status","content","venues","coverage","spread","leaders","exposure","hours","replay","podium","podium-coverage"])fields[k]=create();
   const root={querySelector:s=>s==="[data-play]"?play:s==="#wk-rank"?rank:fields[s.slice(11,-1)],
     querySelectorAll:s=>({"[data-shift]":shifts,"[data-cut]":cuts,"[data-scope]":scopes,"[data-row]":[]})[s],
     addEventListener:(type,fn)=>events.set(type,fn)};
@@ -158,4 +158,27 @@ test("Model, time comparison, scope and day changes stay in sync in the UI",asyn
   assert.match(w.hours.textContent,/1\/2 Paare/);assert.match(w.exposure.textContent,/Beitrag zum Ø/);
   w.click(w.scopes[1]);assert.doesNotMatch(w.hours.textContent,/Paare/);
   assert.match(w.exposure.textContent,/Referenzbörsen offen/);
+});
+
+test("Both replay controls share their timer and podium follows refreshes and selectors",async t=>{
+  const w=await setup(t,payload(2));
+  assert.match(w.podium.textContent,/Offen/);
+  w.click(w.scopes[2]);
+  assert.match(w.podium.textContent,/GoldBeta/);
+  assert.match(w.podium.textContent,/SilberAlpha/);
+  assert.match(w.podium.textContent,/Kein Verlust/);
+  w.click(w.replay);
+  assert.match(w["podium-coverage"].textContent,/Mo · 2\/2/);
+  assert.equal(w.play.textContent,"Ⅱ Pause");assert.equal(w.replay.textContent,"Ⅱ");
+  w.tick(true);w.click(w.play);
+  assert.match(w["podium-coverage"].textContent,/Di · 2\/2/);
+  assert.equal(w.replay.textContent,"▶");
+  w.click(w.play); // Resuming advances to the last available day immediately.
+  assert.match(w["podium-coverage"].textContent,/Mi · 2\/2/);
+  const first=w.podium.textContent;
+  w.tick();await w.send(payload(3,{raise:1}));
+  assert.notEqual(w.podium.textContent,first);
+  assert.match(w["podium-coverage"].textContent,/Do · 2\/2/);
+  assert.equal(w.replay.textContent,"▶");
+  assert.match(w.podium.textContent,/GoldBeta/);
 });

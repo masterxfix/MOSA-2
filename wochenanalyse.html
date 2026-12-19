@@ -9,7 +9,7 @@
   <script src="assets/js/display_mode.js?v=2"></script>
   <title>MOSA 2 · Wochenanalyse</title>
   <link rel="stylesheet" href="assets/css/main.css?v=market-read-1">
-  <link rel="stylesheet" href="assets/css/week.css?v=5">
+  <link rel="stylesheet" href="assets/css/week.css?v=6">
   <script src="assets/js/codex_status.js?v=20261110" defer></script>
   <script src="assets/js/nova_status.js?v=nova-status-1" defer></script>
   <script src="assets/js/reader_status.js?v=reader-status-2" defer></script>
@@ -19,7 +19,7 @@
   <script src="assets/js/market_indicators.js?v=session-3" defer></script>
   <script src="assets/js/session_chart.js?v=8" defer></script>
   <script src="assets/js/market_sentiment.js?v=session-5" defer></script>
-  <script src="assets/js/isin_bundle.js?v=7814e9ee1e47" defer></script>
+  <script src="assets/js/isin_bundle.js?v=f0c8866b5fd3" defer></script>
   <script src="assets/js/timeline.js?v=10" defer></script>
   <script src="assets/js/navigation.js?v=week-1" defer></script>
 </head>
@@ -133,6 +133,21 @@
             <p>Je Titel, Tag und Handelsplatz zählt der letzte gespeicherte Mengenstand einmal. Ein Stern markiert Mengen, für die mindestens eine Abschlussbestätigung fehlt. Sie zählen mit ihrem letzten erfassten Stand. Der Ring bündelt die Marktkennungen desselben Handelsplatzes. Ein Strich steht für fehlende Daten, eine Null für gemeldete null Stück.</p>
           </details>
         </div>
+      </section>
+      <section class="wk-awards" aria-labelledby="wk-award-title">
+        <div class="wk-award-head">
+          <h2 id="wk-award-title">Siegertreppchen</h2>
+          <button type="button" class="wk-replay" data-week-replay disabled aria-label="Treppchen abspielen" title="Wochenlauf am Treppchen starten">▶</button>
+          <span data-week-podium-coverage></span>
+          <details class="wk-rules">
+            <summary>So zählt M2</summary>
+            <p><strong>Punkte = Kursänderung seit Montag in Prozent × Anteil der Tage in derselben Richtung.</strong>
+              Bei +10 % und drei Gewinntagen von fünf sind das +6 Punkte. Bei −10 % und drei Verlusttagen sind es −6 Punkte.</p>
+            <p>Gold und Silber gehen an die beiden höchsten positiven Punktwerte. Die rote Stufe zeigt den niedrigsten negativen Wert.
+              Gleichstände bei der angezeigten Punktzahl teilen sich eine Stufe. Nulltage zählen mit. Bei fehlenden Tagesänderungen bleibt der Titel außerhalb der Wertung.</p>
+          </details>
+        </div>
+        <div class="wk-podium" data-week-podium></div>
       </section>
     </div>
   </main>

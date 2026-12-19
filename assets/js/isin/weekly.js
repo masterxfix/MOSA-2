@@ -5,6 +5,7 @@ const { breadth, volume, venues, list, button, words }=require("./weekCharts");
 const { weekFeed }=require("./weekFeed");
 const { signals }=require("./weekSignals");
 const { panels }=require("./weekPanels");
+const { renderPodium }=require("./weekPodium");
 const { date }=require("./format");
 
 function availableDays(data,scope){
@@ -23,7 +24,14 @@ function mount(root){
   const phase=el("phase"),shifts=root.querySelectorAll("[data-shift]");
   let data,offset=0,interval=null,days=[],signature,stale=false;
   const state={scope:"depot",key:"rate",dir:-1,cut:0,expanded:null,measure:"mean"};
-  const stop=()=>{clearInterval(interval);interval=null;play.textContent="▶ Wochenlauf";};
+  const replay=el("replay");
+  function showPlay(){
+    play.textContent=interval?"Ⅱ Pause":"▶ Wochenlauf";
+    replay.textContent=interval?"Ⅱ":"▶";
+    replay.setAttribute("aria-label",interval?"Treppchen pausieren":"Treppchen abspielen");
+    replay.title=interval?"Wochenlauf pausieren":"Wochenlauf am Treppchen starten";
+  }
+  const stop=()=>{clearInterval(interval);interval=null;showPlay();};
   const last=()=>days.at(-1)??0;
   function range(follow){
     days=availableDays(data,state.scope);
@@ -60,6 +68,7 @@ function mount(root){
     const insight=signals(m,data,state.scope,state.cut,window.MosaIndicators,state.measure);
     const restoreMeasure=document.activeElement?.dataset?.measure;
     panels(el,insight,m,state.scope);
+    renderPodium(el,m.rows,state.cut);
     if(restoreMeasure)el("hours").querySelector('[data-measure="'+state.measure+'"]')?.focus({preventScroll:true});
     const target=el("list"),focused=document.activeElement?.dataset;
     const old=interval?[...root.querySelectorAll("[data-row]")]:[];
@@ -84,7 +93,7 @@ function mount(root){
     const coverage=gaps===0?"":" · "+gaps+(gaps===1?" fehlender Tagesstand":" fehlende Tagesstände");
     el("coverage").textContent=m.covered+" von "+m.rows.length+" Titeln im Kursvergleich"+coverage+
       (m.partial?" · * Enthält Mengen ohne bestätigten Tagesabschluss":"");
-    play.disabled=days.length<2;
+    replay.disabled=play.disabled=days.length<2;
   }
   function notice(){
     const waiting=!days.length;
@@ -146,14 +155,21 @@ function mount(root){
     if(d.measure==="mean"||d.measure==="median"){
       state.measure=d.measure;render();return;
     }
-    if(b===play){
+    if(b===play||b===replay){
       if(interval){stop();showPhase();return;}
       Object.assign(state,{key:"rate",dir:-1,expanded:null});
       if(state.cut===last())state.cut=-1;
-      play.textContent="Ⅱ Pause";
-      interval=setInterval(advance,1700);advance();return;
+      interval=setInterval(advance,1700);showPlay();advance();return;
     }
     stop();
+    if(d.podiumIsin){
+      state.expanded=d.podiumIsin;
+      render();
+      const row=el("list").querySelector('[data-expand="'+CSS.escape(state.expanded)+'"]');
+      row?.focus({preventScroll:true});
+      row?.scrollIntoView({block:"start",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+      return;
+    }
     if(d.scope){
       const follow=state.cut===last();
       state.scope=d.scope;state.expanded=null;range(follow);
