@@ -2,8 +2,9 @@ from datetime import date
 import gzip
 import json
 import unittest
+from unittest.mock import patch
 
-from m027.review import midnight, summarize, percentile, unzip, us_day
+from m027.review import midnight, summarize, percentile, unzip, us_day, review
 
 
 class OperationsTest(unittest.TestCase):
@@ -47,6 +48,22 @@ class OperationsTest(unittest.TestCase):
         self.assertEqual(unzip(data),{'a':1})
         with self.assertRaises(RuntimeError):
             unzip(data[:-2])
+
+    def test_new_tick_during_report_belongs_to_next_snapshot(self):
+        start=midnight(date(2026,12,21))
+        hour='2026-12-21-00-+0100.json.gz'
+        class Fake:
+            def listdir(self,folder):
+                return ['standby.json',hour,'last.json']
+        def file(fs,path):
+            if path.endswith('/last.json'):
+                return json.dumps({'time':start+85,'problems':[]}).encode()
+            self.assertTrue(path.endswith(hour))
+            samples={str((start+s)//60):self.row(start+s) for s in (25,85,145)}
+            return gzip.compress(json.dumps(samples).encode())
+        with patch("m027.review.read_file",file):
+            r,=review(Fake(),'/test',start+125)
+        self.assertEqual((r['expected'],r['minutes'],r['ticks'],r['gaps']),(2,2,2,0))
 
     def test_entire_monday_and_day_boundary(self):
         day=date(2026,12,21)

@@ -156,9 +156,11 @@ def review(fs, folder, now):
         return []
     last=json.loads(read_file(fs,folder+"/last.json"))
     require(-5<=now-last["time"]<155, "minute journal stale")
-    keys=sorted(fs.listdir(folder))
+    # Freeze the cut before transfer. The host can replace an hourly file while
+    # the previous day is being read, especially when the runner is far away.
+    keys=sorted(fs.listdir(folder), reverse=True)
     result=[]
-    for day in (today-timedelta(days=1), today):
+    for day in (today, today-timedelta(days=1)):
         if day<START:
             continue
         samples=[]
@@ -166,10 +168,15 @@ def review(fs, folder, now):
             if re.fullmatch(day.isoformat()+r'-\d\d-[+-]\d{4}\.json\.gz',name):
                 rows=unzip(read_file(fs,folder+'/'+name))
                 require(len(rows)<=60, "invalid hour")
-                samples.extend(rows.values())
+                for minute,row in rows.items():
+                    require(int(minute)==row["time"]//60 and
+                            datetime.fromtimestamp(row['time'],BERLIN).strftime('%Y-%m-%d-%H-%z.json.gz')==name,
+                            "archive time mismatch")
+                    if row["time"]//60<now//60:
+                        samples.append(row)
         result.append(summarize(day,samples,now))
     print("M027_LAST",now-last["time"],"seconds",json.dumps(last["problems"]))
-    return result
+    return result[::-1]
 
 def benchmark(raw):
     """Render the checked out shell with an in-memory read from the M2 test host. No outbound browser traffic."""
@@ -269,7 +276,17 @@ def main():
                 binary,_=r.remote.capability(transport)
                 probe=json.loads(r.run(transport,binary+" "+script+" --probe"))
                 print("M027_READER",probe)
-                raw=r.run(transport,binary+" "+script+" --render")
+                try:
+                    raw=r.run(transport,binary+" "+script+" --render")
+                except (RuntimeError, OSError, r.paramiko.SSHException, r.remote.ProbeError):
+                    if attempt==0:
+                        time.sleep(8)
+                        continue
+                    # Preserve the minute report even when a separate browser
+                    # input exceeds the bounded SSH response or times out.
+                    publish(rows)
+                    print("M027_RENDER_INPUT_FAILED")
+                    raise
             break
         except (OSError,r.paramiko.SSHException,r.remote.ProbeError):
             if attempt:
