@@ -149,11 +149,13 @@ test("Model, time comparison, scope and day changes stay in sync in the UI",asyn
   data.model=[0,1,2].map(i=>({total:1,covered:1,weight:1,initial:1,contribution:.01*(i+1),result:.01*(i+1)}));
   const w=await setup(t,data);
   assert.match(w.hours.textContent,/3\/3 Paare/);
+  w.click({dataset:{measure:"median"}});
+  assert.equal(w.hours.children[0].children[1].children[1].getAttribute("aria-pressed"),"true");
   assert.match(w.exposure.textContent,/US-Beitrag\+3 Pp/);
   w.click(w.cuts[0]);assert.match(w.hours.textContent,/1\/1 Paare/);
   assert.match(w.exposure.textContent,/US-Beitrag\+1 Pp/);
   w.click(w.scopes[2]);assert.doesNotMatch(w.exposure.textContent,/Depotmodell/);
   assert.match(w.hours.textContent,/1\/2 Paare/);assert.match(w.exposure.textContent,/Beitrag zum Ø/);
   w.click(w.scopes[1]);assert.doesNotMatch(w.hours.textContent,/Paare/);
-  assert.match(w.exposure.textContent,/Keine Zuordnung/);
+  assert.match(w.exposure.textContent,/Referenzbörsen offen/);
 });

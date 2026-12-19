@@ -226,3 +226,10 @@
   .wk-insights section + section { padding-top:14px; border-top:1px solid var(--wk-soft); }
   .wk-hour-row { gap:5px; }
 }
+.wk-hour-title { display:flex; align-items:center; justify-content:space-between; gap:5px; margin:-4px 0 7px; flex-wrap:wrap; }
+.wk-insights .wk-hour-title h2 { margin:0; }
+.wk-measure { display:flex; color:var(--muted); font-size:.72rem; }
+.wk-measure button { min-width:26px; padding:4px 6px; border-radius:3px; }
+.wk-measure button[aria-pressed=true] { color:var(--wk-cyan); background:color-mix(in srgb,var(--wk-cyan) 13%,var(--bg)); }
+.wk-small { font-size:.66rem; color:var(--muted); }
+@media(max-width:370px) { .wk-hour-row,.wk-hour-head { font-size:.67rem; } .wk-small { font-size:.61rem; } }

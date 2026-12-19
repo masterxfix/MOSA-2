@@ -66,3 +66,16 @@ test("No inference from US prefixes or ETF holdings, no inventing quotes",()=>{
   assert.equal(s.equalContribution,null);assert.equal(s.median,null);
   assert.deepEqual(s.m.rows[0].ranks,[null,null,null,null,null]);
 });
+test("Median of absolute moves resists outliers and also switches the daily comparison",()=>{
+  const items=structuredClone(all).slice(0,3);
+  items[0].pairs[0].after=-.6;
+  items[1].pairs[0].after=.01;
+  items[2].pairs[0].after=-.01;
+  const m=summarize(items,"depot",0);
+  const a=signals(m,{items,dates,hours},"depot",0,calendar,"median");
+  close(a.groups[0].after,.01);close(a.groups[0].days[0].after,.01);
+  close(a.groups[1].after,.305);
+  assert.ok(a.groups[0].after<a.groups[0].before);
+  const b=signals(m,{items,dates,hours},"depot",0,calendar);
+  assert.ok(b.groups[0].after>b.groups[0].before);assert.equal(a.groups[0].n,b.groups[0].n);
+});

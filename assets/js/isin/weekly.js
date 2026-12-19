@@ -22,7 +22,7 @@ function mount(root){
   const content=el("content"),status=el("status"),play=root.querySelector("[data-play]");
   const phase=el("phase"),shifts=root.querySelectorAll("[data-shift]");
   let data,offset=0,interval=null,days=[],signature,stale=false;
-  const state={scope:"depot",key:"rate",dir:-1,cut:0,expanded:null};
+  const state={scope:"depot",key:"rate",dir:-1,cut:0,expanded:null,measure:"mean"};
   const stop=()=>{clearInterval(interval);interval=null;play.textContent="▶ Wochenlauf";};
   const last=()=>days.at(-1)??0;
   function range(follow){
@@ -57,8 +57,10 @@ function mount(root){
     const span=state.cut===4?"Woche":state.cut===0?"Montag":"Mo – "+words[state.cut];
     root.querySelector("#wk-rank").textContent=days.length?"Rangliste · "+span:"Rangliste";
     breadth(el("breadth"),m,state.cut);volume(el("amount"),m,state.cut);venues(el("venues"),m);
-    const insight=signals(m,data,state.scope,state.cut,window.MosaIndicators);
+    const insight=signals(m,data,state.scope,state.cut,window.MosaIndicators,state.measure);
+    const restoreMeasure=document.activeElement?.dataset?.measure;
     panels(el,insight,m,state.scope);
+    if(restoreMeasure)el("hours").querySelector('[data-measure="'+state.measure+'"]')?.focus({preventScroll:true});
     const target=el("list"),focused=document.activeElement?.dataset;
     const old=interval?[...root.querySelectorAll("[data-row]")]:[];
     const tops=new Map(old.map(r=>[r.dataset.row,r.getBoundingClientRect().top]));
@@ -141,6 +143,9 @@ function mount(root){
     if(d.retry!==undefined){feed.load(+d.retry);return;}
     if(!data)return;
     if(d.shift){feed.load(offset+(+d.shift));return;}
+    if(d.measure==="mean"||d.measure==="median"){
+      state.measure=d.measure;render();return;
+    }
     if(b===play){
       if(interval){stop();showPhase();return;}
       Object.assign(state,{key:"rate",dir:-1,expanded:null});

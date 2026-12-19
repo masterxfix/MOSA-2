@@ -2,6 +2,11 @@
 
 const { ordered, change }=require("./weekModel");
 const mean=a=>a.length?a.reduce((s,n)=>s+n,0)/a.length:null;
+const midpoint=a=>{
+  if(!a.length)return null;
+  const sorted=[...a].sort((x,y)=>x-y);
+  return (sorted[Math.floor(a.length/2)]+sorted[Math.floor((a.length-1)/2)])/2;
+};
 const usMic=mic=>mic==="XNYS"||mic==="XNAS";
 
 function streak(series){
@@ -28,17 +33,17 @@ function ranks(rows,cut){
   }
 }
 
-function movement(rows,hours){
+function movement(rows,hours,stat){
   const samples=rows.flatMap(r=>r.pairs.filter(Boolean));
   const days=hours.map((h,d)=>{
     const pairs=rows.map(r=>r.pairs[d]).filter(Boolean);
-    return {n:pairs.length,before:mean(pairs.map(p=>Math.abs(p.before))),after:mean(pairs.map(p=>Math.abs(p.after)))};
+    return {n:pairs.length,before:stat(pairs.map(p=>Math.abs(p.before))),after:stat(pairs.map(p=>Math.abs(p.after)))};
   });
   return {days,n:samples.length,possible:hours.filter(h=>h.done&&h.session).length*rows.length,
-    before:mean(samples.map(p=>Math.abs(p.before))),after:mean(samples.map(p=>Math.abs(p.after)))};
+    before:stat(samples.map(p=>Math.abs(p.before))),after:stat(samples.map(p=>Math.abs(p.after)))};
 }
 
-function signals(m,data,scope,cut,calendar){
+function signals(m,data,scope,cut,calendar,measure="mean"){
   const map=new Map(data.items.map(item=>[item.isin,item]));
   const hours=data.dates.slice(0,cut+1).map((date,i)=>({...data.hours?.[i],session:calendar?.session(date)??null}));
   for(const r of m.rows){
@@ -53,7 +58,7 @@ function signals(m,data,scope,cut,calendar){
   ranks(m.rows,cut);
   const leaders=ordered(m.rows,"rate",-1).filter(r=>r.rate!=null);
   const rates=leaders.map(r=>r.rate),n=rates.length;
-  const median=n?(rates[Math.floor(n/2)]+rates[Math.floor((n-1)/2)])/2:null;
+  const median=midpoint(rates);
   const trimmed=[1,2,3].map(k=>mean(rates.slice(k)));
   const active=ordered(m.rows,"pieces",-1).filter(r=>r.pieces!=null).slice(0,2);
   const volumeShare=active.length===2&&m.pieces?(active[0].pieces+active[1].pieces)/m.pieces:null;
@@ -62,8 +67,8 @@ function signals(m,data,scope,cut,calendar){
   const scored=us.filter(r=>r.rate!=null);
   const equalContribution=scored.length&&n?scored.reduce((s,r)=>s+r.rate,0)/n:null;
   const usMean=mean(scored.map(r=>r.rate));
-  const groups=[m.rows,us,others].map(rows=>movement(rows,hours));
+  const groups=[m.rows,us,others].map(rows=>movement(rows,hours,measure==="median"?midpoint:mean));
   const model=scope==="depot"&&data.model?.[cut]?.total===m.rows.length?data.model[cut]:null;
-  return {leaders,median,trimmed,active,volumeShare,us,known,groups,hours,equalContribution,usMean,model};
+  return {leaders,median,trimmed,active,volumeShare,us,known,groups,hours,measure,equalContribution,usMean,model};
 }
 module.exports={signals,streak};
