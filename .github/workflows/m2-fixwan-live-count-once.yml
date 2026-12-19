@@ -1,0 +1,48 @@
+name: M2 initial WAN receipts
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m2-fixwan-live-count-once.yml']
+permissions: {contents: read}
+jobs:
+  read:
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.before == '0a9701796ba04ebbbc4c9969c3768c5910f9ce60' && github.event.head_commit.message == 'M02.4a verify initial live receipts from independent read-only observer'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {persist-credentials: false}
+      - run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
+      - name: Confirm six current samples by readback
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+        run: |
+          cd scripts
+          python3 -B - <<'PY'
+          import fixwan_test_actions as f
+          import paramiko, time, sys
+          try:
+              with f.ssh.ssh_client(f.dep.configuration(),{},paramiko) as tr, paramiko.SFTPClient.from_transport(tr) as s:
+                  f.fixed_dir(s)
+                  session=f.read(s,'session.json')
+                  if session['run']!=f.RUN or session['mode']!='replay':sys.exit(1)
+                  rows=[]
+                  while time.time()<session['issued']+890:
+                      state=f.read(s,'state.json')
+                      now=int(time.time())
+                      rows=f.normal_rows(state,rows,session['issued'],now,replay=True)
+                      if len(rows)>=6:
+                          ok=all(f.probe_at(r).link(r['observed_utc'])=='UP' for r in rows) and 0<=now-rows[-1]['observed_utc']<10
+                          print('M024A_INITIAL',len(rows),ok, f.utc(rows[0]['observed_utc']),f.utc(rows[-1]['observed_utc']))
+                          sys.exit(0 if ok else 1)
+                      time.sleep(2)
+                  sys.exit(1)
+          except Exception as exc:
+              print(type(exc).__name__)
+              sys.exit(1)
+          PY
