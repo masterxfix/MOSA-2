@@ -50,10 +50,15 @@ function m026_capture(array $plan): void {
         if (!$finish && strlen($buf)<262144) return;
         $block=deflate_add($z,$buf,$finish?ZLIB_FINISH:ZLIB_NO_FLUSH);
         $buf='';
-        m026_require($block!==false && fwrite(STDOUT,$block)===strlen($block),'write');
+        m026_require($block!==false,'compress');
+        for ($offset=0;$offset<strlen($block);$offset+=$written) {
+            $written=fwrite(STDOUT,substr($block,$offset));
+            m026_require($written>0,'write');
+        }
     };
     $stats=[];
     try {
+        $db->exec("SET SESSION max_execution_time=60000");
         $now=$db->query('SELECT UTC_TIMESTAMP(6)')->fetchColumn();
         m026_require(m026_ledger($db)===$plan['ledger'],'migrations');
         $layout=m026_structure($db,$plan['tables']);

@@ -7,7 +7,7 @@ permissions: {contents: read}
 jobs:
   restore:
     concurrency: m2-market-qualified-release
-    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.before == '60bcf415c390dfcfd53df3ddb6e5cebf9fb41d35' && github.event.head_commit.message == 'M02.6 verify encrypted Schema 9 snapshot in isolated MySQL'
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.before == 'da6aaede2d2cdabcb2c6b8a9317054d75253127a' && github.event.head_commit.message == 'M02.6 isolate runner ownership and bound the read stream'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

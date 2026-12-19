@@ -44,12 +44,15 @@ def isolated(directory):
     mount = directory / 'socket'
     mount.mkdir()
     # Only the runner and the container can traverse the enclosing 0700 directory.
-    mount.chmod(0o733)
+    mount.chmod(0o700)
+    owner = f'{os.getuid()}:{os.getgid()}'
     cid = docker('run', '--detach', '--network=none', '--hostname', host,
-                 '--tmpfs', '/var/lib/mysql:rw,nosuid,nodev,size=2g',
+                 '--user', owner, '--tmpfs',
+                 f'/var/lib/mysql:rw,nosuid,nodev,size=2g,uid={os.getuid()},gid={os.getgid()},mode=0700',
                  '--mount', f'type=bind,src={mount},dst=/isolated',
                  '-e', 'MYSQL_ALLOW_EMPTY_PASSWORD=yes', '-e', 'MYSQL_DATABASE=' + DB,
-                 IMAGE, '--socket=/isolated/mysql.sock', '--skip-networking', '--mysqlx=0',
+                 IMAGE, '--socket=/isolated/mysql.sock', '--pid-file=/isolated/mysql.pid',
+                 '--skip-networking', '--mysqlx=0',
                  '--event-scheduler=OFF', '--local-infile=OFF', '--secure-file-priv=NULL',
                  '--skip-log-bin', '--innodb-flush-log-at-trx-commit=2')
     require(re.fullmatch('[a-f0-9]{64}', cid))
@@ -75,7 +78,10 @@ def snapshot():
     logging.disable(logging.CRITICAL)
     code = php('source.php') + php('rows.php') + """
     try { m026_capture($mosa_input['plan']); }
-    catch (Throwable $e) { fwrite(STDERR, 'STOP'); exit(1); }
+    catch (Throwable $e) {
+        $n=$e instanceof PDOException?(int)($e->errorInfo[1]??0):0;
+        fwrite(STDERR, 'CAPTURE_STOP '.(int)$e->getLine().' '.$n); exit(1);
+    }
     """
     with ssh.ssh_client(dep.configuration(), {}, paramiko) as tr:
         binary, _ = remote.capability(tr)
@@ -95,7 +101,13 @@ def snapshot():
                     break
                 buf.extend(chunk)
                 require(len(buf) <= MAX_BYTES and time.monotonic() < deadline)
-            require(chan.recv_exit_status() == 0 and not chan.recv_stderr_ready())
+            rc = chan.recv_exit_status()
+            if rc or chan.recv_stderr_ready():
+                reason = chan.recv_stderr(64) if chan.recv_stderr_ready() else b''
+                if re.fullmatch(rb'CAPTURE_STOP [0-9]+ [0-9]+', reason):
+                    print('M026_' + reason.decode())
+                print('M026_READ_STOP', rc, len(buf))
+                raise RuntimeError('snapshot')
         require(buf.startswith(b'\x1f\x8b'))
         validate(inspect(tr, binary))
     return bytes(buf)
