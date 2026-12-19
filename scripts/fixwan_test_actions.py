@@ -12,8 +12,9 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 import collector_actions as ssh
 import deploy_test_sftp as dep
 import deploy_sftp as shared
+from fixwan_check import Local, TRIAL_SECONDS
 
-RUN = "m024a-d5230fea6a97"
+RUN = "m024a-0072be4b04ca"
 DIR = posixpath.dirname(shared.TEST_ROOT) + "/mosa2-fixwan-test-" + RUN + "-private"
 URL = "https://mosa2-test.scharwerk.de/api/fixwan_test_heartbeat.php"
 THRESHOLD = 12  # compressed, explicitly simulated test interval
@@ -49,7 +50,7 @@ def write_new(sftp, path, value):
         raise RuntimeError("private file permissions")
 
 
-def provision(sftp):
+def provision(sftp, normal=False):
     parent = posixpath.dirname(DIR)
     if sftp.normalize(parent) != parent or shared.remote_kind(sftp, DIR) is not None:
         raise RuntimeError("isolated directory already exists or parent invalid")
@@ -58,6 +59,9 @@ def provision(sftp):
     now = int(time.time())
     session = {"run": RUN, "issued": now, "expires": now + 5400}
     initial = {"run": RUN, "events": []}
+    if normal:
+        session.update(mode="normal", expires=now + 1200)
+        initial["duplicates"] = 0
     write_new(sftp, DIR + "/session.json", session)
     write_new(sftp, DIR + "/state.json", initial)
     with sftp.open(DIR + "/state.lock", "wx") as f:
@@ -134,6 +138,85 @@ def observe(sftp):
     raise RuntimeError("Pi test timeout; no final verification")
 
 
+COUNT = 6
+NORMAL_KEYS = {"seq", "kind", "lan", "outside_a", "outside_b", "observed_utc", "received_utc"}
+
+
+def normal_rows(state, previous, issued, now):
+    rows = state.get("events")
+    if (state.get("run") != RUN or type(state.get("duplicates")) is not int or state["duplicates"]
+            or not isinstance(rows, list) or len(rows) > COUNT or rows[:len(previous)] != previous):
+        raise RuntimeError("normal journal changed or duplicate")
+    for i, row in enumerate(rows):
+        if (not isinstance(row, dict) or set(row) != NORMAL_KEYS or row["kind"] != "normal"
+                or any(type(row[k]) is not int for k in ("seq", "observed_utc", "received_utc"))
+                or row["seq"] != i + 1
+                or any(type(row[k]) is not bool for k in ("lan", "outside_a", "outside_b"))):
+            raise RuntimeError("normal format")
+        observed, received = row["observed_utc"], row["received_utc"]
+        if (not issued-2 <= observed <= received <= now+2 or
+                (i and (observed <= rows[i-1]["observed_utc"] or received < rows[i-1]["received_utc"]))):
+            raise RuntimeError("normal clock")
+    return rows
+
+
+def normal_issues(rows, now):
+    issues = set()
+    last = None
+    for row in rows:
+        t, received = row["observed_utc"], row["received_utc"]
+        link = Local(t, row["lan"], row["outside_a"], row["outside_b"])
+        if link.link(t) != "UP":
+            issues.add("local_probe")
+        if received - t > TRIAL_SECONDS or (last is not None and received - last > TRIAL_SECONDS):
+            issues.add("contact_gap")
+        last = received
+    # Waiting for the first manual start and the planned end are not contact losses.
+    if 0 < len(rows) < COUNT and now - last > TRIAL_SECONDS:
+        issues.add("contact_gap")
+    return issues
+
+
+def observe_normal(sftp):
+    fixed_dir(sftp)
+    session = read(sftp, "session.json")
+    if session.get("mode") != "normal" or session.get("run") != RUN:
+        raise RuntimeError("wrong test session")
+    print("M024A_READY_NORMAL", RUN, "manual_start_until", utc(session["issued"]+900), flush=True)
+    rows, seen = [], set()
+    deadline = session["issued"] + 900
+    confirmed_at = None
+    while time.time() < deadline:
+        state = read(sftp, "state.json")
+        now = int(time.time())
+        current = normal_rows(state, rows, session["issued"], now)
+        if current and not rows:
+            deadline = min(time.time()+100, session["expires"]-30)
+        for r in current[len(rows):]:
+            print("M024A_ROW", r["seq"], "pi", utc(r["observed_utc"]), "dogado", utc(r["received_utc"]),
+                  "diff_s", r["received_utc"]-r["observed_utc"], "lan", r["lan"],
+                  "a", r["outside_a"], "b", r["outside_b"], flush=True)
+        rows = current
+        issues = normal_issues(rows, now)
+        if issues and not seen:
+            print("::warning title=M02.4a Messreihe::Messung unvollständig oder auffällig, Ursache offen", flush=True)
+        seen.update(issues)
+        if len(rows) == COUNT:
+            if confirmed_at is None:
+                confirmed_at = time.monotonic()
+            elif time.monotonic()-confirmed_at >= 5:
+                if seen:
+                    print("M024A_REVIEW", *sorted(seen), flush=True)
+                    raise RuntimeError("normal probes not healthy")
+                print("M024A_NORMAL_PASS", "rows", len(rows), "warnings", len(seen),
+                      "duplicates", state["duplicates"], "span_s",
+                      rows[-1]["observed_utc"]-rows[0]["observed_utc"], flush=True)
+                return
+        time.sleep(2 if rows else 4)
+    print("M024A_INCOMPLETE", len(rows), "of", COUNT, flush=True)
+    raise RuntimeError("Pi test timeout; no final verification")
+
+
 def expire(sftp):
     if shared.remote_kind(sftp, DIR) is None:
         print("M024A_NO_TEST_DIRECTORY", flush=True)
@@ -161,11 +244,13 @@ def main():
     if command == "probe":
         protected_probe()
         return
-    if command not in ("provision", "observe", "expire"):
+    handlers = {"provision": provision, "observe": observe, "expire": expire,
+                "provision-normal": lambda s: provision(s, normal=True), "observe-normal": observe_normal}
+    if command not in handlers:
         raise ValueError("unknown command")
     with ssh.ssh_client(dep.configuration(), {}, paramiko) as transport:
         with paramiko.SFTPClient.from_transport(transport) as sftp:
-            {"provision": provision, "observe": observe, "expire": expire}[command](sftp)
+            handlers[command](sftp)
 
 
 if __name__ == "__main__":
@@ -176,7 +261,8 @@ if __name__ == "__main__":
         if isinstance(exc, RuntimeError) and str(exc) in (
             "Pi test timeout; no final verification", "test gap was not independently observed",
             "protected endpoint not verified", "unexpected unauthenticated response",
-            "duplicate or replacement altered receipt timestamp"):
+            "duplicate or replacement altered receipt timestamp", "normal journal changed or duplicate",
+            "normal probes not healthy", "normal clock", "normal format"):
             print("M024A_FAIL", str(exc), file=sys.stderr)
         else:
             print("M024A_FAIL", type(exc).__name__, file=sys.stderr)

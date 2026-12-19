@@ -38,6 +38,30 @@ try {
     expect(handle($dir,'GET',true,'',$now+3601)[0],410);
     chmod($dir.'/state.json',0644);
     expect(handle($dir,'GET',true,'',$now+29)[0],503);
+    putPrivate($dir.'/session.json',['run'=>RUN,'issued'=>$now,'expires'=>$now+1200,'mode'=>'normal']);
+    putPrivate($dir.'/state.json',['run'=>RUN,'events'=>[],'duplicates'=>0]);
+    $normal=fn($i)=>['run'=>RUN,'seq'=>$i,'kind'=>'normal','observed_utc'=>$now+5*$i,
+        'lan'=>true,'outside_a'=>true,'outside_b'=>true];
+    $post=fn($row,$at)=>handle($dir,'POST',true,json_encode($row),$at);
+    expect(handle($dir,'GET',true,'',$now)[1]['mode'],'normal');
+    expect(handle($dir,'POST',true,$first,$now)[0],400);
+    foreach ([['lan'=>1],['outside_a'=>null],['received_utc'=>$now],['seq'=>0],['seq'=>7]] as $bad)
+        expect($post($bad+$normal(1),$now+5)[0],400);
+    expect($post($normal(2),$now+10)[0],409);
+    for ($i=1;$i<=6;$i++) {
+        $event=$post($normal($i),$now+5*$i+1);
+        expect($event[0],201);
+        $exact=$normal($i); unset($exact['run']);
+        expect($event[1]['event'],$exact+['received_utc'=>$now+5*$i+1]);
+    }
+    expect($post(['lan'=>false]+$normal(2),$now+38)[0],409);
+    $again=$post($normal(2),$now+40);
+    expect($again[1]['status'],'duplicate');
+    expect($again[1]['event']['received_utc'],$now+11);
+    $saved=json_decode(file_get_contents($dir.'/state.json'),true);
+    expect($saved['duplicates'],1); expect(count($saved['events']),6);
+    expect($post($normal(1),$now+1201)[0],410);
+    echo "PASS: normal six probes, receipts, strict data, duplicate count, expiry\n";
     echo "PASS: authentication, sequence, duplicate time, delayed sample, expiry, private modes\n";
 } finally {
     foreach (glob($dir.'/*') as $path) unlink($path);

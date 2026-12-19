@@ -2,9 +2,11 @@
 declare(strict_types=1);
 namespace Mosa2\FixwanTest;
 
-const RUN = 'm024a-d5230fea6a97';
+const RUN = 'm024a-0072be4b04ca';
 const MAX_BODY = 512;
 const KINDS = [1=>'online', 2=>'simulated_gap', 3=>'recovered'];
+const NORMAL_COUNT = 6;
+const PROBES = ['lan', 'outside_a', 'outside_b'];
 
 function privateFile(string $path): bool {
     return is_file($path) && !is_link($path) && (fileperms($path) & 0077) === 0;
@@ -44,6 +46,10 @@ function handle(string $dir, string $method, bool $authenticated, string $body, 
         if (($session['run']??null)!==RUN || !is_int($session['issued']??null) || !is_int($session['expires']??null)
             || $session['issued'] > $now+10 || $session['expires'] < $now || $session['expires']-$session['issued'] > 7200)
             return result(410, 'test_inactive');
+        $mode=$session['mode']??'gap';
+        if (!in_array($mode, ['normal','gap'], true)) return result(410, 'test_inactive');
+        $normal=$mode==='normal';
+        $limit=$normal ? NORMAL_COUNT : count(KINDS);
         $lockPath=$dir.'/state.lock';
         if (!privateFile($lockPath)) throw new \RuntimeException('lock_file');
         $lock=fopen($lockPath,'r+');
@@ -51,27 +57,42 @@ function handle(string $dir, string $method, bool $authenticated, string $body, 
         try {
             if (!flock($lock, LOCK_EX|LOCK_NB)) return result(503,'busy');
             $state=readJson($dir.'/state.json');
-            if (($state['run']??null)!==RUN || !is_array($state['events']??null) || count($state['events'])>3)
+            if (($state['run']??null)!==RUN || !is_array($state['events']??null) || count($state['events'])>$limit
+                || ($normal && (!is_int($state['duplicates']??null) || $state['duplicates']<0)))
                 throw new \RuntimeException('state');
             $events=$state['events'];
             $last=count($events)?$events[count($events)-1]:null;
             if ($method==='GET') return [200,['status'=>'test_active','run'=>RUN,
-                'count'=>count($events),'last'=> $last, 'server_utc'=>$now]];
+                'count'=>count($events),'last'=> $last, 'server_utc'=>$now, 'mode'=>$mode]];
             try {$data=json_decode($body,true,8,JSON_THROW_ON_ERROR);}
             catch (\JsonException $e) {return result(400,'invalid_json');}
-            if (!is_array($data) || count($data)!==4 || ($data['run']??null)!==RUN
+            if (!is_array($data) || count($data)!==($normal ? 7 : 4) || ($data['run']??null)!==RUN
                 || !is_int($data['seq']??null) || !is_int($data['observed_utc']??null)
-                || !isset(KINDS[$data['seq']]) || ($data['kind']??null)!==KINDS[$data['seq']])
+                || $data['seq']<1 || $data['seq']>$limit
+                || ($data['kind']??null)!==($normal ? 'normal' : KINDS[$data['seq']]))
                 return result(400,'invalid_sample');
             $seq=$data['seq']; $sample=['seq'=>$seq,'kind'=>$data['kind'],'observed_utc'=>$data['observed_utc']];
+            if ($normal) {
+                foreach (PROBES as $probe) {
+                    if (!is_bool($data[$probe]??null)) return result(400,'invalid_sample');
+                    $sample[$probe]=$data[$probe];
+                }
+            }
             // Exact retries must never advance the cloud receipt time.
             if ($seq <= count($events)) {
                 $old=$events[$seq-1];
-                if ($old['seq']===$seq && $old['kind']===$sample['kind'] && $old['observed_utc']===$sample['observed_utc'])
+                if ($old===($sample+['received_utc'=>$old['received_utc']])) {
+                    if ($normal) {
+                        $state['duplicates']++;
+                        writeState($dir,$state);
+                    }
                     return [200,['status'=>'duplicate','event'=>$old]];
+                }
                 return result(409,'sequence_conflict');
             }
             if ($seq!==count($events)+1 ||
+                ($normal && ($sample['observed_utc']<$session['issued']-2 ||
+                    ($last!==null && $sample['observed_utc']<=$last['observed_utc']))) ||
                 $sample['observed_utc'] < $session['issued']-60 || $sample['observed_utc'] > $now+10 ||
                 ($last!==null && $sample['observed_utc'] < $last['observed_utc']))
                 return result(409,'sequence_or_time');

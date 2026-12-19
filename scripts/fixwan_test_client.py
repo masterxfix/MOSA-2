@@ -9,7 +9,7 @@ import time
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-RUN = "m024a-d5230fea6a97"
+RUN = "m024a-0072be4b04ca"
 URL = "https://mosa2-test.scharwerk.de/api/fixwan_test_heartbeat.php"
 
 

@@ -1,0 +1,69 @@
+name: M02.4a prepare normal Pi test
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m2-fixwan-normal-prepare-once.yml']
+permissions: {contents: read}
+concurrency:
+  group: mosa-2-testsite-sftp
+  cancel-in-progress: false
+jobs:
+  test:
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.before == 'b3502ac838f8391b410eea493d6067a8a02f22a1' && github.event.head_commit.message == 'M02.4a: Normalmessung vorbereiten und geschützten Empfänger prüfen'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Scope and isolated tests
+        run: |
+          test "$(git rev-parse HEAD^)" = "b3502ac838f8391b410eea493d6067a8a02f22a1"
+          bash -n scripts/fixwan_normal_pi.sh
+          python3 -B tests/test_fixwan_normal.py -v
+          python3 -B tests/test_fixwan_check.py -v
+          php -l api/fixwan_test_heartbeat.php
+          php tests/fixwan_test_heartbeat.php
+          python3 -m py_compile scripts/fixwan_test_actions.py scripts/fixwan_test_client.py
+          python3 -m unittest discover -s tests -p 'test_deploy*.py' -v
+      - run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
+      - name: Require current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: Backup explicit test-only API file
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+          MOSA_TEST_SFTP_FILES: '["api/fixwan_test_heartbeat.php"]'
+          TEST_OPERATION: deploy
+        run: python3 scripts/deploy_test_sftp.py backup
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: encrypted-testsite-web-backup
+          path: ${{ runner.temp }}/mosa2-web-backup.sealed.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Require current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: Deploy test endpoint and verify exact file
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+          MOSA_TEST_SFTP_FILES: '["api/fixwan_test_heartbeat.php"]'
+          TEST_OPERATION: deploy
+        run: python3 scripts/deploy_test_sftp.py deploy
+      - name: Verify unauthenticated GET and POST remain protected
+        run: python3 -B scripts/fixwan_test_actions.py probe

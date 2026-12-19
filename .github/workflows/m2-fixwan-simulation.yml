@@ -8,6 +8,11 @@ on:
       - 'scripts/fixwan_check.py'
       - 'tests/test_fixwan_check.py'
       - 'tests/fixwan_market_sample.cjs'
+      - 'api/fixwan_test_heartbeat.php'
+      - 'tests/fixwan_test_heartbeat.php'
+      - 'scripts/fixwan_test_actions.py'
+      - 'scripts/fixwan_normal_pi.sh'
+      - 'tests/test_fixwan_normal.py'
 
 permissions:
   contents: read
@@ -24,6 +29,8 @@ jobs:
       - name: Verify the isolated heartbeat handler and collector checks
         run: |
           php tests/fixwan_test_heartbeat.php
+          bash -n scripts/fixwan_normal_pi.sh
+          python3 -B tests/test_fixwan_normal.py -v
           python3 -B -m unittest discover -s tests -p test_collector_watch.py -v
       - name: Check stored market data, error display and recovery
         run: node --test tests/m2_monitoring.cjs tests/volume_refresh.cjs tests/market_recovery.cjs

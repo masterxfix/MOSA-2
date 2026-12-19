@@ -1,0 +1,85 @@
+"""No remote connections. Exercise the exact Pi block with controlled inputs."""
+from contextlib import redirect_stdout
+import io
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch, Mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+import fixwan_test_actions as fx
+
+
+def healthy():
+    events = [dict(kind="normal", seq=i, observed_utc=100+5*i, received_utc=101+5*i,
+                   lan=True, outside_a=True, outside_b=True) for i in range(1,7)]
+    return dict(run=fx.RUN, events=events, duplicates=0)
+
+
+class Tests(unittest.TestCase):
+    def test_normal(self):
+        rows = fx.normal_rows(healthy(), [], 99, 132)
+        self.assertEqual(len(rows), 6)
+        for i in range(1,7):
+            self.assertEqual(fx.normal_issues(rows[:i], rows[i-1]["received_utc"]+5), set())
+        self.assertEqual(fx.normal_issues([], 500), set())
+        self.assertEqual(fx.normal_issues(rows, 500), set())
+
+    def test_anomalies(self):
+        rows = healthy()["events"]
+        self.assertEqual(fx.normal_issues(rows[:1], 125), {"contact_gap"})
+        for key in ["lan","outside_a","outside_b"]:
+            self.assertEqual(fx.normal_issues([{**rows[0],key:False}],106), {"local_probe"})
+        self.assertEqual(fx.normal_issues([rows[0],rows[4]],126), {"contact_gap"})
+
+    def test_bad_evidence(self):
+        for bad in [{"duplicates":1},{"run":"old"},{"events":[]},{"duplicates":False}]:
+            with self.assertRaises(RuntimeError):
+                fx.normal_rows({**healthy(), **bad}, healthy()["events"][:1], 99, 132)
+        for bad in [{"lan":1},{"outside_a":None},{"observed_utc":117},
+                    {"observed_utc":105},{"seq":1},{"received_utc":300},{"extra":0}]:
+            s=healthy()
+            s["events"][1].update(bad)
+            with self.assertRaises(RuntimeError):
+                fx.normal_rows(s, [], 99, 132)
+
+    def test_pi_script(self):
+        block=(ROOT/"scripts/fixwan_normal_pi.sh").read_text().splitlines()
+        self.assertEqual(block[-1], "M2_PI")
+        code={"__name__":"test"}
+        exec(compile("\n".join(block[1:-1]),"pi","exec"),code)
+        self.assertEqual((code["RUN"],code["URL"],code["COUNT"]),(fx.RUN,fx.URL,fx.COUNT))
+        self.assertIn(fx.RUN,(ROOT/"api/fixwan_test_heartbeat.php").read_text())
+        opener=Mock()
+        seen=[]
+        def reply(req, timeout):
+            self.assertEqual(req.full_url, fx.URL)
+            data={"run":fx.RUN, "mode":"normal", "status":"test_active", "count":0}
+            if req.data:
+                item=json.loads(req.data)
+                self.assertEqual(item.pop("run"), fx.RUN)
+                item["received_utc"]=item["observed_utc"]+1
+                seen.append(item)
+                data={"status":"accepted","event":item}
+            f=io.BytesIO(json.dumps(data).encode())
+            f.status=201 if req.data else 200
+            return f
+        opener.open.side_effect=reply
+        with tempfile.TemporaryDirectory() as d, patch.dict(code,dict(
+                build_opener=lambda *a:opener, gateway=lambda:"local", lan=lambda addr:True,
+                outside=lambda addr:True, time=Mock(time=Mock(side_effect=range(105,135,5)),monotonic=lambda:1),
+                tempfile=Mock(mkdtemp=lambda **k:d),getpass=Mock(getpass=lambda s:"dummy",GetPassWarning=Warning)
+                )), patch.object(Path,"is_file",return_value=True), patch.object(Path,"read_bytes",
+                return_value=b"Raspberry Pi 5 Model B Rev"), redirect_stdout(io.StringIO()):
+            code["run"]()
+            log=Path(d)/'samples.jsonl'
+            self.assertEqual(log.stat().st_mode & 0o777, 0o600)
+            self.assertNotIn("dummy",log.read_text())
+            self.assertEqual(len(log.read_text().splitlines()),12)
+            self.assertEqual(seen,healthy()["events"])
+
+if __name__=="__main__":
+    unittest.main()
