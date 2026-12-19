@@ -50,3 +50,9 @@ test("Both sort directions place missing comparisons last",()=>{
   assert.equal(ordered(rows,"pieces",-1)[0].isin,a.isin);
   assert.equal(ordered(rows,0,1)[0].isin,b.isin);
 });
+test("Display one venue for multiple market codes and keep the original coverage",()=>{
+  const joint={...a,volume:[{venues:{XGAT:8,XGRM:12},pieces:20,partial:true,unconfirmed:["XGRM"]},null,null,null,null]};
+  const m=summarize([joint],"all");
+  assert.deepEqual(m.venues,[{name:"Tradegate",mic:"XGAT / XGRM",pieces:20,partial:1,reported:2}]);
+  assert.deepEqual(m.rows[0].venues,["XGAT","XGRM"]);
+});

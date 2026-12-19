@@ -35,8 +35,10 @@ function mount(root){
       }
     }
     const total=m.rows.length*(state.cut+1);
-    el("coverage").textContent=m.covered+" von "+m.rows.length+" Titeln im Kursvergleich · Volumen an "+m.reported+
-      " von "+total+" Titeltagen"+(m.partial?" · davon "+m.partial+" mit Teilmeldung":"");
+    const gaps=total-m.reported;
+    const coverage=gaps===0?"":" · "+gaps+(gaps===1?" fehlender Tagesstand":" fehlende Tagesstände");
+    el("coverage").textContent=m.covered+" von "+m.rows.length+" Titeln im Kursvergleich"+coverage+
+      (m.partial?" · * Enthält Mengen ohne bestätigten Tagesabschluss":"");
     play.disabled=!m.rows.length || !data.items.some(i=>i.quotes.some(Boolean)||i.volume.some(Boolean));
   }
   async function load(back){
@@ -97,7 +99,7 @@ function mount(root){
     if(d.scope){state.scope=d.scope;state.expanded=null;}
     else if(d.cut!==undefined){
       state.cut=+d.cut;
-      if(typeof state.key==="number"&&state.key>state.cut){state.key="rate";state.dir=-1;}
+      if(typeof state.key==="number"&&(state.key>state.cut||state.cut===0)){state.key="rate";state.dir=-1;}
     }else if(d.sort!==undefined){
       const k=/^[0-4]$/.test(d.sort)?Number(d.sort):d.sort;
       state.dir=k===state.key?-state.dir:k==="name"?1:-1;state.key=k;

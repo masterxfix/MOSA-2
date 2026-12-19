@@ -1,8 +1,8 @@
-name: M2 weekly analysis once
+name: M2 weekly coverage once
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/m2-week-analysis-once.yml']
+    paths: ['.github/workflows/m2-week-coverage-once.yml']
 
 permissions:
   contents: read
@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   display:
-    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 add Monday to Friday market analysis and weekly playback' && github.event.before == '934c9bfdac48f48b8079720c6c62e8ef3fe16971'
+    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 group market labels and show which weekly quantities await confirmation' && github.event.before == 'a9d9e22e4f54949c0f5bb8040df9ce55cb5c501e'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -24,7 +24,7 @@ jobs:
           persist-credentials: false
       - name: Check reviewed parent and generated files
         run: |
-          test "$(git rev-parse HEAD^)" = "934c9bfdac48f48b8079720c6c62e8ef3fe16971"
+          test "$(git rev-parse HEAD^)" = "a9d9e22e4f54949c0f5bb8040df9ce55cb5c501e"
           python3 -B scripts/build_pages.py --check
           php -l api/market.php
           php -l api/market_week.php
@@ -48,7 +48,7 @@ jobs:
           MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
           MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
           MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
-          MOSA_TEST_SFTP_FILES: '["api/market_core/units.json","api/market_core/native_currency_units.json","api/market_core/primitives.php","api/market_core/values.php","api/market_core/selection.php","api/read_model.php","api/qualified_scope.php","api/current_read.php","api/market_focus_facts.php","api/observations_read.php","api/market_week.php","api/market.php","assets/css/week.css","assets/js/isin_bundle.js","assets/js/navigation.js","assets/main-week.html","wochenanalyse.html","marktdaten.html","index.html","ai.html","doku.html","home.html","anbieter-labor.html"]'
+          MOSA_TEST_SFTP_FILES: '["api/market_week.php","assets/css/week.css","assets/js/isin_bundle.js","assets/main-week.html","wochenanalyse.html","marktdaten.html","index.html","ai.html","doku.html","home.html","anbieter-labor.html"]'
           TEST_OPERATION: deploy
         run: python3 scripts/deploy_test_sftp.py backup
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -69,7 +69,7 @@ jobs:
           MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
           MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
           MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
-          MOSA_TEST_SFTP_FILES: '["api/market_core/units.json","api/market_core/native_currency_units.json","api/market_core/primitives.php","api/market_core/values.php","api/market_core/selection.php","api/read_model.php","api/qualified_scope.php","api/current_read.php","api/market_focus_facts.php","api/observations_read.php","api/market_week.php","api/market.php","assets/css/week.css","assets/js/isin_bundle.js","assets/js/navigation.js","assets/main-week.html","wochenanalyse.html","marktdaten.html","index.html","ai.html","doku.html","home.html","anbieter-labor.html"]'
+          MOSA_TEST_SFTP_FILES: '["api/market_week.php","assets/css/week.css","assets/js/isin_bundle.js","assets/main-week.html","wochenanalyse.html","marktdaten.html","index.html","ai.html","doku.html","home.html","anbieter-labor.html"]'
           TEST_OPERATION: deploy
         run: |
           set -euo pipefail

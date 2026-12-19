@@ -160,3 +160,17 @@
   .wk-list .wk-row { font-size:.72rem; }
   .wk-heat { font-size:.94em; }
 }
+
+.wk-short { display:none; }
+@media(max-width:1250px) {
+  .wk-wide { display:none; }
+  .wk-short { display:inline; }
+}
+@media(min-width:581px) and (max-width:800px) {
+  .wk-wide { display:inline; }
+  .wk-short { display:none; }
+}
+@media(max-width:580px) {
+  .wk-place { font-size:.68rem; }
+  .wk-filter { flex-wrap:wrap; }
+}

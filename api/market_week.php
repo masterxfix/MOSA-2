@@ -61,6 +61,7 @@ function summarize(array $week,array $assets,iterable $prices,iterable $volumes)
     foreach($byDate as $date=>$group){
         foreach(totals($group,$date) as $isin=>$sum){
             $out[$isin]['volume'][$days[$date]]=['pieces'=>$sum['pieces'],'partial'=>$sum['partial'],
+                'unconfirmed'=>array_keys(array_filter($group[$isin],static fn($v)=>$v['coverage']==='partial')),
                 'venues'=>array_column($group[$isin],'pieces','mic')];
         }
     }

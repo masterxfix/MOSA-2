@@ -24,5 +24,6 @@ $x=$rows[0];$m=$x['quotes'][0];
 expectWeek($m['first']==10 && $m['last']==12 && $m['high']==15 && $m['count']===3);
 expectWeek($x['quotes'][4]['last']==11 && $x['quotes'][1]===null);
 expectWeek($x['volume'][0]['pieces']===24 && $x['volume'][0]['partial'] && $x['volume'][1]['pieces']===0);
+expectWeek($x['volume'][0]['unconfirmed']===['XGAT']);
 expectWeek($x['volume'][2]===null && !array_filter($rows[1]['quotes']) && !array_filter($rows[1]['volume']));
 echo "PASS weekly time bounds, aggregation and gaps\n";

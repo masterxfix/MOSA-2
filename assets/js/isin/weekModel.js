@@ -1,6 +1,7 @@
 "use strict";
 
 const { listNames } = require("./instruments");
+const { volumeAliases }=require("./volume");
 const { venueInfo } = require("./marketMetadata");
 
 function change(value, base) {
@@ -30,7 +31,8 @@ function series(item, cut) {
 function summarize(items, scope, cut=4) {
   const chosen=items.filter(i=>scope==="all" || (i.tracking==="watch")===(scope==="watch"));
   const names=listNames(chosen.map(i=>({...i,instrument_type:i.asset_class==="equity"?"stock":i.asset_class})));
-  const rows=chosen.map(item=>({...series(item,cut),name:names.get(item.isin)}));
+  const aliases=volumeAliases(Object.fromEntries(names),names);
+  const rows=chosen.map(item=>({...series(item,cut),name:names.get(item.isin),alias:aliases.get(item.isin)}));
   const ranked=rows.filter(r=>r.rate!==null);
   const scale=Math.max(.001,...ranked.flatMap(r=>[r.high,-r.low]));
   const mean=ranked.length?ranked.reduce((n,r)=>n+r.rate,0)/ranked.length:null;
@@ -43,9 +45,16 @@ function summarize(items, scope, cut=4) {
   });
   const pieces=sum(days.map(d=>d.pieces)), amounts=new Map();
   for(const row of rows)for(const v of row.volumes)for(const [mic,n] of Object.entries(v?.venues||{})){
-    amounts.set(mic,(amounts.get(mic)||0)+n);
+    // Keep distinct session records. Roll up MICs sharing the same display name only for the legend.
+    const name=venueInfo(mic).name;
+    const entry=amounts.get(name)??{name,mics:new Set(),pieces:0,partial:0,reported:0};
+    entry.mics.add(mic);
+    entry.pieces+=n;
+    entry.reported++;
+    if(v.unconfirmed?.includes(mic))entry.partial++;
+    amounts.set(name,entry);
   }
-  const venues=[...amounts].map(([mic,n])=>({mic,name:venueInfo(mic).name,pieces:n}))
+  const venues=[...amounts.values()].map(({mics,...v})=>({...v,mic:[...mics].sort().join(" / ")}))
     .sort((a,b)=>b.pieces-a.pieces||a.name.localeCompare(b.name,"de"));
   if(sum(venues.map(v=>v.pieces))!==pieces)throw Error("volume mismatch");
   return {rows,mean,scale,days,pieces,venues,up,down,flat:ranked.length-up-down,covered:ranked.length,

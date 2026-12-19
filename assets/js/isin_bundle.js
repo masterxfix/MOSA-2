@@ -3674,7 +3674,7 @@ line.append(bar);chart.append(line);
 target.append(chart);
 }
 function volume(target,m,cut){
-heading(target,"Handelsvolumen · gemeldet",amount(m.pieces),"Stück");
+heading(target,"Handelsvolumen · gemeldet",amount(m.pieces),m.partial?"Stück *":"Stück");
 const bars=node("div","wk-columns"),max=Math.max(0,...m.days.map(d=>d.pieces??0));
 for(let i=0;i<5;i++){
 const d=m.days[i],n=d?.pieces;
@@ -3709,9 +3709,9 @@ const part=v.pieces/m.pieces,end=pos+part*360, gap=Math.min(.75,(end-pos)/6);
 stops.push(palette[i]+" "+pos+"deg "+(end-gap)+"deg","var(--bg) "+(end-gap)+"deg "+end+"deg");
 pos=end;
 const row=node("div","wk-place");
-row.title=v.mic+" · "+amount(v.pieces)+" Stück";
+row.title=v.mic+" · "+amount(v.pieces)+" Stück"+(v.partial?" · "+v.partial+" von "+v.reported+" Meldungen ohne bestätigten Abschluss":"");
 const dot=node("span","wk-dot");dot.style.background=palette[i];
-row.append(dot,node("span","",v.name),node("strong","",part>0&&part<.0005?"<0,1 %":share.format(part)));
+row.append(dot,node("span","",v.name+(v.partial?" *":"")),node("strong","",part>0&&part<.0005?"<0,1 %":share.format(part)));
 items.append(row);
 });
 ring.style.background="conic-gradient("+stops.join(",")+")";box.append(ring,items);
@@ -3745,11 +3745,14 @@ line("Erster Kurs",r.quotes.map(q=>price(q,"first","start")));
 line("Letzter Kurs",r.quotes.map(q=>price(q,"last","end")));
 line("Tief / Hoch",r.quotes.map(q=>q?fmtPrice(q.low)+" / "+fmtPrice(q.high):"—"));
 line("Kursmeldungen",r.quotes.map(q=>amount(q?.count)));
-for(const mic of r.venues)line(venueInfo(mic).name+" · Stk.",r.volumes.map(v=>amount(v?.venues[mic])));
+for(const mic of r.venues){
+const venue=venueInfo(mic).name;
+const distinguish=r.venues.some(other=>other!==mic && venueInfo(other).name===venue);
+line(venue+(distinguish?" "+mic:"")+" · Stk.",r.volumes.map(v=>amount(v?.venues[mic])+(v?.unconfirmed?.includes(mic)?" *":"")));
+}
 box.append(chart);
 const note=node("div","wk-detail-note",r.full+" · "+r.isin+" · Berliner Zeit");
-const partial=r.volumes.flatMap((v,i)=>v?.partial?[words[i]]:[]);
-if(partial.length)note.append(" · Teilmeldungen am "+partial.join(", "));
+if(r.volumes.some(v=>v?.partial))note.append(" · * Abschluss noch unbestätigt");
 box.append(note);return box;
 }
 function list(target,m,state){
@@ -3759,7 +3762,7 @@ const sort=(name,k,cls="",hint=name)=>{
 const active=k===key;
 const b=button(cls,name+(active?(dir===1?" ↑":" ↓"):""),hint+" sortieren");
 b.dataset.sort=String(k);b.setAttribute("aria-pressed",String(active));
-if(typeof k==="number"&&k>cut)b.disabled=true;
+if(typeof k==="number"&&(k>cut||cut===0))b.disabled=true;
 return b;
 };
 header.append(node("span","","#"),sort("Titel","name"),node("span","wk-axis","−    ·    0    ·    +"),
@@ -3779,7 +3782,8 @@ b.setAttribute("aria-expanded",String(opened));
 const metric=typeof key==="number"?r.daily[key]:r[key];
 if(metric!==previous)rank=index+1;
 previous=metric;
-const name=node("span","wk-name",r.name);name.title=r.full;
+const name=node("span","wk-name");name.title=r.full;
+name.append(node("span","wk-wide",r.name),node("span","wk-short",r.alias));
 const rankCell=node("span","wk-rank",metric==null?"—":String(rank).padStart(2,"0"));
 if(key==="rate"&&metric!=null && m.covered>1 && sorted[0].rate!==sorted[m.covered-1].rate){
 if(rank===1 || metric===sorted[m.covered-1].rate){
@@ -3791,8 +3795,8 @@ const rate=node("strong","wk-right "+sign(r.rate),pct(r.rate));
 rate.title=r.rate==null?"Kein durchgehender Vergleich":fmtPrice(r.base)+" → "+fmtPrice(r.close);
 b.append(rankCell,name,meter(r,m.scale),rate);
 for(let i=0;i<5;i++){
-const n=r.daily[i],cell=node("span","wk-heat "+sign(n),i>cut?"":pct(n));
-if(n!=null)cell.style.setProperty("--heat",Math.min(46,8+Math.abs(n)*520)+"%");
+const n=r.daily[i],cell=node("span","wk-heat "+sign(n),i>cut||cut===0?"":pct(n));
+if(n!=null&&cut>0)cell.style.setProperty("--heat",Math.min(46,8+Math.abs(n)*520)+"%");
 cell.title=weekDays[i]+" · "+(i>cut?"ausstehend":n==null?"Kein Vergleich":pct(n));b.append(cell);
 }
 const v=node("span","wk-qty wk-right",amount(r.pieces));
@@ -3812,6 +3816,7 @@ module.exports={breadth,volume,venues,list,button,words};
     "./weekModel": function (module, require) {
 "use strict";
 const { listNames } = require("./instruments");
+const { volumeAliases }=require("./volume");
 const { venueInfo } = require("./marketMetadata");
 function change(value, base) {
 return value>0 && base>0 ? (value-base)/base : null;
@@ -3838,7 +3843,8 @@ missing:quotes.some(q=>!q)};
 function summarize(items, scope, cut=4) {
 const chosen=items.filter(i=>scope==="all" || (i.tracking==="watch")===(scope==="watch"));
 const names=listNames(chosen.map(i=>({...i,instrument_type:i.asset_class==="equity"?"stock":i.asset_class})));
-const rows=chosen.map(item=>({...series(item,cut),name:names.get(item.isin)}));
+const aliases=volumeAliases(Object.fromEntries(names),names);
+const rows=chosen.map(item=>({...series(item,cut),name:names.get(item.isin),alias:aliases.get(item.isin)}));
 const ranked=rows.filter(r=>r.rate!==null);
 const scale=Math.max(.001,...ranked.flatMap(r=>[r.high,-r.low]));
 const mean=ranked.length?ranked.reduce((n,r)=>n+r.rate,0)/ranked.length:null;
@@ -3851,9 +3857,16 @@ reported:rows.filter(r=>r.volumes[i]).length, partial:rows.filter(r=>r.volumes[i
 });
 const pieces=sum(days.map(d=>d.pieces)), amounts=new Map();
 for(const row of rows)for(const v of row.volumes)for(const [mic,n] of Object.entries(v?.venues||{})){
-amounts.set(mic,(amounts.get(mic)||0)+n);
+// Keep distinct session records. Roll up MICs sharing the same display name only for the legend.
+const name=venueInfo(mic).name;
+const entry=amounts.get(name)??{name,mics:new Set(),pieces:0,partial:0,reported:0};
+entry.mics.add(mic);
+entry.pieces+=n;
+entry.reported++;
+if(v.unconfirmed?.includes(mic))entry.partial++;
+amounts.set(name,entry);
 }
-const venues=[...amounts].map(([mic,n])=>({mic,name:venueInfo(mic).name,pieces:n}))
+const venues=[...amounts.values()].map(({mics,...v})=>({...v,mic:[...mics].sort().join(" / ")}))
 .sort((a,b)=>b.pieces-a.pieces||a.name.localeCompare(b.name,"de"));
 if(sum(venues.map(v=>v.pieces))!==pieces)throw Error("volume mismatch");
 return {rows,mean,scale,days,pieces,venues,up,down,flat:ranked.length-up-down,covered:ranked.length,
@@ -3906,8 +3919,10 @@ if(delta && row.animate)row.animate([{transform:"translateY("+delta+"px)"},{tran
 }
 }
 const total=m.rows.length*(state.cut+1);
-el("coverage").textContent=m.covered+" von "+m.rows.length+" Titeln im Kursvergleich · Volumen an "+m.reported+
-" von "+total+" Titeltagen"+(m.partial?" · davon "+m.partial+" mit Teilmeldung":"");
+const gaps=total-m.reported;
+const coverage=gaps===0?"":" · "+gaps+(gaps===1?" fehlender Tagesstand":" fehlende Tagesstände");
+el("coverage").textContent=m.covered+" von "+m.rows.length+" Titeln im Kursvergleich"+coverage+
+(m.partial?" · * Enthält Mengen ohne bestätigten Tagesabschluss":"");
 play.disabled=!m.rows.length || !data.items.some(i=>i.quotes.some(Boolean)||i.volume.some(Boolean));
 }
 async function load(back){
@@ -3968,7 +3983,7 @@ let focus;
 if(d.scope){state.scope=d.scope;state.expanded=null;}
 else if(d.cut!==undefined){
 state.cut=+d.cut;
-if(typeof state.key==="number"&&state.key>state.cut){state.key="rate";state.dir=-1;}
+if(typeof state.key==="number"&&(state.key>state.cut||state.cut===0)){state.key="rate";state.dir=-1;}
 }else if(d.sort!==undefined){
 const k=/^[0-4]$/.test(d.sort)?Number(d.sort):d.sort;
 state.dir=k===state.key?-state.dir:k==="name"?1:-1;state.key=k;
