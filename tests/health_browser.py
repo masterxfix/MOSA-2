@@ -47,6 +47,25 @@ with sync_playwright() as p:
     assert page.locator(".hm-hours").count() == 1
     assert page.locator(".hs-table").count() == 5
     check_layout(page)
+    probe = fixture["ready"]["probe"]
+    missing = dict(probe, warning=True, reasons=["missing", "projection"], matched=24)
+    fixture["ready"]["probe"] = missing
+    fixture["ready"]["missing"] = [dict(name="Test <b>AG</b>", first=True, market_at="2026-12-18T20:58:10.000000Z")]
+    page.locator("[data-refresh]").click()
+    page.get_by_text("Erster Kurs ausstehend", exact=True).wait_for()
+    details = page.locator("[data-health-reasons]")
+    assert "Test <b>AG</b>" in details.inner_text() and "21:58:10" in details.inner_text()
+    assert details.locator("b").count() == 0 and details.get_attribute("data-state") == "warn"
+    assert details.locator("li").count() == 1
+    missing["reasons"].append("origin")
+    page.locator("[data-refresh]").click()
+    details.get_by_text("Gespeicherter Kurs ohne passenden Ursprungsdatensatz", exact=True).wait_for()
+    assert details.get_attribute("data-state") == "bad" and details.locator("li").count() == 2
+    fixture["ready"]["probe"] = probe
+    fixture["ready"].pop("missing")
+    page.locator("[data-refresh]").click()
+    page.get_by_text("Bereitschaft", exact=True).wait_for()
+    assert details.is_hidden()
     before = page.locator("[data-table-detail]").inner_text()
     page.locator(".hs-table").first.click()
     assert page.locator("[data-table-detail]").inner_text() != before

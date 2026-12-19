@@ -140,7 +140,9 @@ function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking,
             dbRegistry && registeredAssets.get(values[8])?.tracking==="watch");
         else if (i === 1 && tbody.dataset.isinTypeBadges !== undefined)
           paintInstrumentType(cell, value);
-        else if (i === 2) paintPrice(cell, value, marketView && storedQuotes.get(values[8])?.direction);
+        else if (i === 2) {
+          paintPrice(cell, value, marketView && storedQuotes.get(values[8])?.direction,status==="reference");
+        }
         else if (i === 3 && marketView) {
           const terms = quoteTerms(quote, value);
           paintNumericText(cell, terms, [quote?.currency, quote?.unit || quote?.currency].join("/"));

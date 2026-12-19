@@ -98,6 +98,25 @@ function harness({reducedMotion=false,market=true,entries=initial,lifecycle=fals
 
 (async()=>{
   const session=has_session_volume=>[{isin:a,name:'Alpha',has_session_volume}];
+  const archived = {price:10,currency:"EUR",mic:"XFRA",market_at:"2026-11-06T20:58:10Z"};
+  const fallback = archive_price=>[{...session(false)[0],archive_price}];
+  const reference=harness({dbRegistry:true,entries:[],registered:fallback(archived),initialItems:[]});
+  await flush();
+  const archiveCell=()=>reference.table.children[0].cells[2];
+  assert.equal(archiveCell().dataset.archive,"true");
+  assert.match(archiveCell().textContent,/Archiv/);
+  assert.match(reference.table.children[0].cells[9].textContent,/Frankfurt/);
+  assert.equal(reference.table.children[0].cells[4].textContent,"—");
+  reference.update([stored[0]]);
+  await reference.advance(30000);
+  assert.equal(archiveCell().dataset.archive,undefined,"First live quote replaces even an identical archive price");
+  assert.doesNotMatch(archiveCell().textContent,/Archiv/);
+  reference.update([]);
+  for(const invalid of [{mic:"XTST"},{currency:"USD"},{price:-1},{market_at:"2026-10-31T12:00:00Z"},{market_at:"2026-11-09T12:00:00Z"}]){
+    reference.setRegistered(fallback({...archived,...invalid}));
+    await reference.advance(30000);
+    assert.equal(archiveCell().textContent,"—");
+  }
   const volume=harness({dbRegistry:true,volume:true,entries:[],registered:session(false),initialItems:[stored[0]]});
   await flush();
   assert.equal(volume.calls.length,1,'No extra volume query without a session');

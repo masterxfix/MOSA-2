@@ -1,0 +1,77 @@
+<?php
+declare(strict_types=1);
+namespace Mosa2\ArchivePrice;
+
+use DateTimeImmutable as Date;
+use DateTimeZone as Zone;
+use PDO;
+use Throwable;
+
+// Read-only display reference. Never manufacture a market observation, a close, or a portfolio value.
+function trade(array $doc,string $isin,Date $received,Date $now):?array {
+    $data=$doc['evidence']??null;
+    if(($doc['request']??null)!=='boerse_frankfurt_trade'||($doc['isin']??null)!==$isin
+        || !\fixlabMosaFrankfurtSnapshotValid($data,$isin) || ($data['tradedInPercent']??null)!==false)return null;
+    $raw=$data['lastPrice'];
+    $price=(float)$raw;
+    $stamp=$data['timestampLastPrice'];
+    if(!is_finite($price)||$price<=0||$received>$now
+        ||!preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:\d\d)$/D',$stamp))return null;
+    try{$at=new Date($stamp);}catch(Throwable){return null;}
+    if(Date::getLastErrors()!==false||$at>$received||$at<$now->modify('-7 days'))return null;
+    return ['price'=>$price,'currency'=>'EUR','mic'=>'XFRA',
+        'market_at'=>$at->setTimezone(new Zone('UTC'))->format('Y-m-d\TH:i:s.u\Z')];
+}
+
+// At most one verified file per instrument. Fetch only if an actual coverage gap is present.
+// A previous observation without Current is an integrity issue, never a new registration.
+function gaps(PDO $db,string $folder,Date $now):array {
+    $sql="SELECT /*+ MAX_EXECUTION_TIME(400) */ i.normalized_value isin,a.display_name name,
+      EXISTS(SELECT 1 FROM m2_market_observations o WHERE o.asset_id=a.entity_id) AS had_quote,
+      f.observed_at,d.storage_key,LOWER(HEX(d.sha256)) sha
+      FROM m2_asset_identifiers i
+      JOIN m2_assets a ON a.entity_id=i.asset_id AND a.status='active'
+      JOIN m2_entities e ON e.id=i.asset_id AND e.entity_type='asset' AND e.status='active'
+      LEFT JOIN m2_market_current c ON c.asset_id=a.entity_id
+      LEFT JOIN m2_provider_fetches f ON f.id=(
+        SELECT pf.id FROM m2_provider_fetches pf JOIN m2_sources s ON s.id=pf.source_id
+        WHERE pf.asset_id=a.entity_id AND s.source_key='provider:boerse_frankfurt_api' AND s.enabled=1
+          AND pf.parser_key='market_response_boerse_frankfurt_trade' AND pf.http_status BETWEEN 200 AND 299
+          AND pf.file_id IS NOT NULL AND pf.observed_at BETWEEN ? AND ?
+        ORDER BY pf.observed_at DESC,pf.id DESC LIMIT 1)
+      LEFT JOIN m2_files d ON d.id=f.file_id AND d.entity_id=a.entity_id AND d.source_id=f.source_id
+        AND d.storage_backend='dogado_private_market_ndjson_gzip_v1' AND d.byte_size BETWEEN 1 AND 65536
+      WHERE i.identifier_type='isin' AND i.is_primary=1 AND i.scope_key='' AND i.valid_to IS NULL
+        AND (i.valid_from IS NULL OR i.valid_from<=UTC_TIMESTAMP(6)) AND c.observation_id IS NULL
+      ORDER BY a.display_name,i.normalized_value LIMIT 50";
+    $utc=new Zone('UTC');
+    $now=$now->setTimezone($utc);
+    $q=$db->prepare($sql);
+    $q->execute([$now->modify('-7 days')->format('Y-m-d H:i:s.u'),$now->format('Y-m-d H:i:s.u')]);
+    $out=[];
+    foreach($q->fetchAll(PDO::FETCH_ASSOC) as $row){
+        $isin=$row['isin'];
+        $first=(int)$row['had_quote']===0;
+        $ref=null;
+        if($first && isset($row['storage_key'],$row['sha'],$row['observed_at'])){
+            try{
+                require_once __DIR__.'/market_source_engine.php';
+                require_once __DIR__.'/market_day_volume.php';
+                $doc=json_decode(\Mosa2\DayVolume\readVolumeArchive($folder,$row),true,32,JSON_THROW_ON_ERROR);
+                $ref=trade($doc,$isin,new Date($row['observed_at'],$utc),$now);
+            }catch(Throwable){} // An unreadable archive cannot suppress the diagnostic.
+        }
+        $out[$isin]=['name'=>$row['name'],'first'=>$first,'reference'=>$ref];
+    }
+    return $out;
+}
+function attach(PDO $db,string $folder,Date $now,array &$view):void {
+    $published=array_fill_keys(array_column($view['items'],'isin'),true);
+    if(!array_diff(array_column($view['registered'],'isin'),array_keys($published)))return;
+    $missing=\Mosa2\ObservationRead\readTransaction($db,static fn()=>gaps($db,$folder,$now));
+    foreach($view['registered'] as $i=>$entry){
+        $isin=$entry['isin'];
+        if(!isset($published[$isin]) && isset($missing[$isin]['reference']))
+            $view['registered'][$i]['archive_price']=$missing[$isin]['reference'];
+    }
+}

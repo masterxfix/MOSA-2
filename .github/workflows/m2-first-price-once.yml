@@ -1,0 +1,136 @@
+name: M2 first price
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m2-first-price-once.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mosa-2-testsite-sftp
+  cancel-in-progress: false
+
+jobs:
+  overview:
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.head_commit.message == 'M2 Archivkurs und konkrete Ursachen im Gesundheitsmonitor anzeigen' && github.event.before == '1eab00b9de55d350577569db9ea829f1e872b1d4'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check health monitor, growth and isolated browser
+        run: |
+          php -l api/market.php
+          php tests/test_archive_price.php
+          node --test tests/isin_modules.cjs
+          for file in tests/isin*_browser_check.cjs; do node "$file"; done
+          php -l api/health.php
+          php -l api/health_storage.php
+          php -l api/health_capacity.php
+          php tests/test_health_capacity.php
+          node tests/health_capacity.cjs
+          node tests/health_layout.cjs
+          php tests/test_health.php
+          php tests/test_storage_cli.php
+          php tests/test_storage_api.php
+          node tests/storage_trend.cjs
+          python3 -m pip install --disable-pip-version-check playwright==1.56.0
+          python3 -B tests/health_browser.py
+          python3 -B scripts/build_pages.py --check
+          node tests/market_ready_check.cjs
+      - name: Test upload isolation
+        run: python3 -m unittest discover -s tests -p 'test_deploy*.py' -v
+      - name: Install pinned SFTP client
+        run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
+      - name: Require current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: Verify read-only archive on Dogado
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+        run: |
+          python3 -B - <<'PY'
+          import json,sys
+          from pathlib import Path
+          sys.path.insert(0,"scripts")
+          import market_release_check as r
+          src=Path("api/market_archive_price.php").read_text().split("namespace Mosa2\\ArchivePrice;",1)[1]
+          src=src.replace("__DIR__", "'/var/www/vhosts/web213.server10.configcenter.info/mosa2-test.scharwerk.de/api'")
+          src="namespace Mosa2\\ArchivePrice;\n"+src+"\n"+r.DB
+          src+=r"""
+          try{
+              $missing=gaps($db,$base.'/private/mosa2-collector/periodic/state/market-evidence',new Date('now',new Zone('UTC')));
+              $db->rollBack();
+              echo json_encode(['missing'=>count($missing),'first'=>count(array_filter(array_column($missing,'first'))),'refs'=>count(array_filter(array_column($missing,'reference')))],JSON_THROW_ON_ERROR);
+          }catch(Throwable $e){echo json_encode(['issue'=>get_class($e),'number'=>$e->errorInfo[1]??null]);}
+          """
+          with r.ssh.ssh_client(r.testsite.configuration(), {}, r.paramiko) as conn:
+              binary,_=r.remote.capability(conn)
+              result=r.php(conn,binary,src)
+              print("Archive check",result)
+              assert 'issue' not in result and (not result['first'] or result['refs']>=1)
+              print("PASS archive testsite")
+          PY
+      - name: Backup explicit web files before deployment
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+          MOSA_TEST_SFTP_FILES: '["api/market_archive_price.php","api/read_model.php","api/current_read.php","api/observations_read.php","api/qualified_scope.php","api/market_core/selection.php","api/market_core/values.php","api/market_core/primitives.php","api/market_core/units.json","api/market_core/native_currency_units.json","api/market_focus_facts.php","api/market.php","api/health.php","assets/js/isin_bundle.js","assets/js/health.js","assets/css/health.css","assets/main-health.html","gesundheitsmonitor.html","index.html","marktdaten.html","wochenanalyse.html","home.html","ai.html","doku.html"]'
+          TEST_OPERATION: deploy
+        run: python3 scripts/deploy_test_sftp.py backup
+      - name: Prevent replacing unrelated testsite revisions
+        run: |
+          python3 -B - <<'PY'
+          import hashlib,json,os,subprocess
+          from pathlib import Path
+          records=json.loads((Path(os.environ["RUNNER_TEMP"])/'mosa2-web-before.json').read_text())
+          if set(records)!=set(["api/market_archive_price.php","api/read_model.php","api/current_read.php","api/observations_read.php","api/qualified_scope.php","api/market_core/selection.php","api/market_core/values.php","api/market_core/primitives.php","api/market_core/units.json","api/market_core/native_currency_units.json","api/market_focus_facts.php","api/market.php","api/health.php","assets/js/isin_bundle.js","assets/js/health.js","assets/css/health.css","assets/main-health.html","gesundheitsmonitor.html","index.html","marktdaten.html","wochenanalyse.html","home.html","ai.html","doku.html"]):raise ValueError("file scope")
+          for name,digest in records.items():
+              ok=[hashlib.sha256(Path(name).read_bytes()).hexdigest()]
+              for revision in ["c355a43b4e2ea5283a966985240f9dc16c42a9a1", "HEAD^"]:
+                  old=subprocess.run(["git","show",revision+":"+name],capture_output=True)
+                  ok.append(None if old.returncode else hashlib.sha256(old.stdout).hexdigest())
+              if digest not in ok:raise ValueError("unexpected deployed revision "+name)
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: encrypted-testsite-web-backup
+          path: ${{ runner.temp }}/mosa2-web-backup.sealed.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Require current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: SFTP testsite only
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+          MOSA_TEST_SFTP_FILES: '["api/market_archive_price.php","api/read_model.php","api/current_read.php","api/observations_read.php","api/qualified_scope.php","api/market_core/selection.php","api/market_core/values.php","api/market_core/primitives.php","api/market_core/units.json","api/market_core/native_currency_units.json","api/market_focus_facts.php","api/market.php","api/health.php","assets/js/isin_bundle.js","assets/js/health.js","assets/css/health.css","assets/main-health.html","gesundheitsmonitor.html","index.html","marktdaten.html","wochenanalyse.html","home.html","ai.html","doku.html"]'
+          TEST_OPERATION: deploy
+        run: |
+          set -euo pipefail
+          python3 scripts/deploy_test_sftp.py check-config
+          case "$TEST_OPERATION" in
+            probe|deploy) python3 scripts/deploy_test_sftp.py "$TEST_OPERATION" ;;
+            *) echo 'Unsupported operation'; exit 1 ;;
+          esac
+          printf 'MOSA-2 testsite SFTP: PASS\nCommit: %s\nOperation: %s\n' "$GITHUB_SHA" "$TEST_OPERATION" >> "$GITHUB_STEP_SUMMARY"

@@ -63,6 +63,11 @@ try{
         }
         require_once __DIR__."/market_listing_hints.php";
         $result["listing_hints"]=\Mosa2\ListingHints\lookup($pdo,$folder,$unreviewed);
+        // Historical display only. Do not mix it into the live reader or its calculations.
+        try{
+            require_once __DIR__.'/market_archive_price.php';
+            \Mosa2\ArchivePrice\attach($pdo,$folder,new DateTimeImmutable($now,new DateTimeZone('UTC')),$result);
+        }catch(Throwable){} // Always preserve the validated primary snapshot.
     }
     if($result===null){http_response_code(404);echo '{"status":"error"}';exit;}
     $pdo=null;echo json_encode($result,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);

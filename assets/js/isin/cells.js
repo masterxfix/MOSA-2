@@ -53,8 +53,10 @@ function paintAge(cell, label) {
   if (!level && badge.dataset.ageLevel) delete badge.dataset.ageLevel;
   paintNumericText(badge, label, "Min.");
 }
-function paintPrice(cell, value, direction) {
-  if (cell.dataset.priceLabel === value) return;
+function paintPrice(cell, value, direction, archive=false) {
+  if (cell.dataset.priceLabel === value && (cell.dataset.archive==="true")===archive) return;
+  if(archive)cell.dataset.archive="true";
+  else delete cell.dataset.archive;
   const previous = cell.dataset.priceLabel || "";
   const [oldAmount, oldUnit] = previous.split(" ");
   const [oldWhole, oldFraction = ""] = oldAmount.split(",");
@@ -88,8 +90,14 @@ function paintPrice(cell, value, direction) {
   const unit = document.createElement("small");
   unit.textContent = value.slice(split + 1);
   amount.append(integer, decimals, unit);
-  cell.setAttribute("aria-label", value);
+  cell.setAttribute("aria-label", archive?value+" · Archivkurs":value);
   cell.replaceChildren(amount);
+  if(archive){
+    const flag=document.createElement("small");
+    flag.textContent="Archiv";
+    flag.setAttribute("style","display:block;color:var(--muted);font-size:.68rem;font-weight:400");
+    cell.append(flag);
+  }
 }
 // Do not interpolate across intraday outages beyond the 30-minute freshness window.
 function daySegments(points, coords) {

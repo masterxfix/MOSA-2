@@ -36,19 +36,71 @@
       <div><h2>${title}</h2><strong>${fmt(n, n<10?2:0)} <small>${unit}</small></strong><span>${foot}</span></div>
     </div>`;
   }
+  const problems={
+    heartbeat:"Lebenszeichen nicht lesbar",trial_180s:"Letztes Lebenszeichen älter als 180 s",
+    audit:"Sammlerprotokoll nicht lesbar",volume:"Volumenmessung oder Speicherung fehlgeschlagen",
+    rating:"Volumenvergleich unvollständig",origin:"Gespeicherter Kurs ohne passenden Ursprungsdatensatz",
+    database:"Datenbankprüfung fehlgeschlagen",reader:"Marktdaten konnten nicht gelesen werden",
+    projection:"Anzeige und Kursspeicher weichen ab",unknown:"Prüfprotokoll enthält einen unbekannten Fehler"
+  };
+  const berlinTrade=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",day:"2-digit",month:"2-digit",
+    year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"});
   function status(d) {
     const {pulse:p,probe:v,history:h,live,now}=d;
-    const tick=d.recent.at(-1);
-    if(!p||!tick) return ["warn","Sammlerdaten fehlen"];
-    if(p.age>180 || now-tick.end>180) return ["bad","Sammlerdaten veraltet"];
-    if(p.errors||p.lost||tick.bad||tick.failed) return ["bad","Sammler prüfen"];
-    if(live && (!h.last || now-h.last.at>120))return [!h.expected?"wait":"warn",!h.expected?"Erste Messung steht aus":"Messreihe prüfen"];
-    if(h?.last?.warning||v?.warning)return ["bad","Prüfung auffällig"];
-    if(!v || now-v.at>(live?370:3900) || !v.titles || v.matched==null || v.db==null || v.reader==null)
-      return ["warn",live?"Abgleich ausstehend":"Probe fehlt oder ist veraltet"];
-    if(!d.venues?.length)return ["warn","Platzdaten fehlen"];
-    if(v.matched+v.advanced!==v.titles || v.reader>2000 || h?.broken)return ["warn","Prüfung auffällig"];
-    return live?["ok","Aktuelle Prüfung unauffällig"]:["ready","Bereitschaft"];
+    const tick=d.recent.at(-1),lines=[];
+    const reasons=new Set([...(h?.last?.reasons||[]),...(v?.reasons||[])]);
+    const absent=Array.isArray(d.missing)?d.missing:[];
+    const gap=v?.matched==null?null:v.titles-v.matched-(v.advanced||0);
+    const old=v && now-v.at>(live?370:3900);
+    let primary=null;
+    function add(level,label,detail){
+      if(!primary || (primary[0]!=="bad"&&level==="bad"))primary=[level,label];
+      if(detail)lines.push(detail);
+    }
+    if(!p||!tick)add("warn","Sammlerdaten fehlen",!p?"Kein lesbares Lebenszeichen":"Kein lesbarer Sammlerlauf");
+    else if(p.age>180 || now-tick.end>180)add("bad","Sammlerdaten veraltet",
+      "Letzte Meldung vor "+elapsed(p.age)+" · letzter Lauf vor "+elapsed(now-tick.end));
+    if(p?.errors||p?.lost||tick?.bad||tick?.failed){
+      const issues=[[p?.errors,"Fehler bei der Volumenbewertung"],[p?.lost,"fehlende Speicherbestätigungen"],
+        [tick?.bad,"fehlgeschlagene HTTP-Abrufe"],[tick?.failed,"fehlgeschlagene Titelabrufe"]];
+      add("bad","Sammler prüfen",issues.filter(([n])=>n).map(([n,t])=>fmt(n)+" "+t).join(" · "));
+    }
+    if(live && (!h?.last || now-h.last.at>120)){
+      if(!h?.expected)add("wait","Erste Messung steht aus");
+      else add("warn","Messlücke",h.last?"Letzte Messung um "+time(h.last.at)+" Uhr":"Heute fehlt die erste Messung");
+    }
+    if((h?.last?.warning||v?.warning)&&!reasons.size)reasons.add("unknown");
+    if(reasons.has("missing")){
+      const accounted=gap===absent.length&&gap>0;
+      const first=accounted && absent.every(row=>row.first);
+      const explained=first && !old && absent.every(row=>row.market_at);
+      const label=first?"Erster Kurs ausstehend":"Kurs fehlt";
+      add(explained?"warn":"bad",label,absent.length?null:
+        (Array.isArray(d.missing)?"Beim letzten Abgleich fehlte ein Kurs · aktuell keine offene Zuordnung":"Kurs fehlt · Titel derzeit nicht ermittelbar"));
+      for(const row of absent){
+        const valid=Number.isFinite(Date.parse(row.market_at));
+        const message=!row.first?"Kursverlauf vorhanden, aktueller Datenbankeintrag fehlt":
+          valid?"Frankfurt · Archivkurs vom "+berlinTrade.format(Date.parse(row.market_at))+" Uhr · erster aktueller Kurs fehlt":
+          "Noch kein gespeicherter Kurs und kein bestätigter Archivkurs";
+        lines.push(row.name+" · "+message);
+      }
+      if(accounted)reasons.delete("projection");
+    }
+    for(const code of reasons)if(code!=="missing"){
+      const detail=problems[code]||problems.unknown;
+      add("bad",code==="projection"||code==="origin"?"Kursabweichung":"Messfehler",detail);
+    }
+    if(old)add("warn","Probe veraltet","Letzter Kursabgleich um "+time(v.at)+" Uhr");
+    else if(!v || !v.titles || v.matched==null || v.db==null || v.reader==null){
+      if(!reasons.size)add("warn",live?"Abgleich ausstehend":"Probe fehlt oder ist veraltet",
+        !v?"Keine vollständige Prüfung verfügbar":"Unvollständige Kurs- oder Laufzeitmessung");
+    }
+    if(gap>0&&!reasons.has("missing")&&!reasons.has("projection"))
+      add("warn","Kursabweichung",fmt(gap)+(gap===1?" Titel stimmt":" Titel stimmen")+" nicht mit dem Speicher überein");
+    if(v?.reader>2000)add("warn","Marktdaten zu langsam","Serverabruf "+fmt(v.reader)+" ms · Grenze 2.000 ms");
+    if(h?.broken)add("warn","Messarchiv unvollständig",fmt(h.broken)+" Stundenarchive nicht lesbar");
+    if(!d.venues?.length)add("warn","Platzdaten fehlen","Keine Volumenmeldungen der letzten sieben Tage verfügbar");
+    return primary?[...primary,lines]:live?["ok","Aktuelle Prüfung unauffällig"]:["ready","Bereitschaft"];
   }
   function pulseMeter(p,age) {
     return meter("Lebenszeichen",age,180,"s",p?"Sammler · "+time(p.at):"Keine Meldung",1,!p||age>180?"hm-bad":"hm-green");
@@ -66,7 +118,7 @@
       `<div class="hm-match"><h2>Kursabgleich</h2>
       <strong>${fmt(match)} <small>/ ${fmt(n)} Titel</small></strong>
       <div class="hm-track" style="--pct:${progress}%;--steps:${Math.max(n||1,10)}"><i></i></div>
-      <span>${!v?"Noch kein Abgleich":old?"Letzter Stand veraltet":v.advanced?fmt(v.advanced)+" inzwischen neuer":n && match===n?"Anzeige und Speicher stimmen überein":"Zuordnung prüfen"}</span></div>`;
+      <span>${!v?"Noch kein Abgleich":old?"Letzter Stand veraltet":v.advanced?fmt(v.advanced)+" inzwischen neuer":n && match===n?"Anzeige und Speicher stimmen überein":v.reasons?.includes("missing")?"Kurs fehlt · "+time(v.at)+" Uhr":"Zuordnung prüfen"}</span></div>`;
   }
   function heat(v) {
     return v==null?"hm-na":v===0?"hm-clear":v===1?"hm-low":v<=4?"hm-mid":"hm-high";
@@ -152,7 +204,16 @@
     window.MosaHealthLayout?.mount(main,options);
     let last=null,shown=null,mode="duration",timer=null,busy=false,selection=null,archive=null;
     let pinned=null,focusHour=null,ageTimer;
-    const setStatus=(color,label)=>{led.dataset.state=color;led.textContent=label;};
+    const setStatus=(color,label,details=[])=>{
+      led.dataset.state=color;led.textContent=label;
+      const list=$("[data-health-reasons]");
+      if(!list)return;
+      list.hidden=!details.length;
+      list.dataset.state=color;
+      list.replaceChildren(...details.map(text=>{
+        const item=document.createElement("li");item.textContent=text;return item;
+      }));
+    };
     function selectPoint(root,index) {
       const hour=root===log;
       const a=hour?shown?.hours:last?.recent;
@@ -237,7 +298,7 @@
       if(d.pulse && !document.hidden)ageTimer=setInterval(()=>{
         const age=d.pulse.age+Math.floor((performance.now()-received)/1000);
         $(".hm-meter").outerHTML=pulseMeter(d.pulse,age);
-        if(age>180 && notice.hidden)setStatus("bad","Sammlerdaten veraltet");
+        if(age>180 && notice.hidden)setStatus(...status({...d,now:d.now+age-d.pulse.age,pulse:{...d.pulse,age}}));
       },1000);
       renderTicks();
       $("[data-venues]").innerHTML=places(d.venues);

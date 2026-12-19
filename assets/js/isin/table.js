@@ -77,7 +77,7 @@ function createTable({ store, root, scope, marketView, dbRegistry, filters, rows
         const main=entry.isin+":main";
         const latest=(marketView?storedQuotes.get(entry.isin):null) || best(entry);
         const name=store.displayNames.get(entry.isin);
-        const row=latest?quoteRow(main,entry,latest,name,today,now):missingRow(main,entry,name);
+        const row=latest?quoteRow(main,entry,latest,name,today,now):missingRow(main,entry,name,today,now);
         if(tbody.dataset.volumeRating!==undefined)row[2].push(volumeLevels[currentRating(ratings.get(entry.isin))?.level]??"—");
         if(ownIsins.has(entry.isin))row[3]=entry.isin;
         if(dbRegistry && registeredAssets.has(entry.isin))row[4]=entry.isin;
@@ -140,7 +140,13 @@ function createTable({ store, root, scope, marketView, dbRegistry, filters, rows
       quote.source,date(quote.market_at,today),date(quote.captured_at,today),age(quote,now),entry.isin,(stale?"Veraltet · ":"")+status
     ]];
   }
-  function missingRow(key,entry,name) {
+  function missingRow(key,entry,name,today,now) {
+    const ref=marketView && registeredAssets.get(entry.isin)?.archive;
+    if(ref && now-Date.parse(ref.market_at)<=7*86400000){
+      const stamp=date(ref.market_at,today);
+      return [key,"reference",[name,typeLabel(entry),fmtPrice(ref.price)+" €","—","—",stamp,"—",
+        age(ref,now),entry.isin,"Frankfurt · "+stamp]];
+    }
     const status=registeredAssets.has(entry.isin)?"In DB registriert · Kein gespeicherter Kurs":"Kein erfolgreicher Kurs vorhanden";
     return [key,"missing",[name,typeLabel(entry),"—","—","—","—","—","—",entry.isin,status]];
   }

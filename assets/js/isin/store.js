@@ -74,7 +74,12 @@ function applySnapshot(store, result, requireTime=false) {
   for(const asset of result.registered || []) {
     if(!asset || !valid(asset.isin) || typeof asset.name!=="string" || !asset.name.trim())continue;
     const instrument_type=({equity:"stock",etf:"etf",fund:"fund",other:"other"})[asset.asset_class] || "unknown";
+    const ref=asset.archive_price,at=Date.parse(ref?.market_at),end=Date.parse(result.as_of);
+    const archive=!fresh.has(asset.isin) && ref?.mic==="XFRA" && ref.currency==="EUR" &&
+        Number.isFinite(ref.price) && ref.price>0 && fmtPrice(ref.price)!=="0,00" &&
+        at<=end && end-at<=7*86400000 ? ref : null;
     assets.set(asset.isin,{isin:asset.isin,name:asset.name,instrument_type,quotes:[],tracking:asset.tracking,
+      ...(archive?{archive}:{}),
       has_session_volume:asset.has_session_volume,isin_country:asset.isin_country,
       reference_venue:asset.reference_venue,listingHints:result.listing_hints?.[asset.isin]});
   }

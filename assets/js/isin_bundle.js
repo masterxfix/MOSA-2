@@ -215,8 +215,10 @@ if (level && badge.dataset.ageLevel !== level) badge.dataset.ageLevel = level;
 if (!level && badge.dataset.ageLevel) delete badge.dataset.ageLevel;
 paintNumericText(badge, label, "Min.");
 }
-function paintPrice(cell, value, direction) {
-if (cell.dataset.priceLabel === value) return;
+function paintPrice(cell, value, direction, archive=false) {
+if (cell.dataset.priceLabel === value && (cell.dataset.archive==="true")===archive) return;
+if(archive)cell.dataset.archive="true";
+else delete cell.dataset.archive;
 const previous = cell.dataset.priceLabel || "";
 const [oldAmount, oldUnit] = previous.split(" ");
 const [oldWhole, oldFraction = ""] = oldAmount.split(",");
@@ -250,8 +252,14 @@ decimals.textContent = fraction;
 const unit = document.createElement("small");
 unit.textContent = value.slice(split + 1);
 amount.append(integer, decimals, unit);
-cell.setAttribute("aria-label", value);
+cell.setAttribute("aria-label", archive?value+" · Archivkurs":value);
 cell.replaceChildren(amount);
+if(archive){
+const flag=document.createElement("small");
+flag.textContent="Archiv";
+flag.setAttribute("style","display:block;color:var(--muted);font-size:.68rem;font-weight:400");
+cell.append(flag);
+}
 }
 // Do not interpolate across intraday outages beyond the 30-minute freshness window.
 function daySegments(points, coords) {
@@ -2279,7 +2287,9 @@ paintInstrument(cell, value, logoUrls(values[8], values[1], store.logoClientId),
 dbRegistry && registeredAssets.get(values[8])?.tracking==="watch");
 else if (i === 1 && tbody.dataset.isinTypeBadges !== undefined)
 paintInstrumentType(cell, value);
-else if (i === 2) paintPrice(cell, value, marketView && storedQuotes.get(values[8])?.direction);
+else if (i === 2) {
+paintPrice(cell, value, marketView && storedQuotes.get(values[8])?.direction,status==="reference");
+}
 else if (i === 3 && marketView) {
 const terms = quoteTerms(quote, value);
 paintNumericText(cell, terms, [quote?.currency, quote?.unit || quote?.currency].join("/"));
@@ -2512,7 +2522,12 @@ const assets = new Map();
 for(const asset of result.registered || []) {
 if(!asset || !valid(asset.isin) || typeof asset.name!=="string" || !asset.name.trim())continue;
 const instrument_type=({equity:"stock",etf:"etf",fund:"fund",other:"other"})[asset.asset_class] || "unknown";
+const ref=asset.archive_price,at=Date.parse(ref?.market_at),end=Date.parse(result.as_of);
+const archive=!fresh.has(asset.isin) && ref?.mic==="XFRA" && ref.currency==="EUR" &&
+Number.isFinite(ref.price) && ref.price>0 && fmtPrice(ref.price)!=="0,00" &&
+at<=end && end-at<=7*86400000 ? ref : null;
 assets.set(asset.isin,{isin:asset.isin,name:asset.name,instrument_type,quotes:[],tracking:asset.tracking,
+...(archive?{archive}:{}),
 has_session_volume:asset.has_session_volume,isin_country:asset.isin_country,
 reference_venue:asset.reference_venue,listingHints:result.listing_hints?.[asset.isin]});
 }
@@ -2617,7 +2632,7 @@ for(const entry of displayed){
 const main=entry.isin+":main";
 const latest=(marketView?storedQuotes.get(entry.isin):null) || best(entry);
 const name=store.displayNames.get(entry.isin);
-const row=latest?quoteRow(main,entry,latest,name,today,now):missingRow(main,entry,name);
+const row=latest?quoteRow(main,entry,latest,name,today,now):missingRow(main,entry,name,today,now);
 if(tbody.dataset.volumeRating!==undefined)row[2].push(volumeLevels[currentRating(ratings.get(entry.isin))?.level]??"—");
 if(ownIsins.has(entry.isin))row[3]=entry.isin;
 if(dbRegistry && registeredAssets.has(entry.isin))row[4]=entry.isin;
@@ -2680,7 +2695,13 @@ marketView && denomination==="€" ? quote.quote_type : denomination+" · "+quot
 quote.source,date(quote.market_at,today),date(quote.captured_at,today),age(quote,now),entry.isin,(stale?"Veraltet · ":"")+status
 ]];
 }
-function missingRow(key,entry,name) {
+function missingRow(key,entry,name,today,now) {
+const ref=marketView && registeredAssets.get(entry.isin)?.archive;
+if(ref && now-Date.parse(ref.market_at)<=7*86400000){
+const stamp=date(ref.market_at,today);
+return [key,"reference",[name,typeLabel(entry),fmtPrice(ref.price)+" €","—","—",stamp,"—",
+age(ref,now),entry.isin,"Frankfurt · "+stamp]];
+}
 const status=registeredAssets.has(entry.isin)?"In DB registriert · Kein gespeicherter Kurs":"Kein erfolgreicher Kurs vorhanden";
 return [key,"missing",[name,typeLabel(entry),"—","—","—","—","—","—",entry.isin,status]];
 }

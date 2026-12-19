@@ -78,6 +78,13 @@ function recent(string $base,int $now):array {
         return array_values(array_slice($out,-24));
     }catch(Throwable){return [];}
 }
+function reasonCodes(array $problems):array {
+    // Whitelist the monitor's categories. Raw logs and internals stay private.
+    $allow=['trial_180s','heartbeat','audit','volume','rating','missing','origin','database','reader','projection'];
+    $codes=[];
+    foreach($problems as $problem)$codes[in_array($problem,$allow,true)?$problem:'unknown']=true;
+    return array_keys($codes);
+}
 function sample(array $r,int $now):array {
     $at=natural($r['at']);
     check($at<=$now && is_array($r['problems']) && array_is_list($r['problems']));
@@ -86,7 +93,8 @@ function sample(array $r,int $now):array {
     $advanced=isset($r['advanced'])?natural($r['advanced']):null;
     check($ok===null || $ok+($advanced??0)<=$n);
     return ['at'=>$at,'db'=>duration($r['db_ms']??null),'reader'=>duration($r['reader_ms']??null),
-        'titles'=>$n,'matched'=>$ok,'advanced'=>$advanced,'warning'=>(bool)$r['problems']];
+        'titles'=>$n,'matched'=>$ok,'advanced'=>$advanced,'warning'=>(bool)$r['problems'],
+        'reasons'=>reasonCodes($r['problems'])];
 }
 function standby(string $dir,int $now):?array {
     try{
@@ -127,7 +135,8 @@ function history(string $dir,Date $date,int $now):array {
                     check($at>=$t && $at<$t+3600 && $at<=$now && $r['day']===$day
                         && intdiv($at,60)===$slot && is_array($r['problems']) && array_is_list($r['problems']));
                     $problems=$r['problems'];
-                    $candidate=['at'=>$at,'warning'=>(bool)$problems,'db'=>isset($r['db'])?duration($r['db_ms']??null):null];
+                    $candidate=['at'=>$at,'warning'=>(bool)$problems,'reasons'=>reasonCodes($problems),
+                        'db'=>isset($r['db'])?duration($r['db_ms']??null):null];
                     if(isset($r['reader_ms']) || in_array('reader',$problems,true)){
                         $view=sample(['at'=>$at,'problems'=>$problems,'db_ms'=>$candidate['db'],
                             'reader_ms'=>$r['reader_ms']??null,'titles'=>$r['db']['count']??null,
@@ -196,7 +205,7 @@ function quality(iterable $rows,array $labels):array {
     usort($out,static fn($a,$b)=>($b['total']<=>$a['total'])?:strcmp($a['name'],$b['name']));
     return $out;
 }
-function venues(string $today):?array {
+function venues(string $today,?array &$gaps=null):?array {
     try {
         require_once __DIR__.'/qualified_scope.php';
         $path=dirname(__DIR__,2).'/mosa2-market-read-private/access.php';
@@ -206,7 +215,16 @@ function venues(string $today):?array {
         $db=new PDO($cfg['dsn'],$cfg['user'],$cfg['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_EMULATE_PREPARES=>false,PDO::ATTR_TIMEOUT=>2,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
         unset($cfg);
-        return \Mosa2\ObservationRead\readTransaction($db,static function()use($db,$today){
+        return \Mosa2\ObservationRead\readTransaction($db,static function()use($db,$today,&$gaps){
+            if($gaps!==null){
+                try{
+                    require_once __DIR__.'/market_archive_price.php';
+                    $folder=dirname(__DIR__,2).'/private/mosa2-collector/periodic/state/market-evidence';
+                    $missing=\Mosa2\ArchivePrice\gaps($db,$folder,new Date('now',new DateTimeZone('UTC')));
+                    $gaps=array_values(array_map(static fn($v)=>['name'=>$v['name'],'first'=>$v['first'],
+                        'market_at'=>$v['reference']['market_at']??null],$missing));
+                }catch(Throwable){$gaps=null;}
+            }
             $q=$db->prepare("SELECT /*+ MAX_EXECUTION_TIME(650) */ v.asset_id,v.venue,v.session_date,v.coverage,
                 TIMESTAMPDIFF(SECOND,v.market_at,v.observed_at) lag_s
                 FROM m2_market_session_volumes v
@@ -255,7 +273,10 @@ function serve():void {
         $base=dirname(__DIR__,2).'/private/mosa2-collector/periodic';
         $result=snapshot($base,time(),$_GET['day']??null);
         if(!isset($_GET['day'])){
-            $result['venues']=venues($result['today']);
+            $codes=array_merge($result['probe']['reasons']??[],$result['history']['last']['reasons']??[]);
+            $gaps=in_array('missing',$codes,true)?[]:null;
+            $result['venues']=venues($result['today'],$gaps);
+            $result['missing']=$result['venues']===null?null:$gaps;
             $result['storage']=null;
             try{
                 require_once __DIR__.'/health_storage.php';

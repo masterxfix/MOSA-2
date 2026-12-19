@@ -336,3 +336,6 @@
   .hm-actions { gap:3px; }
   .hm-actions button { font-size:.75rem; min-height:38px; padding:4px 6px; }
 }
+
+.hm-reasons { list-style:none; margin:-5px 0 17px; padding:0 12px; border-left:2px solid var(--hm-amber); font-size:.83rem; color:var(--text); line-height:1.55; overflow-wrap:anywhere; }
+.hm-reasons[data-state="bad"] { border-color:var(--loss); }
