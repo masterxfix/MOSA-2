@@ -16,6 +16,7 @@
         <h3>M02.7 · Nächster Schritt · Dauerbetrieb messen</h3>
         <p><strong>Messbeginn · Mo, 21.12.2026 · 00:00 Uhr MEZ</strong> M2 prüft jede Minute den Collector, die Kurse und das Volumen. Die Messung läuft auch bei geschlossenem Browser.</p>
         <p><strong>Marktdatenabruf</strong> Alle fünf Minuten. Rund um den deutschen und den US-Handelsstart jede Minute. Die Probeläufe vom Samstag bleiben getrennt.</p>
+        <p><strong>Gesundheitsmonitor</strong> Unter „Projektüberblick“ zeigt M2 bereits die letzten 24 Sammlerläufe und den Stand der Volumenmeldungen. Ab Montag zeigt die Stundenansicht Serverlaufzeiten und markiert Fehler und Messlücken.</p>
         <p><strong>Im Handel prüfen</strong> Den ersten neuen Kurs vom Anbieter bis zur Anzeige verfolgen. Über mehrere Handelstage die Abstände der Läufe messen und daraus die Warngrenze ableiten.</p>
         <p><strong>WAN-Test bestanden</strong> Der Pi erreichte sein Gateway durchgehend. Bei 65 Messungen blieben beide externen Ziele unerreichbar. Alle 65 Meldungen trafen zwischen 14:27:02 und 14:27:06 Uhr bei Dogado ein.</p>
         <p><strong>Abnahme für M02</strong> Ein simulierter Ausfall löst eine Meldung aus. Nach Neustart und Wiederherstellung aus einer Sicherung stimmen Datenbestand und Integritätsprüfung.</p>
@@ -30,7 +31,7 @@
         <p class="task-done"><strong>M02.4a · Dogado und FixWAN</strong> 108 eindeutige Eingänge bei Dogado, 108 geprüfte Quittungen am Pi. Keine Übertragung offen. Eine Warnung bei Kontaktverlust und eine Entwarnung nach einer aktuellen Messung.</p>
         <p class="task-done"><strong>M02.5 · Automatischer Wiederanlauf</strong> Vier gezielte Abbrüche im isolierten Test. 16 von 16 Kursen gespeichert, keine Lücke, keine Dublette. Der parallele Start blieb jeweils gesperrt.</p>
         <p class="task-done"><strong>M02.6 · Backup und Wiederherstellung</strong> 863.888 Zeilen aus 47 Tabellen isoliert wiederhergestellt. Alle Prüfsummen und die Kursherkunft aller 25 aktiven Titel stimmen. Keine dauerhafte Sicherung.</p>
-        <p><strong>M02.7 · Dauerbetrieb</strong> Zwei automatische Probeläufe bestanden. Bleiben Ladezeiten, Fehlerraten und Datenalter über mehrere Handelstage stabil? Warngrenze und Meldeweg noch prüfen.</p>
+        <p><strong>M02.7 · Dauerbetrieb</strong> Gesundheitsmonitor in Bereitschaft. Bleiben Ladezeiten, Fehlerraten und Datenalter über mehrere Handelstage stabil? Warngrenze und Meldeweg noch prüfen.</p>
       </div>
     </section>
 
@@ -130,7 +131,8 @@
             <p><strong>M02.6 · 19.12.</strong> Schema 9 mit neun Migrationen und 105 Fremdschlüsseln geprüft (50490278738). Sicherung mit Einmalschlüssel nach Testende entfernt. Dauerhafte Sicherung und Schlüsselaufbewahrung gesondert klären.</p>
             <p><strong>M02.5 · 19.12.</strong> Vier Abbrüche mit Testkursen geprüft (50495330063). Der nächste Lauf war vor dem Abbruch angesetzt. Minutenjob 50495517510 von 14:58 bis 15:02 Uhr MEZ. Alle 25 Kurse dem Ursprung zugeordnet. 125 erfolgreiche HTTP-Antworten, kein neuer Kurs. Den ersten neuen Schreibvorgang im Handel prüfen.</p>
             <p><strong>M02.7 · 19.12.</strong> Messung ab 21.12. zur Sekunde 25. Zwei automatische Proben mit jeweils 25 von 25 Zuordnungen und geprüftem Messarchiv (50497869418). Serverabruf im Minutentakt von 08:45 bis 09:30 Uhr Berliner Zeit und von 08:30 bis 10:30 Uhr New Yorker Zeit. Sechs unabhängige Kontrollen täglich in GitHub Actions eingeplant.</p>
-            <p><strong>Nächster Test</strong> Ab Montag in „M2 operations report“ die Minutenabdeckung und die erste neue Kurszuordnung prüfen. Mit der sichtbaren Tabelle und der Ladezeit in Chrome abgleichen. Lücken, HTTP-Fehler und fehlende neue Kurse getrennt bewerten. Die 180 Sekunden aus der Simulation bleiben vorläufig.</p>
+            <p><strong>Gesundheitsmonitor · 19.12.</strong> In Chrome 172 ms mit 25 von 25 Zuordnungen und sechs Handelsplätzen. Veröffentlichung 50509120213. Fehlende Schlussbestätigung und Datenlücke getrennt anzeigen. Die Tagesansicht bisher nur mit Testdaten geprüft.</p>
+            <p><strong>Nächster Test</strong> Am 21.12. die abgeschlossenen Minuten im Gesundheitsmonitor und in „M2 operations report“ für denselben Zeitraum vergleichen. Erste neue Kurszuordnung prüfen. Mit der sichtbaren Tabelle und der Ladezeit in Chrome abgleichen. Lücken, HTTP-Fehler und fehlende neue Kurse getrennt bewerten. Die 180 Sekunden aus der Simulation bleiben vorläufig.</p>
             <p><strong>Abbruch am 16.12.</strong> Der Anzeigeverlust nach einem Abruffehler wurde im Test reproduziert und behoben. Ursache und genaue Dauer der damaligen Störung bleiben ungeklärt.</p>
             <p><strong>Reihenfolge</strong> Nach vollständiger M02-Abnahme die M03-Prüfliste übernehmen, M04 als Vorschau öffnen und mit M03.1 den Lesezugriff auf OpenAI-Nutzungsdaten prüfen.</p>
             <p><strong>Volumen · M02.7</strong> Ersten vollständigen deutschen Handelstag, Frankfurt nach Handelsschluss und nächste Hongkong-Meldung prüfen. Schlussmengen nur einmal zählen, Marktzeiten erhalten. Zur US-Eröffnung Abdeckung und Verzögerung je Titel und Platz messen. Meldelücken müssen den Vergleich stoppen.</p>
@@ -199,6 +201,7 @@
             <li data-date="2026-12-19" data-event="FixWAN · WAN-Test bestanden" data-note="65 nachgeliefert · 108 Quittungen · 0 offen">M02.4a · 14:18:58 bis 14:27:53 Uhr MEZ. Das LAN-Gateway war bei jeder Messung erreichbar. Eine Warnung um 14:22:05 Uhr. Nach Eingang der aktuellen Messung Nr. 98 folgte um 14:27:08 Uhr die Entwarnung. Der Pi prüfte alle Quittungen. GitHub Actions 50491905093.</li>
             <li data-date="2026-12-19" data-event="M02.5 · Wiederanlauf geprüft" data-note="4 Abbrüche · 16 Testkurse · 0 Dubletten">Der Test unterbrach den Collector beim Abruf, in der Transaktion, nach dem Speichern und nach der Aktualisierung der Kursanzeige. Jedes Mal setzte der geplante Folgelauf beim offenen Titel an. GitHub Actions 50495330063.</li>
             <li data-date="2026-12-19" data-event="M02.7 · Messung vorbereitet" data-note="2 Proben · 25 Titel · 60 Sekunden Abstand">Der Messjob startete zweimal automatisch. Der Server lieferte die Marktdaten in 548 und 455 ms. Das Messarchiv ließ sich jeweils vollständig lesen. Der Nachweis über mehrere Handelstage steht aus.</li>
+            <li data-date="2026-12-19" data-event="Gesundheitsmonitor" data-note="24 Läufe · 6 Handelsplätze · 25 Titel">M2 zeigt Lebenszeichen, Datenbanklaufzeit und Marktdatenabruf. Der Tagesverlauf startet am 21.12. ohne Probeläufe.</li>
             <li>Die Statusanzeigen für Codex und NOVA sind technisch angebunden.</li>
           </ul>
         </details>
