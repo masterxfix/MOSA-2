@@ -4,9 +4,9 @@ const vm = require("node:vm");
 const assert = require("node:assert/strict");
 const code = fs.readFileSync(__dirname + "/../assets/js/navigation.js", "utf8");
 const flush = () => new Promise(setImmediate);
-async function check(useChannel) {
-  const url = "https://example.test/marktdaten.html";
-  const link = {href:url, dataset:{page:"market"}};
+async function check(useChannel, page="market") {
+  const url = "https://example.test/"+(page==="week"?"wochenanalyse":"marktdaten")+".html";
+  const link = {href:url, dataset:{page}};
   const nav = {querySelectorAll:()=>[link], querySelector:()=>link,
     closest:()=>({getBoundingClientRect:()=>({height:80})})};
   const time = {setAttribute(){},removeAttribute(){}};
@@ -15,7 +15,7 @@ async function check(useChannel) {
     documentElement:{style:{setProperty(){}}},addEventListener(){}};
   const frames=[],tasks=[],releases=[];
   const module = {mount:()=>({ready:new Promise(resolve=>releases.push(resolve))})};
-  const window = {addEventListener(){},MosaIsinLookup:module,MosaMarketSentiment:module};
+  const window = {addEventListener(){},MosaIsinLookup:module,MosaMarketSentiment:module,MosaWeek:module};
   const context = {location:{href:url},document,window,URL,performance:{now:()=>2350},
     requestAnimationFrame:cb=>frames.push(cb),ResizeObserver:class{observe(){}}};
   if(useChannel) context.MessageChannel = class {
@@ -23,14 +23,18 @@ async function check(useChannel) {
     port2={close(){},postMessage:()=>tasks.push(()=>this.port1.onmessage())};
   };
   vm.runInNewContext(code,context);
-  assert.equal(releases.length,2);
-  releases[0]();await flush();
-  assert.equal(frames.length,0);
-  releases[1]();await flush();
+  assert.equal(releases.length,page==="week"?1:2);
+  for(const release of releases) {
+    await flush();
+    assert.equal(frames.length,0);
+    release();
+  }
+  await flush();
   assert.equal(frames.length,1);
   frames.shift()();await flush();
   assert.equal(time.textContent,"— ms");
   (useChannel?tasks:frames).shift()();await flush();
   assert.equal(time.textContent,"2,35 s");
 }
-check(true).then(()=>check(false)).then(()=>console.log("PASS market readiness after data and rendering"));
+check(true).then(()=>check(false)).then(()=>check(true,"week")).then(()=>check(false,"week"))
+  .then(()=>console.log("PASS market and weekly readiness after data and rendering"));

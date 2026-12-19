@@ -118,6 +118,8 @@ Nach jedem gemeinsam festgelegten Zwischenziel bewerten wir kurz, was gut funkti
 
 **Tagesvolumen in der Detailzeile (18.12.2026)** Bei Änderungen an der Volumenbewertung die Prozente neben den Stückzahlen separat prüfen. Sie vergleichen die beiden sichtbaren Tagesstände. Der Volumenring nutzt ein gemeinsames Zeitfenster. Eine geänderte Auswahl der Handelsplätze verhindert den Gesamtvergleich, übereinstimmende Einzelplätze bleiben vergleichbar. Die Prüffälle dazu stehen in `tests/isin_modules.cjs`.
 
+**Wochenanalyse · 19.12.2026** Die letzte abgeschlossene Woche endet vor Samstag um 00 Uhr Berliner Zeit. Die Rechenprüfung vergleicht die Summen aller sichtbaren Titel, Wochentage und Handelsplätze. Marktkennungen mit demselben Anzeigenamen im Ring zusammenfassen und die einzelnen Mengen in der Detailansicht erhalten. Fehlende Tagesstände, gemeldete Nullwerte und unbestätigte Abschlüsse getrennt prüfen. Der Wochenlauf muss am Freitag wieder exakt die anfängliche Rangliste und Summe zeigen. Prüffälle in `tests/test_market_week.php`, `tests/week.cjs` und `tests/market_ready_check.cjs`.
+
 ## 5. Modularität, Wiederverwendung und Token-Effizienz
 
 - Fachlogik in kleinen eigenständig testbaren Modulen mit expliziten Abhängigkeiten pflegen. Vor einer Erweiterung vorhandene Bausteine und ihre Aufrufer prüfen. Gemeinsame Daten je Ansicht einmal halten, laufende Abfragen teilen und beim Verlassen Listener, Timer und Abrufe beenden.
