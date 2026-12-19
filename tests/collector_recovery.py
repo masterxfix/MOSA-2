@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = Path(__file__).resolve().parents[1]
 HELPER = ROOT / 'tests/fixtures/collector_recovery.php'
@@ -51,7 +52,13 @@ def snapshot():
     return json.loads(subprocess.check_output(['php', HELPER, 'check'], timeout=15))
 
 
-def run_test(root):
+def scheduled_tick(deadline, cmd, env):
+    # Arm this before the interruption. No input from the fault injector.
+    time.sleep(max(0, deadline - time.monotonic()))
+    return json.loads(subprocess.check_output(cmd, env=env, timeout=60))
+
+
+def run_test(root, timer):
     periodic = root / 'private/mosa2-collector/periodic'
     project = periodic / 'releases' / ('a' * 40)
     state = periodic / 'state'
@@ -82,6 +89,8 @@ def run_test(root):
                 assert not subprocess.check_output(cmd, env=env, timeout=15)
                 assert cursor.read_bytes() == pos
                 assert all(not p.exists() if b is None else p.read_bytes() == b for p, b in before.items())
+                deadline = time.monotonic() + 4
+                first = timer.submit(scheduled_tick, deadline, cmd, env)
             finally:
                 child.kill()
                 child.wait(timeout=10)
@@ -91,20 +100,30 @@ def run_test(root):
             if not interrupted['busy']:
                 break
             time.sleep(.1)
-        assert not interrupted['busy']
+        assert time.monotonic() < deadline and not interrupted['busy']
+        assert cursor.read_bytes() == pos
+        assert all(not p.exists() if b is None else p.read_bytes() == b for p, b in before.items())
         pending = [row for row in interrupted['history'] if row['market_at'] == stamp]
         assert len(pending) == (2 if stage in ('observation', 'current') else 1), pending
         pending_id = next((r['id'] for r in pending if r['normalized_value'] == order[1]), None)
         published = (interrupted['current'] or {}).get(order[1])
         assert (pending_id is not None and pending_id == published) == (stage == 'current')
         # Accelerated schedule: normal invocation, no checkpoint/DB repair or reset.
-        for batch in (order[1:3], [order[3], order[0]]):
-            tick = json.loads(subprocess.check_output(cmd, env=env, timeout=60))
+        for i, batch in enumerate((order[1:3], [order[3], order[0]])):
+            tick = first.result(timeout=65) if not i else scheduled_tick(time.monotonic(), cmd, env)
             assert list(tick['items']) == batch, tick
-            assert all(i.get('writer') in ('INSERT','DUPLICATE_UNCHANGED','UNCHANGED')
-                       and 'failure' not in i for i in tick['items'].values()), tick
+            resumed = {'observation': 'DUPLICATE_UNCHANGED', 'current': 'UNCHANGED'}.get(stage, 'INSERT')
+            assert [v.get('writer') for v in tick['items'].values()] == (
+                ['INSERT', 'UNCHANGED'] if i else [resumed, 'INSERT']), tick
+            assert all('failure' not in v and (v['writer']=='UNCHANGED' or v.get('readback')=='PASS')
+                       for v in tick['items'].values()), tick
             assert list(json.loads(audit.read_text())[-1]['items']) == batch
-            assert json.loads(health.read_text())['due'] == len(batch)
+            report = json.loads(health.read_text())
+            assert report['due'] == len(batch) and report['started'] == json.loads(audit.read_text())[-1]['start']
+            assert report['started'] <= report['utc'] and health.read_bytes() != before[health]
+            if not i:
+                assert int(cursor.read_text()) == (offset+3) % 4
+                assert len(snapshot()['history']) == 4*turn+3
         for isin in ISINS:
             expected[isin, stamp] = price
         after = snapshot()
@@ -115,11 +134,12 @@ def run_test(root):
             assert saved.setdefault(key, row['id']) == row['id']
         assert after['current'] == {i: saved[i, stamp] for i in ISINS}, after
         assert all(saved[row['normalized_value'], stamp] == row['id'] for row in pending)
-        print('M025_PASS', stage, 'lock=exclusive resume=pending origin=4/4 history=', len(saved), flush=True)
+        print('M025_PASS', stage, 'timer=armed lock=exclusive resume=pending', resumed,
+              'origin=4/4 history=', len(saved), flush=True)
 
 
 if __name__ == '__main__':
     if os.environ.get('GITHUB_ACTIONS') != 'true' or not __debug__:
         raise SystemExit('Actions disposable DB and enabled checks required')
-    with tempfile.TemporaryDirectory() as tmp:
-        run_test(Path(tmp))
+    with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(max_workers=1) as timer:
+        run_test(Path(tmp), timer)

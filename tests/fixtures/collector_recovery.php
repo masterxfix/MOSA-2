@@ -22,7 +22,7 @@ function fixtureQuote(string $isin):array {
     $GLOBALS['active_isin']=$isin;
     stopPoint('acquisition');
     return ['fact'=>['provider'=>'lang_schwarz','currency'=>'EUR','quote_unit_key'=>'EUR',
-        'market_at'=>getenv('MARKET_AT'),'observed_at'=>gmdate('Y-m-d H:i:s').sprintf('.%06d',(int)(microtime(true)*1e6)%1000000),
+        'market_at'=>getenv('MARKET_AT'),'observed_at'=>(new DateTimeImmutable('now',new DateTimeZone('UTC')))->format('Y-m-d H:i:s.u'),
         'price'=>getenv('PRICE'),'bid'=>null,'ask'=>null,'volume'=>null]];
 }
 

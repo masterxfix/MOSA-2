@@ -6,9 +6,11 @@ on:
     paths:
       - .github/workflows/m2-collector-recovery.yml
       - tests/collector_recovery.py
+      - tests/fixtures/collector_recovery.php
       - tests/test_m2_market_round_robin.php
       - scripts/market_collector/mosa_tick.php
       - scripts/market_collector/live_persistence.php
+      - scripts/market_collector/live_bridge.py
       - scripts/market_current/refresh.php
 permissions: {contents: read}
 jobs:
@@ -34,6 +36,7 @@ jobs:
         with: {persist-credentials: false}
       - name: Check collector and cursor boundaries
         run: |
+          php -l tests/fixtures/collector_recovery.php
           php -l scripts/market_collector/mosa_tick.php
           php tests/test_m2_market_round_robin.php
           php tests/test_market_tick_sources.php
