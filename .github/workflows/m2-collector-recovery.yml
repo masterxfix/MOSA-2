@@ -1,0 +1,42 @@
+name: M2 collector recovery
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/m2-collector-recovery.yml
+      - tests/collector_recovery.py
+      - tests/test_m2_market_round_robin.php
+      - scripts/market_collector/mosa_tick.php
+      - scripts/market_collector/live_persistence.php
+      - scripts/market_current/refresh.php
+permissions: {contents: read}
+jobs:
+  recovery:
+    if: github.repository == 'masterxfix/MOSA-2' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      mysql:
+        image: mysql:8.0.46
+        env:
+          MYSQL_ROOT_PASSWORD: ci-only-root
+          MYSQL_DATABASE: h29077_mosa2_test
+          MYSQL_USER: m025_isolated
+          MYSQL_PASSWORD: ci-only-m025
+        ports: ['127.0.0.1:33325:3306']
+        options: >-
+          --tmpfs /var/lib/mysql
+          --health-cmd="mysqladmin ping --silent -h 127.0.0.1"
+          --health-interval=3s --health-timeout=3s --health-retries=30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {persist-credentials: false}
+      - name: Check collector and cursor boundaries
+        run: |
+          php -l scripts/market_collector/mosa_tick.php
+          php tests/test_m2_market_round_robin.php
+          php tests/test_market_tick_sources.php
+          php tests/test_schema7_additive_market.php
+      - name: Interrupt private test workers and reconcile MySQL
+        run: python3 -B tests/collector_recovery.py

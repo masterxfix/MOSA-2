@@ -22,6 +22,24 @@ try{
     assertBatch(['asset001'],$limited,'time budget');
     assertBatch(['asset002'],dueRoundRobin($large,$batchFile,1),'resume after slow tick');
     $four=array_fill_keys(['A','B','C','D'],['asset_class'=>'equity']);
+    $resume=$dir.'/resume.txt';$files[]=$resume;
+    $tick=static fn()=>\Mosa2\MosaMarket\scheduledAssets($four,$resume,static fn()=>0.);
+    foreach($tick() as $key=>$_){
+        if($key!=='A'||file_exists($resume))throw new RuntimeException('premature initial checkpoint');
+        break;
+    }
+    if(file_exists($resume))throw new RuntimeException('break acknowledged pending asset');
+    $seen=[];
+    foreach($tick() as $key=>$_){
+        $seen[]=$key;
+        if($key==='B')break;
+    }
+    if($seen!==['A','B']||file_get_contents($resume)!=="1\n")throw new RuntimeException('second item skipped');
+    assertBatch(['B','C'],iterator_to_array($tick()),'resume inside batch');
+    try {
+        foreach($tick() as $key=>$_)throw new RuntimeException('interrupt '.$key);
+    }catch(RuntimeException $e){if($e->getMessage()!=='interrupt D')throw $e;}
+    assertBatch(['D','A'],iterator_to_array($tick()),'resume at wrap');
     $file=$dir.'/round-robin-four.txt';$files[]=$file;
     // A completed run can make the following cron minute skip the DB lock.
     // The next successful run must still target the other two ISINs.

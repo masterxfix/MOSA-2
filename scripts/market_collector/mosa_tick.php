@@ -394,13 +394,13 @@ function syncIdentity(PDO $db,string $isin,array $evidence):array {
 
 /**
  * Durable, universal rotation for all active ISINs.
- * The existing DB advisory lock serializes calls. Advance before provider I/O,
- * so a skipped cron minute or slow batch can never keep selecting one pair.
+ * The existing DB advisory lock serializes calls. Selecting an instrument
+ * must not acknowledge it: a killed worker cannot finish the current attempt.
  * No market-data or identity records are used as scheduling state.
  */
-function dueRoundRobin(array $registered,string $cursorFile,int $maxBatchSize=2): array {
+function planRotation(array $registered,string $cursorFile,int $maxBatchSize): array {
     check($maxBatchSize>=1&&$maxBatchSize<=10,'scheduler_batch_size');
-    if($registered===[])return [];
+    if($registered===[])return [[],null];
     $count=count($registered);
     $folder=dirname($cursorFile);
     check(is_dir($folder)&&!is_link($folder),'scheduler_state_dir');
@@ -421,7 +421,12 @@ function dueRoundRobin(array $registered,string $cursorFile,int $maxBatchSize=2)
         $isin=$keys[($offset+$i)%$count];
         $due[$isin]=$registered[$isin];
     }
-    $next=(string)(($offset+$size)%$count).PHP_EOL;
+    return [$due,(string)(($offset+$size)%$count).PHP_EOL];
+}
+
+function commitRotation(string $cursorFile,string $next): void {
+    $folder=dirname($cursorFile);
+    check(!is_link($cursorFile),'scheduler_cursor_symlink');
     $temporary=tempnam($folder,'.m2-market-scheduler-');
     check(is_string($temporary),'scheduler_cursor_stage');
     try{
@@ -432,6 +437,11 @@ function dueRoundRobin(array $registered,string $cursorFile,int $maxBatchSize=2)
     }finally{
         if(is_file($temporary))unlink($temporary);
     }
+}
+
+function dueRoundRobin(array $registered,string $cursorFile,int $maxBatchSize=2): array {
+    [$due,$next]=planRotation($registered,$cursorFile,$maxBatchSize);
+    if($next!==null)commitRotation($cursorFile,$next);
     return $due;
 }
 
@@ -442,9 +452,12 @@ function scheduledAssets(array $registered,string $cursorFile,callable $clock): 
     $target=min($count,max(2,(int)ceil($count/5)));
     $started=$clock();
     for($i=0;$i<$target && ($i===0||$clock()-$started<30.0);$i++){
-        $next=dueRoundRobin($registered,$cursorFile,1);
-        $isin=array_key_first($next);
-        yield $isin=>$next[$isin];
+        [$due,$next]=planRotation($registered,$cursorFile,1);
+        $isin=array_key_first($due);
+        yield $isin=>$due[$isin];
+        // Only normal resumption acknowledges the attempt. A break, exception
+        // or process death retries this ISIN with the existing idempotent writer.
+        commitRotation($cursorFile,$next);
     }
 }
 
@@ -559,6 +572,8 @@ function main(): void {
                     'choice'=>$fact?[$fact['provider'],$fact['market_at'],$fact['price']]:null,
                     'result'=>$items[$isin]['failure']??$items[$isin]['readback']??$items[$isin]['writer']??'UNAVAILABLE',
                 ];
+                // A disconnected session may have lost the lock to the next tick.
+                same((int)$db->query("SELECT IS_USED_LOCK('m2-collector-scheduler')=CONNECTION_ID()")->fetchColumn(),1,'scheduler_lock_lost');
             }
             $tick['end']=gmdate('c');
             try {
