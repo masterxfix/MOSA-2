@@ -1,0 +1,72 @@
+name: M02.4a normal Pi observation
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m2-fixwan-normal-once.yml']
+permissions: {contents: read}
+concurrency:
+  group: mosa-2-testsite-sftp
+  cancel-in-progress: false
+jobs:
+  test:
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.run_attempt == 1 && github.ref == 'refs/heads/main' && github.event_name == 'push' && github.event.before == '2fbaad0b50600e464a7d9d0bb3fd95b55e7d3eb0' && github.event.head_commit.message == 'M02.4a start bounded normal test for updated Pi client'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Scope and isolated tests
+        run: |
+          sha256sum -c - <<'M2_SHA'
+          af61cbe5511a7c1d75ff89be987c7dd5a8ad9d066f98877868bdefb896c4fed0  scripts/fixwan_normal_pi.sh
+          91053818e99c87c46813a118d681e3869143719de0b2cb2f22b7ffefb4f0a03e  scripts/fixwan_test_actions.py
+          090c6aa3b6cbe5a635356a68f15d2a1cfa66ef242d4546a1e164026f33a4b46c  api/fixwan_test_heartbeat.php
+          968e78306e056ad6b68da1f8a4887c9020f53877852553393346d6f1af979069  scripts/fixwan_delivery.py
+          961776061fee7e828105344cc8021554b330ceb8b9c6cb63f78b53745870aac7  scripts/fixwan_pi.py
+          M2_SHA
+          python3 -B scripts/build_fixwan_pi.py --check
+          bash -n scripts/fixwan_normal_pi.sh
+          python3 -B tests/test_fixwan_normal.py -v
+          php -l api/fixwan_test_heartbeat.php
+          php tests/fixwan_test_heartbeat.php
+          python3 -m py_compile scripts/fixwan_test_actions.py scripts/fixwan_test_client.py
+          python3 -m unittest discover -s tests -p 'test_deploy*.py' -v
+      - run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
+      - name: Require current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: Verify unauthenticated GET and POST remain protected
+        run: python3 -B scripts/fixwan_test_actions.py probe
+      - name: Provision isolated private test state
+        id: provision
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+        run: python3 -B scripts/fixwan_test_actions.py provision-normal
+      - name: Observe six real Pi samples without simulated outage
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+        run: python3 -B scripts/fixwan_test_actions.py observe-normal
+      - name: Expire isolated test session even on failure
+        if: always() && steps.provision.outcome == 'success'
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+        run: python3 -B scripts/fixwan_test_actions.py expire
