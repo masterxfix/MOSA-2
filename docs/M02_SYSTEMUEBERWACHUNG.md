@@ -346,3 +346,35 @@ In Chrome auf der Testseite um 17:10 Uhr MEZ standen 24 Läufe mit 100 % erfolgr
 [Projektüberblick 50509447466](https://github.com/masterxfix/MOSA-2/actions/runs/50509447466) aktualisiert und in Chrome geprüft. Sieben von acht Punkten erledigt, M02.7 aktiv, Gelber Zettel geschlossen. Die Standzeit im geöffneten Monitor wechselte automatisch zur nächsten Minute.
 
 Am 21.12. abgeschlossene Minuten für denselben Zeitraum mit dem Betriebsbericht vergleichen. Den ersten neuen, vollständig zugeordneten Tageskurs gesondert prüfen. M02.7 bleibt bis zur Auswertung mehrerer realer Handelstage in Arbeit.
+
+### Speicher und Wachstum · 19.12.2026
+
+[Installation 50517259411](https://github.com/masterxfix/MOSA-2/actions/runs/50517259411) hat die bisherige M02.7-Minutenmessung und die Prüfsumme ihres aktiven Skripts vorab verglichen. Der Kursjob und das Messskript laufen unverändert weiter. Die eigenständige private Fassung von `scripts/m027/storage.php` stammt aus `7e1a6da72c3cec593226f802a82b455abd1b31b6`. SHA-256 `b8df4116cbc15dacf3ef5a22372c2e4278ec693f807767e310b082bdfe393550`. Ein einzelner zusätzlicher Zeitplaneintrag startet die Messung zu Minute 28 und 59. Die Datenbankabfrage beginnt frühestens zur Sekunde 42. Vorabprüfung, Zeitplan und automatischer erster Schreibvorgang wurden zurückgelesen.
+
+Die Messung verwendet die bestehende M2-Lesekennung mit einer Nur-Lese-Transaktion. Sie schreibt ausschließlich eine private, atomar ersetzte Datei in `periodic/storage/data/usage.json`. Die Datei enthält den jeweils letzten Stand von maximal 400 Berliner Kalendertagen sowie die fünf aktuell größten Tabellen. Bei beschädigter Datei bricht die Aufzeichnung ab und überschreibt sie nicht. Nach 65 Minuten wird der Stand im Monitor als veraltet markiert. Der geschützte Monitor liest für das Diagramm höchstens 32 Kalendertage. Die Oberfläche löst keine zusätzliche Datenbankabfrage für die Speichermessung aus.
+
+| Erste automatische Probe am 19.12.2026 um 18:28:42 MEZ | Ergebnis |
+|---|---:|
+| Tabellen | 47 |
+| Tabellendaten einschließlich gruppierter Indizes | 200.376.320 Byte |
+| Zusätzliche Indizes | 222.380.032 Byte |
+| Eindeutige verknüpfte Marktdatenarchive | 403.340 |
+| Komprimierte Dateien | 327.337.975 Byte |
+| Datenbank und Archiv zusammen | 750.094.327 Byte |
+| Laufzeit der Hintergrundmessung | 1.303 ms |
+
+MySQL liefert eine Schätzung über die aktuelle Tabellenstatistik mit deaktivierter Zwischenspeicherung für diese Sitzung. Der Archivwert summiert die hinterlegte komprimierte Größe je eindeutigem Ablageschlüssel einmal. Die Anzeige beschreibt diese beiden Bestandteile von M2. Die Größen anderer Datenbanken, sonstige Dateien, Dateisystemblöcke, Hostingkontingent und Mail bleiben außerhalb der Messung. Die abweichenden Angaben aus oneHome und Plesk sind keine Grundlage für eine Restlaufzeit des Tarifs.
+
+Ein um 23:59 Uhr beobachteter Stand schließt den Berliner Tag ab. Nur aufeinanderfolgende vollständige Abschlüsse liefern Tagesdifferenzen. Ein Handelstag ist ein Montag bis Freitag mit mindestens einer an diesem Tag datierten und neu gespeicherten Kursbeobachtung. Die Handelstagsanzeige mittelt ausschließlich verfügbare Differenzen solcher Tage. Die Projektion setzt die mittlere Nettoänderung aus 7 bzw. 30 durchgehenden Kalendertagen für 30 Tage fort. Bei unvollständiger Reihe, veraltetem Stand, fehlendem Messbestandteil oder rechnerisch negativer zukünftiger Größe bleibt die Prognose offen.
+
+Bei durchgehender Aufzeichnung erste vollständige 7-Tage-Reihe am 26.12.2026 und 30-Tage-Reihe am 18.01.2027 jeweils ab 23:59 Uhr MEZ. Vorher mit getrennten Testdaten geprüft. Die Live-Abnahme mehrerer Handelstage bleibt Teil von M02.7.
+
+[Erste Ansicht 50517746024](https://github.com/masterxfix/MOSA-2/actions/runs/50517746024), [Tabellendetails 50518155764](https://github.com/masterxfix/MOSA-2/actions/runs/50518155764) und [Projektstand 50518601798](https://github.com/masterxfix/MOSA-2/actions/runs/50518601798) jeweils mit Sicherung und SHA-256-Rücklesen auf der Testseite. In Chrome geprüfte Ladezeiten einschließlich Daten Gesundheitsmonitor 200 ms und beim erneuten Aufruf 168 ms, Marktdaten 1,46 s, Wochenanalyse 558 ms, Home 107 ms, AI 133 ms und Doku 119 ms. Projektüberblick nach dem redaktionellen Abgleich 150 ms, beim Rückweg vom Monitor 130 ms. Die Zeitleiste zeigt M02.7 als aktiv und sieben von acht Punkten als erledigt.
+
+Wiederholbare Prüfungen im Projekt mit PHP, Node.js und der Testumgebung von GitHub Actions
+
+- `php tests/test_storage_cli.php` für Rangfolge, Tagesgrenze, Aufbewahrung und Schutz vor beschädigten Daten.
+- `PYTHONPATH=scripts python3 -B tests/test_storage_cron.py` mit den Abhängigkeiten aus `scripts/requirements-deploy.txt` für die Isolation des Zeitplaneintrags.
+- `php tests/test_storage_api.php` prüft die freigegebenen Felder, veraltete Messungen und die Trennung von Test- und Echtzeitansicht.
+- `node tests/storage_trend.cjs` für beide Zeitfenster, Komponenten, Handelstage, fehlende Tage und Rückgänge.
+- `python3 -B tests/health_browser.py` mit Playwright und Chrome für die simulierte Tagesansicht, Zeitraum- und Tabellenwahl, Fehlerzustände und sechs Bildschirmbreiten.
