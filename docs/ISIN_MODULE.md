@@ -13,7 +13,7 @@
 | Chart-Abruf und Zeichnung | chartData.js, charts.js |
 | Tagesvolumen, Handelsplätze und Bewertung | venueVolume.js, volume.js, api/market_volume_batch.php |
 | Depot, Tagesverlauf und Beiträge beider Filter | portfolio.js, balanceMeter.js, contributions.js |
-| Wochenanalyse, Auswertung und Diagramme | weekly.js, weekFeed.js, weekModel.js, weekCharts.js, api/market_week.php |
+| Wochenanalyse, Auswertung und Diagramme | weekly.js, weekFeed.js, weekModel.js, weekCharts.js, weekSignals.js, weekPanels.js, api/market_week.php, api/market_week_us.php |
 | Watchlist-Aktionen, Detailzeile und Kennzahlen | watchlist.js, details.js, facts.js |
 
 Jeder Aufruf von mount erzeugt einen Store. Die Zuordnung eines laufenden manuellen Auftrags und die lokal gespeicherten Depotvergleichswerte überleben die Navigation. Fachmodule erhalten ihre Abhängigkeiten über CommonJS-Importe und Funktionsparameter. Der periodische Abruf liest gespeicherte Werte. Anbieterabfragen gehören ausschließlich zum manuellen Ablauf.
@@ -49,4 +49,10 @@ Die Ausfalltests in `tests/market_recovery.cjs` verwenden den echten Abruf- und 
 
 Die Auswahl folgt dem heutigen Register. Kursreihen kommen aus dem ungekürzten Chart-Leser, Mengen aus den gespeicherten Tagesständen je Titel und Platz. Die Rangliste vergleicht den ersten Montagskurs mit dem letzten Kurs des ausgewählten Tages und braucht mindestens zwei Meldungen. Tageswerte überbrücken keine Lücken. Der Durchschnitt gewichtet alle vergleichbaren Titel gleich. Der Wochenlauf überspringt Tage ohne Meldungen. Beim Aktualisieren bleiben Rückblick, Filter, Sortierung und geöffnete Details erhalten.
 
-Prüfungen mit `php tests/test_market_week.php`, `node --test tests/week.cjs tests/week_live.cjs` und `node tests/market_ready_check.cjs`. Für die Veröffentlichung das vollständige gemeinsame Leserpaket sowie das Wochenmodul, CSS, Bundle, Navigation, Fragment und die Seiten mit gemeinsamem Menü berücksichtigen.
+`weekSignals.js` berechnet pro Auswahl und Stichtag den Median, den Durchschnitt ohne die ersten ein bis drei Titel, den Anteil der zwei volumenstärksten Titel, die Ränge seit Montag und Tagesfolgen. `weekPanels.js` zeichnet die Vergleiche. Auch beim Abspielen bleiben die nachfolgenden Tage ausgeblendet.
+
+`market_week_us.php` bildet je Titel und Tag ein Kurspaar für die Stunde vor und nach 09:30 Uhr America/New_York. Aus den vorhandenen Kurszeilen zählen nur die letzten Kurse pro Quelle strikt vor 08:30, 09:30 und 10:30 Uhr, höchstens fünf Minuten alt. Jeweils die vollständige Dreiergruppe mit der kleinsten summierten Verzögerung zählt. Der vorhandene Sitzungskalender in `market_indicators.js` schließt US-Feiertage aus. Bei fehlendem Kalender bleibt der Vergleich leer. Vor und nach dem Start werden die Beträge der Änderungen über dieselben Titel-Tage gemittelt. Die Detailzeile zeigt die ursprünglichen Vorzeichen.
+
+Nur bestätigte Aktienreferenzen XNYS und XNAS aus dem zentralen Katalog bilden die US-Gruppe. Der Anteil am Depotwert bezieht sich auf den Stichtagskurs, die Modellbeiträge auf den Startwert aller Titel. Stichtagsbestände werden wie in portfolioDay aus Investition und Einstand abgeleitet und konstant gehalten. Der Server liest die Startstände und berücksichtigt nur Änderungen bis zum jeweiligen Berliner Stichtag. Er gibt ausschließlich aggregierte Verhältnisse und Abdeckung zurück. Ohne vollständige EUR-Abdeckung gilt der gleich gewichtete Vergleich. Weder ETF-Durchschau noch Transaktionsrendite oder Kausalität werden unterstellt.
+
+Prüfungen mit `php tests/test_market_week.php`, `php tests/test_market_week_us.php`, `node --test tests/week.cjs tests/week_live.cjs tests/week_signals.cjs` und `node tests/market_ready_check.cjs`. Für die Veröffentlichung das vollständige gemeinsame Leserpaket sowie das Wochenmodul, CSS, Bundle, Navigation, Fragment und die Seiten mit gemeinsamem Menü berücksichtigen.

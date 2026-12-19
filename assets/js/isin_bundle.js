@@ -3745,13 +3745,20 @@ line("Erster Kurs",r.quotes.map(q=>price(q,"first","start")));
 line("Letzter Kurs",r.quotes.map(q=>price(q,"last","end")));
 line("Tief / Hoch",r.quotes.map(q=>q?fmtPrice(q.low)+" / "+fmtPrice(q.high):"—"));
 line("Kursmeldungen",r.quotes.map(q=>amount(q?.count)));
+if(r.ranks){
+line("Rang seit Montag",r.ranks.map(n=>n??"—"));
+line("Vor US-Start · 60 Min.",r.pairs.map(p=>pct(p?.before)));
+line("Ab US-Start · 60 Min.",r.pairs.map(p=>pct(p?.after)));
+}
 for(const mic of r.venues){
 const venue=venueInfo(mic).name;
 const distinguish=r.venues.some(other=>other!==mic && venueInfo(other).name===venue);
 line(venue+(distinguish?" "+mic:"")+" · Stk.",r.volumes.map(v=>amount(v?.venues[mic])+(v?.unconfirmed?.includes(mic)?" *":"")));
 }
 box.append(chart);
-const note=node("div","wk-detail-note",r.full+" · "+r.isin+" · Berliner Zeit");
+const ref=r.reference?" · Referenz "+venueInfo(r.reference).name:"";
+const trend=r.streak?" · Serie "+Math.abs(r.streak)+(r.streak>0?" ↑":" ↓"):"";
+const note=node("div","wk-detail-note",r.full+" · "+r.isin+ref+" · Berliner Zeit"+trend);
 if(r.volumes.some(v=>v?.partial))note.append(" · * Abschluss noch unbestätigt");
 box.append(note);return box;
 }
@@ -3811,7 +3818,7 @@ body.append(item);
 if(!sorted.length)body.append(node("div","wk-empty","Keine Titel in dieser Auswahl."));
 target.replaceChildren(header,body);
 }
-module.exports={breadth,volume,venues,list,button,words};
+module.exports={breadth,volume,venues,list,button,words,node,pct,sign,width};
     },
     "./weekFeed": function (module, require) {
 "use strict";
@@ -3954,13 +3961,188 @@ const cmp=typeof x==="string"?x.localeCompare(y,"de"):x-y;
 return cmp*direction || a.name.localeCompare(b.name,"de");
 });
 }
-module.exports={summarize,ordered};
+module.exports={summarize,ordered,change};
+    },
+    "./weekPanels": function (module, require) {
+"use strict";
+const { node,words,pct,sign,width }=require("./weekCharts");
+const { venueInfo }=require("./marketMetadata");
+const unsigned=new Intl.NumberFormat("de-DE",{style:"percent",minimumFractionDigits:2,maximumFractionDigits:2});
+const percent=n=>!Number.isFinite(n)?"—":n>0&&n<.00005?"<0,01 %":unsigned.format(n);
+const points=n=>Number.isFinite(n)?pct(n).replace(/\s*%$/," Pp."):"—";
+const label=(box,s)=>box.replaceChildren(node("h2","wk-label",s));
+function item(parent,text,cls="",title=""){
+const n=node("span",cls,text);
+if(title)n.title=title;
+parent.append(n);return n;
+}
+function line(parent,cls){
+const n=node("div",cls);
+parent.append(n);return n;
+}
+function spread(box,s){
+label(box,"Kursverteilung");
+const values=[s.median,...s.trimmed],max=Math.max(.001,...values.map(x=>Math.abs(x??0)));
+const captions=["Median","Ø ohne Platz 1","Ø ohne Top 2","Ø ohne Top 3"];
+values.forEach((v,i)=>{
+const row=line(box,"wk-split");
+const omitted=s.leaders.slice(0,i).map(r=>r.name).join(", ");
+item(row,captions[i],"",i?"Ausgenommen · "+omitted:"Mittlerer Wert der sortierten Kursänderungen");
+const rail=item(row,"","wk-split-rail "+sign(v));
+if(v!=null){
+const bar=item(rail,"","wk-diode");
+bar.style.width=width(Math.abs(v)/max/2);
+bar.style.left=width(.5+Math.min(0,v/max)/2);
+}
+item(row,pct(v),sign(v));
+});
+const foot=line(box,"wk-mini-foot");
+if(s.volumeShare!==null){
+item(foot,"Stück · "+s.active.map(r=>r.alias).join(" + "),"wk-truncate",s.active.map(r=>r.name).join(" + "));
+item(foot,percent(s.volumeShare),"wk-tint","Anteil an der gemeldeten Stückzahl der Auswahl");
+}else item(foot,"Stückanteil · zu wenige Meldungen");
+}
+function leaders(box,s){
+label(box,"Spitzenfeld · Rang seit Montag");
+const head=line(box,"wk-track-row wk-track-head");
+for(const name of ["Top 5",...words,"Serie"])item(head,name);
+for(const r of s.leaders.slice(0,5)){
+const row=line(box,"wk-track-row");
+item(row,r.alias,"wk-truncate",r.name);
+words.forEach((day,i)=>{
+const rank=r.ranks[i];
+item(row,rank??(i>=r.ranks.length?"":"—"),rank&&rank<=5?"wk-top-rank r"+rank:"",day+" · "+pct(r.path[i]));
+});
+const text=r.streak?(r.streak>0?"↑ ":"↓ ")+Math.abs(r.streak):r.daily.at(-1)===0?"→":"—";
+item(row,text,sign(r.streak),"Aufeinanderfolgende Tagesgewinne oder Tagesverluste bis zum gewählten Tag");
+}
+if(!s.leaders.length)item(box,"Noch keine vergleichbaren Kurse","wk-note");
+}
+function exposure(box,s,m,scope){
+label(box,"US-Referenz · NYSE / Nasdaq");
+const head=line(box,"wk-us-names");
+item(head,s.us.length+" / "+m.rows.length,"wk-big");
+const names=s.us.map(r=>r.name+" ("+venueInfo(r.reference).name+")").join(", ");
+item(head,s.us.length?s.us.map(r=>r.alias).join(" · "):"Keine Zuordnung","wk-truncate",names);
+const metric=(caption,number,cls="",tip="")=>{
+const row=line(box,"wk-us-metric");item(row,caption,"",tip);item(row,number,cls,tip);
+};
+if(scope==="depot"&&s.model?.covered===m.rows.length&&Number.isFinite(s.model?.weight)&&s.us.length){
+const p=s.model;
+metric("Anteil am Depotwert",percent(p.weight),"wk-tint","Modell zum gewählten Stand · Anteil zu Beginn "+percent(p.initial));
+const rail=line(box,"wk-share-rail");
+item(rail,"","wk-diode").style.width=width(p.weight);
+metric("US-Beitrag",points(p.contribution),sign(p.contribution),"Beitrag zur modellierten Kursänderung in Prozentpunkten");
+metric("Depotmodell gesamt",pct(p.result),sign(p.result),"Stückzahlen des Stichtags konstant gehalten");
+}else{
+metric("Ø US-Titel",pct(s.usMean),sign(s.usMean));
+metric("Beitrag zum Ø",points(s.equalContribution),sign(s.equalContribution),"Gleich gewichtet · nur vergleichbare Titel");
+if(scope==="depot")metric("Modellabdeckung",(s.model?.covered??0)+" / "+m.rows.length);
+else item(box,"Gleich gewichtet","wk-note");
+}
+item(box,"Referenz bekannt · "+s.known+" von "+m.rows.length+" · ohne ETF-Inhalte","wk-note");
+}
+function hours(box,s){
+const time=s.hours.find(h=>h.session&&h.time)?.time;
+label(box,"US-Start"+(time?" · "+time+" Berlin":""));
+const head=line(box,"wk-hour-row wk-hour-head");
+for(const h of ["Ø Bewegung","60 Min. davor","60 Min. danach"])item(head,h);
+const max=Math.max(.0001,...s.groups.flatMap(g=>[g.before??0,g.after??0]));
+const names=["Auswahl","US-Titel","Übrige"];
+s.groups.forEach((g,i)=>{
+const row=line(box,"wk-hour-row");
+item(row,names[i],"",g.n+" von "+g.possible+" Titel-Tagen mit vollständigem Kurspaar");
+for(const [k,n] of [g.before,g.after].entries()){
+const cell=item(row,percent(n),"wk-hour-cell"+(k?" wk-tint":""));
+if(n!=null)item(cell,"","wk-diode").style.width=width(n/max);
+}
+});
+const a=s.groups[0],days=a.days.filter(d=>d.n);
+const foot=line(box,"wk-mini-foot");
+if(days.length){
+item(foot,"Danach stärker · "+days.filter(d=>d.after>d.before).length+"/"+days.length+" Tage");
+item(foot,a.n+"/"+a.possible+" Paare");
+}else item(foot,!s.hours.some(h=>h.session!==null)?"Handelskalender fehlt":
+!s.hours.some(h=>h.session)?"Kein US-Handelstag":a.possible?"Keine passenden Kurspaare":"Zeitfenster noch offen");
+}
+function panels(el,s,m,scope){
+spread(el("spread"),s);leaders(el("leaders"),s);exposure(el("exposure"),s,m,scope);hours(el("hours"),s);
+}
+module.exports={panels};
+    },
+    "./weekSignals": function (module, require) {
+"use strict";
+const { ordered, change }=require("./weekModel");
+const mean=a=>a.length?a.reduce((s,n)=>s+n,0)/a.length:null;
+const usMic=mic=>mic==="XNYS"||mic==="XNAS";
+function streak(series){
+const direction=Math.sign(series.at(-1)??0);
+let length=0;
+if(direction)for(let i=series.length-1;i>=0&&Math.sign(series[i])===direction;i--)length++;
+return direction*length;
+}
+// Compare each day's LAST price with the same Monday baseline. Ties share a place.
+function ranks(rows,cut){
+for(const row of rows){
+row.ranks=Array(cut+1).fill(null);
+row.streak=streak(row.daily);
+row.path=row.quotes.map((q,i)=>i===0&&q?.count<2?null:change(q?.last,row.base));
+}
+for(let d=0;d<=cut;d++){
+const sorted=rows.filter(r=>r.path[d]!=null).sort((a,b)=>b.path[d]-a.path[d]);
+let rank=0;
+sorted.forEach((r,i)=>{
+if(r.path[d]!==sorted[i-1]?.path[d])rank=i+1;
+r.ranks[d]=rank;
+});
+}
+}
+function movement(rows,hours){
+const samples=rows.flatMap(r=>r.pairs.filter(Boolean));
+const days=hours.map((h,d)=>{
+const pairs=rows.map(r=>r.pairs[d]).filter(Boolean);
+return {n:pairs.length,before:mean(pairs.map(p=>Math.abs(p.before))),after:mean(pairs.map(p=>Math.abs(p.after)))};
+});
+return {days,n:samples.length,possible:hours.filter(h=>h.done&&h.session).length*rows.length,
+before:mean(samples.map(p=>Math.abs(p.before))),after:mean(samples.map(p=>Math.abs(p.after)))};
+}
+function signals(m,data,scope,cut,calendar){
+const map=new Map(data.items.map(item=>[item.isin,item]));
+const hours=data.dates.slice(0,cut+1).map((date,i)=>({...data.hours?.[i],session:calendar?.session(date)??null}));
+for(const r of m.rows){
+const item=map.get(r.isin);
+r.reference=item.reference;
+r.us=usMic(r.reference);
+r.pairs=hours.map((h,i)=>{
+const p=item.pairs?.[i];
+return h.session&&h.done&&Number.isFinite(p?.before)&&Number.isFinite(p?.after)?p:null;
+});
+}
+ranks(m.rows,cut);
+const leaders=ordered(m.rows,"rate",-1).filter(r=>r.rate!=null);
+const rates=leaders.map(r=>r.rate),n=rates.length;
+const median=n?(rates[Math.floor(n/2)]+rates[Math.floor((n-1)/2)])/2:null;
+const trimmed=[1,2,3].map(k=>mean(rates.slice(k)));
+const active=ordered(m.rows,"pieces",-1).filter(r=>r.pieces!=null).slice(0,2);
+const volumeShare=active.length===2&&m.pieces?(active[0].pieces+active[1].pieces)/m.pieces:null;
+const us=m.rows.filter(r=>r.us),others=m.rows.filter(r=>!r.us);
+const known=m.rows.filter(r=>r.reference).length;
+const scored=us.filter(r=>r.rate!=null);
+const equalContribution=scored.length&&n?scored.reduce((s,r)=>s+r.rate,0)/n:null;
+const usMean=mean(scored.map(r=>r.rate));
+const groups=[m.rows,us,others].map(rows=>movement(rows,hours));
+const model=scope==="depot"&&data.model?.[cut]?.total===m.rows.length?data.model[cut]:null;
+return {leaders,median,trimmed,active,volumeShare,us,known,groups,hours,equalContribution,usMean,model};
+}
+module.exports={signals,streak};
     },
     "./weekly": function (module, require) {
 "use strict";
 const { summarize }=require("./weekModel");
 const { breadth, volume, venues, list, button, words }=require("./weekCharts");
 const { weekFeed }=require("./weekFeed");
+const { signals }=require("./weekSignals");
+const { panels }=require("./weekPanels");
 const { date }=require("./format");
 function availableDays(data,scope){
 const rows=data.items.filter(i=>scope==="all"||(scope==="watch")===(i.tracking==="watch"));
@@ -4011,6 +4193,8 @@ b.setAttribute("aria-pressed",String(!b.disabled&&i===state.cut));
 const span=state.cut===4?"Woche":state.cut===0?"Montag":"Mo – "+words[state.cut];
 root.querySelector("#wk-rank").textContent=days.length?"Rangliste · "+span:"Rangliste";
 breadth(el("breadth"),m,state.cut);volume(el("amount"),m,state.cut);venues(el("venues"),m);
+const insight=signals(m,data,state.scope,state.cut,window.MosaIndicators);
+panels(el,insight,m,state.scope);
 const target=el("list"),focused=document.activeElement?.dataset;
 const old=interval?[...root.querySelectorAll("[data-row]")]:[];
 const tops=new Map(old.map(r=>[r.dataset.row,r.getBoundingClientRect().top]));
@@ -4054,7 +4238,7 @@ content.setAttribute("aria-busy","true");
 accept(next,auto,revision){
 const fresh=!data||next.dates[0]!==data.dates[0];
 const follow=fresh||!auto||(!interval&&state.cut===last());
-const key=JSON.stringify([next.dates[0],next.running,next.through,next.items]);
+const key=JSON.stringify([next.dates[0],next.running,next.through,next.items,next.model,next.hours]);
 if(fresh){
 stop();
 Object.assign(state,{key:"rate",dir:-1,expanded:null});

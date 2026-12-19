@@ -71,4 +71,4 @@ function ordered(rows, key, direction) {
   });
 }
 
-module.exports={summarize,ordered};
+module.exports={summarize,ordered,change};

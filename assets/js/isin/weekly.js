@@ -3,6 +3,8 @@
 const { summarize }=require("./weekModel");
 const { breadth, volume, venues, list, button, words }=require("./weekCharts");
 const { weekFeed }=require("./weekFeed");
+const { signals }=require("./weekSignals");
+const { panels }=require("./weekPanels");
 const { date }=require("./format");
 
 function availableDays(data,scope){
@@ -55,6 +57,8 @@ function mount(root){
     const span=state.cut===4?"Woche":state.cut===0?"Montag":"Mo – "+words[state.cut];
     root.querySelector("#wk-rank").textContent=days.length?"Rangliste · "+span:"Rangliste";
     breadth(el("breadth"),m,state.cut);volume(el("amount"),m,state.cut);venues(el("venues"),m);
+    const insight=signals(m,data,state.scope,state.cut,window.MosaIndicators);
+    panels(el,insight,m,state.scope);
     const target=el("list"),focused=document.activeElement?.dataset;
     const old=interval?[...root.querySelectorAll("[data-row]")]:[];
     const tops=new Map(old.map(r=>[r.dataset.row,r.getBoundingClientRect().top]));
@@ -98,7 +102,7 @@ function mount(root){
     accept(next,auto,revision){
       const fresh=!data||next.dates[0]!==data.dates[0];
       const follow=fresh||!auto||(!interval&&state.cut===last());
-      const key=JSON.stringify([next.dates[0],next.running,next.through,next.items]);
+      const key=JSON.stringify([next.dates[0],next.running,next.through,next.items,next.model,next.hours]);
       if(fresh){
         stop();
         Object.assign(state,{key:"rate",dir:-1,expanded:null});

@@ -10,6 +10,7 @@ use function Mosa2\DayVolume\totals;
 
 require_once __DIR__.'/observations_read.php';
 require_once __DIR__.'/market_day_volume.php';
+require_once __DIR__.'/market_week_us.php';
 
 /** Current Berliner week or a past week. Never read future quotes or weekend sessions. */
 function window(DateTimeImmutable $now,int $back):array {
@@ -33,9 +34,13 @@ function window(DateTimeImmutable $now,int $back):array {
 /** The chart reader yields comparable observations in chronological order, without chart sampling. */
 function summarize(array $week,array $assets,iterable $prices,iterable $volumes):array {
     $out=[];$days=array_flip(array_slice($week['dates'],0,$week['through']+1));
+    $hours=nyHours($week);$samples=[];
+    $venues=require __DIR__.'/market_reference_venues.php';
     foreach($assets as $asset){
         $asset['quotes']=$asset['volume']=array_fill(0,5,null);
+        $asset['reference']=($asset['asset_class']??null)==='equity'?($venues[$asset['isin']]['mic']??null):null;
         $out[$asset['isin']]=$asset;
+        $samples[$asset['isin']]=array_fill(0,5,[]);
     }
     $berlin=new DateTimeZone('Europe/Berlin');
     $utc=new DateTimeZone('UTC');
@@ -46,6 +51,7 @@ function summarize(array $week,array $assets,iterable $prices,iterable $volumes)
         $day=$days[$date->format('Y-m-d')]??null;
         $price=(float)$row['price'];
         if($day===null || !is_finite($price) || $price<=0)continue;
+        boundary($samples[$isin][$day],$hours[$day],$date->getTimestamp(),$price,$row['origin']??'');
         $time=$date->format('H:i:s');
         $q=$out[$isin]['quotes'][$day]??['first'=>$price,'start'=>$time,'low'=>$price,'high'=>$price,'count'=>0];
         $q['last']=$price;$q['end']=$time;
@@ -70,7 +76,8 @@ function summarize(array $week,array $assets,iterable $prices,iterable $volumes)
                 'venues'=>array_column($group[$isin],'pieces','mic')];
         }
     }
-    return ['status'=>'ok','kw'=>$week['kw'],'dates'=>$week['dates'],'running'=>$week['running'],
+    foreach($samples as $isin=>$series)$out[$isin]['pairs']=array_map(__NAMESPACE__.'\\hourPair',$series);
+    return ['status'=>'ok','kw'=>$week['kw'],'dates'=>$week['dates'],'running'=>$week['running'],'hours'=>$hours,
         'through'=>$week['through'],'next_monday'=>$week['next_monday'],'items'=>array_values($out)];
 }
 
@@ -89,6 +96,8 @@ function read(PDO $db,string $now,int $back):array {
             ORDER BY v.session_date,v.venue,v.observed_at,v.source_id");
         $query->execute([...$ids,$week['dates'][0],$week['dates'][$week['through']]]);
         $volumes=$query->fetchAll(PDO::FETCH_ASSOC);
-        return summarize($week,$assets,courseRows($db,$ids,$week['end'],$week['start']),$volumes);
+        $result=summarize($week,$assets,courseRows($db,$ids,$week['end'],$week['start']),$volumes);
+        $result['model']=weekPositions($db,$result['items'],$week);
+        return $result;
     });
 }

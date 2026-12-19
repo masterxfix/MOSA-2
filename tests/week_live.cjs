@@ -33,7 +33,7 @@ async function setup(t,initial){
   const events=new Map(),timers=new Map(),calls=[];
   let id=0;
   const add=(fn,ms,repeat=false)=>{timers.set(++id,{fn,ms,repeat});return id;};
-  const globals={document:doc,window:{matchMedia:()=>({matches:true})},
+  const globals={document:doc,window:{MosaIndicators:require("../assets/js/market_indicators"),matchMedia:()=>({matches:true})},
     setTimeout:add,clearTimeout:i=>timers.delete(i),setInterval:(fn,ms)=>add(fn,ms,true),clearInterval:i=>timers.delete(i),
     fetch:(url,{signal})=>new Promise(resolve=>calls.push({url,signal,resolve}))};
   const saved={};
@@ -42,7 +42,7 @@ async function setup(t,initial){
   const controls=(key,values)=>values.map(v=>{const b=create("button");b.dataset[key]=String(v);return b;});
   const shifts=controls("shift",[1,-1]),cuts=controls("cut",[0,1,2,3,4]),scopes=controls("scope",["depot","watch","all"]);
   const play=create("button"),rank=create(),fields={};
-  for(const k of ["phase","date","amount","list","breadth","status","content","venues","coverage"])fields[k]=create();
+  for(const k of ["phase","date","amount","list","breadth","status","content","venues","coverage","spread","leaders","exposure","hours"])fields[k]=create();
   const root={querySelector:s=>s==="[data-play]"?play:s==="#wk-rank"?rank:fields[s.slice(11,-1)],
     querySelectorAll:s=>({"[data-shift]":shifts,"[data-cut]":cuts,"[data-scope]":scopes,"[data-row]":[]})[s],
     addEventListener:(type,fn)=>events.set(type,fn)};
@@ -139,4 +139,21 @@ test("Bad requests keep the visible revision and recover, authentication errors 
   w.tick();await w.send(payload(2,{raise:1,at:"2026-12-16T09:01:00Z"}));
   assert.notEqual(w.list.textContent,first);assert.equal(w.status.hidden,true);
   w.tick();await w.send(null,401);w.hide(true);w.hide(false);assert.equal(w.timers.size,0);
+});
+
+test("Model, time comparison, scope and day changes stay in sync in the UI",async t=>{
+  const data=payload(2);
+  data.items[0].reference="XNYS";
+  data.items[0].pairs=data.dates.map(()=>({before:-.02,after:.03}));
+  data.hours=data.dates.map(()=>({time:"15:30",done:true}));
+  data.model=[0,1,2].map(i=>({total:1,covered:1,weight:1,initial:1,contribution:.01*(i+1),result:.01*(i+1)}));
+  const w=await setup(t,data);
+  assert.match(w.hours.textContent,/3\/3 Paare/);
+  assert.match(w.exposure.textContent,/US-Beitrag\+3 Pp/);
+  w.click(w.cuts[0]);assert.match(w.hours.textContent,/1\/1 Paare/);
+  assert.match(w.exposure.textContent,/US-Beitrag\+1 Pp/);
+  w.click(w.scopes[2]);assert.doesNotMatch(w.exposure.textContent,/Depotmodell/);
+  assert.match(w.hours.textContent,/1\/2 Paare/);assert.match(w.exposure.textContent,/Beitrag zum Ø/);
+  w.click(w.scopes[1]);assert.doesNotMatch(w.hours.textContent,/Paare/);
+  assert.match(w.exposure.textContent,/Keine Zuordnung/);
 });

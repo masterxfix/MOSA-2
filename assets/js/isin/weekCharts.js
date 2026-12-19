@@ -122,13 +122,20 @@ function details(r){
   line("Letzter Kurs",r.quotes.map(q=>price(q,"last","end")));
   line("Tief / Hoch",r.quotes.map(q=>q?fmtPrice(q.low)+" / "+fmtPrice(q.high):"—"));
   line("Kursmeldungen",r.quotes.map(q=>amount(q?.count)));
+  if(r.ranks){
+    line("Rang seit Montag",r.ranks.map(n=>n??"—"));
+    line("Vor US-Start · 60 Min.",r.pairs.map(p=>pct(p?.before)));
+    line("Ab US-Start · 60 Min.",r.pairs.map(p=>pct(p?.after)));
+  }
   for(const mic of r.venues){
     const venue=venueInfo(mic).name;
     const distinguish=r.venues.some(other=>other!==mic && venueInfo(other).name===venue);
     line(venue+(distinguish?" "+mic:"")+" · Stk.",r.volumes.map(v=>amount(v?.venues[mic])+(v?.unconfirmed?.includes(mic)?" *":"")));
   }
   box.append(chart);
-  const note=node("div","wk-detail-note",r.full+" · "+r.isin+" · Berliner Zeit");
+  const ref=r.reference?" · Referenz "+venueInfo(r.reference).name:"";
+  const trend=r.streak?" · Serie "+Math.abs(r.streak)+(r.streak>0?" ↑":" ↓"):"";
+  const note=node("div","wk-detail-note",r.full+" · "+r.isin+ref+" · Berliner Zeit"+trend);
   if(r.volumes.some(v=>v?.partial))note.append(" · * Abschluss noch unbestätigt");
   box.append(note);return box;
 }
@@ -190,4 +197,4 @@ function list(target,m,state){
   target.replaceChildren(header,body);
 }
 
-module.exports={breadth,volume,venues,list,button,words};
+module.exports={breadth,volume,venues,list,button,words,node,pct,sign,width};
