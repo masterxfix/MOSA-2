@@ -1,0 +1,50 @@
+name: M2 recovery metadata
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m2-recovery-charset-once.yml']
+permissions: {contents: read}
+jobs:
+  inventory:
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.before == '1a5238b9382c6c1de02e3b019c7e2a6f0f01d25f' && github.event.head_commit.message == 'M02.6 identify effective schema and enum metadata before retry'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {persist-credentials: false}
+      - name: Validate PHP and dependencies
+        run: |
+          php -l scripts/m026/source.php
+          python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
+      - name: Report only schema defaults and enum charset names
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+        run: |
+          cd scripts/m026
+          python3 -B - <<'PY'
+          from plan import *
+          import paramiko
+          code=php('source.php')+"""
+          $db=m026_source();
+          try {
+              $defaults=$db->query("SELECT DEFAULT_CHARACTER_SET_NAME,DEFAULT_COLLATION_NAME FROM
+                  information_schema.SCHEMATA WHERE SCHEMA_NAME=DATABASE()")->fetch();
+              $fields=$db->query("SELECT CHARACTER_SET_NAME,COLLATION_NAME FROM information_schema.COLUMNS
+                  WHERE TABLE_SCHEMA=DATABASE() AND DATA_TYPE='enum' ORDER BY TABLE_NAME,ORDINAL_POSITION")->fetchAll();
+              echo json_encode([$defaults,$fields],JSON_THROW_ON_ERROR);
+          } finally { $db->rollBack(); }
+          """
+          with ssh.ssh_client(dep.configuration(),{},paramiko) as tr:
+              binary,_=remote.capability(tr)
+              rc,out,err,_=remote.remote_call(tr,remote.command(binary,remote.BOOTSTRAP),json.dumps(dict(source=code)).encode(),timeout=60)
+              if rc or err:raise SystemExit(1)
+              defaults,enums=json.loads(out)
+              if not defaults or not enums:raise SystemExit(1)
+              if any(not re.fullmatch('[a-z0-9_]{2,64}', item) for pair in [defaults,*enums] for item in pair):raise SystemExit(1)
+              print("M026_CHARSETS",defaults,enums)
+          PY
