@@ -220,7 +220,7 @@ function venues(string $today,?array &$gaps=null):?array {
                 try{
                     require_once __DIR__.'/market_archive_price.php';
                     $folder=dirname(__DIR__,2).'/private/mosa2-collector/periodic/state/market-evidence';
-                    $missing=\Mosa2\ArchivePrice\gaps($db,$folder,new Date('now',new DateTimeZone('UTC')));
+                    $missing=\Mosa2\ArchivePrice\gaps($db,$folder,new Date('now',new Zone('UTC')));
                     $gaps=array_values(array_map(static fn($v)=>['name'=>$v['name'],'first'=>$v['first'],
                         'market_at'=>$v['reference']['market_at']??null],$missing));
                 }catch(Throwable){$gaps=null;}
