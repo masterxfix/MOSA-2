@@ -39,7 +39,7 @@ class Sample:
     local: Local | None  # only evidence available to the observer at this tick
 
 
-def classify(s):
+def classify(s, *, max_age=TRIAL_SECONDS):
     if s.heartbeat is None:
         return UNKNOWN
     observed, received = s.heartbeat
@@ -47,7 +47,7 @@ def classify(s):
         return UNKNOWN
     link = s.local.link(s.at) if s.local else UNKNOWN
     # A newly delivered old sample is not a new sign of life.
-    fresh = s.at - observed <= TRIAL_SECONDS
+    fresh = s.at - observed <= max_age
     if s.page in (401, 403) or s.api in (401, 403):
         return "ZUGANG"
     if s.https == "http_unreachable":
@@ -83,9 +83,9 @@ def reconcile(gaps, backlog, received):
     return "WAN"
 
 
-def record(path, sample):
+def record(path, sample, *, max_age=TRIAL_SECONDS):
     """One local journal per simulation, reopened each tick. No external delivery."""
-    status = classify(sample)
+    status = classify(sample, max_age=max_age)
     db = sqlite3.connect(path)
     try:
         with db:

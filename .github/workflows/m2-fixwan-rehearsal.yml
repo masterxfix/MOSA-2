@@ -1,0 +1,24 @@
+name: M2 FixWAN rehearsal
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m2-fixwan-rehearsal.yml']
+permissions:
+  contents: read
+jobs:
+  rehearsal:
+    if: github.repository == 'masterxfix/MOSA-2' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Check the isolated PHP receiver and earlier incident cases
+        run: |
+          php -l tests/fixwan_rehearsal.php
+          php tests/fixwan_test_heartbeat.php
+          python3 -B tests/test_fixwan_check.py
+      - name: M02.4a · Nine minute simulation with temporary state only
+        run: python3 -B tests/fixwan_rehearsal.py --realtime
