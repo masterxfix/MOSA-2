@@ -247,3 +247,5 @@ PY
 ```
 
 Das vollständige Ergebnis lautet `(108, 108, 0)`. Fehlt eine Quittung, zunächst Nummer und Messzeit mit dem Serverprotokoll abgleichen. Eine erneute WAN-Unterbrechung kann die fehlende Quittung des früheren Laufs nicht nachweisen.
+
+**Projektüberblick.** [Veröffentlichung 50494122258](https://github.com/masterxfix/MOSA-2/actions/runs/50494122258) bestätigte beide Dateien nach dem Hochladen per SHA-256. Der [isolierte Chrome-Test 50494267830](https://github.com/masterxfix/MOSA-2/actions/runs/50494267830) prüfte die Projektdateien bei 390 und 1.920 Pixeln Breite. Beim Aufruf und beim Zurückwechseln von Home waren sechs von acht Punkten erledigt, M02.5 aktiv und der Gelbe Zettel zugeklappt. Der isolierte Test misst keine Ladezeit auf Dogado.
