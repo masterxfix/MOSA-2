@@ -106,6 +106,8 @@ Nach jedem gemeinsam festgelegten Zwischenziel bewerten wir kurz, was gut funkti
 
 **Anordnung im Gesundheitsmonitor · 19.12.2026** Die sechs Module haben eigene Positionen und können sich eine Zeile teilen. Schalter im zugehörigen Bereich suchen. Bei Änderungen an Diagrammen oder Beschriftungen auch die schmale Spaltenansicht und die Bereitschaft vor dem Messbeginn prüfen. Die Anordnung nur in einem isolierten Testprofil speichern oder zurücksetzen. Prüfanleitung und Speicherschlüssel in der [Betriebsdokumentation](docs/M02_SYSTEMUEBERWACHUNG.md).
 
+**Erstkurs und Prüfhinweise · 19.12.2026** Bei einer Kurslücke zwischen Neuzugang und fehlender Zuordnung trotz Kursverlauf unterscheiden. Grund und betroffenen Titel direkt im Monitor ausgeben. Ein geprüfter Frankfurter Archivkurs ist nur eine Anzeigehilfe. Beim Wechsel zum regulären Kurs auch den Fall eines unveränderten Preises testen. Weder die Fünf-Minuten-Grenze noch den Kursabgleich für die Anzeige lockern.
+
 **Zeit und Status ehrlich melden:** Unnötige Wartezeiten vermeiden; fehlende Live-Prüfungen als offen kennzeichnen, niemals als Erfolg.
 
 **Automatik zuverlässig entwickeln:** Nur auf der vorgesehenen Seite ausführen, parallele Abrufe verhindern und Zeit-/Feiertagslogik mit simulierter Zeit testen.

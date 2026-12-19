@@ -437,3 +437,15 @@ In Chrome gemessene Seitenladezeiten einschließlich Datenabruf
 | AI | 118 ms |
 | Doku | 189 ms |
 | Projektüberblick | 218 ms, nach Abgleich 138 ms, beim Rückweg 131 ms |
+
+### Konkrete Prüfhinweise und erster Kurs · 19.12.2026
+
+[Lesende Prüfung 50524203794](https://github.com/masterxfix/MOSA-2/actions/runs/50524203794) ergab 25 von 26 bestätigten Titeln. Beim Neuzugang gab es keine frühere Kursbeobachtung und in fünf Abrufen keine ausreichend frische Meldung. Das Archiv enthielt einen Frankfurter Handel vom 18.12. um 21:58:10 Uhr Berliner Zeit. Eine spätere Geld-Brief-Indikation ist kein neuer Handel.
+
+Der Monitor gibt nur freigegebene Fehlerkategorien aus. Bei fehlendem Kurs nennt er den Titel und unterscheidet den ausstehenden Erstkurs von einem fehlenden aktuellen Eintrag trotz vorhandener Historie. Die daraus folgende Abweichung im Abgleich wird bei vollständig erklärter Lücke einmal angezeigt. Unabhängige Fehler bleiben sichtbar. Ein Archivkurs mit Handelsplatz und Zeit zählt weiterhin als offene Erstmeldung.
+
+[Marktdaten und Monitor 50525187829](https://github.com/masterxfix/MOSA-2/actions/runs/50525187829), [Titel und Zeitzone 50525847562](https://github.com/masterxfix/MOSA-2/actions/runs/50525847562) und [Projektstand 50525958856](https://github.com/masterxfix/MOSA-2/actions/runs/50525958856) mit Sicherung und SHA-256-Rücklesen auf der Testseite geprüft. Nach Zeitüberschreitung beim ersten SSH-Verbindungsaufbau gelang der zweite Anlauf. Im ersten Browserdurchgang fehlte die Titelauflösung. Nach Korrektur des PHP-Klassennamens für die Zeitzone bestätigte eine lesende Prüfung über die Monitorfunktion genau einen Namen und eine Archivzeit für die offene Position.
+
+Chrome mit vollständiger Datenanzeige am 19.12.2026. Marktdaten 1,66 s, Gesundheitsmonitor 229 ms, Wochenanalyse 1,49 s, AI 97 ms, Home 120 ms, Doku 146 ms, Projektüberblick nach Aktualisierung 143 ms. Über die Navigation erneut 183 ms im Monitor und 118 ms im Projektüberblick. Der Hinweis „Erster Kurs ausstehend“ enthielt Titel, Handelsplatz und Berliner Handelszeit. Kursabgleich 25 von 26, M02 weiterhin 7 von 8, Übergabenotiz eingeklappt.
+
+Isoliert geprüft wurden die Ablösung bei identischem Kurswert, ungültige oder abgelaufene Belege, sichere Textausgabe, unabhängige gleichzeitige Fehler und Entwarnung. Der erste reguläre Kurs und der nachfolgende vollständige Abgleich bleiben im Handel zu beobachten. M02.7 bleibt in Arbeit.

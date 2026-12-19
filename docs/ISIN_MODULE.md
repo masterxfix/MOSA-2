@@ -58,3 +58,11 @@ Die Auswahl folgt dem heutigen Register. Kursreihen kommen aus dem ungekürzten 
 Nur bestätigte Aktienreferenzen XNYS und XNAS aus dem zentralen Katalog bilden die US-Gruppe. Der Anteil am Depotwert bezieht sich auf den Stichtagskurs, die Modellbeiträge auf den Startwert aller Titel. Stichtagsbestände werden wie in portfolioDay aus Investition und Einstand abgeleitet und konstant gehalten. Der Server liest die Startstände und berücksichtigt nur Änderungen bis zum jeweiligen Berliner Stichtag. Er gibt ausschließlich aggregierte Verhältnisse und Abdeckung zurück. Ohne vollständige EUR-Abdeckung gilt der gleich gewichtete Vergleich. Weder ETF-Durchschau noch Transaktionsrendite oder Kausalität werden unterstellt.
 
 Prüfungen mit `php tests/test_market_week.php`, `php tests/test_market_week_us.php`, `node --test tests/week.cjs tests/week_live.cjs tests/week_signals.cjs tests/week_podium.cjs` und `node tests/market_ready_check.cjs`. Für die Veröffentlichung das vollständige gemeinsame Leserpaket sowie das Wochenmodul, CSS, Bundle, Navigation, Fragment und die Seiten mit gemeinsamem Menü berücksichtigen.
+
+### Anzeige vor dem ersten Kurs · 19.12.2026
+
+Der registrierte Bestand kann schon vor dem ersten gespeicherten Kurs einen Titel enthalten. In diesem Fall ergänzt die geschützte Ansicht `registered` optional `registered[].archive_price` mit Preis, Währung, MIC und Handelszeit. Bei vorhandener Historie ohne zugehörigen aktuellen Eintrag bleibt die Lücke zur Prüfung offen.
+
+`api/market_archive_price.php` liest bei Bedarf in einer Sammelabfrage bis zu 50 Lücken und je Titel höchstens die letzte erfolgreiche Frankfurter Archivdatei. Prüfen von Pfad, SHA-256, ISIN, Quelle, XFRA, EUR, Stücknotierung und positivem Preis. Die Handelszeit darf weder nach dem Abruf liegen noch mehr als sieben Tage zurückliegen. Ohne eindeutigen Nachweis bleibt der Kurs leer. Es gibt keinen zusätzlichen Anbieterabruf.
+
+Die Anzeige nutzt das bestehende Kursmodul. Das Kennzeichen „Archiv“ verschwindet mit dem ersten regulären Kurs auch bei identischem Preis. Kein Eintrag in `items`, Kursverlauf, Tagesrendite, Depotberechnung oder Kursabgleich. Tests in `tests/test_archive_price.php` und `tests/isin_automation_browser_check.cjs`.
