@@ -1,5 +1,7 @@
 """One isolated Pi/Dogado test. Never touches the market DB or collector."""
+import hashlib
 import json
+from pathlib import Path
 import posixpath
 import stat
 import sys
@@ -51,6 +53,14 @@ def write_new(sftp, path, value):
 
 
 def provision(sftp, normal=False):
+    if normal:
+        endpoint = "api/fixwan_test_heartbeat.php"
+        shared.check_remote(sftp, shared.TEST_ROOT, endpoint, scoped=True)
+        expected = (Path(__file__).resolve().parents[1] / endpoint).read_bytes()
+        with sftp.open(shared.TEST_ROOT + "/" + endpoint, "rb") as f:
+            if f.read(len(expected)+1) != expected:
+                raise RuntimeError("normal endpoint changed")
+        print("M024A_ENDPOINT_MATCH", hashlib.sha256(expected).hexdigest(), flush=True)
     parent = posixpath.dirname(DIR)
     if sftp.normalize(parent) != parent or shared.remote_kind(sftp, DIR) is not None:
         raise RuntimeError("isolated directory already exists or parent invalid")
@@ -250,6 +260,7 @@ def main():
         raise ValueError("unknown command")
     with ssh.ssh_client(dep.configuration(), {}, paramiko) as transport:
         with paramiko.SFTPClient.from_transport(transport) as sftp:
+            sftp.get_channel().settimeout(30)
             handlers[command](sftp)
 
 

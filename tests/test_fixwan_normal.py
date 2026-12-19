@@ -35,6 +35,24 @@ class Tests(unittest.TestCase):
             self.assertEqual(fx.normal_issues([{**rows[0],key:False}],106), {"local_probe"})
         self.assertEqual(fx.normal_issues([rows[0],rows[4]],126), {"contact_gap"})
 
+    def test_observer_from_empty_to_stable(self):
+        clock = [102]
+        def wait(seconds):
+            clock[0] += seconds
+        def read(_, name):
+            if name == 'session.json':
+                return dict(mode="normal",run=fx.RUN,issued=98,expires=1298)
+            journal = healthy()
+            journal['events'] = [r for r in journal['events'] if r['received_utc'] <= clock[0]]
+            return journal
+        out = io.StringIO()
+        with patch.object(fx, 'read', read), patch.object(fx, 'fixed_dir'), patch.object(
+                fx, 'time', Mock(sleep=wait, time=lambda:clock[0], monotonic=lambda:clock[0])), redirect_stdout(out):
+            fx.observe_normal(None)
+        self.assertIn('M024A_NORMAL_PASS rows 6 warnings 0 duplicates 0 span_s 25', out.getvalue())
+        self.assertEqual(out.getvalue().count('M024A_ROW '),6)
+        self.assertNotIn('::warning',out.getvalue())
+
     def test_bad_evidence(self):
         for bad in [{"duplicates":1},{"run":"old"},{"events":[]},{"duplicates":False}]:
             with self.assertRaises(RuntimeError):
