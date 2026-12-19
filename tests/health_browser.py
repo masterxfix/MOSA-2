@@ -43,6 +43,11 @@ with sync_playwright() as p:
     assert page.locator("[data-ticks] button").count() == 24
     assert page.locator(".hm-hours").count() == 1
     assert page.locator(".hs-table").count() == 5
+    before = page.locator("[data-table-detail]").inner_text()
+    page.locator(".hs-table").first.click()
+    assert page.locator("[data-table-detail]").inner_text() != before
+    page.locator(".hs-table").first.click()
+    assert page.locator("[data-table-detail]").inner_text() == before
     assert page.locator(".hs-pending").is_visible()
     assert "26.12.2026" in page.locator("[data-growth-note]").inner_text()
     page.get_by_role("button", name="30 Tage", exact=True).click()

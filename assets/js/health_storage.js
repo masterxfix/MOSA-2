@@ -53,7 +53,20 @@
     m2_market_session_volumes:"Tagesvolumen",m2_market_listings:"Notierungen",
     m2_market_quote_levels:"Geld- und Briefkurse",m2_market_bars:"Zeitintervalle",
     m2_market_fx_rates:"Wechselkurse",m2_collector_requests:"Sammleranfragen",
-    m2_fundamental_observations:"Fundamentaldaten",m2_collector_cycles:"Sammlerläufe"
+    m2_fundamental_observations:"Fundamentaldaten",m2_collector_cycles:"Sammlerläufe",
+    m2_asset_source_routes:"Quellenzuordnung",m2_entities:"Objekte",m2_sources:"Datenquellen",
+    m2_relationships:"Verknüpfungen",m2_jobs:"Aufträge",m2_job_runs:"Ausführungen",
+    m2_assets:"Wertpapiere",m2_asset_identifiers:"Wertpapierkennungen",m2_schema_migrations:"Schemaänderungen",
+    m2_sync_checkpoints:"Synchronisation",m2_module_state:"Modulstatus",m2_market_current:"Aktuelle Kurse",
+    m2_units:"Einheiten",m2_collector_state:"Sammlerstatus",m2_collector_days:"Sammeltage",
+    m2_fundamental_metrics:"Kennzahlen",m2_fundamental_units:"Kennzahleinheiten",
+    m2_fundamental_current:"Aktuelle Kennzahlen",m2_network_sites:"Standorte",m2_network_domains:"Domänen",
+    m2_network_segments:"Netzsegmente",m2_network_prefixes:"Netzpräfixe",m2_network_devices:"Geräte",
+    m2_network_device_identifiers:"Gerätekennungen",m2_network_interfaces:"Schnittstellen",
+    m2_network_interface_segments:"Netzzuordnung",m2_network_links:"Verbindungen",m2_network_ip_current:"IP-Adressen",
+    m2_network_ip_observations:"IP-Verlauf",m2_network_services:"Dienste",m2_network_integrations:"Anbindungen",
+    m2_network_metric_definitions:"Netzkennzahlen",m2_network_metric_observations:"Netzmessungen",
+    m2_network_metric_current:"Aktuelle Netzwerte"
   };
   function level(data,indexes,archive,total) {
     const ratio=n=>total?100*n/total:0;
@@ -70,17 +83,20 @@
       <div class="hs-legend"><span>Tabellendaten</span><span>Indizes</span><span>Archiv</span></div>
     </section>`;
   }
-  function ranking(r) {
+  function tableBreakdown(t) {
+    return `Daten ${size(t.data)} · Indizes ${size(t.indexes)} · ${percent(t.indexes,db(t))} Indexanteil`;
+  }
+  function ranking(r,selected) {
     const c=r.current;
     return `<section class="hs-ranking">
       <h3>Größte Tabellen <small>${percent(r.top.reduce((a,t)=>a+db(t),0),db(c))} der Datenbank</small></h3>
       ${r.top.map(t=>{
         const name=t.name.replace(/[^a-z0-9_]/g,"");
         const label=titles[name]||name.slice(3).replaceAll("_"," ");
-        return `<div class="hs-table" title="${name} · Daten ${size(t.data)} · Indizes ${size(t.indexes)}">
-          <span>${label}</span>${level(t.data,t.indexes,0,db(r.top[0]))}<b>${size(db(t))}</b></div>`;
+        return `<button type="button" class="hs-table" data-table="${name}" aria-pressed="${selected===name}" title="${name} · ${tableBreakdown(t)}">
+          <span>${label}</span>${level(t.data,t.indexes,0,db(r.top[0]))}<b>${size(db(t))}</b></button>`;
       }).join("")}
-      <div class="hs-foot">Daten ${size(c.data)} · Indizes ${size(c.indexes)} · ${percent(c.indexes,db(c))} Indexanteil</div>
+      <div class="hs-foot" data-table-detail aria-live="polite">${tableBreakdown(r.top.find(t=>t.name===selected)??c)}</div>
     </section>`;
   }
   function description(d) {
@@ -124,7 +140,7 @@
   function mount(el,options) {
     if(!el)return null;
     const body=el.querySelector("[data-storage-body]"), stamp=el.querySelector("[data-storage-date]");
-    let report=null,today=null,kind="all",span=7,model=null,note="";
+    let report=null,today=null,kind="all",span=7,model=null,note="",selected=null;
     function render() {
       const current=report?.current;
       stamp.classList.toggle("hm-warn",!!report?.stale||!current||current.archive==null);
@@ -139,7 +155,8 @@
         return;
       }
       model=trend(report,today,kind,span);
-      body.innerHTML=inventory(report)+ranking(report)+growth(report,model,kind,span);
+      if(!report.top.some(t=>t.name===selected))selected=null;
+      body.innerHTML=inventory(report)+ranking(report,selected)+growth(report,model,kind,span);
       note=el.querySelector("[data-growth-note]").textContent;
     }
     function detail(e) {
@@ -147,6 +164,14 @@
       if(b && model)el.querySelector("[data-growth-note]").textContent=description(model.deltas[+b.dataset.slot]);
     }
     el.addEventListener("click",e=>{
+      const table=e.target.closest("[data-table]");
+      if(table && report){
+        selected=selected===table.dataset.table?null:table.dataset.table;
+        const row=report.top.find(t=>t.name===selected);
+        body.querySelectorAll("[data-table]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.table===selected)));
+        body.querySelector("[data-table-detail]").textContent=tableBreakdown(row??report.current);
+        return;
+      }
       const b=e.target.closest("[data-kind],[data-range]");
       if(!b){detail(e);return;}
       if(b.dataset.kind)kind=b.dataset.kind;

@@ -177,6 +177,9 @@
 .hs-legend span::before { content:""; display:block; width:8px; height:8px; background:currentColor; border-radius:1px; }
 .hs-table { display:grid; grid-template-columns:minmax(8em,32%) 1fr 5.85em; align-items:center; gap:10px; font-size:.8rem; min-height:28px; }
 .hs-table b { text-align:right; }
+.hm .hs-table { width:100%; text-align:left; color:var(--text); }
+.hm .hs-table[aria-pressed=true] { color:var(--hm-cyan); background:color-mix(in srgb,var(--hm-cyan) 9%,transparent); }
+.hs-ranking:has([aria-pressed=true]) .hs-foot { color:var(--hm-cyan); }
 .hs-table>span:first-child { text-overflow:ellipsis; white-space:nowrap; overflow:hidden; }
 .hs-foot { margin-top:11px; }
 .hs-columns,.hs-pending { height:83px; margin-bottom:15px; }

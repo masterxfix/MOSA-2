@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   overview:
-    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.head_commit.message == 'M2 Speicher und Wachstum im Gesundheitsmonitor mit Handelsvergleich und Prognose' && github.event.before == '7e1a6da72c3cec593226f802a82b455abd1b31b6'
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.head_commit.message == 'M2 deutsche Tabellenbezeichnungen und Speicheraufteilung je Auswahl' && github.event.before == '9b8cf03f168fed7fd3f07ad6840f64ad35bd2ff9'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -50,7 +50,7 @@ jobs:
           MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
           MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
           MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
-          MOSA_TEST_SFTP_FILES: '["api/health_storage.php","api/health.php","assets/js/health_storage.js","assets/js/health.js","assets/css/health.css","assets/main-health.html","gesundheitsmonitor.html","index.html","marktdaten.html","wochenanalyse.html","home.html","ai.html","doku.html"]'
+          MOSA_TEST_SFTP_FILES: '["assets/js/health_storage.js","assets/css/health.css","gesundheitsmonitor.html","index.html","marktdaten.html","wochenanalyse.html","home.html","ai.html","doku.html"]'
           TEST_OPERATION: deploy
         run: python3 scripts/deploy_test_sftp.py backup
       - name: Prevent replacing unrelated testsite revisions
@@ -59,10 +59,10 @@ jobs:
           import hashlib,json,os,subprocess
           from pathlib import Path
           records=json.loads((Path(os.environ["RUNNER_TEMP"])/'mosa2-web-before.json').read_text())
-          if set(records)!=set(["api/health_storage.php","api/health.php","assets/js/health_storage.js","assets/js/health.js","assets/css/health.css","assets/main-health.html","gesundheitsmonitor.html","index.html","marktdaten.html","wochenanalyse.html","home.html","ai.html","doku.html"]):raise ValueError("file scope")
+          if set(records)!=set(["assets/js/health_storage.js","assets/css/health.css","gesundheitsmonitor.html","index.html","marktdaten.html","wochenanalyse.html","home.html","ai.html","doku.html"]):raise ValueError("file scope")
           for name,digest in records.items():
               ok=[hashlib.sha256(Path(name).read_bytes()).hexdigest()]
-              for revision in ["2d8a72d8c0e113a18e0d70b652ebeabee4392352", "HEAD^"]:
+              for revision in ["9b8cf03f168fed7fd3f07ad6840f64ad35bd2ff9", "HEAD^"]:
                   old=subprocess.run(["git","show",revision+":"+name],capture_output=True)
                   ok.append(None if old.returncode else hashlib.sha256(old.stdout).hexdigest())
               if digest not in ok:raise ValueError("unexpected deployed revision "+name)
@@ -85,7 +85,7 @@ jobs:
           MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
           MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
           MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
-          MOSA_TEST_SFTP_FILES: '["api/health_storage.php","api/health.php","assets/js/health_storage.js","assets/js/health.js","assets/css/health.css","assets/main-health.html","gesundheitsmonitor.html","index.html","marktdaten.html","wochenanalyse.html","home.html","ai.html","doku.html"]'
+          MOSA_TEST_SFTP_FILES: '["assets/js/health_storage.js","assets/css/health.css","gesundheitsmonitor.html","index.html","marktdaten.html","wochenanalyse.html","home.html","ai.html","doku.html"]'
           TEST_OPERATION: deploy
         run: |
           set -euo pipefail
