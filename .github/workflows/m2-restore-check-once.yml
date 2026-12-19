@@ -7,7 +7,7 @@ permissions: {contents: read}
 jobs:
   restore:
     concurrency: m2-market-qualified-release
-    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.before == 'da6aaede2d2cdabcb2c6b8a9317054d75253127a' && github.event.head_commit.message == 'M02.6 isolate runner ownership and bound the read stream'
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.before == 'acc20a427c11e25f2fa2410282130814a8ac0db6' && github.event.head_commit.message == 'M02.6 restore next IDs and compare full named constraints'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

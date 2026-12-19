@@ -98,6 +98,50 @@ function m026_published(PDO $db,string $now): int {
     return count($actual);
 }
 
+// InnoDB can report a different next ID after loading explicit keys. Restore
+// the saved value on the isolated copy and insist on reading it back exactly.
+function m026_compare(PDO $db,string $name,array $expected,array $actual,array &$report): void {
+    [$from,$pk]=$expected;
+    [$to,$targetPk]=$actual;
+    m026_require($pk===$targetPk,'pk');
+    if ($from===$to) return;
+    $pattern='/ AUTO_INCREMENT=([0-9]{1,20}) /';
+    preg_match($pattern,$from,$a);
+    preg_match($pattern,$to,$b);
+    if (($a[1]??'1')!==($b[1]??'1')) {
+        $table=m026_id($name);
+        $db->exec("ALTER TABLE $table AUTO_INCREMENT=".($a[1]??'1'));
+        $to=$db->query("SHOW CREATE TABLE $table")->fetch()[1];
+        $report['reset_ids']++;
+    }
+    if ($from===$to) return;
+    // A server can list named constraints in another order. Match their full
+    // text, including names and definitions. Keep exact column and index order.
+    $split=static function(string $ddl): array {
+        $fixed=$constraints=[];
+        foreach (explode("\n",$ddl) as $line) {
+            if (str_starts_with($line,'  CONSTRAINT ')) $constraints[]=rtrim($line,',');
+            else $fixed[]=$line;
+        }
+        sort($constraints,SORT_STRING);
+        return [$fixed,$constraints];
+    };
+    if ($split($from)===$split($to)) {
+        $report['reordered']++;
+        return;
+    }
+    $lines=explode("\n",$to);
+    foreach (explode("\n",$from) as $i=>$line) {
+        if ($line!==($lines[$i]??null)) {
+            $report['ddl_line']=$i+1;
+            $report['ddl_column']=strspn(($line ^ ($lines[$i]??'')),"\0")+1;
+            break;
+        }
+    }
+    throw new RuntimeException('ddl difference');
+}
+
+$report=['reset_ids'=>0,'reordered'=>0];
 $stage=1;
 $idx=-1;
 try {
@@ -127,7 +171,7 @@ try {
     m026_require(!array_sum(m026_objects($db)) && m026_ledger($db)===$plan['ledger'],'contract');
     foreach ($names as $idx=>$name) {
         $stage=6;
-        m026_require($layout[$name]===$restored[$name],'structure');
+        m026_compare($db,$name,$layout[$name],$restored[$name],$report);
         $stage=7;
         $checked=$db->query('CHECK TABLE '.m026_id($name))->fetchAll();
         m026_require(count($checked)===1 && array_slice($checked[0],2)===['status','OK'],'check');
@@ -144,10 +188,10 @@ try {
     echo json_encode(['tables'=>count($names),'rows'=>array_sum(array_column($stats,0)),
         'foreign_keys'=>$links,'migrations'=>count($plan['ledger']),'published'=>$active,
         'observations'=>$stats['m2_market_observations'][0],'current'=>$stats['m2_market_current'][0],
-        'utc'=>$now],JSON_THROW_ON_ERROR);
+        'utc'=>$now]+$report,JSON_THROW_ON_ERROR);
 } catch (Throwable $e) {
     // No DB exceptions, server details or cell content in the job log.
     echo json_encode(['stage'=>$stage,'index'=>$idx,'errno'=>$e instanceof PDOException?(int)($e->errorInfo[1]??0):0,
-        'line'=>$e->getLine()]);
+        'line'=>$e->getLine()]+$report);
     exit(1);
 }

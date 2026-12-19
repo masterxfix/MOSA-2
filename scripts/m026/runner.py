@@ -156,9 +156,11 @@ def replay(cmd, payload):
     res = call(cmd + [json.dumps(contract())], payload, timeout=600)
     stats = json.loads(res.stdout)
     if res.returncode:
-        print('M026_STOP', {k: int(stats[k]) for k in ('stage','index','errno','line')})
+        fields = ('stage','index','errno','line','reset_ids','reordered','ddl_line','ddl_column')
+        print('M026_STOP', {k: int(stats[k]) for k in fields if k in stats})
         raise RuntimeError('replay')
-    require(set(stats) == {'tables','rows','foreign_keys','migrations','published','observations','current','utc'})
+    require(set(stats) == {'tables','rows','foreign_keys','migrations','published','observations','current',
+                           'utc','reset_ids','reordered'})
     require(all(type(v) is int and v >= 0 for k,v in stats.items() if k != 'utc'))
     require(re.fullmatch(r'\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{6}',stats['utc']))
     require(stats['tables'] == 47 and stats['migrations'] == 9 and stats['published'] > 0)
