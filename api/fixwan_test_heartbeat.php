@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace Mosa2\FixwanTest;
 
-const RUN = 'm024a-58639fa7a2d3';
+const RUN = 'm024a-35a0290ba3c5';
 const MAX_BODY = 512;
 const KINDS = [1=>'online', 2=>'simulated_gap', 3=>'recovered'];
 const NORMAL_COUNT = 6;

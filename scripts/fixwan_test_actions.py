@@ -17,7 +17,7 @@ import deploy_sftp as shared
 from fixwan_check import Local, TRIAL_SECONDS, reconcile
 from fixwan_delivery import COUNT as REPLAY_COUNT, PERIOD
 
-RUN = "m024a-58639fa7a2d3"
+RUN = "m024a-35a0290ba3c5"
 DIR = posixpath.dirname(shared.TEST_ROOT) + "/mosa2-fixwan-test-" + RUN + "-private"
 URL = "https://mosa2-test.scharwerk.de/api/fixwan_test_heartbeat.php"
 THRESHOLD = 12  # compressed, explicitly simulated test interval

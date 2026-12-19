@@ -16,7 +16,7 @@ from urllib.request import build_opener, HTTPRedirectHandler, Request
 
 from fixwan_delivery import COUNT, DeliveryError, Outbox, Sender, collect
 
-RUN = "m024a-58639fa7a2d3"
+RUN = "m024a-35a0290ba3c5"
 URL = "https://mosa2-test.scharwerk.de/api/fixwan_test_heartbeat.php"
 LIMITS = {"normal": 6, "replay": COUNT}
 

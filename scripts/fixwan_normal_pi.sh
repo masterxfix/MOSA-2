@@ -174,7 +174,7 @@ def collect(sender, probe, count=COUNT, *, period=PERIOD, on_sample=None):
             on_sample(sample)
     time.sleep(max(0, started + period*count - time.monotonic()))
 
-RUN = "m024a-58639fa7a2d3"
+RUN = "m024a-35a0290ba3c5"
 URL = "https://mosa2-test.scharwerk.de/api/fixwan_test_heartbeat.php"
 LIMITS = {"normal": 6, "replay": COUNT}
 
