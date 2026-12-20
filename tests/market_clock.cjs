@@ -104,3 +104,16 @@ test("render the same header through HK opening, identical EUR return and reduce
  assert.equal(body.firstElementChild,stats);
  assert.equal(body.children[1],chart);
 });
+
+test("EUR countdown changes units at 60 and 5 minutes, then waits for a receipt",()=>{
+ const {countdown}=require("../assets/js/isin/quoteCountdown");
+ for(const [seconds,expected] of [[43200,"≈ 12 h"],[3601,"≈ 1 h"],[3600,"60 min"],[301,"6 min"],
+    [300,"300 s"],[299,"299 s"],[1,"1 s"],[0,"Warte …"],[-300,"Warte …"],[-301,"Überfällig"]]){
+   const now=de.expected*1000-seconds*1000;
+   const state=domesticPhase(de,now,q,true);
+   const result=countdown(state.mode,seconds*1000);
+   assert.equal(result.text,expected);
+   assert.ok(result.delay>0);
+ }
+ for(const mode of ["unknown","offline","active","stale"])assert.equal(countdown(mode,1000).text,"");
+});

@@ -8,8 +8,12 @@ const { quoteTerms, focusPercent } = require("./format");
 const { paintTrend, paintPrice, paintHistory, paintAge, paintNumericText } = require("./cells");
 const { paintInstrument, paintInstrumentType, logoUrls } = require("./instruments");
 
-function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking, paintVolumeCell }) {
+const { createCountdown } = require("./quoteCountdown");
+
+function createRows({ root, scope, store, marketView, dbRegistry, closeDetail, paintTracking, paintVolumeCell }) {
   const { registeredAssets, storedQuotes } = store;
+  const header=marketView && root.querySelector("[data-quote-countdown]");
+  const updateCountdown=header && createCountdown({store,header,signal:scope.signal});
   const headings=["Wertpapier","Typ","Kurs",marketView?"Geld / Brief":"Währung / Einheit",marketView?"Kurstrend":"Quelle / Handelsplatz","Marktzeit","Kursverlauf","Datenalter","ISIN","Status"];
   const rankAnimations = new Map();
   function cancelRankAnimations() {
@@ -52,7 +56,10 @@ function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking,
   function reconcileRows(tbody, rows, fullNames) {
     // Keep the existing model indices and saved sort keys stable.
     const withImpulse=tbody.dataset.impulse!==undefined;
-    const extra = Number(tbody.dataset.dailyReturn !== undefined)+Number(withImpulse);
+    const dailyReturnColumn=tbody.dataset.dailyReturn!==undefined;
+    const timers=updateCountdown && dailyReturnColumn ? [] : null;
+    const dailyIndex=timers?4:3;
+    const extra = Number(dailyReturnColumn)+Number(withImpulse)+Number(!!timers);
     const pressure=tbody.dataset.pressure!==undefined;
     // The model keeps its ISIN key at 8. Display status, volume and pressure instead.
     const column=i=>pressure && i>=8 ? [9,10,8][i-8] : i;
@@ -77,11 +84,18 @@ function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking,
           cell.dataset.label=key==="empty"?"ISIN":pressure && i===8?"Handelsdruck":pressure && i===9?"Datenstatus":(headings[i]??"Handelsvolumen");
           const hideMarketTime=tbody.hasAttribute("data-hide-market-time");
           if(hideMarketTime && i===5)cell.hidden=true;
-          if(key==="empty")cell.colSpan=extra+headings.length+Number(tbody.dataset.volumeRating!==undefined)+Number(actions)+Number(showReference)-Number(hideMarketTime);
+          if(key==="empty")cell.colSpan=extra-Number(!!timers)+headings.length+Number(tbody.dataset.volumeRating!==undefined)+Number(actions)+Number(showReference)-Number(hideMarketTime);
           if(i===2)cell.className="market-price";
           if((actions||showDetails) && i===headings.length-1)cell.className="isin-quote-status";
           row.append(cell);
-          if (extra && i === 2) {
+          if (timers && i===2) {
+            const countdown=document.createElement("td");
+            countdown.className="quote-countdown";
+            countdown.dataset.label=header.textContent;
+            countdown.hidden=true;
+            row.append(countdown);
+          }
+          if (dailyReturnColumn && i === 2) {
             const daily = document.createElement("td");
             daily.dataset.label = "Tag %";
             daily.className = "market-price";
@@ -109,10 +123,11 @@ function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking,
       // Include time-sensitive strings, action ownership and all non-text cells.
       // Even if contents match, the row can still have moved after a sort.
       const isin = values[8];
+      if(timers && isin)timers.push({isin,price:row.cells[2],cell:row.cells[3]});
       const plan=registeredAssets.get(isin)?.windows?.de;
       const phase=marketView&&isin&&plan?domesticPhase(plan,clockNow,storedQuotes.get(isin),store.storedStatus==="ok"):null;
       const change = extra && isin ? dailyReturn(store, isin) : null;
-      if (movement) paintImpulse(row.cells[4],movement,store.openDetail?.owner===row?store.openDetail.impulse:null);
+      if (movement) paintImpulse(row.cells[dailyIndex+1],movement,store.openDetail?.owner===row?store.openDetail.impulse:null);
       const content = values.slice();
       if (marketView && isin) content[7] = null; // Age changes independently of price and date.
       const signature = JSON.stringify([
@@ -128,8 +143,8 @@ function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking,
         continue;
       }
       if(status && row.dataset.status!==status)row.dataset.status=status;
-      if (extra && key !== "empty") {
-        const daily = row.cells[3];
+      if (dailyReturnColumn && key !== "empty") {
+        const daily = row.cells[dailyIndex];
         const label = change === null ? "—" : focusPercent.format(change);
         daily.textContent = label;
         daily.dataset.direction = change === null || label === focusPercent.format(0)
@@ -267,6 +282,7 @@ function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking,
       else tbody.insertBefore(row,next);
     }
     for(const row of existing.values())row.remove();
+    if(timers)updateCountdown(timers);
     if(showDetails && store.openDetail){
       if(store.openDetail.owner.parentElement!==tbody||!store.openDetail.owner.dataset.detailIsin)closeDetail();
       else {

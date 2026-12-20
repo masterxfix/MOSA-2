@@ -9,12 +9,17 @@ const asset=(isin,name,price)=>({isin,name,price,source:'Tradegate',venue:'Trade
   observed_at:'2026-11-08 11:59:10.000000Z',status:'stored'});
 const stored=[asset(a,'Alpha','10.00'),asset(b,'Beta','20.00')];
 const flush=()=>new Promise(setImmediate);
-function harness({reducedMotion=false,market=true,entries=initial,lifecycle=false,actions=false,volume=false,dbRegistry=false,registered=[],initialItems=stored,clock=base,registerBusy=0,registerConflict=null}={}){
+function harness({withClock=false,reducedMotion=false,market=true,entries=initial,lifecycle=false,actions=false,volume=false,dbRegistry=false,registered=[],initialItems=stored,clock=base,registerBusy=0,registerConflict=null}={}){
   let ms=0,timerId=0,http=200,items=initialItems,hold=false,release,active=0,maxActive=0,writes=0,focused=true,registryAttempts=0;
   const timers=new Map(),calls=[],events={},windowEvents={};
   const storage=new Map([[key,JSON.stringify(entries)],['mosa2-isin-automation-v1','{"enabled":false}']]);
   const form=new E('form'),input=new E('input'),submit=new E('button'),refresh=new E('button');
   const table=new E('tbody'),root=new E('body'),summary=new E('span'),countdown=new E('span');
+  const clockHeader=new E("th");
+  if(withClock){
+    clockHeader.textContent="Nächster Kurs";clockHeader.hidden=true;
+    table.dataset.dailyReturn="";table.dataset.impulse="";
+  }
   if(actions)table.dataset.isinActions='';
   if(volume)table.dataset.volumeRating='';
   const marketNode=market?new E('section'):null;
@@ -28,11 +33,19 @@ function harness({reducedMotion=false,market=true,entries=initial,lifecycle=fals
     '[data-isin-summary]':market?[summary]:[]
   }[selector]??[]),querySelector:selector=>({
     '[data-isin-stored-quotes]':root,'[data-isin-market-view]':marketNode,
+    '[data-quote-countdown]':withClock?clockHeader:null,
     '[data-isin-next-check]':market?countdown:null,
     '[data-observation-count]':market?observationCount:null,
     '[data-volume-rating]':volume?table:null,
     '[data-site-shell]':lifecycle?root:null
-  }[selector]??null),createTextNode:value=>{const node=new E('#text');node.textContent=value;return node;},createElementNS:(_,tag)=>new E(tag),createElement:tag=>new E(tag),addEventListener:(name,fn)=>{events[name]=fn;}};
+  }[selector]??null),createTextNode:value=>{const node=new E('#text');node.textContent=value;return node;},createElementNS:(_,tag)=>new E(tag),createElement:tag=>{
+    const node=new E(tag);
+    if(withClock)node.style={setProperty(){}};
+    return node;
+  },addEventListener:(name,fn)=>{
+    const prior=events[name];
+    events[name]=prior?()=>{prior();fn();}:fn;
+  }};
   class TestDate extends Date {constructor(...args){super(...(args.length?args:[TestDate.now()]));} static now(){return clock+ms;}}
   const setTimeout=(fn,delay)=>{timers.set(++timerId,{at:ms+delay,fn});return timerId;};
   const clearTimeout=id=>timers.delete(id);
@@ -87,7 +100,7 @@ function harness({reducedMotion=false,market=true,entries=initial,lifecycle=fals
   vm.runInNewContext(script,sandbox);
   root.querySelector=document.querySelector;
   root.querySelectorAll=document.querySelectorAll;
-  return {table,input,form,refresh,root,summary,countdown,observationCount,calls,error,storage,advance,
+  return {clockHeader,table,input,form,refresh,root,summary,countdown,observationCount,calls,error,storage,advance,
     mount(){return sandbox.MosaIsinLookup.mount(root);},
     get writes(){return writes;},get maxActive(){return maxActive;},get registryAttempts(){return registryAttempts;},
     hide(value){document.hidden=value;events.visibilitychange();},
@@ -97,6 +110,34 @@ function harness({reducedMotion=false,market=true,entries=initial,lifecycle=fals
 }
 
 (async()=>{
+  const plan={start:base/1000-30,expected:base/1000+3,end:base/1000+3600};
+  const timed=harness({withClock:true,dbRegistry:true,entries:[],lifecycle:true,
+    initialItems:[{...stored[0],market_at:"2026-11-07T12:00:00Z"},stored[1]],registered:[
+    {isin:a,name:"Alpha",quote_windows:{de:plan}},{isin:b,name:"Beta"}]});
+  const mounted=timed.mount();
+  await mounted.ready;
+  const timedRow=timed.table.children[0],counter=timedRow.cells[3];
+  assert.equal(timed.clockHeader.hidden,false);
+  assert.equal(counter.textContent,"3 s");
+  assert.match(counter.title,/Berlin/);
+  assert.equal(timedRow.cells[4].dataset.label,"Tag %");
+  assert.equal(timedRow.cells[5].dataset.label,"Impuls 5 Min.");
+  assert.equal(timed.table.children[1].cells[3].textContent,"");
+  assert.equal(timed.table.children[1].cells[3].hidden,false);
+  await timed.advance(1000);
+  assert.equal(counter.textContent,"2 s");
+  timed.hide(true);await timed.advance(2000);
+  assert.equal(counter.textContent,"2 s");
+  timed.hide(false);await flush();
+  assert.equal(counter.textContent,"Warte …");
+  assert.equal(timed.calls.length,1,"Local ticks never fetch quotes");
+  timed.update([{...stored[0],market_at:"2026-11-08T12:00:02Z",observed_at:"2026-11-08T12:00:04Z"},stored[1]]);
+  await timed.advance(30000);
+  assert.equal(counter.textContent,"","Same price, new timestamp");
+  assert.equal(timed.clockHeader.hidden,true);
+  assert.equal(counter.hidden,true);
+  assert.equal(timedRow.cells[2].dataset.quotePhase,"active");
+  mounted.dispose();
   const session=has_session_volume=>[{isin:a,name:'Alpha',has_session_volume}];
   const archived = {price:10,currency:"EUR",mic:"XFRA",market_at:"2026-11-06T20:58:10Z"};
   const fallback = archive_price=>[{...session(false)[0],archive_price}];

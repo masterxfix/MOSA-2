@@ -212,7 +212,7 @@
           </g>
           <g data-route-note="clock">
             <text class="dw-name" x="58" y="29">Kursruhe</text>
-            <text class="dw-line" x="58" y="51">Erwarteter Empfang</text>
+            <text class="dw-line" x="58" y="51">EUR-Countdown</text>
             <text class="dw-line" x="58" y="71">Verzögerung</text>
           </g>
           <g data-route-note="recovery">
@@ -249,7 +249,7 @@
       <p data-route-note="volume"><strong>Volumen</strong> M2 übernimmt gemeldete Tagesstände oder summiert Ausführungen je Handelsplatz. Die Liste lädt die Bewertungen für alle Titel gemeinsam. Der Ring vergleicht gleiche Zeitfenster mit dem Vortag. Die Prozentzahl im Detail bezieht sich auf die beiden sichtbaren Tagesstände.</p>
       <p data-route-note="flow"><strong>Druck &amp; Impuls</strong> M2 vergleicht Abschlüsse mit Geld- und Briefkursen. Fehlt das Orderbuch, nutzt M2 jüngste Preisänderungen. Die Schwelle liegt bei fünf zugeordneten Abschlüssen und 50 % Volumenabdeckung. Der Kursimpuls misst separat die Preisänderung über mehrere Zeitfenster.</p>
       <p data-route-note="hk"><strong>Hongkong</strong> DataCedar liefert Kurse in HKD und Minutenmengen. M2 bündelt die Mengen in Berliner Viertelstunden. Bei Lücken kann die Summe vom bestätigten Tagesvolumen abweichen. Der Euro-Richtwert nutzt den damals verfügbaren EZB-Kurs und bleibt vom Depotwert getrennt.</p>
-      <p data-route-note="clock"><strong>Kursruhe</strong> M2 schätzt den ersten Kursempfang je Titel aus den letzten 14 abgeschlossenen Tagen und dem Handelskalender. Fehlen Beobachtungen, gelten Richtzeiten. Der Vorlauf beginnt 15 Minuten vorher und unterscheidet eine verspätete erste Meldung von einem später veralteten Kurs.</p>
+      <p data-route-note="clock"><strong>Kursruhe</strong> M2 schätzt je Titel den ersten EUR-Kursempfang aus dem Handelskalender und dem Median vergleichbarer Tage der letzten 14 Tage. Ohne Messwerte gelten Richtzeiten. „Nächster Kurs“ zählt im Browser ohne weitere Abrufe in gerundeten Stunden, ab 60 Minuten in Minuten und ab 5 Minuten in Sekunden. Ab 15 Minuten wird die Anzeige heller. Bei null steht „Warte …“, nach mehr als 5 Minuten „Überfällig“. Ein frischer Kurs beendet den Countdown auch bei unverändertem Preis. Sobald kein sichtbarer Titel mehr wartet, verschwindet die Spalte. Spätere Kurslücken und die HKD-Anzeige bleiben getrennt.</p>
       <p data-route-note="recovery"><strong>Archiv &amp; Ausfälle</strong> Fehlt der erste reguläre Kurs, kann M2 einen geprüften Frankfurter Archivkurs anzeigen, der höchstens sieben Tage alt ist. Er zählt weder für die Rendite noch für den Depotwert. Bei Abruffehlern bleibt der letzte gültige Stand mit Zeitangabe sichtbar, bis wieder gültige Daten vorliegen.</p>
       <p data-route-note="week"><strong>Wochenanalyse</strong> Montag bis Freitag wächst die Woche, ab Samstag bleibt der Abschluss sichtbar. Der Frühvergleich nutzt je Handelsplatz den ersten deutschen Kurs und einen zuvor empfangenen Hongkong-Wert. Für den US-Start um 09:30 Uhr New Yorker Zeit zählen nur vollständige Stundenpaare derselben Quelle.</p>
       <p data-route-note="indices"><strong>Indizes</strong> M2 liest die gespeicherten Werte für Fear &amp; Greed und den Cboe VIX. Die VIX-Tagesreihe enthält Schlussstände, die Tageskurve nutzt verfügbare Messpunkte. Bei veralteten oder fehlerhaften Daten entfällt die gemeinsame Einordnung.</p>

@@ -13,7 +13,7 @@
 | Quelle des angezeigten Hauptkurses und Markierung beim zugehörigen Handelsplatz | quoteSource.js, details.js, rows.js, venueVolume.js |
 | Sortierung, Filter, Tabellenmodell, Zeilen und Zellen | filters.js, table.js, rows.js, cells.js |
 | Kursimpuls aus der Tagesreihe, Zeitfenster und Signalstärke | impulse.js, table.js, rows.js, filters.js, details.js |
-| Ruhephase, erste Empfangszeiten, EUR- und HKD-Reihenfolge | api/market_clock.php, marketClock.js, charts.js, rows.js |
+| Ruhephase, Countdown zum erwarteten EUR-Erstkurs, EUR- und HKD-Reihenfolge | api/market_clock.php, marketClock.js, quoteCountdown.js, charts.js, rows.js |
 | Chart-Abruf und Zeichnung | chartData.js, charts.js |
 | Tagesvolumen, Handelsplätze und Bewertung | venueVolume.js, hkVolume.js, volume.js, api/market_volume_batch.php |
 | Depot, Tagesverlauf und Beiträge beider Filter | portfolio.js, balanceMeter.js, contributions.js |
@@ -70,3 +70,7 @@ Der registrierte Bestand kann schon vor dem ersten gespeicherten Kurs einen Tite
 `api/market_archive_price.php` liest bei Bedarf in einer Sammelabfrage bis zu 50 Lücken und je Titel höchstens die letzte erfolgreiche Frankfurter Archivdatei. Prüfen von Pfad, SHA-256, ISIN, Quelle, XFRA, EUR, Stücknotierung und positivem Preis. Die Handelszeit darf weder nach dem Abruf liegen noch mehr als sieben Tage zurückliegen. Ohne eindeutigen Nachweis bleibt der Kurs leer. Es gibt keinen zusätzlichen Anbieterabruf.
 
 Die Anzeige nutzt das bestehende Kursmodul. Das Kennzeichen „Archiv“ verschwindet mit dem ersten regulären Kurs auch bei identischem Preis. Kein Eintrag in `items`, Kursverlauf, Tagesrendite, Depotberechnung oder Kursabgleich. Tests in `tests/test_archive_price.php` und `tests/isin_automation_browser_check.cjs`.
+
+### Nächster Kurs · 20.12.2026
+
+Die gefilterten Zeilen teilen sich einen lokalen Timer. `quoteCountdown.js` nutzt `marketNow` und die bestehende EUR-Phase aus `marketClock.js`. Die Anzeige rechnet jeweils vom absoluten Schätzwert zurück. Sie wechselt bei 60 Minuten und 300 Sekunden die Einheit und pausiert in verborgenen Tabs. Bei Navigation bricht das bestehende Mount-Signal den Timer ab. Kein weiterer Abruf oder Schreibzugriff. Die Spalte ist unabhängig von den Sortierschlüsseln und verschwindet ohne offene Erstkurse. Die HKD-Uhr im Detail bleibt eigenständig.

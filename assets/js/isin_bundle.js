@@ -862,7 +862,7 @@ detail.refreshSource();
 if(owner.parentElement?.dataset.impulse!==undefined){
 detail.impulse=detailFact(facts,"Kursimpuls","");
 detail.impulse.className="impulse-windows";
-paintImpulse(owner.cells[4],impulse(quote,marketNow(store)),detail.impulse);
+paintImpulse(owner.querySelector(".market-impulse"),impulse(quote,marketNow(store)),detail.impulse);
 }
 if(owner.parentElement?.dataset.pressure!==undefined){
 detail.pressure=detailFact(facts,"Handelsdruck","");
@@ -1908,6 +1908,68 @@ return { portfolioRequestMode, paintTrendBalance, paintPortfolioDays };
 }
 module.exports = { createPortfolio };
     },
+    "./quoteCountdown": function (module, require) {
+"use strict";
+const { marketNow } = require("./store");
+const { domesticPhase, paintPhase } = require("./marketClock");
+const minute=60000, hour=60*minute;
+// Absolute targets keep the timer accurate after delayed callbacks and tab changes.
+function countdown(mode,left) {
+if(mode==="late")return {text:"Überfällig",delay:Infinity};
+if(mode==="waiting")return {text:"Warte …",delay:5*minute+left+1};
+if(mode!=="sleep" && mode!=="wake")return {text:"",delay:Infinity};
+if(left>hour){
+const hours=Math.round(left/hour);
+return {text:"≈ "+hours+" h",delay:Math.min(left-hour,left-(hours-.5)*hour+1)};
+}
+const seconds=left<=5*minute;
+const unit=seconds?1000:minute;
+const count=Math.ceil(left/unit);
+return {text:count+(seconds?" s":" min"),delay:left-(count-1)*unit};
+}
+function createCountdown({store,header,signal}) {
+let timer,entries=[];
+function stop(){clearTimeout(timer);}
+function tick(){
+stop();
+if(signal.aborted || document.hidden)return;
+const now=marketNow(store);
+let show=false,next=Infinity;
+for(const entry of entries){
+const {price,cell,isin}=entry;
+if(entry.next===undefined || now>=entry.next){
+const plan=store.registeredAssets.get(isin)?.windows?.de;
+const state=plan?domesticPhase(plan,now,store.storedQuotes.get(isin),store.storedStatus==="ok"):{mode:"unknown"};
+const {text,delay}=countdown(state.mode,plan?.expected*1000-now);
+if(text!==cell.textContent)cell.textContent=text;
+if(text || cell.dataset.phase){
+if(price.dataset.quotePhase!==state.mode)paintPhase(price,state,plan);
+const mode=text?state.mode:"";
+if(cell.dataset.phase!==mode)cell.dataset.phase=mode;
+const hint=text?price.dataset.phaseHint:"";
+if(cell.title!==hint)cell.title=hint;
+cell.style.setProperty("--wake",String(state.progress??1));
+}
+entry.next=text?Math.min(plan.end*1000,now+delay):Infinity;
+}
+show ||= !!cell.textContent;
+next=Math.min(next,entry.next);
+}
+if(header.hidden===show)header.hidden=!show;
+for(const {cell} of entries)if(cell.hidden===show)cell.hidden=!show;
+const detail=store.openDetail;
+if(detail){
+const span=Array.from(detail.owner.cells).filter(c=>!c.hidden).length;
+if(detail.row.cells[0].colSpan!==span)detail.row.cells[0].colSpan=span;
+}
+if(Number.isFinite(next))timer=setTimeout(tick,Math.max(1,Math.ceil(next-marketNow(store))));
+}
+signal.addEventListener("abort",stop,{once:true});
+document.addEventListener("visibilitychange",tick,{signal});
+return visible=>{entries=visible;tick();};
+}
+module.exports={countdown,createCountdown};
+    },
     "./quoteSource": function (module, require) {
 "use strict";
 const {date,fmtPrice,displayUnit}=require("./format");
@@ -2480,8 +2542,11 @@ const { dailyReturn,marketNow } = require("./store");
 const { quoteTerms, focusPercent } = require("./format");
 const { paintTrend, paintPrice, paintHistory, paintAge, paintNumericText } = require("./cells");
 const { paintInstrument, paintInstrumentType, logoUrls } = require("./instruments");
-function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking, paintVolumeCell }) {
+const { createCountdown } = require("./quoteCountdown");
+function createRows({ root, scope, store, marketView, dbRegistry, closeDetail, paintTracking, paintVolumeCell }) {
 const { registeredAssets, storedQuotes } = store;
+const header=marketView && root.querySelector("[data-quote-countdown]");
+const updateCountdown=header && createCountdown({store,header,signal:scope.signal});
 const headings=["Wertpapier","Typ","Kurs",marketView?"Geld / Brief":"Währung / Einheit",marketView?"Kurstrend":"Quelle / Handelsplatz","Marktzeit","Kursverlauf","Datenalter","ISIN","Status"];
 const rankAnimations = new Map();
 function cancelRankAnimations() {
@@ -2522,7 +2587,10 @@ const lastRender = new WeakMap();
 function reconcileRows(tbody, rows, fullNames) {
 // Keep the existing model indices and saved sort keys stable.
 const withImpulse=tbody.dataset.impulse!==undefined;
-const extra = Number(tbody.dataset.dailyReturn !== undefined)+Number(withImpulse);
+const dailyReturnColumn=tbody.dataset.dailyReturn!==undefined;
+const timers=updateCountdown && dailyReturnColumn ? [] : null;
+const dailyIndex=timers?4:3;
+const extra = Number(dailyReturnColumn)+Number(withImpulse)+Number(!!timers);
 const pressure=tbody.dataset.pressure!==undefined;
 // The model keeps its ISIN key at 8. Display status, volume and pressure instead.
 const column=i=>pressure && i>=8 ? [9,10,8][i-8] : i;
@@ -2547,11 +2615,18 @@ const cell=document.createElement("td");
 cell.dataset.label=key==="empty"?"ISIN":pressure && i===8?"Handelsdruck":pressure && i===9?"Datenstatus":(headings[i]??"Handelsvolumen");
 const hideMarketTime=tbody.hasAttribute("data-hide-market-time");
 if(hideMarketTime && i===5)cell.hidden=true;
-if(key==="empty")cell.colSpan=extra+headings.length+Number(tbody.dataset.volumeRating!==undefined)+Number(actions)+Number(showReference)-Number(hideMarketTime);
+if(key==="empty")cell.colSpan=extra-Number(!!timers)+headings.length+Number(tbody.dataset.volumeRating!==undefined)+Number(actions)+Number(showReference)-Number(hideMarketTime);
 if(i===2)cell.className="market-price";
 if((actions||showDetails) && i===headings.length-1)cell.className="isin-quote-status";
 row.append(cell);
-if (extra && i === 2) {
+if (timers && i===2) {
+const countdown=document.createElement("td");
+countdown.className="quote-countdown";
+countdown.dataset.label=header.textContent;
+countdown.hidden=true;
+row.append(countdown);
+}
+if (dailyReturnColumn && i === 2) {
 const daily = document.createElement("td");
 daily.dataset.label = "Tag %";
 daily.className = "market-price";
@@ -2579,10 +2654,11 @@ row.append(cell);
 // Include time-sensitive strings, action ownership and all non-text cells.
 // Even if contents match, the row can still have moved after a sort.
 const isin = values[8];
+if(timers && isin)timers.push({isin,price:row.cells[2],cell:row.cells[3]});
 const plan=registeredAssets.get(isin)?.windows?.de;
 const phase=marketView&&isin&&plan?domesticPhase(plan,clockNow,storedQuotes.get(isin),store.storedStatus==="ok"):null;
 const change = extra && isin ? dailyReturn(store, isin) : null;
-if (movement) paintImpulse(row.cells[4],movement,store.openDetail?.owner===row?store.openDetail.impulse:null);
+if (movement) paintImpulse(row.cells[dailyIndex+1],movement,store.openDetail?.owner===row?store.openDetail.impulse:null);
 const content = values.slice();
 if (marketView && isin) content[7] = null; // Age changes independently of price and date.
 const signature = JSON.stringify([
@@ -2598,8 +2674,8 @@ else tbody.insertBefore(row, next);
 continue;
 }
 if(status && row.dataset.status!==status)row.dataset.status=status;
-if (extra && key !== "empty") {
-const daily = row.cells[3];
+if (dailyReturnColumn && key !== "empty") {
+const daily = row.cells[dailyIndex];
 const label = change === null ? "—" : focusPercent.format(change);
 daily.textContent = label;
 daily.dataset.direction = change === null || label === focusPercent.format(0)
@@ -2737,6 +2813,7 @@ if(row===next)next=skipDetails(next.nextElementSibling);
 else tbody.insertBefore(row,next);
 }
 for(const row of existing.values())row.remove();
+if(timers)updateCountdown(timers);
 if(showDetails && store.openDetail){
 if(store.openDetail.owner.parentElement!==tbody||!store.openDetail.owner.dataset.detailIsin)closeDetail();
 else {

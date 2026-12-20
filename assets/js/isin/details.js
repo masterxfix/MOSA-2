@@ -74,7 +74,7 @@ function createDetails({ store, paintTracking, dbRegistry, trendBalance, contrib
     if(owner.parentElement?.dataset.impulse!==undefined){
       detail.impulse=detailFact(facts,"Kursimpuls","");
       detail.impulse.className="impulse-windows";
-      paintImpulse(owner.cells[4],impulse(quote,marketNow(store)),detail.impulse);
+      paintImpulse(owner.querySelector(".market-impulse"),impulse(quote,marketNow(store)),detail.impulse);
     }
     if(owner.parentElement?.dataset.pressure!==undefined){
       detail.pressure=detailFact(facts,"Handelsdruck","");
