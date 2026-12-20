@@ -13,7 +13,8 @@ test("Separate source, changing venues, archive, missing quote and refreshed vol
   const view={comparison:new E(),labels:new Map(["XFRA","XGAT","XHKG"].map(m=>[m,new E()]))};
   const ls=quoteOrigin(q);
   paintSource(detail,ls,view);
-  assert.equal(view.comparison.textContent,"·");
+  assert.equal(view.comparison.textContent,"");
+  assert.equal(detail.captured.firstElementChild,detail.sourceOnly);
   const [logo,marker]=detail.sourceOnly.firstElementChild.children;
   assert.equal(logo.tagName,"img");
   assert.equal(logo.alt,"Lang & Schwarz");
@@ -22,7 +23,10 @@ test("Separate source, changing venues, archive, missing quote and refreshed vol
   assert.equal(detail.venueMark.children[1].tagName,"svg");
   assert.match(detail.venueMark.title,/9,3755 € · Mittelwert/);
   assert.match(detail.venueMark.title,/12:58:21 Uhr/);
-  assert.match(detail.captured.textContent,/13:02:03 Uhr/);
+  assert.match(detail.captured.textContent,/Sa\. 19\. · 13:02$/);
+  assert.match(detail.captured.children.at(-1).title,/19\.12\.26, 13:02:03 Uhr/);
+  paintSource(detail,quoteOrigin({...q,captured_at:"2026-06-30T22:01:25Z"}),view);
+  assert.match(detail.captured.textContent,/Mi\. 01\. · 00:01$/);
   const tg=quoteOrigin({...q,venue:"Tradegate BSX"});
   paintSource(detail,tg,view);
   paintSource(detail,tg,view);
@@ -34,7 +38,7 @@ test("Separate source, changing venues, archive, missing quote and refreshed vol
   assert.equal(view.labels.get("XGAT").textContent,"");
   assert.equal(fresh.labels.get("XGAT").textContent,"·");
   paintSource(detail,tg,{labels:new Map([...view.labels,["TGAT",new E()]])});
-  assert.equal(detail.sourceHost.textContent,"Tradegate BSX·");
+  assert.match(detail.captured.textContent,/Tradegate BSX·/);
   paintSource(detail,quoteOrigin(null,{...q,mic:"XFRA"}),view);
   assert.match(detail.venueMark.title,/Archivkurs/);
   assert.equal(detail.captured.parentNode.hidden,true);

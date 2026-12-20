@@ -1820,6 +1820,12 @@ module.exports = { createPortfolio };
 const {date,fmtPrice,displayUnit}=require("./format");
 // The displayed main quote owns the marker. Never infer it from volume, the
 // instrument's reference market, a secondary HK conversion or the newest bar.
+const berlin=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",weekday:"short",day:"2-digit",
+hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+function compactTime(value){
+const parts=Object.fromEntries(berlin.formatToParts(Date.parse(value)).map(p=>[p.type,p.value]));
+return parts.weekday.replace(/\.$/,"")+". "+parts.day+". · "+parts.hour+":"+parts.minute;
+}
 function quoteOrigin(quote,archive){
 if(!quote&&!archive)return null;
 const point=quote||archive;
@@ -1830,7 +1836,7 @@ const mic=quote?venue?.match(/ · ([A-Z0-9]{4})$/)?.[1]:archive.mic;
 const kind=quote?(quote.quote_type||"Gespeicherter Kurs").replace(/^Mid \(Geld\/Brief/,"Mittelwert (Geld/Brief"):"Archiv · Letzter Handel";
 const price=fmtPrice(point.price)+" "+displayUnit(point.unit||point.currency);
 return {name,mic,tradegate:venue==="Tradegate BSX",price,kind,archive:!quote,
-market:date(point.market_at,""),captured:quote?.captured_at?date(quote.captured_at,""):null};
+market:date(point.market_at,""),captured:Number.isFinite(Date.parse(quote?.captured_at))?quote.captured_at:null};
 }
 function sourceMark(origin){
 const mark=document.createElement("span");
@@ -1874,7 +1880,8 @@ detail.sourceOnly?.remove();
 detail.venueMark=detail.sourceOnly=null;
 if(detail.captured){
 detail.captured.parentNode.hidden=!origin?.captured;
-detail.captured.textContent=origin?.captured||"";
+detail.captured.replaceChildren();
+detail.captured.setAttribute("style","display:flex;align-items:center;gap:.35rem;white-space:nowrap");
 }
 if(!origin)return;
 const matches=[...(view?.labels||[])].filter(([mic])=>origin.mic?mic===origin.mic:
@@ -1882,8 +1889,8 @@ origin.tradegate&&["XGAT","XGRM","TGAT"].includes(mic));
 let label=matches.length===1?matches[0][1]:null;
 if(!label){
 // Quote-only source. Do not assign volume or invent a chart for this venue.
-const extra=document.createElement("div");
-extra.className=view?.comparison?"volume-market":"";
+const extra=document.createElement("span");
+extra.className=!origin.captured&&view?.comparison?"volume-market":"";
 extra.setAttribute("style","flex:0 0 auto;align-self:flex-start");
 label=document.createElement("span");
 label.className="volume-market-name";
@@ -1904,11 +1911,19 @@ logo.src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAC
 label.append(logo);
 }else label.textContent=origin.name.split(" · ")[0];
 extra.append(label);
-(view?.comparison||detail.sourceHost).append(extra);
+(origin.captured?detail.captured:view?.comparison||detail.sourceHost).append(extra);
 detail.sourceOnly=extra;
 }
 detail.venueMark=sourceMark(origin);
 label.append(detail.venueMark);
+if(origin.captured){
+const stamp=document.createElement("time");
+stamp.dateTime=origin.captured;
+stamp.title=date(origin.captured,"");
+stamp.setAttribute("aria-label",stamp.title);
+stamp.textContent=(detail.sourceOnly?"· ":"")+compactTime(origin.captured);
+detail.captured.append(stamp);
+}
 }
 module.exports={quoteOrigin,paintSource};
     },
