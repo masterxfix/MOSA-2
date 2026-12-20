@@ -9,12 +9,13 @@ concurrency:
   cancel-in-progress: false
 jobs:
   activate:
-    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 inspect official venue favicon for local quote source mark'
+    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 read official TradeCenter icon with isolated image decoder'
     runs-on: ubuntu-24.04
     timeout-minutes: 14
     steps:
       - run: |
-          /usr/bin/python3 - <<'PY'
+          python3 -m pip install --only-binary=:all: Pillow==11.3.0
+          python3 - <<'PY'
           import urllib.request as u, re,base64,io
           from urllib.parse import urljoin,urlparse
           from PIL import Image
