@@ -86,7 +86,14 @@ def quote_bar(payload, sid, mode, now):
         if slot in points:
             raise ValueError("Duplicate observation")
         points[slot] = point
-    return points[max(points)] if points else None
+    if not points:
+        return None
+    ordered = sorted(points)
+    latest = points[ordered[-1]]
+    if len(ordered) > 1:
+        previous = points[ordered[-2]]
+        latest["previous"] = {k: previous[k] for k in ("price", "session", "market_at")}
+    return latest
 
 
 def latest_quote(sid, key, mode):

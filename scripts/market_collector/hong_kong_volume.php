@@ -116,6 +116,28 @@ function publishQuotes(string $path,array $state):void {
     } finally { if(is_file($tmp))unlink($tmp); }
 }
 
+// Research summaries only. First receipt per Berlin quarter hour and latest point,
+// not an intraday feed replica. Keep first receipt stable on repeated provider bars.
+function rememberReference(string $folder,string $isin,array $entry,string $mode):void {
+    $point=$entry[$mode];
+    $day=$point['session'];
+    if(!preg_match('/^\d{4}-\d\d-\d\d$/D',$day))return;
+    $path=$folder.'/xhkg-day-'.$day.'.json';
+    $rows=is_file($path)&&!is_link($path)?json_decode(file_get_contents($path,false,null,0,524288),true,20,JSON_THROW_ON_ERROR):[];
+    $row=$rows[$isin]??['symbol'=>$entry['symbol'],'asset'=>$entry['asset']];
+    if($row['asset']!==$entry['asset']||$row['symbol']!==$entry['symbol'])return;
+    if($mode==='minute'){
+        if(isset($entry['daily']) && $entry['daily']['session']<$day)$row['base']=$entry['daily'];
+        $slot=intdiv($point['observed'],900);
+        $row['samples'][$slot]??=$point;
+        $row['minute']=$point;
+    }else{
+        $row['daily']=$point;
+    }
+    $rows[$isin]=$row;
+    publishQuotes($path,$rows);
+}
+
 function collectQuotes(PDO $db,string $periodic,string $python,array $registered,string $source):array {
     if (!$registered) return ['status'=>'empty'];
     $folder=$periodic.'/state';
@@ -135,6 +157,9 @@ function collectQuotes(PDO $db,string $periodic,string $python,array $registered
         $all[$isin]=($old['symbol']??null)===$codes[0] && ($old['asset']??null)===$registered[$isin]['id']
             ?$old:['symbol'=>$codes[0],'asset'=>$registered[$isin]['id']];
         $mode=quoteMode($now,$all[$isin]);
+        // Upgrade cached closes once, without displacing a due minute.
+        if ($mode===null && isset($all[$isin]['daily']) && empty($all[$isin]['daily']['paired'])
+            && ($all[$isin]['pair_due']??0)<=$stamp) $mode='daily';
         if ($mode!==null) $queue[$isin]=$mode;
     }
     if ($all!=$prior) publishQuotes($path,$all);
@@ -153,6 +178,7 @@ function collectQuotes(PDO $db,string $periodic,string $python,array $registered
         $entry=$all[$isin];
         $symbol=$entry['symbol'];
         $entry['attempt']=time();
+        if($mode==='daily')$entry['pair_due']=$stamp+1800;
         $entry[$mode.'_due']=$stamp+($mode==='minute'?45:900);
         $all[$isin]=$entry;
         publishQuotes($path,$all);
@@ -174,11 +200,16 @@ function collectQuotes(PDO $db,string $periodic,string $python,array $registered
         if (!$point) { $report[$symbol]['status']='waiting';continue; }
         $field=$mode==='daily'?'session':'market_at';
         if (isset($entry[$mode]) && $point[$field]<$entry[$mode][$field]) continue;
-        $all[$isin][$mode]=$point+['observed'=>time()];
+        $priorPoint=$entry[$mode]??null;
+        $same=$priorPoint && $point[$field]===$priorPoint[$field] && $point['price']===$priorPoint['price'];
+        if($mode==='daily')$point['paired']=true;
+        $all[$isin][$mode]=$point+['observed'=>$same?$priorPoint['observed']:time()];
         if ($mode==='daily' && $point['session']<dueDate($now->modify('+95 minutes')) && (int)$now->format('N')>5)
             $all[$isin]['daily_due']=$stamp+21600;
         publishQuotes($path,$all);
         $report[$symbol]['status']='stored';
+        try {rememberReference($folder,$isin,$all[$isin],$mode);}
+        catch(\Throwable){$report[$symbol]['status']='summary_failed';}
     }
     return ['status'=>'checked','listings'=>$report];
 }

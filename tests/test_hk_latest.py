@@ -30,3 +30,7 @@ for rows,m in [([row,row],meta),([row],dict(meta,currency="EUR")),([row],dict(me
     except ValueError: continue
     raise AssertionError("Invalid reference accepted")
 print("RESULT HK bar checks OK")
+
+assert read([row,old])['previous']['price']=='76.5'
+prior=dict(d,exchange_date="2026-12-17",close="75",ts_ms=str(int(d['ts_ms'])-86400000))
+assert read([d,prior],kind="daily",now=clock.replace(hour=17))['previous']['price']=="75"
