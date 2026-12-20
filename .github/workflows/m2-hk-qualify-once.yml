@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   activate:
-    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 display Hong Kong profile with observed coverage and lunch break'
+    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 reconnect testsite for verified volume chart release 2'
     runs-on: ubuntu-24.04
     timeout-minutes: 14
     steps:
