@@ -1,0 +1,61 @@
+name: M2 gettex quote review
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m2-gettex-review-once.yml']
+permissions: {contents: read}
+jobs:
+  inspect:
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.head_commit.message == 'M2 gettex vollständige Aktienantwort auf veröffentlichte Kursfelder prüfen' && github.event.before == 'be650380a7c4e757c0cf4b6325de9d5f421dc209'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
+      - name: Check complete instrument document without publishing price data
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+        run: |
+          python3 -B - <<'PY'
+          import json,sys
+          sys.path.insert(0,'scripts')
+          import collector_actions as ssh, collector_db_locality as remote, deploy_test_sftp as dep
+          import paramiko
+          src=r"""
+          $path='/aktie/NL0012044747/';
+              $ch=curl_init('https://www.gettex.de'.$path);
+              curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,CURLOPT_ENCODING=>'',CURLOPT_TIMEOUT=>9,CURLOPT_CONNECTTIMEOUT=>4,CURLOPT_USERAGENT=>'MOSA2/1.0 manual catalog review']);
+              $body=(string)curl_exec($ch);
+          $doc=new DOMDocument();
+          @$doc->loadHTML($body,LIBXML_NONET|LIBXML_NOERROR|LIBXML_NOWARNING);
+          $summary=static function($s){
+              $found=[];
+              foreach(['isin'=>'NL0012044747','wkn'=>'A2AR94','company'=>'Redcare','price'=>'(?<!\d)62[.,]50?(?!\d)','bid'=>'61[.,]65','ask'=>'62[.,]60?','iso'=>'2026-12-18','local'=>'18\.12\.2026','clock'=>'2[12]:44','unix'=>'1797630240','last'=>'last.?price','schema'=>'priceCurrency|priceValidUntil','bid_label'=>'\{BID\}'] as $name=>$pattern){
+                  if($n=preg_match_all('~'.$pattern.'~i',$s))$found[$name]=$n;
+              }
+              return $found;
+          };
+          $result=['http'=>curl_getinfo($ch,CURLINFO_HTTP_CODE),'size'=>strlen($body),'hits'=>$summary(html_entity_decode(urldecode($body)))];
+          foreach($doc->getElementsByTagName('script') as $script){
+              $s=$script->textContent;
+              if(strlen($s)>5)$result['inline'][]=[substr($script->getAttribute('type'),0,40),strlen($s),$summary($s)];
+          }
+          $result['structured']=[];
+          foreach($doc->getElementsByTagName('meta') as $meta){
+              $hits=$summary($meta->getAttribute('content'));
+              if($hits)$result['structured'][]=[$meta->getAttribute('name'),$meta->getAttribute('property'),$hits];
+          }
+          echo json_encode($result);
+          """
+          with ssh.ssh_client(dep.configuration(),{},paramiko) as transport:
+              phpbin,_=remote.capability(transport)
+              rc,out,err,_=remote.remote_call(transport,remote.command(phpbin,remote.BOOTSTRAP),json.dumps({'source':src}).encode(),timeout=42)
+              if rc or err:raise RuntimeError('catalog read failed')
+              print('DOGADO',json.loads(out))
+          PY
