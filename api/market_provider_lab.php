@@ -174,6 +174,59 @@ function inspect(string $input,?callable $transport=null,?DateTimeImmutable $now
         'storage'=>'none',
     ];
 }
+// Manual lab only. No redirect, archive download, persistence or collector call.
+function gettexRead(string $url):array {
+    $ch=curl_init($url);
+    $body='';
+    curl_setopt_array($ch,[CURLOPT_FOLLOWLOCATION=>false,CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,
+        CURLOPT_CONNECTTIMEOUT_MS=>1800,CURLOPT_TIMEOUT_MS=>4000,CURLOPT_ENCODING=>'',
+        CURLOPT_USERAGENT=>'MOSA2/1.0 manual catalog review',
+        CURLOPT_WRITEFUNCTION=>static function($ch,$bytes)use(&$body){
+            if(strlen($body)+strlen($bytes)>2097152)return 0;
+            $body.=$bytes;return strlen($bytes);
+        }]);
+    $ok=curl_exec($ch);
+    return ['http'=>(int)curl_getinfo($ch,CURLINFO_HTTP_CODE),'complete'=>$ok!==false,
+        'ms'=>(int)round(curl_getinfo($ch,CURLINFO_TOTAL_TIME)*1000),'bytes'=>strlen($body),'body'=>$body];
+}
+function gettexReview(string $isin,?callable $read=null):array {
+    if(!\fixlabMosaMarketSourceLabIsinValid($isin))throw new \InvalidArgumentException('INVALID_ISIN');
+    $read??=__NAMESPACE__.'\\gettexRead';
+    $rows=[];
+    foreach(['stock','pretrade','posttrade'] as $kind){
+        $url='https://www.gettex.de/'.($kind==='stock'?'aktie/'.$isin.'/':'handel/delayed-data/'.$kind.'-data/');
+        $r=$read($url);
+        $html=$r['body'];unset($r['body']);
+        $r['url']=$url;
+        $r['ok']=$r['complete']&&$r['http']===200&&$html!=='';
+        if($r['ok']&&$kind==='stock'){
+            $plain=html_entity_decode(strip_tags(preg_replace('~<(script|style|template|noscript)\b[^>]*>.*?</\1>~is',' ',$html)??''));
+            $r['timestamp']=(bool)preg_match('~\b\d\d\.\d\d\.20\d\d\s+\d\d:\d\d~',$plain);
+            $r['price_format']=(bool)preg_match('~\b\d+,\d{2}\b~',$plain);
+        }elseif($r['ok']){
+            $r['catalog']=stripos($html,'Dateiname')!==false;
+            foreach(['munc','mund'] as $mic){
+                $prefix='https://erdk.bayerische-boerse.de:8000/delayed-data/MUNC-MUND/'.$kind.'/'.$kind.'.';
+                preg_match_all('~'.preg_quote($prefix,'~').'(\d{8}\.\d{2}\.\d{2})\.'.$mic.'\.csv\.gz~',$html,$matches);
+                $slots=array_unique($matches[1]);rsort($slots,SORT_STRING);
+                $r[$mic]=count($slots);
+                if($slots){
+                    $r['catalog']=true;
+                    $r['latest']=max($r['latest']??'',$slots[0]);
+                }
+            }
+        }
+        $rows[$kind]=$r;
+        if(in_array($r['http'],[403,429],true))break;
+    }
+    return $rows;
+}
+function splitLabKeys(array $keys):array {
+    if(!array_is_list($keys)||!$keys||count(array_keys($keys,'gettex',true))>1)throw new \InvalidArgumentException();
+    $quotes=array_values(array_filter($keys,static fn($k)=>$k!=='gettex'));
+    if($quotes)selectedSources($quotes);
+    return [$quotes,count($keys)!==count($quotes)];
+}
 function respond(int $status,array $body):never {
     http_response_code($status);
     echo json_encode($body,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE);
@@ -205,11 +258,11 @@ function main():void {
             ||!\fixlabMosaMarketSourceLabIsinValid(strtoupper(trim($input['isin']))))
             respond(422,['status'=>'error','code'=>'INVALID_ISIN']);
         $isin=strtoupper(trim($input['isin']));
-        $keys=null;
+        $keys=null;$gettex=false;
         if(array_key_exists('providers',$input)){
             $keys=$input['providers'];
             if(!is_array($keys))respond(422,['status'=>'error','code'=>'INVALID_PROVIDERS']);
-            try{selectedSources($keys);}catch(\InvalidArgumentException){respond(422,['status'=>'error','code'=>'INVALID_PROVIDERS']);}
+            try{[$keys,$gettex]=splitLabKeys($keys);}catch(\InvalidArgumentException){respond(422,['status'=>'error','code'=>'INVALID_PROVIDERS']);}
         }
         session_name('M2ProviderLab');
         if(!session_start(['use_strict_mode'=>1,'use_only_cookies'=>1,'cookie_secure'=>true,
@@ -222,7 +275,13 @@ function main():void {
         }
         $_SESSION['at']=$at;
         session_write_close();
-        respond(200,inspect($isin,null,null,$keys));
+        $result=$keys===[]?['status'=>'ok','isin'=>$isin,'providers'=>[],'identity'=>[],
+            'requested_at'=>gmdate('c'),'request_count'=>0,'storage'=>'none']:inspect($isin,null,null,$keys);
+        if($gettex){
+            $result['gettex']=gettexReview($isin);
+            $result['request_count']+=count($result['gettex']);
+        }
+        respond(200,$result);
     }catch(Throwable){
         respond(502,['status'=>'error','code'=>'SOURCE_LAB_UNAVAILABLE']);
     }finally{

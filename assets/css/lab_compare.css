@@ -1,12 +1,36 @@
-.lab-compare {padding:2rem 0 4rem;line-height:1.55}
-.provider-lab-page #lab-heading {font-size:clamp(1.7rem,3.2vw,2.7rem);line-height:1.15;margin:1.2rem 0 .5rem;letter-spacing:-.03em}
-.lab-compare p {margin:.45rem 0;max-width:85ch}
-.lab-compare .isin-form {display:flex;align-items:center;flex-wrap:wrap;gap:1rem;margin:1.35rem 0}
-.lab-compare .isin-form-row {display:flex;flex-wrap:wrap;gap:.6rem;max-width:100%}
-.lab-compare input {min-width:0;max-width:100%}
-.lab-compare .provider-lab-status {font-size:.92rem;margin:1rem 0}
-.lab-compare .provider-lab-identity {margin:.4rem 0 1rem;font-size:1.2rem}
-.lab-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem;margin:1rem 0}
+.lab-compare{padding:1.75rem 0 3rem;line-height:1.5}
+.lab-title,.lab-meta{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap}
+.provider-lab-page #lab-heading{font-size:clamp(1.6rem,2.4vw,2.2rem);line-height:1.2;letter-spacing:-.03em;margin:0}
+.lab-controls{display:grid;grid-template-columns:minmax(12rem,1fr) 4fr minmax(8rem,.8fr);align-items:end;gap:1rem;margin:1.4rem 0 0;padding:1rem;border-radius:10px;border:1px solid var(--line);background:var(--surface)}
+.lab-controls *{box-sizing:border-box;min-width:0}
+.lab-controls .lab-isin,.lab-options legend{font-size:.85rem;font-weight:600;color:var(--muted)}
+.lab-options legend{padding:0;margin:0 0 .4rem}
+.lab-controls .lab-isin input{display:block;width:100%;margin-top:.4rem;padding:0 .75rem;font:inherit;font-size:1rem;color:var(--text,inherit);background:transparent;text-transform:uppercase;letter-spacing:.045em}
+.lab-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.6rem;border:none;margin:0;padding:0}
+.lab-options label,.lab-controls .lab-isin input,.lab-controls button{height:2.8rem;border:1px solid var(--line);border-radius:7px}
+.lab-options label{display:flex;align-items:center;justify-content:center;gap:.5rem;font-size:.94rem;cursor:pointer}
+.lab-options label:has(:checked){background:color-mix(in srgb,var(--accent,#87b6c8) 12%,transparent);border-color:var(--accent,#87b6c8);font-weight:600}
+.lab-options input[type=checkbox]{width:1rem;height:1rem;margin:0;appearance:auto;accent-color:var(--accent,#87b6c8)}
+.lab-controls button{padding:0 1rem;background:var(--accent,#a7c2ce);color:var(--accent-ink,#10212c);font:inherit;font-weight:650;cursor:pointer}
+.lab-controls button:disabled{opacity:.55;cursor:default}
+.lab-meta{font-size:.92rem;margin:.75rem 0 1.15rem;color:var(--muted)}
+.lab-meta p,.lab-compare .provider-lab-identity{margin:0}
+.lab-compare [hidden]{display:none}
+.lab-compare .provider-lab-identity{font-size:1rem;font-weight:600;padding:0;border:0}
+.lab-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:1rem;margin:.8rem 0 1rem}
+.lab-grid .lab-tile{display:flex;flex-direction:column;background:var(--surface);margin:0}
+.lab-grid .lab-tile dl{margin-top:auto;padding-top:.85rem}
+.lab-grid .lab-tile dl+small{margin-top:.6rem}
+.lab-grid .lab-tile a{margin-top:.65rem;align-self:start;font-size:.9rem}
+.lab-grid .lab-tile h3{color:var(--muted)}
+.lab-grid .lab-tile strong{font-size:1.3rem}
+.lab-compare details{border-top:1px solid var(--line);margin:0}
+.lab-compare summary{padding:1rem 0}
+.lab-compare .lab-note{margin:.5rem 0 1rem}
+.lab-compare textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);background:var(--surface);color:inherit;font:inherit;border-radius:6px;padding:.65rem}
+.lab-compare .provider-lab-scroll{overflow:auto;max-height:24rem}
+.lab-compare .provider-lab-table{width:100%;text-align:left}
+.lab-compare .provider-lab-table :is(td,th){padding:.4rem .6rem;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 .lab-tile {min-width:0;border:1px solid var(--line);border-radius:8px;padding:1rem;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .lab-tile h3 {margin:0;font:inherit;font-weight:700;font-size:1.05rem}
 .lab-tile strong {display:block;font-size:1.45rem;line-height:1.3;margin:.35rem 0}
@@ -18,24 +42,8 @@
 .lab-compare summary {font-weight:600;padding:.65rem 0}
 .lab-compare details {min-width:0}
 .lab-tile a {text-decoration:underline;text-underline-offset:3px}
-.lab-tile input,.lab-tile button {padding:.5rem;border:1px solid var(--line);color:inherit;background:var(--surface);width:100%;margin-top:.35rem;font:inherit}
+
 .lab-compare .lab-old {border-top:2px solid #d47924}
-.lab-compare .provider-lab-table {font-size:.9rem}
-@media(max-width:1100px){.lab-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:620px){.lab-grid{grid-template-columns:1fr}.lab-compare .isin-form{gap:.4rem}}
-
-.lab-tile textarea {width:100%;margin-top:.5rem;font:inherit;padding:.45rem;background:var(--surface);color:inherit;border:1px solid var(--line);box-sizing:border-box}
-.lab-compare form.isin-form {padding:0;min-height:0;margin:1rem 0}
-.lab-compare .isin-form label,.lab-compare .isin-form-row {margin:0;padding:0}
-.lab-compare .lab-tile {display:flex;flex-direction:column}
-.lab-compare .lab-tile dl {margin-top:.7rem}
-.lab-compare .lab-tile dl+small {margin-top:.55rem}
-
-.lab-compare .lab-options {flex:1 0 100%;min-width:0;display:flex;flex-wrap:wrap;gap:.45rem .8rem;border:0;padding:0;margin:0}
-.lab-options legend {float:left;padding:.38rem 0;font-weight:600}
-.lab-compare .lab-options label {display:inline-flex;align-items:center;gap:.45rem;padding:.38rem .7rem;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-size:.94rem}
-.lab-options label:has(:checked) {border-color:currentColor;background:color-mix(in srgb,currentColor 6%,transparent)}
-.lab-compare .lab-options input[type=checkbox] {width:1rem;height:1rem;min-height:0;margin:0;cursor:pointer;appearance:auto}
-.lab-grid:has(>:only-child) {grid-template-columns:minmax(0,36rem)}
-@media(min-width:1000px){.lab-grid:has(>:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
-.lab-grid:has(>:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:1250px){.lab-controls{grid-template-columns:1fr auto}.lab-options{grid-row:2;grid-column:1/-1}}
+@media(max-width:800px){.lab-options{grid-template-columns:repeat(2,minmax(0,1fr))}.lab-controls{gap:.65rem;padding:.75rem}.lab-grid{grid-template-columns:1fr}.lab-options label{font-size:.84rem}}
+@media(max-width:460px){.lab-controls{grid-template-columns:1fr}.lab-options{grid-template-columns:1fr 1fr}.lab-options label{gap:.3rem;font-size:.78rem}.lab-controls button{grid-row:3}.lab-options label{height:auto;min-height:2.8rem;text-align:center;padding:0 .2rem}}

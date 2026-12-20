@@ -104,17 +104,65 @@
     return {box,ok};
   }
   const gettex=root.querySelector("[data-gettex-link]");
-  const hint=root.querySelector("[data-gettex-hint]");
+  function gettexPanel(reports,isin,wkn){
+    const grid=element("div","lab-grid");
+    for(const [key,title] of [["stock","Aktienseite"],["pretrade","Vorhandel"],["posttrade","Nachhandel"]]){
+      const row=reports[key], card=element("section","lab-tile"),list=element("dl");
+      grid.append(card);
+      card.append(element("h3",null,"gettex · "+title));
+      if(!row){
+        card.append(element("strong",null,"Ausgelassen"),element("small",null,"Vorherige Anfrage abgelehnt."));
+        continue;
+      }
+      const stock=key==="stock", n=row.munc+row.mund;
+      const result=!row.ok?"Abruf fehlgeschlagen":stock?"Seite erreichbar":!row.catalog?"Format unbekannt":
+        n===0?"Keine Dateien":n+" "+(n===1?"Datei":"Dateien");
+      card.append(element("strong",null,result),element("small",null,(row.http?"HTTP "+row.http:"Keine HTTP-Antwort")+" · "+row.ms+" ms · "+number.format(row.bytes)+" Byte"));
+      if(stock){
+        metric(list,"Kursformat im Text",row.ok?(row.price_format?"Erkannt":"Fehlt"):"—");
+        metric(list,"Datum und Uhrzeit",row.ok?(row.timestamp?"Erkannt":"Fehlen"):"—");
+        metric(list,"Kursvergleich","Manuell im Browser");
+      }else{
+        const known=row.ok&&row.catalog;
+        metric(list,"MUNC · Reguliert",known?String(row.munc):"—");
+        metric(list,"MUND · Freiverkehr",known?String(row.mund):"—");
+        const t=row.latest;
+        metric(list,"Neueste Datei · UTC",t?t.slice(6,8)+"."+t.slice(4,6)+". "+t.slice(9,11)+":"+t.slice(12):"—");
+      }
+      const link=element("a","text-link",stock?"Aktienseite öffnen ↗":"Dateikatalog öffnen ↗");
+      link.href=row.url;link.target="_blank";link.rel="noopener noreferrer";
+      card.append(list,link);
+    }
+    output.append(grid,element("p","lab-note","Die Kataloge gelten für den gesamten Markt. Keine Datei wird heruntergeladen. Die Aktienseite wird ohne JavaScript geprüft."));
+    const more=element("details"), field=element("textarea"), feedback=element("p","lab-note");
+    field.rows=2;field.maxLength=100000;
+    field.setAttribute("aria-label","gettex-Seitentext");
+    field.placeholder="Auf gettex die Übersicht markieren und kopieren, dann hier einfügen.";
+    more.append(element("summary",null,"gettex-Kurs aus der Browseransicht prüfen"),field,feedback);
+    field.oninput=()=>{
+      const text=field.value.replace(/\s+/g," ").trim();field.value="";
+      const id=text.match(/\bWKN\s+([A-Z0-9]{6})\b/i)?.[1]?.toUpperCase();
+      const quote=text.match(/Last Price\s+([\d.]+,\d+).*?(\d\d\.\d\d\.20\d\d \d\d:\d\d:\d\d)\s+WKN/i);
+      const ref=text.match(/\bISIN\s*:?\s*([A-Z]{2}[A-Z0-9]{9}\d)\b/i)?.[1]?.toUpperCase();
+      if(!id||!quote||(wkn&&wkn!==id)||(ref&&ref!==isin)){
+        feedback.textContent="Keine Übernahme. Kurs, Uhrzeit und WKN in der gettex-Übersicht prüfen.";return;
+      }
+      const name=(ref||wkn)?"Kennung stimmt überein":"ISIN nicht bestätigt · WKN selbst abgleichen";
+      feedback.textContent="Manuell · WKN "+id+" · "+quote[1]+" EUR · "+quote[2]+" · "+name;
+      const prices=text.match(/(\d[\d.]*,\d+)\s+(\d[\d.]*,\d+)\s+(?:Sie betreten ein Daten-Grid\. Anleitung anschauen\. )?SIZE\s*([\d.]+)\s+SIZE\s*([\d.]+)/i);
+      if(prices)feedback.textContent+=" · Geld "+prices[1]+" × "+prices[3]+" · Brief "+prices[2]+" × "+prices[4];
+    };
+    output.append(more);
+  }
+
   function updateLink(){
     const isin=input.value.trim().toUpperCase();
     const valid=/^[A-Z]{2}[A-Z0-9]{9}[0-9]$/.test(isin);
-    gettex.hidden=!valid;
-    hint.hidden=valid;
+    gettex.hidden=!valid||!selected().includes("gettex");
     if(valid)gettex.href="https://www.gettex.de/aktie/"+isin+"/";
     else gettex.removeAttribute("href");
   }
   input.addEventListener("input",()=>{updateLink();output.replaceChildren();status.textContent=button.disabled?"Für eine Kursabfrage mindestens einen Anbieter auswählen.":"Einmalige Abfrage ohne Speicherung.";});
-  updateLink();
   function render(data) {
     output.replaceChildren();
     const identity=data.identity||{};
@@ -126,10 +174,11 @@
     tech.append(element("summary",null,"Abrufdetails und Originaldaten"));
     const cards=(data.providers||[]).map(tile);
     grid.append(...cards.map(c=>c.box));
-    output.append(grid);
+    if(data.gettex)gettexPanel(data.gettex,data.isin,wkn);
+    if(cards.length)output.append(grid);
     if(cards.length)output.append(element("p","lab-note","Zeiten in Deutschland · — bedeutet keine Angabe. Geld und Brief sind Angebote. Ein Mittelwert ist kein Abschluss. Volumen gilt je Handelsplatz."),tech);
     const count=cards.filter(c=>c.ok).length;
-    status.textContent=local(data.requested_at)+" Uhr · "+count+" von "+cards.length+(cards.length===1?" Quelle liefert einen Kurs":" Quellen liefern Kurse");
+    status.textContent=local(data.requested_at)+" Uhr"+(data.gettex?" · gettex geprüft":"")+(cards.length?" · Kurse "+count+"/"+cards.length:"");
     for (const provider of data.providers||[]) {
       const box=element("section","provider-lab-provider");
       box.append(element("h2",null,provider.name));
@@ -161,7 +210,9 @@
   }
   const options=form.querySelector(".lab-options");
   const selected=()=>Array.from(options.querySelectorAll("input:checked"),item=>item.value);
+  updateLink();
   options.addEventListener("change",()=>{
+    updateLink();
     output.replaceChildren();
     button.disabled=!selected().length;
     status.textContent=button.disabled?"Bitte mindestens einen Anbieter auswählen.":"Nur ausgewählte Anbieter werden beim Klick auf Abfragen kontaktiert.";
@@ -179,7 +230,7 @@
     options.disabled=true;
     input.readOnly=true;
     button.disabled=true;output.replaceChildren();
-    status.textContent="Kursdaten werden abgerufen …";
+    status.textContent="Ausgewählte Anbieter werden geprüft …";
     const controller=new AbortController();
     const timeout=setTimeout(()=>controller.abort(),60000);
     try{
