@@ -103,124 +103,33 @@
     else if(quote&&trade)box.append(element("small",null,"Geld / Brief · "+local(quote.quoted_at)));
     return {box,ok};
   }
-  function showDiagnostics(panel,steps,localStatus){
-    panel.replaceChildren(element("summary",null,"HTTP-Diagnose"));
-    if(!steps?.length){
-      panel.append(element("p","lab-note",localStatus===429
-        ?"M2 · HTTP 429 · Wartefrist aktiv. Keine Anfrage an Baader gesendet."
-        :"Keine Anbieterdaten zur Diagnose verfügbar."));
-      return;
-    }
-    for(const step of steps){
-      const h=step.headers||{};
-      const limits=Object.entries(h).filter(([key])=>/rate-?limit/i.test(key));
-      const title=step.step==="search"?"ISIN-Suche":"Kursseite";
-      panel.append(element("h4",null,title+" · "+(step.http?"HTTP "+step.http:"Keine HTTP-Antwort")));
-      const list=element("dl");
-      metric(list,"Dauer",step.duration_ms+" ms");
-      metric(list,"Antworttext (entpackt)",step.bytes.toLocaleString("de-DE")+" Byte"+(step.complete?"":" · unvollständig"));
-      for(const field of ["Retry-After","Server","Content-Type"])metric(list,field,h[field.toLowerCase()]||"—");
-      if(!limits.length)metric(list,"RateLimit","—");
-      for(const [key,val] of limits)metric(list,key,val);
-      if(step.curl_error)metric(list,"cURL-Fehler",String(step.curl_error));
-      panel.append(list);
-      if(step.http>=400)panel.append(element("small",null,"Fehlertext (Auszug)"),element("p",null,step.excerpt||"Kein lesbarer Fehlertext."));
-    }
-    panel.append(element("small",null,"— bedeutet, dass der Header fehlt oder leer ist."));
+  const gettex=root.querySelector("[data-gettex-link]");
+  const hint=root.querySelector("[data-gettex-hint]");
+  function updateLink(){
+    const isin=input.value.trim().toUpperCase();
+    const valid=/^[A-Z]{2}[A-Z0-9]{9}[0-9]$/.test(isin);
+    gettex.hidden=!valid;
+    hint.hidden=valid;
+    if(valid)gettex.href="https://www.gettex.de/aktie/"+isin+"/";
+    else gettex.removeAttribute("href");
   }
-  async function baader(isin,box,sources,wkn){
-    const host="https://www.baadertrading.de";
-    const link=element("a","text-link","ISIN bei Baader öffnen ↗");
-    link.href=host+"/?search=true&query="+encodeURIComponent(isin);
-    link.target="_blank";link.rel="noopener noreferrer";
-    const value=element("strong",null,"…"), note=element("p","lab-note","Suche läuft …");
-    const more=element("details"),url=element("input"),check=element("button",null,"Kursseite prüfen");
-    url.type="url";url.placeholder="https://www.baadertrading.de/…";url.setAttribute("aria-label","Baader-Kurslink");
-    check.type="button";
-    more.append(element("summary",null,"Kurslink prüfen"),element("small",null,"Treffer bei Baader öffnen und die Adresse hier einfügen. M2 prüft die ISIN."),url,check);
-    const diagnostics=element("details");
-    box.append(element("h3",null,"Baader Bank · Test"),value,note,diagnostics,link,more);
-    async function run(path){
-      diagnostics.replaceChildren();
-      diagnostics.hidden=true;
-      check.disabled=true;value.textContent="…";note.textContent="Baader wird geprüft …";
-      try{
-        const reply=await fetch("api/baader_lab.php",{method:"POST",cache:"no-store",signal:AbortSignal.timeout(9000),
-          headers:{"Content-Type":"application/json","X-Requested-With":"XMLHttpRequest","X-MOSA2-Quote-Intent":"manual"},
-          body:JSON.stringify({isin,path})});
-        const data=await reply.json();
-        showDiagnostics(diagnostics,data.diagnostics,reply.status);
-        diagnostics.hidden=false;
-        if(data.other?.length)sources.replaceChildren(element("summary",null,"Weitere M2-Quellen ohne direkte Kursabfrage"),element("p","lab-note",data.other.join(" · ")));
-        if(data.code==="INVALID_ISIN")throw Error("INVALID_ISIN");
-        value.textContent=data.state==="ok"?data.price:"—";
-        note.textContent=data.state==="ok"?(data.path.endsWith("-GTX")?"gettex":"Baader-Kursseite")+" · "+data.time:
-          reply.status===429?"Bitte zwölf Sekunden warten.":data.state==="unverified"?"ISIN auf der Kursseite nicht bestätigt.":
-          data.state==="browser"?"Kurs nur im Browser sichtbar. Öffne die Suche für diese ISIN.":
-          [403,429].includes(data.http)?"Baader-Abruf fehlgeschlagen (HTTP "+data.http+"). Bitte direkt vergleichen.":
-          "Kein automatischer Kurs verfügbar. Bitte direkt vergleichen.";
-      }catch(error){value.textContent="—";note.textContent=error.message==="INVALID_ISIN"?"Ungültige ISIN-Prüfziffer.":"Abruf nicht möglich. Die Suche bleibt verfügbar.";}
-      finally{check.disabled=false;}
-    }
-    check.onclick=()=>{
-      try{
-        const target=new URL(url.value);
-        if(target.origin!==host||!/^\/(aktien|fonds|etfs)\/[A-Za-z0-9._-]{1,48}-(GTX|DE)$/.test(target.pathname))throw Error();
-        run(target.pathname);
-      }catch{value.textContent="—";note.textContent="Bitte einen Baader-Kurslink mit -GTX oder -DE einfügen.";}
-    };
-    {
-      const manual=element("details"), field=element("textarea");
-      field.setAttribute("aria-label","Baader-Kurstext");
-      field.placeholder="Text der Kursseite hier einfügen";
-      const hint=element("small",null,"Bei Baader den Treffer öffnen, die Seite mit Strg+A und Strg+C kopieren und hier einfügen. Nur lokal für diese Abfrage.");
-      manual.append(element("summary",null,"Kurs aus Baader übernehmen"),hint,field);
-      box.insertBefore(manual,more);
-      field.oninput=()=>{
-        const text=field.value.replace(/[\u200b\u200e\u200f]/g,"").replace(/\s+/g," ");
-        field.value="";
-        const id=text.match(/\bWKN\s*([A-Z0-9]{6})\b/i);
-        const price=text.match(/\bMAX\s*([\d.]+,\d{2,6})\s*€\s*[+−-]?\s*[\d.,]+\s*€\s*[+−-]?\s*[\d.,]+\s*%\s*(\d{2}\.\d{2}\.\d{4} \d{2}:\d{2})/i);
-        const match=text.match(/\bISIN\s*:?\s*([A-Z]{2}[A-Z0-9]{9}\d)\b/i);
-        const verified=match?match[1].toUpperCase()===isin:!!(wkn&&id&&id[1].toUpperCase()===wkn);
-        if(!verified||!price||!(Number(price[1].replaceAll(".","").replace(",","."))>0)){
-          hint.textContent="Bitte die Kursseite mit ISIN "+isin+", Kurs und Uhrzeit kopieren.";
-          return;
-        }
-        value.textContent=price[1]+" EUR";
-        note.textContent="Manuell · "+isin+" · "+price[2]+" · Handelsplatz auf der Kursseite prüfen";
-        manual.open=false;
-      };
-      field.disabled=true;
-      await run();
-      field.disabled=false;
-    }
-  }
-  async function render(data,withBaader) {
+  input.addEventListener("input",()=>{updateLink();output.replaceChildren();status.textContent=button.disabled?"Für eine Kursabfrage mindestens einen Anbieter auswählen.":"Einmalige Abfrage ohne Speicherung.";});
+  updateLink();
+  function render(data) {
     output.replaceChildren();
     const identity=data.identity||{};
     const candidate=data.providers?.find(p=>p.key==="lang_schwarz")?.raw_fields||[];
     const key=candidate.find(r=>r.field.endsWith(".isin")&&r.value===data.isin)?.field.slice(0,-5);
     const wkn=identity.wkn||candidate.find(r=>key&&r.field===key+".wkn"&&/^[A-Z0-9]{6}$/.test(r.value))?.value;
     output.append(element("p","provider-lab-identity",[identity.name,data.isin,wkn&&"WKN "+wkn].filter(Boolean).join(" · ")));
-    const grid=element("div","lab-grid"), sources=element("details"),tech=element("details");
+    const grid=element("div","lab-grid"), tech=element("details");
     tech.append(element("summary",null,"Abrufdetails und Originaldaten"));
     const cards=(data.providers||[]).map(tile);
-    const extra=element("section","lab-tile");
     grid.append(...cards.map(c=>c.box));
-    if(withBaader)grid.append(extra);
     output.append(grid);
     if(cards.length)output.append(element("p","lab-note","Zeiten in Deutschland · — bedeutet keine Angabe. Geld und Brief sind Angebote. Ein Mittelwert ist kein Abschluss. Volumen gilt je Handelsplatz."),tech);
-    if(withBaader){
-      sources.hidden=true;
-      output.append(sources);
-      await baader(data.isin,extra,sources,wkn);
-      sources.hidden=!sources.childElementCount;
-    }
     const count=cards.filter(c=>c.ok).length;
-    status.textContent=local(data.requested_at)+" Uhr · "+(cards.length
-      ? count+" von "+cards.length+(cards.length===1?" Quelle liefert einen Kurs":" Quellen liefern Kurse")+(withBaader?" · Baader separat":"")
-      : "Nur Baader Bank");
+    status.textContent=local(data.requested_at)+" Uhr · "+count+" von "+cards.length+(cards.length===1?" Quelle liefert einen Kurs":" Quellen liefern Kurse");
     for (const provider of data.providers||[]) {
       const box=element("section","provider-lab-provider");
       box.append(element("h2",null,provider.name));
@@ -265,10 +174,8 @@
       status.textContent="ISIN: zwölf Zeichen einschließlich Prüfziffer erforderlich.";
       return;
     }
-    const keys=selected();
-    if(!keys.length)return;
-    const providers=keys.filter(key=>key!=="baader");
-    const withBaader=keys.includes("baader");
+    const providers=selected();
+    if(!providers.length)return;
     options.disabled=true;
     input.readOnly=true;
     button.disabled=true;output.replaceChildren();
@@ -276,10 +183,6 @@
     const controller=new AbortController();
     const timeout=setTimeout(()=>controller.abort(),60000);
     try{
-      if(!providers.length){
-        await render({isin,providers:[],requested_at:new Date().toISOString()},true);
-        return;
-      }
       const reply=await fetch("api/market_provider_lab.php",{
         method:"POST",credentials:"same-origin",cache:"no-store",signal:controller.signal,
         headers:{"Accept":"application/json","Content-Type":"application/json",
@@ -292,7 +195,7 @@
         if(data.code==="INVALID_ISIN")throw Error("Ungültige ISIN-Prüfziffer.");
         throw Error("Abruf fehlgeschlagen (HTTP "+reply.status+", "+(data.code||"Fehler")+").");
       }
-      await render(data,withBaader);
+      render(data);
     }catch(error){
       status.textContent=error.name==="AbortError"?"Abfrage wegen Zeitüberschreitung abgebrochen.":error.message;
     }finally{clearTimeout(timeout);options.disabled=false;input.readOnly=false;button.disabled=false;}

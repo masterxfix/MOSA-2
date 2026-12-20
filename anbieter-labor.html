@@ -16,7 +16,7 @@
   <script src="assets/js/nova_status.js?v=nova-status-1" defer></script>
   <script src="assets/js/reader_status.js?v=reader-status-2" defer></script>
   <script src="assets/js/nova_chat.js?v=m2-chat-1" defer></script>
-  <script src="assets/js/lab_compare.js?v=4" defer></script>
+  <script src="assets/js/lab_compare.js?v=5" defer></script>
   <script src="assets/js/page_load_time.js?v=1" defer></script>
 </head>
 <body class="market-page provider-lab-page" data-site-shell>
@@ -76,24 +76,28 @@
     <section class="lab-compare" aria-labelledby="lab-heading">
       <a class="text-link" href="marktdaten.html">← Marktdaten</a>
       <h1 id="lab-heading">Anbieter im Vergleich</h1>
-      <p>Vergleiche Kurse und Volumen für eine Aktie oder einen ETF. Baader Bank ist als Testquelle dabei.</p>
+      <p>Vergleiche Kurse und Volumen für eine Aktie oder einen ETF.</p>
       <form data-provider-lab-form class="isin-form" autocomplete="off">
         <label for="provider-lab-isin">ISIN</label>
         <div class="isin-form-row">
           <input id="provider-lab-isin" name="isin" type="text" maxlength="12" minlength="12"
             pattern="[A-Za-z]{2}[A-Za-z0-9]{9}[0-9]" placeholder="z. B. DE0007030009" required spellcheck="false">
-          <button type="submit">Abfragen</button>
+          <button type="submit" disabled>Abfragen</button>
         </div>
         <fieldset class="lab-options">
           <legend>Anbieter</legend>
-          <label><input type="checkbox" name="provider" value="baader" checked> Baader Bank</label>
           <label><input type="checkbox" name="provider" value="tradegate_bsx"> Tradegate BSX</label>
           <label><input type="checkbox" name="provider" value="lang_schwarz"> Lang &amp; Schwarz</label>
           <label><input type="checkbox" name="provider" value="boerse_frankfurt_api"> Börse Frankfurt</label>
         </fieldset>
       </form>
-      <p class="provider-lab-status" data-provider-lab-status role="status">Einmalige Abfrage ohne Speicherung.</p>
+      <p><strong>gettex · Aktien</strong> <a class="text-link" data-gettex-link target="_blank" rel="noopener noreferrer" hidden>ISIN bei gettex öffnen ↗</a><span data-gettex-hint>ISIN für den Direktlink eingeben.</span></p>
+      <p class="provider-lab-status" data-provider-lab-status role="status">Für eine Kursabfrage mindestens einen Anbieter auswählen.</p>
       <div data-provider-lab-results aria-live="off"></div>
+      <details>
+        <summary>Geprüfte Anbieter ohne Datenbezug</summary>
+        <p>Baader Bank · geprüft am 20.12.2026 · kein Datenlieferant für M2. Die geprüften Kurse und Mengen stimmten mit gettex überein.</p>
+      </details>
       <noscript><p>Für die manuelle Anbieterdiagnose JavaScript aktivieren.</p></noscript>
     </section>
   </main>

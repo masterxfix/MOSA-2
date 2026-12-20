@@ -1,13 +1,4 @@
-const vm=require("node:vm"),fs=require("node:fs"),assert=require("node:assert/strict");
-const code=fs.readFileSync("assets/js/lab_compare.js","utf8");
-const out=[];
-const document={querySelector:()=>({querySelector:()=>({querySelector:()=>({})})}),createElement:()=>({append(){}})};
-const panel={replaceChildren(){out.length=0},append(){}};
-const context={document};
-vm.runInNewContext(code.replace("  async function baader","  globalThis.show=showDiagnostics;return; async function baader"),context);
-Object.defineProperty(document,"createElement",{value:()=>({append(){},set textContent(v){out.push(v)}})});
-context.show(panel,[],429);
-assert.match(out.join(" "),/Keine Anfrage an Baader/);
-const step={step:"search",http:200,bytes:20,complete:true,duration_ms:2};
-context.show(panel,[step,{...step,step:"detail",http:429,headers:{"retry-after":"30"},excerpt:"Wait"}],200);
-assert.match(out.join(" "),/ISIN-Suche · HTTP 200.*Kursseite · HTTP 429.*Retry-After 30.*Wait/);
+const assert=require("node:assert/strict"),fs=require("node:fs");
+assert.doesNotMatch(fs.readFileSync("assets/js/lab_compare.js","utf8"),/baader_lab|baadertrading/i);
+assert.doesNotMatch(fs.readFileSync("api/baader_lab.php","utf8"),/curl_|https?:|require|include/);
+assert.match(fs.readFileSync("anbieter-labor.html","utf8"),/Baader Bank · geprüft/);

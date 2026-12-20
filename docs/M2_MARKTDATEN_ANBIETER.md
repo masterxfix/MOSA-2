@@ -1,6 +1,6 @@
 # MOSA 2 – Kursquellen für Aktien und ETFs
 
-## Betriebsstand am 2. Dezember 2026
+## Betriebsstand am 20. Dezember 2026
 
 Alle aktiven ISINs verwenden denselben M2-Collector, die gleiche Kursauswahl und denselben Datenbank-Writer. Der Minutenjob rotiert durch die Registrierung. Die Größe der Gruppe wächst mit dem Bestand. Die Marktdatenansicht liest gespeicherte Ergebnisse alle 30 Sekunden. Handelszeit, Erfassungszeit, Kursart und Originalwährung bleiben unterscheidbar.
 
@@ -9,13 +9,14 @@ Alle aktiven ISINs verwenden denselben M2-Collector, die gleiche Kursauswahl und
 | Lang & Schwarz | Automatische ISIN-Abfrage | Identität, Wertpapierart, Geld/Brief, Größen, Trades, Tabellen und weitere gelieferte Felder |
 | Börse Frankfurt | Automatische ISIN-Abfrage für XFRA | Handelsdaten und vollständige erfolgreiche JSON-Antwort |
 | Deutsche Börse | Automatisch für DGAT und DFRA vor und nach Handel sowie DETR nach Handel | Alle zur registrierten ISIN passenden Datensätze der verarbeiteten Dateien, einschließlich Preis, Mengen, Quellkennungen und Zeitstempeln. Tradegate nutzt diesen Dateidienst. |
-| Xetra-Vorhandel, gettex und Nasdaq Nordic ETP-Vorhandel | Auf ausdrücklichen Abruf je veröffentlichter Datei | Der Abruf filtert die Gesamtmarktdatei nach der aktuellen M2-Registrierung. M2 speichert passende Datensätze und den Hash der Quelldatei. |
+| Xetra-Vorhandel, gettex (zusätzlich manueller Aktienlink im Labor) und Nasdaq Nordic ETP-Vorhandel | Auf ausdrücklichen Abruf je veröffentlichter Datei | Der Abruf filtert die Gesamtmarktdatei nach der aktuellen M2-Registrierung. M2 speichert passende Datensätze und den Hash der Quelldatei. |
 | Euronext | Automatischer Wechsel zwischen sieben Handelsplätzen und den Produktgruppen Aktien und ETFs/Fonds | Ausgeführte Geschäfte. In M2 anhand der archivierten Originalfelder für Oslo in NOK und ETFP in EUR verifiziert. |
 | Nasdaq Nordic/Baltic | Fünf automatische Ströme für Nordic und Baltic Equity vor und nach Handel sowie Nordic ETP nach Handel | Die Prüfprotokolle weisen je Strom heruntergeladene Publikationen, Anzahl passender Datensätze und Abrufstatus aus. |
 | Nasdaq USA | Der zentrale Collector prüft täglich die [Monatsstatistik](https://www.nasdaqtrader.com/trader.aspx?ID=marketsharedaily) für abgeschlossene US-Kalendermonate. | Eine unveränderte private Originaldatei je Bericht. Die aufgeklappte ISIN liest ausschließlich „NASDAQ Matched Volume“ für den zugeordneten US-Ticker. [Persönliche, nichtkommerzielle Nutzung](https://www.nasdaqtrader.com/trader.aspx?id=copydisclaimmain). |
 | OpenFIGI | Automatische Zuordnung über die registrierte ISIN | Alle zurückgegebenen Listings und Kennungen bleiben erhalten. Die Kursauswahl verwendet dafür ausschließlich Handelspreise aus den Kursquellen. |
 | Hongkong (DataCedar) | Aus der gespeicherten OpenFIGI-Zuordnung ermittelt M2 den eindeutigen Hongkonger HKD-Code. | Der zentrale Minutenjob prüft je Lauf höchstens ein fälliges Wertpapier und speichert bestätigte Tagesvolumen in Stück. [HKEX-Handelskennungen](https://www.hkex.com.hk/Services/Trading/Securities/Overview/Trading-Mechanism/HKD-RMB-Dual-Counter-Model?sc_lang=en) |
 | LSEG (XLON) | Vor- und Nachhandel im zentralen Minutenjob, 15 Minuten verzögert | Vollständige Quellenfelder je registrierter ISIN. Dateien über 8 MiB je Minute sind manuell abrufbar. |
+| Baader Bank / Baader Trading | Geprüft am 20.12.2026. Auf Nutzerentscheidung kein Datenlieferant. | Keine Abfrage oder Speicherung. Die neun geprüften Umsätze stimmten bei Minute, Kurs und Stückzahl mit dem gettex-Chart überein. Kein eigener Handelsplatz für diese Beobachtungen. |
 | Yahoo Finance, Twelve Data, EODHD | Durch Nutzerentscheidung ausgeschlossen | Historische Implementierungen bleiben als Entwicklungsreferenz erhalten. |
 
 Der Preis für die Anzeige und die Archivierung sind voneinander unabhängig. M2 bewahrt auch weitere Felder und passende Trades anderer Handelsplätze auf, wenn ein frischer deutscher Geld-/Briefkurs die Anzeige bestimmt. Vollständige Quellenzeilen liegen als komprimierte Dateien im privaten M2-Bereich. Die Datenbank verbindet sie über ISIN, Quelle, Zeit und Prüfsumme. Ein erfolgreich gelesener Marktbericht kann für die registrierten Wertpapiere null Treffer haben.
