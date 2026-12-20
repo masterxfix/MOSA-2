@@ -6,7 +6,7 @@ on:
 permissions: {}
 jobs:
   sample:
-    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 HKEX read-only audit of minute gaps and daily totals for 9880'
+    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 Hong Kong verify final 20 minutes and coarser series'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
@@ -28,7 +28,7 @@ jobs:
           def get(tf,day,sid="9880"):
               params=urlencode(dict(timeframe=tf,adjustment='raw',start='2026-12-'+str(day),end='2026-12-'+str(day+1),limit=500))
           
-              if tf=='1d': params=urlencode(dict(timeframe=tf,adjustment='raw',limit=5))
+              if tf=='1m': params=urlencode(dict(timeframe=tf,adjustment='raw',start='2026-12-18T07:55:00Z',end='2026-12-18T08:15:00Z',limit=100))
               url='https://api.datacedar.com/v3/stocks/hkex%3A'+sid+'/bars?'+params
               try:
                   with build_opener(NoRedirect()).open(Request(url,headers={'Accept':'application/json','X-API-Key':key}),timeout=20) as res:
@@ -40,9 +40,9 @@ jobs:
                   return []
               m=p.get('meta') or {}
               assert m['sid']=='hkex:'+sid and m['currency']=='HKD' and m['exchange']=='hkex'
-              if tf=='1m': assert not p['pagination']['has_more']
+              assert not p['pagination']['has_more']
               rows=p['data']
-              if day==18 and sid=='9880':
+              if rows and day==18:
                   for k in ('feed','source','methodology','providers'):
                       print('RESULT',tf,k,str(rows[0].get(k))[:150])
               out={}
@@ -54,22 +54,12 @@ jobs:
                   if tf=='1m':assert dt.day==day
                   out[stamp]=r
               return out
-          daily=get('1d',18)
-          expected=set(range(570,720))|set(range(780,960))
-          def fmt(t):return '%02d:%02d'%divmod(t,60)
-          for d in [18,17,16,15,14]:
+          for tf in ['1m','5m','1h']:
+              a=get(tf,18)
+              print('RESULT',tf,len(a),sum(int(r['volume']) for r in a.values()))
+              for t in sorted(a):
+                  if tf=='1m' or t==max(a) or t==min(a):
+                      print('RESULT',tf,t//60,t%60,a[t]['close'],a[t]['volume'])
               time.sleep(2)
-              a=get('1m',d)
-              if not a:continue
-              vol=sum(int(r['volume']) for r in a.values())
-              print('RESULT day',d,len(a),fmt(min(a)),fmt(max(a)),a[min(a)]['open'],a[max(a)]['close'],daily[d]['close'],vol,daily[d]['volume'],round(100*vol/int(daily[d]['volume']),2))
-              if d==18:
-                  missing=expected-set(a)
-                  print('RESULT missing',','.join(map(fmt,sorted(missing))))
-                  print('RESULT outside',len(set(a)-expected),'vol modulo 50',sum(int(r['volume'])%50!=0 for r in a.values()))
-                  print('RESULT trades',str(a[max(a)]['trade_count']),str(a[max(a)]['vwap']))
-                  print('RESULT opening',daily[d]['open'],'closing',daily[d]['close'])
-                  print('RESULT individual feeds',len(set(str(r.get('feed')) for r in a.values())))
-                  print('RESULT known time differences',sum(1 for r in a.values() if int(r['known_at_ms'])-int(r['ts_ms'])>=1200000))
           
           PY
