@@ -103,6 +103,31 @@
     else if(quote&&trade)box.append(element("small",null,"Geld / Brief · "+local(quote.quoted_at)));
     return {box,ok};
   }
+  function showDiagnostics(panel,steps,localStatus){
+    panel.replaceChildren(element("summary",null,"HTTP-Diagnose"));
+    if(!steps?.length){
+      panel.append(element("p","lab-note",localStatus===429
+        ?"M2 · HTTP 429 · Wartefrist aktiv. Keine Anfrage an Baader gesendet."
+        :"Keine Anbieterdaten zur Diagnose verfügbar."));
+      return;
+    }
+    for(const step of steps){
+      const h=step.headers||{};
+      const limits=Object.entries(h).filter(([key])=>/rate-?limit/i.test(key));
+      const title=step.step==="search"?"ISIN-Suche":"Kursseite";
+      panel.append(element("h4",null,title+" · "+(step.http?"HTTP "+step.http:"Keine HTTP-Antwort")));
+      const list=element("dl");
+      metric(list,"Dauer",step.duration_ms+" ms");
+      metric(list,"Antworttext (entpackt)",step.bytes.toLocaleString("de-DE")+" Byte"+(step.complete?"":" · unvollständig"));
+      for(const field of ["Retry-After","Server","Content-Type"])metric(list,field,h[field.toLowerCase()]||"—");
+      if(!limits.length)metric(list,"RateLimit","—");
+      for(const [key,val] of limits)metric(list,key,val);
+      if(step.curl_error)metric(list,"cURL-Fehler",String(step.curl_error));
+      panel.append(list);
+      if(step.http>=400)panel.append(element("small",null,"Fehlertext (Auszug)"),element("p",null,step.excerpt||"Kein lesbarer Fehlertext."));
+    }
+    panel.append(element("small",null,"— bedeutet, dass der Header fehlt oder leer ist."));
+  }
   async function baader(isin,box,sources,wkn){
     const host="https://www.baadertrading.de";
     const link=element("a","text-link","ISIN bei Baader öffnen ↗");
@@ -113,21 +138,26 @@
     url.type="url";url.placeholder="https://www.baadertrading.de/…";url.setAttribute("aria-label","Baader-Kurslink");
     check.type="button";
     more.append(element("summary",null,"Kurslink prüfen"),element("small",null,"Treffer bei Baader öffnen und die Adresse hier einfügen. M2 prüft die ISIN."),url,check);
-    box.append(element("h3",null,"Baader Bank · Test"),value,note,link,more);
+    const diagnostics=element("details");
+    box.append(element("h3",null,"Baader Bank · Test"),value,note,diagnostics,link,more);
     async function run(path){
+      diagnostics.replaceChildren();
+      diagnostics.hidden=true;
       check.disabled=true;value.textContent="…";note.textContent="Baader wird geprüft …";
       try{
         const reply=await fetch("api/baader_lab.php",{method:"POST",cache:"no-store",signal:AbortSignal.timeout(9000),
           headers:{"Content-Type":"application/json","X-Requested-With":"XMLHttpRequest","X-MOSA2-Quote-Intent":"manual"},
           body:JSON.stringify({isin,path})});
         const data=await reply.json();
+        showDiagnostics(diagnostics,data.diagnostics,reply.status);
+        diagnostics.hidden=false;
         if(data.other?.length)sources.replaceChildren(element("summary",null,"Weitere M2-Quellen ohne direkte Kursabfrage"),element("p","lab-note",data.other.join(" · ")));
         if(data.code==="INVALID_ISIN")throw Error("INVALID_ISIN");
         value.textContent=data.state==="ok"?data.price:"—";
         note.textContent=data.state==="ok"?(data.path.endsWith("-GTX")?"gettex":"Baader-Kursseite")+" · "+data.time:
           reply.status===429?"Bitte zwölf Sekunden warten.":data.state==="unverified"?"ISIN auf der Kursseite nicht bestätigt.":
           data.state==="browser"?"Kurs nur im Browser sichtbar. Öffne die Suche für diese ISIN.":
-          [403,429].includes(data.http)?"Automatischer Zugriff blockiert (HTTP "+data.http+"). Bitte direkt vergleichen.":
+          [403,429].includes(data.http)?"Baader-Abruf fehlgeschlagen (HTTP "+data.http+"). Bitte direkt vergleichen.":
           "Kein automatischer Kurs verfügbar. Bitte direkt vergleichen.";
       }catch(error){value.textContent="—";note.textContent=error.message==="INVALID_ISIN"?"Ungültige ISIN-Prüfziffer.":"Abruf nicht möglich. Die Suche bleibt verfügbar.";}
       finally{check.disabled=false;}

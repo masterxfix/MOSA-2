@@ -5,26 +5,62 @@ use Throwable;
 require_once __DIR__.'/market_source_engine.php';
 require_once __DIR__.'/market_sources.php';
 
-function page(string $path):array {
+// Diagnostics are local to one manual request. Never return raw response headers.
+function captureHeader(array &$headers,string $line):int {
+    if(str_starts_with($line,'HTTP/'))$headers=[];
+    elseif(str_contains($line,':')){
+        [$name,$value]=explode(':',$line,2);
+        $name=strtolower(trim($name));
+        if(preg_match('/^(?:server|content-type|retry-after|(?:x-)?rate-?limit(?:-(?:limit|remaining|reset|policy|window))?)$/D',$name)){
+            $headers[$name]=substr(trim(preg_replace('/[^\x20-\x7e]/',' ',$value)),0,180);
+        }
+    }
+    return strlen($line);
+}
+function errorExcerpt(string $body,string $type):?string {
+    if($body==='')return null;
+    $type=strtolower(explode(';',$type)[0]);
+    if(str_contains($type,'json')){
+        $data=json_decode(substr($body,0,65536),true,12);
+        $body='';
+        foreach(['message','detail','title','error'] as $key){
+            if(is_string($data[$key]??null)){$body=$data[$key];break;}
+        }
+    }elseif($type!==''&&!str_starts_with($type,'text/')&&$type!=='application/xhtml+xml')return null;
+    $text=substr($body,0,32768);
+    $text=preg_replace('~<(script|style|svg|noscript|template)\b[^>]*>.*?(?:</\1\s*>|\z)~is',' ',$text)??'';
+    $text=html_entity_decode(strip_tags(str_replace('<',' <',$text)),ENT_QUOTES|ENT_HTML5|ENT_SUBSTITUTE,'UTF-8');
+    $text=trim(preg_replace('/[\s\x00-\x1f]+/',' ',$text));
+    $text=preg_replace(['~https?://\S+~i','~\b(?:authorization|cookie|token|password|secret|session|api[-_]?key)\b.*~i',
+        '~\b(?:\d{1,3}\.){3}\d{1,3}\b|(?:[a-f0-9]{0,4}:){3,}[a-f0-9:]*|\S+@\S+|[a-z0-9_-]{24,}~i'],'[…]',$text);
+    return $text===''?null:substr($text,0,420);
+}
+function page(string $path,string $step,array &$trace):array {
+    $headers=[];
     $ch=curl_init('https://www.baadertrading.de'.$path);
     $body='';
     curl_setopt_array($ch,[CURLOPT_FOLLOWLOCATION=>false,CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,
         CURLOPT_CONNECTTIMEOUT_MS=>1500,CURLOPT_TIMEOUT_MS=>3500,CURLOPT_ENCODING=>'',
         CURLOPT_USERAGENT=>'MOSA2/1.0 manual quote comparison',
+        CURLOPT_HEADERFUNCTION=>static function($ch,$line)use(&$headers){return captureHeader($headers,$line);},
         CURLOPT_WRITEFUNCTION=>static function($ch,$bytes)use(&$body){
             if(strlen($body)+strlen($bytes)>3500000)return 0;
             $body.=$bytes;return strlen($bytes);
         }]);
     $ok=curl_exec($ch);
     $http=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);
-    if(!$ok||$http!==200)return [null,$http];
+    $trace[]=['step'=>$step,'http'=>$http?:null,'headers'=>$headers,
+        'duration_ms'=>(int)round(curl_getinfo($ch,CURLINFO_TOTAL_TIME)*1000),
+        'bytes'=>strlen($body),'complete'=>$ok!==false,'curl_error'=>curl_errno($ch)?:null,
+        'excerpt'=>$http>=400?errorExcerpt($body,$headers['content-type']??''):null];
+    if(!$ok||$body===''||$http!==200)return [null,$http];
     $doc=new \DOMDocument();
     @$doc->loadHTML('<?xml encoding="UTF-8">'.$body,LIBXML_NONET|LIBXML_NOERROR|LIBXML_NOWARNING);
     return [new \DOMXPath($doc),$http];
 }
-function quote(string $isin,?string $path):array {
+function quote(string $isin,?string $path,array &$trace=[]):array {
     if(!$path){
-        [$search,$code]=page('/?search=true&query='.$isin);
+        [$search,$code]=page('/?search=true&query='.$isin,'search',$trace);
         if(!$search)return ['state'=>'failed','http'=>$code];
         foreach($search->query('//tr[.//a]') as $row){
             if(!str_contains($row->textContent,$isin))continue;
@@ -33,7 +69,7 @@ function quote(string $isin,?string $path):array {
         }
         if(!$path)return ['state'=>'browser','http'=>$code];
     }
-    [$doc,$code]=page($path);
+    [$doc,$code]=page($path,'detail',$trace);
     if(!$doc)return ['state'=>'failed','http'=>$code];
     $marker=$doc->evaluate('string(//title)').' '.$doc->evaluate('string(//meta[@name="description"]/@content)');
     foreach($doc->query('//h1|//h2|//h3|//h4|//h5|//h6') as $h)$marker.=' '.$h->textContent;
@@ -92,7 +128,9 @@ function main():void {
         $other=[];
         foreach(\Mosa2\MarketSources\catalog() as $item)
             if(($item['requests']??[])===[]&&in_array($item['status']??'',['active','on_demand'],true))$other[]=$item['name'];
-        respond(200,quote($isin,$path)+['other'=>$other]);
+        $trace=[];
+        $result=quote($isin,$path,$trace);
+        respond(200,$result+['other'=>$other,'diagnostics'=>$trace]);
     }catch(Throwable){
         respond(502,['status'=>'error','code'=>'SOURCE_LAB_UNAVAILABLE']);
     }finally{
