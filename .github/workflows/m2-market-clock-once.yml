@@ -1,0 +1,45 @@
+name: M2 market clock inspection
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m2-market-clock-once.yml']
+permissions: {contents: read}
+concurrency:
+  group: m2-clock-inspect
+  cancel-in-progress: false
+jobs:
+  activate:
+    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 inspect observed first and last quote times with read only access'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false, fetch-depth: 0}
+      - run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
+      - name: Read and verify M2 collector state
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+        run: |
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import os, re, subprocess, hashlib, json
+          from pathlib import Path
+          import market_release_check as r
+          sha=os.environ["GITHUB_SHA"]
+          entry="scripts/market_collector/mosa_tick.php"
+          periodic=r.releases.PERIODIC
+          with r.ssh.ssh_client(r.testsite.configuration(),{},r.paramiko) as transport:
+              binary,_=r.remote.capability(transport)
+              probe=r.php(transport,binary,r.DB+r"""
+              $times=$db->query("SELECT /*+ MAX_EXECUTION_TIME(1800) */ DATE(o.market_at) d, s.source_key src,MIN(o.market_at) firstAt,MIN(o.observed_at) firstSeen,MAX(o.market_at) lastAt,COUNT(DISTINCT o.asset_id) n FROM m2_market_observations o JOIN m2_sources s ON s.id=o.source_id WHERE o.market_at>=UTC_DATE()-INTERVAL 10 DAY AND o.observation_format_version=2 AND o.price>0 GROUP BY d,src ORDER BY d DESC,src")->fetchAll();
+              $idx=$db->query('SHOW INDEX FROM m2_market_observations')->fetchAll();
+              $keys=[];
+              foreach($idx as $i)$keys[$i['Key_name']][]=$i['Column_name'];
+              echo json_encode([$times,$keys]);""")
+              for item in probe[0]:print('RESULT series',*item.values())
+              for item in probe[1].values(): print("RESULT index",*item)
+          PY
