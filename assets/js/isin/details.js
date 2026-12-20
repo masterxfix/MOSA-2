@@ -1,5 +1,4 @@
 "use strict";
-const { paintHongKongDetail } = require("./hongKong");
 const { marketNow } = require("./store");
 const { impulse, paintImpulse } = require("./impulse");
 
@@ -81,7 +80,6 @@ function createDetails({ store, paintTracking, dbRegistry, trendBalance, contrib
       detail.pressure=detailFact(facts,"Handelsdruck","");
       paintPressure(detail.pressure,store.ratings.get(isin),true);
     }
-    paintHongKongDetail(detail,store.registeredAssets.get(isin)?.hongKong);
     if(dbRegistry){
       detail.actions=document.createElement("div");
       detail.actions.className="market-tracking-actions";

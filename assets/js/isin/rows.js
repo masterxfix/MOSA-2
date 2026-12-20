@@ -1,5 +1,5 @@
 "use strict";
-const { paintHongKong, paintHongKongDetail } = require("./hongKong");
+const { paintHongKong } = require("./hongKong");
 const { paintImpulse } = require("./impulse");
 
 const { paintPressure } = require("./volume");
@@ -270,7 +270,6 @@ function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking,
         if(store.openDetail.owner.nextElementSibling!==store.openDetail.row)store.openDetail.owner.after(store.openDetail.row);
         paintTracking(store.openDetail);
         store.openDetail.refreshSource?.();
-        paintHongKongDetail(store.openDetail,registeredAssets.get(store.openDetail.isin)?.hongKong);
       }
     }
   }

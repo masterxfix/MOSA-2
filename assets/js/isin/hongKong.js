@@ -62,14 +62,4 @@ function paintHongKong(cell,ref) {
   cell.append(native);
 }
 
-function paintHongKongDetail(detail,ref) {
-  const label=hongKongLabel(ref);
-  if(!label){detail.hk?.remove();delete detail.hk;return;}
-  if(!detail.hk){
-    detail.hk=document.createElement("div");
-    detail.hk.setAttribute("style","flex-basis:100%;font-size:.78rem;line-height:1.5;font-weight:400");
-    detail.panel.querySelector(".market-detail-facts").append(detail.hk);
-  }
-  detail.hk.textContent=label.full;
-}
-module.exports={money,pct,clock,dayLabel,localGap,hongKongLabel,paintHongKong,paintHongKongDetail};
+module.exports={money,pct,clock,dayLabel,localGap,hongKongLabel,paintHongKong};

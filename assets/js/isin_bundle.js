@@ -782,7 +782,6 @@ module.exports = { createContributions };
     },
     "./details": function (module, require) {
 "use strict";
-const { paintHongKongDetail } = require("./hongKong");
 const { marketNow } = require("./store");
 const { impulse, paintImpulse } = require("./impulse");
 const { quoteOrigin,paintSource } = require("./quoteSource");
@@ -862,7 +861,6 @@ if(owner.parentElement?.dataset.pressure!==undefined){
 detail.pressure=detailFact(facts,"Handelsdruck","");
 paintPressure(detail.pressure,store.ratings.get(isin),true);
 }
-paintHongKongDetail(detail,store.registeredAssets.get(isin)?.hongKong);
 if(dbRegistry){
 detail.actions=document.createElement("div");
 detail.actions.className="market-tracking-actions";
@@ -1285,17 +1283,7 @@ native.append(gap);
 native.append(when);
 cell.append(native);
 }
-function paintHongKongDetail(detail,ref) {
-const label=hongKongLabel(ref);
-if(!label){detail.hk?.remove();delete detail.hk;return;}
-if(!detail.hk){
-detail.hk=document.createElement("div");
-detail.hk.setAttribute("style","flex-basis:100%;font-size:.78rem;line-height:1.5;font-weight:400");
-detail.panel.querySelector(".market-detail-facts").append(detail.hk);
-}
-detail.hk.textContent=label.full;
-}
-module.exports={money,pct,clock,dayLabel,localGap,hongKongLabel,paintHongKong,paintHongKongDetail};
+module.exports={money,pct,clock,dayLabel,localGap,hongKongLabel,paintHongKong};
     },
     "./impulse": function (module, require) {
 "use strict";
@@ -2313,7 +2301,7 @@ module.exports = { createRequests };
     },
     "./rows": function (module, require) {
 "use strict";
-const { paintHongKong, paintHongKongDetail } = require("./hongKong");
+const { paintHongKong } = require("./hongKong");
 const { paintImpulse } = require("./impulse");
 const { paintPressure } = require("./volume");
 const { dailyReturn } = require("./store");
@@ -2580,7 +2568,6 @@ else {
 if(store.openDetail.owner.nextElementSibling!==store.openDetail.row)store.openDetail.owner.after(store.openDetail.row);
 paintTracking(store.openDetail);
 store.openDetail.refreshSource?.();
-paintHongKongDetail(store.openDetail,registeredAssets.get(store.openDetail.isin)?.hongKong);
 }
 }
 }
