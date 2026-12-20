@@ -1,0 +1,43 @@
+name: M2 check official TradeCenter icon
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m2-source-marker-once.yml']
+permissions: {contents: read}
+concurrency:
+  group: m2-venue-icon-review
+  cancel-in-progress: false
+jobs:
+  activate:
+    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 inspect official venue favicon for local quote source mark'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - run: |
+          /usr/bin/python3 - <<'PY'
+          import urllib.request as u, re,base64,io
+          from urllib.parse import urljoin,urlparse
+          from PIL import Image
+          home='https://www.ls-tc.de/de/'
+          def read(url):
+              with u.urlopen(u.Request(url,headers={'User-Agent':'MOSA2 venue icon check'}),timeout=12) as res:
+                  return res.read(1000000)
+          links=[]
+          try:
+              html=read(home).decode('utf8','ignore')
+              links=[urljoin(home,m) for tag in re.findall(r'<link[^>]*icon[^>]*>',html,re.I) for m in re.findall(r"""href=['"]([^'"]+)""",tag)]
+          except Exception as e: print('RESULT',str(e)[:100])
+          for url in dict.fromkeys(['https://www.ls-tc.de/favicon.ico']+links):
+              if urlparse(url).hostname!='www.ls-tc.de' or not url.startswith('https://'):continue
+              try:
+                  im=Image.open(io.BytesIO(read(url)))
+                  print('RESULT',url,im.format,im.size)
+                  if im.format=='ICO' and (32,32) in im.ico.sizes():im=im.ico.getimage((32,32))
+                  im=im.convert('RGBA')
+                  im.thumbnail((40,40))
+                  out=io.BytesIO()
+                  im.save(out,format='PNG')
+                  print('ICON',base64.b64encode(out.getvalue()).decode())
+                  break
+              except Exception as e:print('RESULT',url,str(e)[:80])
+          PY
