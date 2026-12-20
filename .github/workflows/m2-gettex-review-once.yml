@@ -6,56 +6,31 @@ on:
 permissions: {contents: read}
 jobs:
   inspect:
-    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.head_commit.message == 'M2 gettex vollständige Aktienantwort auf veröffentlichte Kursfelder prüfen' && github.event.before == 'be650380a7c4e757c0cf4b6325de9d5f421dc209'
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.head_commit.message == 'M2 gettex Sichtprüfung für Kurs und Zeit mit regulärem Browser' && github.event.before == 'abbf9b99683009f21accdb39dfdbaf2809f9d797'
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false}
-      - run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
-      - name: Check complete instrument document without publishing price data
-        env:
-          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
-          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
-          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
-          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
-          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
-          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+      - run: python3 -m pip install -q playwright==1.56.0
+      - name: Check public rendered price fields without storing or publishing prices
         run: |
           python3 -B - <<'PY'
-          import json,sys
-          sys.path.insert(0,'scripts')
-          import collector_actions as ssh, collector_db_locality as remote, deploy_test_sftp as dep
-          import paramiko
-          src=r"""
-          $path='/aktie/NL0012044747/';
-              $ch=curl_init('https://www.gettex.de'.$path);
-              curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,CURLOPT_ENCODING=>'',CURLOPT_TIMEOUT=>9,CURLOPT_CONNECTTIMEOUT=>4,CURLOPT_USERAGENT=>'MOSA2/1.0 manual catalog review']);
-              $body=(string)curl_exec($ch);
-          $doc=new DOMDocument();
-          @$doc->loadHTML($body,LIBXML_NONET|LIBXML_NOERROR|LIBXML_NOWARNING);
-          $summary=static function($s){
-              $found=[];
-              foreach(['isin'=>'NL0012044747','wkn'=>'A2AR94','company'=>'Redcare','price'=>'(?<!\d)62[.,]50?(?!\d)','bid'=>'61[.,]65','ask'=>'62[.,]60?','iso'=>'2026-12-18','local'=>'18\.12\.2026','clock'=>'2[12]:44','unix'=>'1797630240','last'=>'last.?price','schema'=>'priceCurrency|priceValidUntil','bid_label'=>'\{BID\}'] as $name=>$pattern){
-                  if($n=preg_match_all('~'.$pattern.'~i',$s))$found[$name]=$n;
-              }
-              return $found;
-          };
-          $result=['http'=>curl_getinfo($ch,CURLINFO_HTTP_CODE),'size'=>strlen($body),'hits'=>$summary(html_entity_decode(urldecode($body)))];
-          foreach($doc->getElementsByTagName('script') as $script){
-              $s=$script->textContent;
-              if(strlen($s)>5)$result['inline'][]=[substr($script->getAttribute('type'),0,40),strlen($s),$summary($s)];
-          }
-          $result['structured']=[];
-          foreach($doc->getElementsByTagName('meta') as $meta){
-              $hits=$summary($meta->getAttribute('content'));
-              if($hits)$result['structured'][]=[$meta->getAttribute('name'),$meta->getAttribute('property'),$hits];
-          }
-          echo json_encode($result);
-          """
-          with ssh.ssh_client(dep.configuration(),{},paramiko) as transport:
-              phpbin,_=remote.capability(transport)
-              rc,out,err,_=remote.remote_call(transport,remote.command(phpbin,remote.BOOTSTRAP),json.dumps({'source':src}).encode(),timeout=42)
-              if rc or err:raise RuntimeError('catalog read failed')
-              print('DOGADO',json.loads(out))
+          from playwright.sync_api import sync_playwright
+          import re, shutil
+          with sync_playwright() as pw:
+              browser=pw.chromium.launch(executable_path=shutil.which("google-chrome"))
+              page=browser.new_page(locale='de-DE',timezone_id='Europe/Berlin')
+              response=page.goto("https://www.gettex.de/aktie/NL0012044747/",wait_until="domcontentloaded",timeout=30000)
+              print("PAGE",response.status)
+              if response.status!=200:raise SystemExit(1)
+              raw=response.text()
+              print("HTML",len(raw),[raw.count(v) for v in ['62,50','62.50','62.5','22:44','A2AR94','2026-12-18']])
+              for m in list(re.finditer('2026-12-18',raw))[:3]:
+                  print('CONTEXT',re.sub('[^a-zA-Z<> /_:=.-]|[A-Za-z0-9_-]{18,}','*',raw[m.start()-80:m.start()+40]))
+              try:page.get_by_text("A2AR94",exact=True).first.wait_for(timeout=17000)
+              except Exception:pass
+              text=page.locator('body').inner_text()
+              print("CHECK",len(text),'REDCARE PHARMACY' in text,'A2AR94' in text,'Last Price' in text,bool(re.search(r'Last Price\s+62,50.*?18\.12\.2026 22:44:00',text,re.S)), 'Security Checkpoint' in text)
+              browser.close()
           PY
