@@ -6,7 +6,7 @@ on:
 permissions: {}
 jobs:
   sample:
-    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 Hong Kong verify final 20 minutes and coarser series'
+    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 Hong Kong validate rollups with missing volume marked explicitly'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
@@ -56,9 +56,9 @@ jobs:
               return out
           for tf in ['1m','5m','1h']:
               a=get(tf,18)
-              print('RESULT',tf,len(a),sum(int(r['volume']) for r in a.values()))
+              print('RESULT',tf,len(a),sum(int(r['volume']) for r in a.values() if r['volume'] is not None),'missing volume',sum(r['volume'] is None for r in a.values()))
               for t in sorted(a):
-                  if tf=='1m' or t==max(a) or t==min(a):
+                  if tf in ('1m','1h') or t==max(a) or t==min(a):
                       print('RESULT',tf,t//60,t%60,a[t]['close'],a[t]['volume'])
               time.sleep(2)
           
