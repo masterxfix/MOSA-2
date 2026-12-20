@@ -18,44 +18,67 @@ function quoteOrigin(quote,archive){
 }
 
 function sourceMark(origin){
-  const icon=document.createElement("span");
-  icon.textContent="◉";
-  icon.title=(origin.archive?"Quelle des Archivkurses":"Quelle des angezeigten Kurses")+" · "+origin.name+" · "+origin.price+" · "+origin.market;
-  icon.setAttribute("role","img");
-  icon.setAttribute("aria-label",icon.title);
-  icon.setAttribute("style","color:var(--accent);font-size:1rem;font-weight:600;line-height:1;cursor:help;vertical-align:middle");
-  return icon;
+  const mark=document.createElement("span");
+  mark.setAttribute("style","display:inline-flex;align-items:center;gap:.32rem;color:var(--accent);cursor:help;line-height:1");
+  mark.title=(origin.archive?"Archivkurs":"Angezeigter Kurs")+" · "+origin.name+" · "+origin.price+" · "+origin.kind+" · "+origin.market;
+  mark.setAttribute("role","img");
+  mark.setAttribute("aria-label",mark.title);
+  const dot=document.createElement("span");
+  dot.className="volume-market-dot";
+  dot.textContent="·";
+  const svg=tag=>document.createElementNS("http://www.w3.org/2000/svg",tag);
+  const icon=svg("svg");
+  icon.setAttribute("viewBox","0 0 24 18");
+  icon.setAttribute("width","22");
+  icon.setAttribute("height","17");
+  icon.setAttribute("aria-hidden","true");
+  // A small price trace ending at a highlighted point. No directional arrow.
+  const trace=svg("path");
+  trace.setAttribute("d","M1 9h3l3-5 4 10 3-5h4");
+  trace.setAttribute("stroke","currentColor");
+  trace.setAttribute("stroke-width","1.8");
+  trace.setAttribute("stroke-linejoin","round");
+  trace.setAttribute("stroke-linecap","round");
+  trace.setAttribute("fill","none");
+  icon.append(trace);
+  for(const [radius,opacity] of [[5,.24],[2.65,1]]){
+    const point=svg("circle");
+    for(const [k,v] of Object.entries({cx:18.5,cy:9,r:radius,opacity,fill:"currentColor"}))point.setAttribute(k,String(v));
+    icon.append(point);
+  }
+  mark.append(dot,icon);
+  return mark;
 }
 
-function paintSource(detail,origin,labels){
+function paintSource(detail,origin,view){
   const key=JSON.stringify(origin);
-  if(detail.sourceKey===key&&detail.sourceLabels===labels)return;
+  if(detail.sourceKey===key&&detail.sourceView===view)return;
   detail.sourceKey=key;
-  detail.sourceLabels=labels;
+  detail.sourceView=view;
   detail.venueMark?.remove();
-  detail.venueMark=null;
-  const bar=detail.sourceBar;
-  bar.replaceChildren();
-  if(!origin){bar.textContent="Kursquelle · Keine eindeutige Zuordnung";return;}
-  const caption=document.createElement("span"),provider=document.createElement("strong");
-  caption.textContent=origin.archive?"Archivquelle":"Kursquelle";
-  provider.setAttribute("style","display:inline-flex;align-items:center;gap:.35rem;color:var(--text);font-weight:600");
-  provider.textContent=origin.name;
-  provider.append(sourceMark(origin));
-  bar.append(caption,provider);
-  for(const text of [origin.price+" · "+origin.kind,"Marktzeit "+origin.market,
-    origin.captured?"Erfasst "+origin.captured:null]){
-    if(!text)continue;
-    const field=document.createElement("span");
-    field.textContent=text;
-    bar.append(field);
+  detail.sourceOnly?.remove();
+  detail.venueMark=detail.sourceOnly=null;
+  if(detail.captured){
+    detail.captured.parentNode.hidden=!origin?.captured;
+    detail.captured.textContent=origin?.captured||"";
   }
-  if(!labels)return;
-  const matches=[...labels].filter(([mic])=>origin.mic?mic===origin.mic:
+  if(!origin)return;
+  const matches=[...(view?.labels||[])].filter(([mic])=>origin.mic?mic===origin.mic:
     origin.tradegate&&["XGAT","XGRM","TGAT"].includes(mic));
-  if(matches.length===1){
-    detail.venueMark=sourceMark(origin);
-    matches[0][1].append(detail.venueMark);
+  let label=matches.length===1?matches[0][1]:null;
+  if(!label){
+    // Quote-only source. Do not assign volume or invent a chart for this venue.
+    const extra=document.createElement("div");
+    extra.className=view?.comparison?"volume-market":"";
+    extra.setAttribute("style","flex:0 0 auto;align-self:flex-start");
+    label=document.createElement("span");
+    label.className="volume-market-name";
+    label.textContent=origin.name.split(" · ")[0];
+    extra.append(label);
+    (view?.comparison||detail.sourceHost).append(extra);
+    detail.sourceOnly=extra;
   }
+  detail.venueMark=sourceMark(origin);
+  label.append(detail.venueMark);
 }
 module.exports={quoteOrigin,paintSource};

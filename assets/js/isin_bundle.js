@@ -840,9 +840,7 @@ panel.id="market-detail-"+isin;
 inner.className="market-detail-inner";
 facts.className="market-detail-facts";
 panel.append(inner);
-const sourceBar=document.createElement("div");
-sourceBar.setAttribute("style","display:flex;flex-wrap:wrap;align-items:center;gap:.3rem 1rem;margin:0 1.2rem .65rem;font-size:.8rem;color:var(--muted);font-variant-numeric:tabular-nums");
-inner.append(sourceBar,facts);
+inner.append(facts);
 cell.append(panel);
 row.append(cell);
 const volume=detailFact(facts,"Tagesvolumen","Wird geladen …");
@@ -850,9 +848,10 @@ volume.setAttribute("role","status");
 const quote=storedQuotes.get(isin);
 const request=new AbortController();
 let shown=null,loading=false,volumeView=null;
-const detail={isin,owner,row,panel,request,sourceBar};
+const captured=detailFact(facts,"Kurs erfasst","");
+const detail={isin,owner,row,panel,request,captured,sourceHost:volume};
 detail.refreshSource=()=>paintSource(detail,quoteOrigin(storedQuotes.get(isin),
-store.registeredAssets.get(isin)?.archive),volumeView?.labels);
+store.registeredAssets.get(isin)?.archive),volumeView);
 detail.refreshSource();
 if(owner.parentElement?.dataset.impulse!==undefined){
 detail.impulse=detailFact(facts,"Kursimpuls","");
@@ -922,6 +921,8 @@ paintComparison(detail.comparison,item);
 }catch{
 if(initial && store.openDetail===detail){
 volume.textContent="Abruf fehlgeschlagen";
+detail.sourceKey=null;
+detail.refreshSource();
 if(detail.fundamentals===undefined){detail.fundamentals=null;paintFocusFacts(detail,storedQuotes.get(isin));}
 }
 } finally {
@@ -1795,44 +1796,67 @@ return {name,mic,tradegate:venue==="Tradegate BSX",price,kind,archive:!quote,
 market:date(point.market_at,""),captured:quote?.captured_at?date(quote.captured_at,""):null};
 }
 function sourceMark(origin){
-const icon=document.createElement("span");
-icon.textContent="◉";
-icon.title=(origin.archive?"Quelle des Archivkurses":"Quelle des angezeigten Kurses")+" · "+origin.name+" · "+origin.price+" · "+origin.market;
-icon.setAttribute("role","img");
-icon.setAttribute("aria-label",icon.title);
-icon.setAttribute("style","color:var(--accent);font-size:1rem;font-weight:600;line-height:1;cursor:help;vertical-align:middle");
-return icon;
+const mark=document.createElement("span");
+mark.setAttribute("style","display:inline-flex;align-items:center;gap:.32rem;color:var(--accent);cursor:help;line-height:1");
+mark.title=(origin.archive?"Archivkurs":"Angezeigter Kurs")+" · "+origin.name+" · "+origin.price+" · "+origin.kind+" · "+origin.market;
+mark.setAttribute("role","img");
+mark.setAttribute("aria-label",mark.title);
+const dot=document.createElement("span");
+dot.className="volume-market-dot";
+dot.textContent="·";
+const svg=tag=>document.createElementNS("http://www.w3.org/2000/svg",tag);
+const icon=svg("svg");
+icon.setAttribute("viewBox","0 0 24 18");
+icon.setAttribute("width","22");
+icon.setAttribute("height","17");
+icon.setAttribute("aria-hidden","true");
+// A small price trace ending at a highlighted point. No directional arrow.
+const trace=svg("path");
+trace.setAttribute("d","M1 9h3l3-5 4 10 3-5h4");
+trace.setAttribute("stroke","currentColor");
+trace.setAttribute("stroke-width","1.8");
+trace.setAttribute("stroke-linejoin","round");
+trace.setAttribute("stroke-linecap","round");
+trace.setAttribute("fill","none");
+icon.append(trace);
+for(const [radius,opacity] of [[5,.24],[2.65,1]]){
+const point=svg("circle");
+for(const [k,v] of Object.entries({cx:18.5,cy:9,r:radius,opacity,fill:"currentColor"}))point.setAttribute(k,String(v));
+icon.append(point);
 }
-function paintSource(detail,origin,labels){
+mark.append(dot,icon);
+return mark;
+}
+function paintSource(detail,origin,view){
 const key=JSON.stringify(origin);
-if(detail.sourceKey===key&&detail.sourceLabels===labels)return;
+if(detail.sourceKey===key&&detail.sourceView===view)return;
 detail.sourceKey=key;
-detail.sourceLabels=labels;
+detail.sourceView=view;
 detail.venueMark?.remove();
-detail.venueMark=null;
-const bar=detail.sourceBar;
-bar.replaceChildren();
-if(!origin){bar.textContent="Kursquelle · Keine eindeutige Zuordnung";return;}
-const caption=document.createElement("span"),provider=document.createElement("strong");
-caption.textContent=origin.archive?"Archivquelle":"Kursquelle";
-provider.setAttribute("style","display:inline-flex;align-items:center;gap:.35rem;color:var(--text);font-weight:600");
-provider.textContent=origin.name;
-provider.append(sourceMark(origin));
-bar.append(caption,provider);
-for(const text of [origin.price+" · "+origin.kind,"Marktzeit "+origin.market,
-origin.captured?"Erfasst "+origin.captured:null]){
-if(!text)continue;
-const field=document.createElement("span");
-field.textContent=text;
-bar.append(field);
+detail.sourceOnly?.remove();
+detail.venueMark=detail.sourceOnly=null;
+if(detail.captured){
+detail.captured.parentNode.hidden=!origin?.captured;
+detail.captured.textContent=origin?.captured||"";
 }
-if(!labels)return;
-const matches=[...labels].filter(([mic])=>origin.mic?mic===origin.mic:
+if(!origin)return;
+const matches=[...(view?.labels||[])].filter(([mic])=>origin.mic?mic===origin.mic:
 origin.tradegate&&["XGAT","XGRM","TGAT"].includes(mic));
-if(matches.length===1){
-detail.venueMark=sourceMark(origin);
-matches[0][1].append(detail.venueMark);
+let label=matches.length===1?matches[0][1]:null;
+if(!label){
+// Quote-only source. Do not assign volume or invent a chart for this venue.
+const extra=document.createElement("div");
+extra.className=view?.comparison?"volume-market":"";
+extra.setAttribute("style","flex:0 0 auto;align-self:flex-start");
+label=document.createElement("span");
+label.className="volume-market-name";
+label.textContent=origin.name.split(" · ")[0];
+extra.append(label);
+(view?.comparison||detail.sourceHost).append(extra);
+detail.sourceOnly=extra;
 }
+detail.venueMark=sourceMark(origin);
+label.append(detail.venueMark);
 }
 module.exports={quoteOrigin,paintSource};
     },
@@ -2973,6 +2997,7 @@ link.title="Auf Nasdaq ausgeführte Stücke · Copyright © 2021, The Nasdaq, In
 item.append(document.createElement("br"),link);
 }
 volume.textContent="";
+let comparison=null;
 const sessions=data.sessions??[];
 if(!sessions.length){volume.textContent="⚪ —";volume.title="Keine Volumendaten";}
 if(sessions.length){
@@ -3081,6 +3106,7 @@ venue.append(hours);
 }
 frame.append(venue);
 }
+comparison=frame;
 volume.append(frame);
 }
 function alignMarker({marker,position,heights}) {
@@ -3117,7 +3143,7 @@ for(const entry of markers)alignMarker(entry);
 if(elapsed<VOLUME_ANIMATION_MS)frame=requestAnimationFrame(step);
 }
 if(transitions.length)frame=requestAnimationFrame(step);
-return {profiles,labels,updateTime,dispose(){
+return {profiles,labels,comparison,updateTime,dispose(){
 if(frame!==null)cancelAnimationFrame(frame);
 frame=null;
 }};

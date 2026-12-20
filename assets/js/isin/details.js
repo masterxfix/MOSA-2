@@ -59,9 +59,7 @@ function createDetails({ store, paintTracking, dbRegistry, trendBalance, contrib
     inner.className="market-detail-inner";
     facts.className="market-detail-facts";
     panel.append(inner);
-    const sourceBar=document.createElement("div");
-    sourceBar.setAttribute("style","display:flex;flex-wrap:wrap;align-items:center;gap:.3rem 1rem;margin:0 1.2rem .65rem;font-size:.8rem;color:var(--muted);font-variant-numeric:tabular-nums");
-    inner.append(sourceBar,facts);
+    inner.append(facts);
     cell.append(panel);
     row.append(cell);
     const volume=detailFact(facts,"Tagesvolumen","Wird geladen …");
@@ -69,9 +67,10 @@ function createDetails({ store, paintTracking, dbRegistry, trendBalance, contrib
     const quote=storedQuotes.get(isin);
     const request=new AbortController();
     let shown=null,loading=false,volumeView=null;
-    const detail={isin,owner,row,panel,request,sourceBar};
+    const captured=detailFact(facts,"Kurs erfasst","");
+    const detail={isin,owner,row,panel,request,captured,sourceHost:volume};
     detail.refreshSource=()=>paintSource(detail,quoteOrigin(storedQuotes.get(isin),
-      store.registeredAssets.get(isin)?.archive),volumeView?.labels);
+      store.registeredAssets.get(isin)?.archive),volumeView);
     detail.refreshSource();
     if(owner.parentElement?.dataset.impulse!==undefined){
       detail.impulse=detailFact(facts,"Kursimpuls","");
@@ -141,6 +140,8 @@ function createDetails({ store, paintTracking, dbRegistry, trendBalance, contrib
       }catch{
         if(initial && store.openDetail===detail){
           volume.textContent="Abruf fehlgeschlagen";
+          detail.sourceKey=null;
+          detail.refreshSource();
           if(detail.fundamentals===undefined){detail.fundamentals=null;paintFocusFacts(detail,storedQuotes.get(isin));}
         }
       } finally {

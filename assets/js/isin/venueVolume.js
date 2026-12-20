@@ -122,6 +122,7 @@ function paintVenueVolume(data, facts, volume, previous=null) {
     item.append(document.createElement("br"),link);
   }
   volume.textContent="";
+  let comparison=null;
   const sessions=data.sessions??[];
   if(!sessions.length){volume.textContent="⚪ —";volume.title="Keine Volumendaten";}
   if(sessions.length){
@@ -230,6 +231,7 @@ function paintVenueVolume(data, facts, volume, previous=null) {
       }
       frame.append(venue);
     }
+    comparison=frame;
     volume.append(frame);
   }
   function alignMarker({marker,position,heights}) {
@@ -266,7 +268,7 @@ function paintVenueVolume(data, facts, volume, previous=null) {
     if(elapsed<VOLUME_ANIMATION_MS)frame=requestAnimationFrame(step);
   }
   if(transitions.length)frame=requestAnimationFrame(step);
-  return {profiles,labels,updateTime,dispose(){
+  return {profiles,labels,comparison,updateTime,dispose(){
     if(frame!==null)cancelAnimationFrame(frame);
     frame=null;
   }};
