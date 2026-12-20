@@ -1,0 +1,75 @@
+name: M2 HKEX read-only sample
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m2-hk-minute-check.yml']
+permissions: {}
+jobs:
+  sample:
+    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 HKEX read-only audit of minute gaps and daily totals for 9880'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: HKEX 9880
+        env:
+          DATACEDAR_API_KEY: ${{ secrets.DATACEDAR_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import json, os, time
+          from datetime import datetime, timezone, timedelta
+          from decimal import Decimal
+          from urllib.request import build_opener, Request, HTTPRedirectHandler
+          from urllib.error import HTTPError
+          from urllib.parse import urlencode
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self,*args): return None
+          key=os.environ.get('DATACEDAR_API_KEY')
+          if not key: raise SystemExit('Missing configured key')
+          def get(tf,day,sid="9880"):
+              params=urlencode(dict(timeframe=tf,adjustment='raw',start='2026-12-'+str(day),end='2026-12-'+str(day+1),limit=500))
+          
+              if tf=='1d': params=urlencode(dict(timeframe=tf,adjustment='raw',limit=5))
+              url='https://api.datacedar.com/v3/stocks/hkex%3A'+sid+'/bars?'+params
+              try:
+                  with build_opener(NoRedirect()).open(Request(url,headers={'Accept':'application/json','X-API-Key':key}),timeout=20) as res:
+                      print('RESULT',tf,res.status)
+                      p=json.loads(res.read(1000000))
+              except HTTPError as e:
+                  print('RESULT',tf,e.code)
+                  if e.code==429: raise SystemExit(1)
+                  return []
+              m=p.get('meta') or {}
+              assert m['sid']=='hkex:'+sid and m['currency']=='HKD' and m['exchange']=='hkex'
+              if tf=='1m': assert not p['pagination']['has_more']
+              rows=p['data']
+              if day==18 and sid=='9880':
+                  for k in ('feed','source','methodology','providers'):
+                      print('RESULT',tf,k,str(rows[0].get(k))[:150])
+              out={}
+              for r in rows:
+                  dt=datetime.fromtimestamp(int(r['ts_ms'])/1000,timezone(timedelta(hours=8)))
+                  assert r['adjustment']=='raw' and r['exchange_date']==str(dt.date())
+                  stamp=dt.day if tf=='1d' else dt.hour*60+dt.minute
+                  assert stamp not in out
+                  if tf=='1m':assert dt.day==day
+                  out[stamp]=r
+              return out
+          daily=get('1d',18)
+          expected=set(range(570,720))|set(range(780,960))
+          def fmt(t):return '%02d:%02d'%divmod(t,60)
+          for d in [18,17,16,15,14]:
+              time.sleep(2)
+              a=get('1m',d)
+              if not a:continue
+              vol=sum(int(r['volume']) for r in a.values())
+              print('RESULT day',d,len(a),fmt(min(a)),fmt(max(a)),a[min(a)]['open'],a[max(a)]['close'],daily[d]['close'],vol,daily[d]['volume'],round(100*vol/int(daily[d]['volume']),2))
+              if d==18:
+                  missing=expected-set(a)
+                  print('RESULT missing',','.join(map(fmt,sorted(missing))))
+                  print('RESULT outside',len(set(a)-expected),'vol modulo 50',sum(int(r['volume'])%50!=0 for r in a.values()))
+                  print('RESULT trades',str(a[max(a)]['trade_count']),str(a[max(a)]['vwap']))
+                  print('RESULT opening',daily[d]['open'],'closing',daily[d]['close'])
+                  print('RESULT individual feeds',len(set(str(r.get('feed')) for r in a.values())))
+                  print('RESULT known time differences',sum(1 for r in a.values() if int(r['known_at_ms'])-int(r['ts_ms'])>=1200000))
+          
+          PY
