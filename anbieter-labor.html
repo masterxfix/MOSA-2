@@ -11,12 +11,12 @@
   <link rel="stylesheet" href="assets/css/main.css?v=footer-pin-1">
   <link rel="stylesheet" href="assets/css/week.css?v=6">
   <link rel="stylesheet" href="assets/css/provider_lab.css?v=1">
-  <link rel="stylesheet" href="assets/css/lab_compare.css?v=2">
+  <link rel="stylesheet" href="assets/css/lab_compare.css?v=3">
   <script src="assets/js/codex_status.js?v=20261110" defer></script>
   <script src="assets/js/nova_status.js?v=nova-status-1" defer></script>
   <script src="assets/js/reader_status.js?v=reader-status-2" defer></script>
   <script src="assets/js/nova_chat.js?v=m2-chat-1" defer></script>
-  <script src="assets/js/lab_compare.js?v=2" defer></script>
+  <script src="assets/js/lab_compare.js?v=3" defer></script>
   <script src="assets/js/page_load_time.js?v=1" defer></script>
 </head>
 <body class="market-page provider-lab-page" data-site-shell>
@@ -40,7 +40,14 @@
         <form class="nova-chat-form">
           <textarea name="message" aria-label="Nachricht an NOVA" placeholder="Nachricht an NOVA" rows="2" required></textarea>
           <button type="submit" disabled>Senden</button>
-        </form>
+          <fieldset class="lab-options">
+          <legend>Anbieter</legend>
+          <label><input type="checkbox" name="provider" value="baader" checked> Baader Bank</label>
+          <label><input type="checkbox" name="provider" value="tradegate_bsx"> Tradegate BSX</label>
+          <label><input type="checkbox" name="provider" value="lang_schwarz"> Lang &amp; Schwarz</label>
+          <label><input type="checkbox" name="provider" value="boerse_frankfurt_api"> Börse Frankfurt</label>
+        </fieldset>
+      </form>
       </dialog>
       <dialog id="codex-chat" data-m2-chat="codex" class="nova-chat" aria-labelledby="codex-chat-title">
         <div class="nova-chat-top">

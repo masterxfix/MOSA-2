@@ -122,13 +122,14 @@
           body:JSON.stringify({isin,path})});
         const data=await reply.json();
         if(data.other?.length)sources.replaceChildren(element("summary",null,"Weitere M2-Quellen ohne direkte Kursabfrage"),element("p","lab-note",data.other.join(" · ")));
+        if(data.code==="INVALID_ISIN")throw Error("INVALID_ISIN");
         value.textContent=data.state==="ok"?data.price:"—";
         note.textContent=data.state==="ok"?(data.path.endsWith("-GTX")?"gettex":"Baader-Kursseite")+" · "+data.time:
           reply.status===429?"Bitte zwölf Sekunden warten.":data.state==="unverified"?"ISIN auf der Kursseite nicht bestätigt.":
           data.state==="browser"?"Kurs nur im Browser sichtbar. Öffne die Suche für diese ISIN.":
           [403,429].includes(data.http)?"Automatischer Zugriff blockiert (HTTP "+data.http+"). Bitte direkt vergleichen.":
           "Kein automatischer Kurs verfügbar. Bitte direkt vergleichen.";
-      }catch{value.textContent="—";note.textContent="Abruf nicht möglich. Die Suche bleibt verfügbar.";}
+      }catch(error){value.textContent="—";note.textContent=error.message==="INVALID_ISIN"?"Ungültige ISIN-Prüfziffer.":"Abruf nicht möglich. Die Suche bleibt verfügbar.";}
       finally{check.disabled=false;}
     }
     check.onclick=()=>{
@@ -138,7 +139,7 @@
         run(target.pathname);
       }catch{value.textContent="—";note.textContent="Bitte einen Baader-Kurslink mit -GTX oder -DE einfügen.";}
     };
-    if(wkn){
+    {
       const manual=element("details"), field=element("textarea");
       field.setAttribute("aria-label","Baader-Kurstext");
       field.placeholder="Text der Kursseite hier einfügen";
@@ -150,20 +151,22 @@
         field.value="";
         const id=text.match(/\bWKN\s*([A-Z0-9]{6})\b/i);
         const price=text.match(/\bMAX\s*([\d.]+,\d{2,6})\s*€\s*[+−-]?\s*[\d.,]+\s*€\s*[+−-]?\s*[\d.,]+\s*%\s*(\d{2}\.\d{2}\.\d{4} \d{2}:\d{2})/i);
-        if(!id||id[1].toUpperCase()!==wkn||!price||!(Number(price[1].replaceAll(".","").replace(",","."))>0)){
-          hint.textContent="Keine Übernahme. Bitte die ganze Kursseite für WKN "+wkn+" mit Kurs und Uhrzeit kopieren.";
+        const match=text.match(/\bISIN\s*:?\s*([A-Z]{2}[A-Z0-9]{9}\d)\b/i);
+        const verified=match?match[1].toUpperCase()===isin:!!(wkn&&id&&id[1].toUpperCase()===wkn);
+        if(!verified||!price||!(Number(price[1].replaceAll(".","").replace(",","."))>0)){
+          hint.textContent="Bitte die Kursseite mit ISIN "+isin+", Kurs und Uhrzeit kopieren.";
           return;
         }
         value.textContent=price[1]+" EUR";
-        note.textContent="Manuell · WKN "+wkn+" · "+price[2]+" · Handelsplatz auf der Kursseite prüfen";
+        note.textContent="Manuell · "+isin+" · "+price[2]+" · Handelsplatz auf der Kursseite prüfen";
         manual.open=false;
       };
       field.disabled=true;
       await run();
       field.disabled=false;
-    }else await run();
+    }
   }
-  function render(data) {
+  async function render(data,withBaader) {
     output.replaceChildren();
     const identity=data.identity||{};
     const candidate=data.providers?.find(p=>p.key==="lang_schwarz")?.raw_fields||[];
@@ -174,10 +177,20 @@
     tech.append(element("summary",null,"Abrufdetails und Originaldaten"));
     const cards=(data.providers||[]).map(tile);
     const extra=element("section","lab-tile");
-    grid.append(...cards.map(c=>c.box),extra);
-    output.append(grid,element("p","lab-note","Zeiten in Deutschland · — bedeutet keine Angabe. Geld und Brief sind Angebote. Ein Mittelwert ist kein Abschluss. Volumen gilt je Handelsplatz."),sources,tech);
-    baader(data.isin,extra,sources,wkn);
-    status.textContent=local(data.requested_at)+" Uhr · "+cards.filter(c=>c.ok).length+" von "+cards.length+" Quellen liefern Kurse · Baader separat";
+    grid.append(...cards.map(c=>c.box));
+    if(withBaader)grid.append(extra);
+    output.append(grid);
+    if(cards.length)output.append(element("p","lab-note","Zeiten in Deutschland · — bedeutet keine Angabe. Geld und Brief sind Angebote. Ein Mittelwert ist kein Abschluss. Volumen gilt je Handelsplatz."),tech);
+    if(withBaader){
+      sources.hidden=true;
+      output.append(sources);
+      await baader(data.isin,extra,sources,wkn);
+      sources.hidden=!sources.childElementCount;
+    }
+    const count=cards.filter(c=>c.ok).length;
+    status.textContent=local(data.requested_at)+" Uhr · "+(cards.length
+      ? count+" von "+cards.length+(cards.length===1?" Quelle liefert einen Kurs":" Quellen liefern Kurse")+(withBaader?" · Baader separat":"")
+      : "Nur Baader Bank");
     for (const provider of data.providers||[]) {
       const box=element("section","provider-lab-provider");
       box.append(element("h2",null,provider.name));
@@ -207,6 +220,13 @@
       tech.append(box);
     }
   }
+  const options=form.querySelector(".lab-options");
+  const selected=()=>Array.from(options.querySelectorAll("input:checked"),item=>item.value);
+  options.addEventListener("change",()=>{
+    output.replaceChildren();
+    button.disabled=!selected().length;
+    status.textContent=button.disabled?"Bitte mindestens einen Anbieter auswählen.":"Nur ausgewählte Anbieter werden beim Klick auf Abfragen kontaktiert.";
+  });
   form.addEventListener("submit",async event=>{
     event.preventDefault();
     if(button.disabled)return;
@@ -215,16 +235,26 @@
       status.textContent="ISIN: zwölf Zeichen einschließlich Prüfziffer erforderlich.";
       return;
     }
+    const keys=selected();
+    if(!keys.length)return;
+    const providers=keys.filter(key=>key!=="baader");
+    const withBaader=keys.includes("baader");
+    options.disabled=true;
+    input.readOnly=true;
     button.disabled=true;output.replaceChildren();
     status.textContent="Kursdaten werden abgerufen …";
     const controller=new AbortController();
     const timeout=setTimeout(()=>controller.abort(),60000);
     try{
+      if(!providers.length){
+        await render({isin,providers:[],requested_at:new Date().toISOString()},true);
+        return;
+      }
       const reply=await fetch("api/market_provider_lab.php",{
         method:"POST",credentials:"same-origin",cache:"no-store",signal:controller.signal,
         headers:{"Accept":"application/json","Content-Type":"application/json",
           "X-Requested-With":"XMLHttpRequest","X-MOSA2-Quote-Intent":"manual"},
-        body:JSON.stringify({isin})
+        body:JSON.stringify({isin,providers})
       });
       const data=await reply.json();
       if(!reply.ok||data.status!=="ok"){
@@ -232,9 +262,9 @@
         if(data.code==="INVALID_ISIN")throw Error("Ungültige ISIN-Prüfziffer.");
         throw Error("Abruf fehlgeschlagen (HTTP "+reply.status+", "+(data.code||"Fehler")+").");
       }
-      render(data);
+      await render(data,withBaader);
     }catch(error){
       status.textContent=error.name==="AbortError"?"Abfrage wegen Zeitüberschreitung abgebrochen.":error.message;
-    }finally{clearTimeout(timeout);button.disabled=false;}
+    }finally{clearTimeout(timeout);options.disabled=false;input.readOnly=false;button.disabled=false;}
   });
 }());

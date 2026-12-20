@@ -99,13 +99,26 @@ function rawInventory(array $raw,string $key):array {
     }else htmlInventory($body,$key,$rows);
     return ['fields'=>$rows,'truncated'=>count($rows)>=MAX_RAW_FIELDS,'bytes'=>strlen($body)];
 }
-function inspect(string $input,?callable $transport=null,?DateTimeImmutable $now=null):array {
+function selectedSources(?array $keys):array {
+    $available=array_filter(\Mosa2\MarketSources\scheduled(),static fn($source)=>$source['requests']!==[]);
+    if($keys===null)return $available;
+    if(!$keys||!array_is_list($keys)||count($keys)>count($available))throw new \InvalidArgumentException('INVALID_PROVIDERS');
+    $selected=[];
+    foreach($keys as $key){
+        if(!is_string($key)||!isset($available[$key])||isset($selected[$key]))throw new \InvalidArgumentException('INVALID_PROVIDERS');
+        $selected[$key]=$available[$key];
+    }
+    return $selected;
+}
+function inspect(string $input,?callable $transport=null,?DateTimeImmutable $now=null,?array $keys=null):array {
     $isin=strtoupper(trim($input));
     if(!\fixlabMosaMarketSourceLabIsinValid($isin))throw new \InvalidArgumentException('INVALID_ISIN');
     $now??=new DateTimeImmutable('now',new DateTimeZone('UTC'));
+    $selected=selectedSources($keys);
+    $allowedKeys=array_merge(...array_values(array_column($selected,'requests')));
     $requestsSent=[];
-    $guarded=static function(array $request)use($isin,$transport,&$requestsSent):array {
-        if(!\Mosa2\MarketSources\allowed($request,$isin)) {
+    $guarded=static function(array $request)use($isin,$transport,$allowedKeys,&$requestsSent):array {
+        if(!in_array($request['request_key']??null,$allowedKeys,true)||!\Mosa2\MarketSources\allowed($request,$isin)) {
             return ['body'=>'','http_status'=>null,'error_code'=>'provider_not_approved'];
         }
         $requestsSent[]=$request['request_key'];
@@ -116,7 +129,7 @@ function inspect(string $input,?callable $transport=null,?DateTimeImmutable $now
             \fixlabMosaMarketSourceLabLsDatedQuote($clock,$at)
                 ??\fixlabMosaMarketSourceLabLocalClock($clock,$at));
     $providers=[];
-    foreach(\Mosa2\MarketSources\scheduled() as $key=>$definition){
+    foreach($selected as $key=>$definition){
         // File feeds and identifier services have no direct quote request in the lab.
         if ($definition['requests']===[]) continue;
         $requests=[];$fields=[];$rawFields=[];$truncated=[];
@@ -188,10 +201,16 @@ function main():void {
     try{
         $input=json_decode((string)file_get_contents('php://input',false,null,0,257),
             true,4,JSON_THROW_ON_ERROR);
-        if(!is_array($input)||array_keys($input)!==['isin']||!is_string($input['isin'])
+        if(!is_array($input)||!in_array(array_keys($input),[['isin'],['isin','providers']],true)||!is_string($input['isin'])
             ||!\fixlabMosaMarketSourceLabIsinValid(strtoupper(trim($input['isin']))))
             respond(422,['status'=>'error','code'=>'INVALID_ISIN']);
         $isin=strtoupper(trim($input['isin']));
+        $keys=null;
+        if(array_key_exists('providers',$input)){
+            $keys=$input['providers'];
+            if(!is_array($keys))respond(422,['status'=>'error','code'=>'INVALID_PROVIDERS']);
+            try{selectedSources($keys);}catch(\InvalidArgumentException){respond(422,['status'=>'error','code'=>'INVALID_PROVIDERS']);}
+        }
         session_name('M2ProviderLab');
         if(!session_start(['use_strict_mode'=>1,'use_only_cookies'=>1,'cookie_secure'=>true,
             'cookie_httponly'=>true,'cookie_samesite'=>'Strict',
@@ -203,7 +222,7 @@ function main():void {
         }
         $_SESSION['at']=$at;
         session_write_close();
-        respond(200,inspect($isin));
+        respond(200,inspect($isin,null,null,$keys));
     }catch(Throwable){
         respond(502,['status'=>'error','code'=>'SOURCE_LAB_UNAVAILABLE']);
     }finally{

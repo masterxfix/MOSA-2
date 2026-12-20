@@ -1,0 +1,25 @@
+const {readFileSync}=require("node:fs"),vm=require("node:vm"),assert=require("node:assert/strict");
+const code=readFileSync("assets/js/lab_compare.js","utf8");
+const keys=["baader","tradegate_bsx","lang_schwarz","boerse_frankfurt_api"];
+(async()=>{
+  for(let mask=0;mask<16;mask++){
+    const selected=keys.filter((k,i)=>mask&(1<<i));
+    const calls=[];
+    function mock(){return {append(){},insertBefore(){},replaceChildren(){},setAttribute(){},addEventListener(k,f){this[k]=f}}}
+    const options={...mock(),querySelectorAll:()=>selected.map(value=>({value}))};
+    const form={...mock(),querySelector:s=>s===".lab-options"?options:s==="input[name=isin]"?{value:"NL0012044747"}:mock()};
+    const root={querySelector:s=>s==="[data-provider-lab-form]"?form:mock()};
+    vm.runInNewContext(code,{document:{querySelector:()=>root,createElement:mock},AbortController,AbortSignal,setTimeout,clearTimeout,fetch:async(url,init)=>{
+      const body=JSON.parse(init.body);
+      calls.push([url,body.providers]);
+      return {ok:true,json:async()=>({status:"ok",isin:body.isin,requested_at:new Date().toISOString(),providers:[]})};
+    }});
+    options.change();
+    await form.submit({preventDefault(){}});
+    const expected=[];
+    if(mask&14)expected.push(["api/market_provider_lab.php",selected.filter(k=>k!=="baader")]);
+    if(mask&1)expected.push(["api/baader_lab.php",undefined]);
+    assert.deepEqual(calls,expected);
+  }
+  console.log("16 selections OK");
+})().catch(err=>{console.error(err);process.exitCode=1});
