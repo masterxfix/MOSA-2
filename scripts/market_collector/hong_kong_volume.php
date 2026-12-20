@@ -138,6 +138,40 @@ function rememberReference(string $folder,string $isin,array $entry,string $mode
     publishQuotes($path,$rows);
 }
 
+// Volume by Hong Kong minute. Keep only the open session's minute counts;
+// the two most recent profiles contain Berlin quarter hours, never synthetic trades.
+function mergeProfile(array &$entry,string $day,array $volumes,bool $closed):void {
+    $hk=new DateTimeZone('Asia/Hong_Kong');
+    $date=DateTimeImmutable::createFromFormat('!Y-m-d',$day,$hk);
+    if(!$date||$date->format('Y-m-d')!==$day||(int)$date->format('N')>5||!$volumes)return;
+    $start=$date->setTime(9,30)->setTimezone(new DateTimeZone('Europe/Berlin'));
+    $first=(int)$start->format('H')*4+2;
+    $minutes=($entry['open_day']??null)===$day?$entry['open_minutes']:[];
+    foreach($volumes as $m=>$qty){
+        if(!is_int($m)||!(($m>=570&&$m<720)||($m>=780&&$m<960))
+            ||!is_int($qty)||$qty<0||$qty>1000000000000)return;
+        $minutes[$m]=$qty;
+    }
+    $bins=[];
+    foreach($minutes as $m=>$qty){
+        $slot=$first+intdiv($m-570,15);
+        $bins[$slot]=($bins[$slot]??0)+$qty;
+    }
+    ksort($bins);
+    $sum=array_sum($bins);
+    if($closed&&isset($entry['daily']['pieces'])&&$sum>$entry['daily']['pieces'])return;
+    $entry['profiles'][$day]=['bins'=>$bins,'first'=>$first,'count'=>count($minutes),
+        'sum'=>$sum,'closed'=>$closed,'last'=>$date->setTime(0,0)->getTimestamp()+max(array_keys($minutes))*60];
+    krsort($entry['profiles']);
+    $entry['profiles']=array_slice($entry['profiles'],0,2,true);
+    if(!$closed){
+        $entry['open_day']=$day;
+        $entry['open_minutes']=$minutes;
+    }elseif(($entry['open_day']??null)===$day){
+        unset($entry['open_day'],$entry['open_minutes']);
+    }
+}
+
 function collectQuotes(PDO $db,string $periodic,string $python,array $registered,string $source):array {
     if (!$registered) return ['status'=>'empty'];
     $folder=$periodic.'/state';
@@ -160,6 +194,10 @@ function collectQuotes(PDO $db,string $periodic,string $python,array $registered
         // Upgrade cached closes once, without displacing a due minute.
         if ($mode===null && isset($all[$isin]['daily']) && empty($all[$isin]['daily']['paired'])
             && ($all[$isin]['pair_due']??0)<=$stamp) $mode='daily';
+        $day=$all[$isin]['daily']['session']??'';
+        if($mode===null && $day!=='' && $day>=$now->modify('-7 days')->format('Y-m-d')
+            && empty($all[$isin]['profiles'][$day]['closed'])
+            && ($all[$isin]['profile_due']??0)<=$stamp) $mode='profile';
         if ($mode!==null) $queue[$isin]=$mode;
     }
     if ($all!=$prior) publishQuotes($path,$all);
@@ -182,7 +220,9 @@ function collectQuotes(PDO $db,string $periodic,string $python,array $registered
         $entry[$mode.'_due']=$stamp+($mode==='minute'?45:900);
         $all[$isin]=$entry;
         publishQuotes($path,$all);
-        $process=proc_open([$python,dirname(__DIR__).'/datacedar_hkex_volume_probe.py','--latest',$mode,$symbol],
+        $command=[$python,dirname(__DIR__).'/datacedar_hkex_volume_probe.py','--latest',$mode,$symbol];
+        if($mode==='profile')$command[]=$entry['daily']['session'];
+        $process=proc_open($command,
             [['file','/dev/null','r'],['pipe','w'],['file','/dev/null','a']],$pipes,null,
             ['DATACEDAR_API_KEY'=>trim(file_get_contents($secret))]);
         check(is_resource($process),'hk_process');
@@ -197,9 +237,21 @@ function collectQuotes(PDO $db,string $periodic,string $python,array $registered
         }
         if ($exit!==0 || $http!==200 || ($result['symbol']??null)!==$symbol || ($result['kind']??null)!==$mode) continue;
         $point=$result['point']??null;
+        if($mode==='profile'){
+            $day=$entry['daily']['session'];
+            if(($result['session']??null)===$day && ($point['session']??null)===$day)
+                mergeProfile($all[$isin],$day,$result['volumes']??[],true);
+            $ok=!empty($all[$isin]['profiles'][$day]['closed']);
+            $report[$symbol]['status']=$ok?'stored':'waiting';
+            if(!$ok)$all[$isin]['profile_due']=$stamp+3600;
+            publishQuotes($path,$all);
+            continue;
+        }
         if (!$point) { $report[$symbol]['status']='waiting';continue; }
         $field=$mode==='daily'?'session':'market_at';
         if (isset($entry[$mode]) && $point[$field]<$entry[$mode][$field]) continue;
+        if($mode==='minute')mergeProfile($all[$isin],$point['session'],$result['volumes']??[],false);
+        if($mode==='daily'&&($entry['daily']['session']??null)!==$point['session'])unset($all[$isin]['profile_due']);
         $priorPoint=$entry[$mode]??null;
         $same=$priorPoint && $point[$field]===$priorPoint[$field] && $point['price']===$priorPoint['price'];
         if($mode==='daily')$point['paired']=true;

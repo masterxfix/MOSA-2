@@ -19,3 +19,18 @@ try{
         &&$r['base']['price']==='79'&&$r['daily']['price']==='80','samples');
     echo "RESULT sample isolation OK\n";
 }finally{if(is_file($file))unlink($file);rmdir($folder);}
+
+use function Mosa2\HongKongVolume\mergeProfile;
+$state=[];
+mergeProfile($state,'2026-12-21',[571=>100,584=>30],false);
+mergeProfile($state,'2026-12-21',[571=>100,584=>40,585=>60],false);
+$p=$state['profiles']['2026-12-21'];
+check($p['bins']===[10=>140,11=>60]&&$p['sum']===200&&$p['count']===3,'03:00 partial');
+mergeProfile($state,'2026-12-21',[720=>70],false);
+check($p===$state['profiles']['2026-12-21'],'lunch');
+$state['daily']=['pieces'=>500];
+mergeProfile($state,'2026-12-21',[719=>50,780=>30,959=>100],true);
+check($state['profiles']['2026-12-21']['bins']===[10=>140,11=>60,19=>50,24=>30,35=>100]&&!isset($state['open_minutes']),'session');
+mergeProfile($state,'2026-06-22',[570=>123],false);
+check($state['profiles']['2026-06-22']['first']===14,'summer');
+echo "RESULT HK profile overlap, revision, 03:00, lunch, close and DST OK\n";

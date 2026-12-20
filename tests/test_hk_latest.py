@@ -34,3 +34,11 @@ print("RESULT HK bar checks OK")
 assert read([row,old])['previous']['price']=='76.5'
 prior=dict(d,exchange_date="2026-12-17",close="75",ts_ms=str(int(d['ts_ms'])-86400000))
 assert read([d,prior],kind="daily",now=clock.replace(hour=17))['previous']['price']=="75"
+
+v={}
+assert quote_bar(dict(meta=meta,data=[old,row]),sid,"minute",clock,v)['price']=="78.7"
+assert v=={"570":404700,"571":404700}
+v={}
+quote_bar(dict(meta=meta,data=[old,row]),sid,"minute",at,v)
+assert v=={"570":404700}
+print("RESULT HK volume clock OK")
