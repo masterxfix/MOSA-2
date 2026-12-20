@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   activate:
-    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 separate Sunday repricing from matched weekday quotes and volumes'
+    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 verify prior Saturday quotes and coverage of comparable morning volumes'
     runs-on: ubuntu-24.04
     timeout-minutes: 14
     steps:
@@ -45,46 +45,17 @@ jobs:
               $ids=implode(',',array_map('intval',array_keys($list)));
               $groups=[];
               foreach($list as $isin)$groups[$isin]=[];
-              foreach([['11','20:00:00','22:00:00'],['13','15:00:00','18:10:00'],['14','05:00:00','09:00:00'],['14','15:45:00','16:30:00'],['20','15:00:00','16:55:00']] as [$d,$lo,$hi]){
-               $from="2026-12-$d $lo";$until="2026-12-$d $hi";
-               $q=$db->prepare("SELECT /*+ MAX_EXECUTION_TIME(2000) */ o.asset_id,o.market_at,o.observed_at,o.bid,o.ask,o.price,s.source_key src
-               FROM m2_market_observations o JOIN m2_sources s ON s.id=o.source_id AND s.source_type='market_data'
+              $q=$db->query("SELECT /*+ MAX_EXECUTION_TIME(1800) */ o.asset_id,o.market_at,o.observed_at,o.bid,o.ask,o.price FROM m2_market_observations o JOIN m2_sources s ON s.id=o.source_id AND s.source_type='market_data'
                WHERE o.asset_id IN ($ids) AND o.currency='EUR' AND o.quote_unit_key='EUR' AND o.price>0 AND o.observation_format_version=2
-               AND o.market_at>=? AND o.market_at<? AND o.observed_at>=o.market_at
-               AND s.source_key IN ('provider:tradegate_bsx','provider:tradegate_bsx_mid','provider:lang_schwarz','provider:boerse_frankfurt_api','provider:mifir_xetr_trade_eur','provider:mifir_xfra_trade_eur')
-               ORDER BY o.market_at,o.observed_at,o.id LIMIT 40001");
-               $q->execute([$from,$until]);$k=0;
-               while($r=$q->fetch()){
-                if(++$k>40000)throw new RuntimeException('count');
-                $t=strtotime($r['market_at'].' UTC');$seen=strtotime($r['observed_at'].' UTC');$id=$list[$r['asset_id']];
-                $b=(float)$r['bid'];$a=(float)$r['ask'];$p=(float)$r['price'];
-                $src=['provider:tradegate_bsx'=>'T','provider:tradegate_bsx_mid'=>'TM','provider:lang_schwarz'=>'L','provider:boerse_frankfurt_api'=>'F','provider:mifir_xetr_trade_eur'=>'X','provider:mifir_xfra_trade_eur'=>'D'][$r['src']];
-                $h=gmdate('His',$t+3600);$s=gmdate('His',$seen+3600);
-                $sample=[$h,$s,$p,$b,$a];
-                if($seen-$t>1800)continue;
-                if($d==='13'||$d==='20'){
-                 if($src!=='L'||$a<$b||$b<=0||abs(($b+$a)*0.5-$p)>0.000001)continue;
-                 $groups[$id]['start'.$d]??=$sample;
-                 if(($groups[$id]['last'.$d][2]??$p)!==$p){
-                  $groups[$id]['change'.$d][]=$sample;
-                 }
-                 $groups[$id]['last'.$d]=$sample;
-                 if($s<'172100')$groups[$id]['early'.$d]=$sample;
-                }else{
-                 if($d==='11'){
-                  if($h<'220000'&&$s<'220000')$groups[$id]['fri'.$src]=$sample;
-                  continue;
-                 }
-                 if($h<'100000'&&$s<'100000'){
-                   $groups[$id]['open'.$src]??=$sample;
-                   $groups[$id]['am'.$src]=$sample;
-                   if($s<'090000')$groups[$id]['nine'.$src]=$sample;
-                 }
-                 if($h>='164500'&&$s<'173000')$groups[$id]['pm'.$src]=$sample;
-                }
-               }
+               AND ((o.market_at>='2026-12-12 10:30:00' AND o.market_at<'2026-12-12 12:00:00') OR (o.market_at>='2026-12-19 10:30:00' AND o.market_at<'2026-12-19 12:00:00') OR (o.market_at>='2026-12-20 15:00:00' AND o.market_at<'2026-12-20 17:00:00')) AND o.observed_at BETWEEN o.market_at AND TIMESTAMPADD(MINUTE,30,o.market_at)
+               AND s.source_key='provider:lang_schwarz' ORDER BY o.market_at,o.observed_at,o.id LIMIT 4001");
+              while($r=$q->fetch()){
+               $t=strtotime($r['market_at'].' UTC');$d=gmdate('d',$t);$id=$list[$r['asset_id']];$b=(float)$r['bid'];$a=(float)$r['ask'];$p=(float)$r['price'];
+               if($a<$b||$b<=0||abs(($b+$a)*0.5-$p)>0.000001)continue;
+               $sample=[gmdate('His',$t+3600),gmdate('His',strtotime($r['observed_at'].' UTC')+3600),$p,$b,$a];
+               $groups[$id]['last'.$d]=$sample;
               }
-              $dir=$base.'/private/mosa2-collector/periodic/state/volume-profiles/';
+              $dir=$mosa_input['dir'].'/state/market-evidence/volume-profiles/';
               $q=$db->query("SELECT /*+ MAX_EXECUTION_TIME(1200) */ asset_id,venue,session_date,pieces,basis,coverage,observed_at,source_id FROM m2_market_session_volumes
                WHERE asset_id IN ($ids) AND session_date BETWEEN '2026-12-07' AND '2026-12-14' AND venue IN ('XGAT','XGRM','XFRA','XETA')
                ORDER BY asset_id,venue,session_date,observed_at LIMIT 2501");
@@ -105,7 +76,7 @@ jobs:
               }
               $db->rollBack();
               echo json_encode($groups,JSON_THROW_ON_ERROR);
-              """)
+              """,dir=periodic)
               for name,item in report.items():
                   if re.fullmatch('[A-Z]{2}[A-Z0-9]{9}[0-9]',name):
                       print('RESULT '+name+' '+json.dumps(item,separators=(',',':')))
