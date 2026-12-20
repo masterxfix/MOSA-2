@@ -105,6 +105,36 @@ function comparison(array $row,string $kind,array $point,array $rates,int $until
     return $result;
 }
 
+// Expose validated quarter hours only. Raw overlap buffers stay private.
+function volumeProfiles(array $row,Date $now):array {
+    $out=[];
+    $local=$now->setTimezone(new Zone('Europe/Berlin'));
+    $today=$local->format('Y-m-d');
+    if(!is_array($row['profiles']??null))return [];
+    foreach(array_slice($row['profiles'],0,2,true) as $day=>$data){
+        if(!is_string($day)||!preg_match('/^\d{4}-\d\d-\d\d$/D',$day)
+            ||$day>$today||$day<$local->modify('-7 days')->format('Y-m-d')
+            ||!is_array($data)||!is_array($data['bins']??null)||!$data['bins'])continue;
+        $last=$data['last']??null;
+        if(!is_int($last)||$last>$now->getTimestamp()||gmdate('Y-m-d',$last)!==$day)continue;
+        $date=$local->setTimestamp($last);
+        $first=10+((int)$date->format('I'))*4;
+        if($first!==($data['first']??null)||!is_int($data['count']??null)||$data['count']>330
+            ||$data['count']<count($data['bins'])||!is_bool($data['closed']??null))continue;
+        $sum=0;
+        foreach($data['bins'] as $slot=>$qty){
+            $i=(int)$slot-$first;
+            if(!is_int($slot)||$i<0||$i>=26||($i>=10&&$i<14)||!is_int($qty)||$qty<0
+                ||$slot*15>(int)$date->format('H')*60+(int)$date->format('i'))continue 2;
+            $sum+=$qty;
+        }
+        if($sum!==($data['sum']??null)||$sum>9007199254740991)continue;
+        $out[$day]=['bins'=>$data['bins'],'first'=>$first,'count'=>$data['count'],
+            'sum'=>$sum,'closed'=>$data['closed'],'last'=>$last];
+    }
+    return $out?['today'=>$today,'days'=>$out]:[];
+}
+
 function attachHongKong(string $path,Date $now,array &$view,array $rates=[]):void {
     if(is_link($path)||!is_file($path))return;
     $raw=file_get_contents($path,false,null,0,524289);
@@ -116,6 +146,8 @@ function attachHongKong(string $path,Date $now,array &$view,array $rates=[]):voi
     foreach($view['registered'] as $i=>$entry){
         $row=$map[$entry['isin']]??null;
         if(!is_array($row)||!is_string($row['symbol']??null)||!preg_match('/^hkex:[1-9]\d{0,3}$/D',$row['symbol']))continue;
+        $profiles=volumeProfiles($row,$now);
+        if($profiles)$view['registered'][$i]['hk_profiles']=$profiles;
         foreach(['daily','minute'] as $kind){
             $point=$row[$kind]??null;
             if(!is_array($point)||!is_numeric($point['price']??null))continue;

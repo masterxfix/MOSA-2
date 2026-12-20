@@ -269,6 +269,7 @@ function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking,
       else {
         if(store.openDetail.owner.nextElementSibling!==store.openDetail.row)store.openDetail.owner.after(store.openDetail.row);
         paintTracking(store.openDetail);
+        store.openDetail.refreshProfiles?.();
         store.openDetail.refreshSource?.();
       }
     }

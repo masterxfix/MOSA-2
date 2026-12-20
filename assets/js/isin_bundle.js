@@ -888,6 +888,19 @@ clearInterval(volumeTimer);
 volumeView?.dispose();
 },{once:true});
 document.addEventListener("visibilitychange",tickVolumeTime,{signal:request.signal});
+let baseVolume,profileKey;
+function drawVolume(data,initial){
+baseVolume=data;
+const hk=store.registeredAssets.get(isin)?.hkProfiles;
+profileKey=JSON.stringify(hk);
+volumeView=paintVenueVolume({...data,nasdaq_monthly:initial?data.nasdaq_monthly:null,hk},facts,volume,volumeView);
+detail.refreshSource();
+tickVolumeTime();
+}
+detail.refreshProfiles=()=>{
+if(baseVolume&&profileKey!==JSON.stringify(store.registeredAssets.get(isin)?.hkProfiles))
+drawVolume(baseVolume,false);
+};
 async function readVolume(initial=false) {
 if(loading || store.openDetail!==detail)return;
 loading=true;
@@ -900,16 +913,11 @@ if(!response.ok)throw Error("MARKET_DETAIL");
 const data=await response.json();
 if(data.status!=="ok"||data.isin!==isin)throw Error("MARKET_DETAIL");
 if(store.openDetail!==detail)return;
-if (!initial) {
-// Refresh the open chart only. Monthly facts are already attached to this row.
-volumeView=paintVenueVolume({...data,nasdaq_monthly:null},facts,volume,volumeView);
-} else {
+if(initial){
 detail.fundamentals=data.fundamentals??null;
 paintFocusFacts(detail,storedQuotes.get(isin));
-volumeView=paintVenueVolume(data, facts, volume);
 }
-detail.refreshSource();
-tickVolumeTime();
+drawVolume(data,initial);
 shown=data.daily_volume?.pieces??null;
 const item=store.ratings.get(isin);
 if (!detail.comparison && data.daily_volume && item?.markets) {
@@ -1221,6 +1229,47 @@ const focusPercent=new Intl.NumberFormat("de-DE",{style:"percent",maximumFractio
 const axisClock=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",hour:"2-digit",minute:"2-digit"});
 const weekDays=["Montag","Dienstag","Mittwoch","Donnerstag","Freitag"];
 module.exports = { todayInBerlin, volumeFormat, priceFormat, fmtPrice, date, age, displayUnit, quoteTerms, chartDate, focusPercent, axisClock, weekDays };
+    },
+    "./hkVolume": function (module, require) {
+"use strict";
+const number=new Intl.NumberFormat("de-DE");
+const clock=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",hour:"2-digit",minute:"2-digit"});
+const ratio=new Intl.NumberFormat("de-DE",{style:"percent",minimumFractionDigits:2,maximumFractionDigits:2});
+// A display-only overlay. The official venue totals, comparisons and weekly feed
+// never receive the sum of the minutes, including when Hong Kong is first to open.
+function volumeDays(data){
+const hk=data.hk, sessions=data.sessions??[];
+const today=data.daily_volume;
+const before=sessions.find(day=>day.session_date!==today?.session_date&&(!hk||day.session_date<hk.today));
+if(!hk)return [today,before];
+const newDay=hk.days[hk.today];
+const current=today?.session_date===hk.today?today:
+newDay?{session_date:hk.today,venues:{},pieces:null,closed:false}:null;
+return [current,before].map(day=>{
+if(!day)return day;
+const profile=hk.days[day.session_date],total=day.venues?.XHKG;
+if(!profile||(!Number.isSafeInteger(total)&&day!==current)||total<profile.sum)return day;
+return {...day,hkProfile:profile,intervals:{...day.intervals,XHKG:profile.bins}};
+});
+}
+function coverage(profile,total){
+const text=number.format(profile.sum)+" Stück aus "+profile.count+" Minuten";
+const share=total>0?profile.sum/total:null;
+const status=share!=null?ratio.format(share)+" des Tagesvolumens · "+number.format(total-profile.sum)+" Stück ohne Zeitzuordnung":
+"Zwischenstand · letzter Minutenwert "+clock.format(profile.last*1000)+" Uhr";
+return {share,text:text+" · "+status};
+}
+function addCoverage(amount,profile,total){
+const info=coverage(profile,total),badge=document.createElement("span");
+badge.setAttribute("role","img");
+badge.title=info.text;
+badge.setAttribute("aria-label",info.text);
+const circle=info.share==null?"background:transparent;border:1.5px dashed currentColor":
+"background:conic-gradient(currentColor "+(info.share*360)+"deg,var(--line) 0);mask:radial-gradient(circle,transparent 39%,black 42%)";
+badge.setAttribute("style","display:inline-block;vertical-align:middle;box-sizing:border-box;width:12px;height:12px;border-radius:50%;margin-left:.38rem;cursor:help;color:var(--accent);"+circle);
+amount.append(badge);
+}
+module.exports={volumeDays,coverage,addCoverage};
     },
     "./hongKong": function (module, require) {
 "use strict";
@@ -2567,6 +2616,7 @@ if(store.openDetail.owner.parentElement!==tbody||!store.openDetail.owner.dataset
 else {
 if(store.openDetail.owner.nextElementSibling!==store.openDetail.row)store.openDetail.owner.after(store.openDetail.row);
 paintTracking(store.openDetail);
+store.openDetail.refreshProfiles?.();
 store.openDetail.refreshSource?.();
 }
 }
@@ -2683,6 +2733,7 @@ Number.isFinite(ref.price) && ref.price>0 && fmtPrice(ref.price)!=="0,00" &&
 at<=end && end-at<=7*86400000 ? ref : null;
 assets.set(asset.isin,{isin:asset.isin,name:asset.name,instrument_type,quotes:[],tracking:asset.tracking,
 ...(archive?{archive}:{}),
+...(asset.hk_profiles?{hkProfiles:asset.hk_profiles}:{}),
 ...(asset.hong_kong?{hongKong:{...asset.hong_kong,gap:localGap(asset.hong_kong,fresh.get(asset.isin)||archive)}}:{}),
 has_session_volume:asset.has_session_volume,isin_country:asset.isin_country,
 reference_venue:asset.reference_venue,listingHints:result.listing_hints?.[asset.isin]});
@@ -2867,6 +2918,7 @@ module.exports = { orderRows, createTable };
     },
     "./venueVolume": function (module, require) {
 "use strict";
+const {volumeDays,addCoverage}=require("./hkVolume");
 const { venueInfo } = require("./marketMetadata");
 const { volumeFormat } = require("./format");
 // Compare the two printed quantities, independently of the intraday volume rating.
@@ -2985,11 +3037,9 @@ item.append(document.createElement("br"),link);
 }
 volume.textContent="";
 let comparison=null;
-const sessions=data.sessions??[];
-if(!sessions.length){volume.textContent="⚪ —";volume.title="Keine Volumendaten";}
-if(sessions.length){
-const today=data.daily_volume;
-const days=[today,sessions.find(day=>day.session_date!==today?.session_date)];
+const days=volumeDays(data),today=days[0];
+if(!days.some(Boolean)){volume.textContent="⚪ —";volume.title="Keine Volumendaten";}
+if(days.some(Boolean)){
 const el=(tag,cls,text)=>{
 const item=document.createElement(tag);
 item.className=cls;
@@ -3004,13 +3054,13 @@ const dot=el("span","volume-dot"+(day.closed?" is-closed":""));
 dot.title=day.closed?"Handelstag beendet":"Laufender Handelstag";
 label.append(dot," ");
 }
-const amount=el("strong","",day?volumeFormat.format(day.pieces)+" Stk.":"—");
+const amount=el("strong","",validPieces(day?.pieces)?volumeFormat.format(day.pieces)+" Stk.":"—");
 if(!side)appendVolumeChange(amount,today,days[1]);
 label.append(el("small","",(side?"↓ ":"↑ ")+(day?.session_date.split("-").reverse().join(".")??"—")),amount);
 legend.append(label);
 }
 frame.append(legend);
-for(const mic of new Set(days.flatMap(day=>Object.keys(day?.venues??{})))){
+for(const mic of new Set(days.flatMap(day=>[...Object.keys(day?.venues??{}),...(day?.hkProfile?["XHKG"]:[])]))){
 const venue=el("div","volume-market");
 const {name,icon}=venueInfo(mic);
 const label=el("span","volume-market-name",name);
@@ -3036,8 +3086,17 @@ chart.setAttribute("aria-label","Gemeldetes Volumen je Viertelstunde, Berliner Z
 const series=days.map(day=>day?.intervals?.[mic]);
 const slots=series.flatMap(bins=>Object.entries(bins??{})
 .filter(([,quantity])=>quantity>0).map(([slot])=>Number(slot)));
-const startHour=Math.floor(Math.min(...slots)/4);
-const endHour=Math.floor(Math.max(...slots)/4)+1;
+const profilesHK=mic==="XHKG"?days.map(day=>day?.hkProfile).filter(Boolean):[];
+const startHour=profilesHK.length?Math.min(...profilesHK.map(p=>p.first))/4:Math.floor(Math.min(...slots)/4);
+const endHour=profilesHK.length?Math.max(...profilesHK.map(p=>p.first+26))/4:Math.floor(Math.max(...slots)/4)+1;
+if(profilesHK.length&&profilesHK.every(p=>p.first===profilesHK[0].first)){
+const pause=svg("rect"),note=svg("title");
+pause.setAttribute("x",String((profilesHK[0].first+10)*3));
+pause.setAttribute("width","12");pause.setAttribute("height","66");
+pause.setAttribute("fill","currentColor");pause.setAttribute("opacity",".07");
+note.textContent="Mittagspause Hongkong · 12:00–13:00 Uhr Ortszeit";
+pause.append(note);chart.append(pause);
+}
 if(slots.length)chart.setAttribute("viewBox", [startHour*12,0,(endHour-startHour)*12,66].join(" "));
 const peak=Math.max(1,...series.flatMap(bins=>Object.values(bins??{})));
 // Retain the actually drawn heights, including an animation interrupted by a refresh.
@@ -3048,7 +3107,10 @@ const plot=el("div","volume-plot");
 plot.append(chart);
 for(const [side,bins] of series.entries()){
 const value=days[side]?.venues?.[mic];
-const amount=el("small",side?"volume-before":"volume-now",value==null?"—":volumeFormat.format(value));
+const hk=mic==="XHKG"?days[side]?.hkProfile:null;
+const amount=el("small",side?"volume-before":"volume-now",value!=null?volumeFormat.format(value):
+hk?"≥ "+volumeFormat.format(hk.sum):"—");
+if(hk)addCoverage(amount,hk,value);
 if(!side)appendVolumeChange(amount,today,days[1],mic);
 if(value>0 && !Object.keys(bins??{}).length)amount.append(" · nur Tagesstand");
 if(side){
@@ -3084,7 +3146,7 @@ markers.push({marker,timeLabel,startHour,endHour,bins:series[0],peak,date:today?
 }
 const hours=el("div","volume-hours");
 if(slots.length){
-const ticks=endHour-startHour>=2?[startHour,(startHour+endHour)/2,endHour]:[startHour,endHour];
+const ticks=profilesHK.length?[startHour,startHour+3,endHour]:endHour-startHour>=2?[startHour,(startHour+endHour)/2,endHour]:[startHour,endHour];
 for(const h of ticks){
 const label=String(Math.floor(h)).padStart(2,"0")+(Number.isInteger(h)?":00":":30");
 hours.append(el("span","",label));

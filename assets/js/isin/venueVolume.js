@@ -1,4 +1,5 @@
 "use strict";
+const {volumeDays,addCoverage}=require("./hkVolume");
 
 const { venueInfo } = require("./marketMetadata");
 const { volumeFormat } = require("./format");
@@ -123,11 +124,9 @@ function paintVenueVolume(data, facts, volume, previous=null) {
   }
   volume.textContent="";
   let comparison=null;
-  const sessions=data.sessions??[];
-  if(!sessions.length){volume.textContent="⚪ —";volume.title="Keine Volumendaten";}
-  if(sessions.length){
-    const today=data.daily_volume;
-    const days=[today,sessions.find(day=>day.session_date!==today?.session_date)];
+  const days=volumeDays(data),today=days[0];
+  if(!days.some(Boolean)){volume.textContent="⚪ —";volume.title="Keine Volumendaten";}
+  if(days.some(Boolean)){
     const el=(tag,cls,text)=>{
       const item=document.createElement(tag);
       item.className=cls;
@@ -142,13 +141,13 @@ function paintVenueVolume(data, facts, volume, previous=null) {
         dot.title=day.closed?"Handelstag beendet":"Laufender Handelstag";
         label.append(dot," ");
       }
-      const amount=el("strong","",day?volumeFormat.format(day.pieces)+" Stk.":"—");
+      const amount=el("strong","",validPieces(day?.pieces)?volumeFormat.format(day.pieces)+" Stk.":"—");
       if(!side)appendVolumeChange(amount,today,days[1]);
       label.append(el("small","",(side?"↓ ":"↑ ")+(day?.session_date.split("-").reverse().join(".")??"—")),amount);
       legend.append(label);
     }
     frame.append(legend);
-    for(const mic of new Set(days.flatMap(day=>Object.keys(day?.venues??{})))){
+    for(const mic of new Set(days.flatMap(day=>[...Object.keys(day?.venues??{}),...(day?.hkProfile?["XHKG"]:[])]))){
       const venue=el("div","volume-market");
       const {name,icon}=venueInfo(mic);
       const label=el("span","volume-market-name",name);
@@ -174,8 +173,17 @@ function paintVenueVolume(data, facts, volume, previous=null) {
       const series=days.map(day=>day?.intervals?.[mic]);
       const slots=series.flatMap(bins=>Object.entries(bins??{})
         .filter(([,quantity])=>quantity>0).map(([slot])=>Number(slot)));
-      const startHour=Math.floor(Math.min(...slots)/4);
-      const endHour=Math.floor(Math.max(...slots)/4)+1;
+      const profilesHK=mic==="XHKG"?days.map(day=>day?.hkProfile).filter(Boolean):[];
+      const startHour=profilesHK.length?Math.min(...profilesHK.map(p=>p.first))/4:Math.floor(Math.min(...slots)/4);
+      const endHour=profilesHK.length?Math.max(...profilesHK.map(p=>p.first+26))/4:Math.floor(Math.max(...slots)/4)+1;
+      if(profilesHK.length&&profilesHK.every(p=>p.first===profilesHK[0].first)){
+        const pause=svg("rect"),note=svg("title");
+        pause.setAttribute("x",String((profilesHK[0].first+10)*3));
+        pause.setAttribute("width","12");pause.setAttribute("height","66");
+        pause.setAttribute("fill","currentColor");pause.setAttribute("opacity",".07");
+        note.textContent="Mittagspause Hongkong · 12:00–13:00 Uhr Ortszeit";
+        pause.append(note);chart.append(pause);
+      }
       if(slots.length)chart.setAttribute("viewBox", [startHour*12,0,(endHour-startHour)*12,66].join(" "));
       const peak=Math.max(1,...series.flatMap(bins=>Object.values(bins??{})));
       // Retain the actually drawn heights, including an animation interrupted by a refresh.
@@ -186,7 +194,10 @@ function paintVenueVolume(data, facts, volume, previous=null) {
       plot.append(chart);
       for(const [side,bins] of series.entries()){
         const value=days[side]?.venues?.[mic];
-        const amount=el("small",side?"volume-before":"volume-now",value==null?"—":volumeFormat.format(value));
+        const hk=mic==="XHKG"?days[side]?.hkProfile:null;
+        const amount=el("small",side?"volume-before":"volume-now",value!=null?volumeFormat.format(value):
+          hk?"≥ "+volumeFormat.format(hk.sum):"—");
+        if(hk)addCoverage(amount,hk,value);
         if(!side)appendVolumeChange(amount,today,days[1],mic);
         if(value>0 && !Object.keys(bins??{}).length)amount.append(" · nur Tagesstand");
         if(side){
@@ -222,7 +233,7 @@ function paintVenueVolume(data, facts, volume, previous=null) {
       }
       const hours=el("div","volume-hours");
       if(slots.length){
-        const ticks=endHour-startHour>=2?[startHour,(startHour+endHour)/2,endHour]:[startHour,endHour];
+        const ticks=profilesHK.length?[startHour,startHour+3,endHour]:endHour-startHour>=2?[startHour,(startHour+endHour)/2,endHour]:[startHour,endHour];
         for(const h of ticks){
           const label=String(Math.floor(h)).padStart(2,"0")+(Number.isInteger(h)?":00":":30");
           hours.append(el("span","",label));

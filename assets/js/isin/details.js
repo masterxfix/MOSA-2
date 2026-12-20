@@ -107,6 +107,19 @@ function createDetails({ store, paintTracking, dbRegistry, trendBalance, contrib
       volumeView?.dispose();
     },{once:true});
     document.addEventListener("visibilitychange",tickVolumeTime,{signal:request.signal});
+    let baseVolume,profileKey;
+    function drawVolume(data,initial){
+      baseVolume=data;
+      const hk=store.registeredAssets.get(isin)?.hkProfiles;
+      profileKey=JSON.stringify(hk);
+      volumeView=paintVenueVolume({...data,nasdaq_monthly:initial?data.nasdaq_monthly:null,hk},facts,volume,volumeView);
+      detail.refreshSource();
+      tickVolumeTime();
+    }
+    detail.refreshProfiles=()=>{
+      if(baseVolume&&profileKey!==JSON.stringify(store.registeredAssets.get(isin)?.hkProfiles))
+        drawVolume(baseVolume,false);
+    };
     async function readVolume(initial=false) {
       if(loading || store.openDetail!==detail)return;
       loading=true;
@@ -119,16 +132,11 @@ function createDetails({ store, paintTracking, dbRegistry, trendBalance, contrib
         const data=await response.json();
         if(data.status!=="ok"||data.isin!==isin)throw Error("MARKET_DETAIL");
         if(store.openDetail!==detail)return;
-        if (!initial) {
-          // Refresh the open chart only. Monthly facts are already attached to this row.
-          volumeView=paintVenueVolume({...data,nasdaq_monthly:null},facts,volume,volumeView);
-        } else {
+        if(initial){
           detail.fundamentals=data.fundamentals??null;
           paintFocusFacts(detail,storedQuotes.get(isin));
-          volumeView=paintVenueVolume(data, facts, volume);
         }
-        detail.refreshSource();
-        tickVolumeTime();
+        drawVolume(data,initial);
         shown=data.daily_volume?.pieces??null;
         const item=store.ratings.get(isin);
         if (!detail.comparison && data.daily_volume && item?.markets) {
