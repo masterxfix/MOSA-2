@@ -619,6 +619,10 @@ function main(): void {
                     $feedStatus['datacedar']=\Mosa2\HongKongVolume\dailyVolumes($db,$periodic,$config['python'],$registered,
                         $registry['datacedar']['id'],$registry['openfigi']['id']);
                 } catch(Throwable $error){$feedStatus['datacedar']=['status'=>'volume_import_failed'];}
+                try {
+                    $feedStatus['xhkg_quote']=\Mosa2\HongKongVolume\collectQuotes($db,$periodic,$config['python'],$registered,
+                        $registry['datacedar']['id']);
+                } catch(Throwable $error){$feedStatus['xhkg_quote']=['status'=>'snapshot_failed'];}
             }
             // Once per hour for the entire market, after the quote and volume writes.
             try {

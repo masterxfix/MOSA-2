@@ -90,3 +90,95 @@ function dailyVolumes(PDO $db,string $periodic,string $python,array $registered,
         return ['status'=>'stored','symbol'=>$symbol,'session'=>$latest];
     }finally{if($db->inTransaction())$db->rollBack();}
 }
+
+/** Current reference only. Keep the two series independent of EUR Current and volume ratings. */
+function quoteMode(DateTimeImmutable $clock,array $state):?string {
+    $hk=$clock->setTimezone(new DateTimeZone('Asia/Hong_Kong'));
+    $day=$hk->format('Y-m-d');
+    $weekday=(int)$hk->format('N')<=5;
+    $minute=(int)$hk->format('H')*60+(int)$hk->format('i');
+    $session=$weekday && (($minute>=570 && $minute<=745) || ($minute>=780 && $minute<985));
+    $close=$state['daily']['session']??'';
+    $now=$clock->getTimestamp();
+    if ($session && $close<$day && ($state['minute_due']??0)<=$now) return 'minute';
+    $due=dueDate($hk->modify('+95 minutes')); // 16:25 HKT, after closing auction and typical delay.
+    if ($close<$due && ($state['daily_due']??0)<=$now) return 'daily';
+    return null;
+}
+
+function publishQuotes(string $path,array $state):void {
+    $tmp=tempnam(dirname($path),'.xhkg-');
+    check(is_string($tmp) && dirname($tmp)===dirname($path),'hk_temp');
+    try {
+        $json=json_encode((object)$state,JSON_THROW_ON_ERROR);
+        check(strlen($json)<524288 && chmod($tmp,0600) &&
+            file_put_contents($tmp,$json,LOCK_EX)===strlen($json) && rename($tmp,$path),'hk_write');
+    } finally { if(is_file($tmp))unlink($tmp); }
+}
+
+function collectQuotes(PDO $db,string $periodic,string $python,array $registered,string $source):array {
+    if (!$registered) return ['status'=>'empty'];
+    $folder=$periodic.'/state';
+    $path=$folder.'/xhkg-latest.json';
+    $now=new DateTimeImmutable('now',new DateTimeZone('Asia/Hong_Kong'));
+    $stamp=$now->getTimestamp();
+    $blocked=$db->prepare("SELECT 1 FROM m2_sync_checkpoints WHERE source_id=? AND stream_key='scheduled_market_cooldown' AND watermark_at>UTC_TIMESTAMP()");
+    $blocked->execute([$source]);
+    if ($blocked->fetchColumn()) return ['status'=>'cooldown'];
+    $prior=is_file($path) && !is_link($path) ? json_decode(file_get_contents($path,false,null,0,524288),true) : [];
+    if (!is_array($prior)) $prior=[];
+    $map=\Mosa2\ListingHints\lookup($db,$folder.'/market-evidence',array_keys($registered),'\Mosa2\MarketFiles\hongKongSymbols');
+    $all=$queue=[];
+    foreach ($map as $isin=>$codes) {
+        if (count($codes)!==1 || !preg_match('/^hkex:[1-9][0-9]{0,3}$/D',$codes[0])) continue;
+        $old=$prior[$isin]??[];
+        $all[$isin]=($old['symbol']??null)===$codes[0] && ($old['asset']??null)===$registered[$isin]['id']
+            ?$old:['symbol'=>$codes[0],'asset'=>$registered[$isin]['id']];
+        $mode=quoteMode($now,$all[$isin]);
+        if ($mode!==null) $queue[$isin]=$mode;
+    }
+    if ($all!=$prior) publishQuotes($path,$all);
+    if (!$queue) return ['status'=>'up_to_date','mapped'=>count($all)];
+    $secret=$folder.'/datacedar.key';
+    check(realpath($secret)===$secret && (fileperms($secret)&0777)===0600,'hk_credential');
+    // Oldest attempted first, including across skipped cron ticks. Bound the total extra work.
+    uksort($queue,static fn($a,$b)=>($all[$a]['attempt']??0)<=>($all[$b]['attempt']??0));
+    $started=hrtime(true);
+    $report=[];
+    foreach (array_slice($queue,0,3,true) as $isin=>$mode) {
+        if ($report) {
+            if (hrtime(true)-$started>3500000000) break;
+            usleep(1100000);
+        }
+        $entry=$all[$isin];
+        $symbol=$entry['symbol'];
+        $entry['attempt']=time();
+        $entry[$mode.'_due']=$stamp+($mode==='minute'?45:900);
+        $all[$isin]=$entry;
+        publishQuotes($path,$all);
+        $process=proc_open([$python,dirname(__DIR__).'/datacedar_hkex_volume_probe.py','--latest',$mode,$symbol],
+            [['file','/dev/null','r'],['pipe','w'],['file','/dev/null','a']],$pipes,null,
+            ['DATACEDAR_API_KEY'=>trim(file_get_contents($secret))]);
+        check(is_resource($process),'hk_process');
+        $wire=stream_get_contents($pipes[1]);fclose($pipes[1]);
+        $exit=proc_close($process);
+        $result=json_decode($wire,true);
+        $http=$result['http']??null;
+        $report[$symbol]=['mode'=>$mode,'http'=>$http,'status'=>'unavailable'];
+        if (in_array($http,[401,403,429],true)) {
+            deferSource($db,$source,$http,$result['retry_after']??null);
+            break;
+        }
+        if ($exit!==0 || $http!==200 || ($result['symbol']??null)!==$symbol || ($result['kind']??null)!==$mode) continue;
+        $point=$result['point']??null;
+        if (!$point) { $report[$symbol]['status']='waiting';continue; }
+        $field=$mode==='daily'?'session':'market_at';
+        if (isset($entry[$mode]) && $point[$field]<$entry[$mode][$field]) continue;
+        $all[$isin][$mode]=$point+['observed'=>time()];
+        if ($mode==='daily' && $point['session']<dueDate($now->modify('+95 minutes')) && (int)$now->format('N')>5)
+            $all[$isin]['daily_due']=$stamp+21600;
+        publishQuotes($path,$all);
+        $report[$symbol]['status']='stored';
+    }
+    return ['status'=>'checked','listings'=>$report];
+}

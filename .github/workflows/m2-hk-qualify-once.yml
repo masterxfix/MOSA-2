@@ -9,48 +9,28 @@ concurrency:
   cancel-in-progress: false
 jobs:
   activate:
-    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 read current XHKG registration and pinned release'
+    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 isolate HKD references from EUR quotes and confirmed day volumes'
     runs-on: ubuntu-24.04
     timeout-minutes: 14
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false, fetch-depth: 0}
-      - run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
-      - name: Read and verify M2 collector state
+      - run: |
+          php -l scripts/market_collector/mosa_tick.php
+          php tests/test_hk_reference.php
+          python3 -B tests/test_hk_latest.py
+      - name: Confirm newest bar format on existing plan
         env:
-          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
-          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
-          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
-          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
-          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
-          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+          DATACEDAR_API_KEY: ${{ secrets.DATACEDAR_API_KEY }}
         run: |
-          PYTHONPATH=scripts python3 -B - <<'PY'
-          import os, re, subprocess, hashlib, json
-          from pathlib import Path
-          import market_release_check as r
-          sha=os.environ["GITHUB_SHA"]
-          entry="scripts/market_collector/mosa_tick.php"
-          periodic=r.releases.PERIODIC
-          with r.ssh.ssh_client(r.testsite.configuration(),{},r.paramiko) as transport:
-              binary,_=r.remote.capability(transport)
-              cron=r.run(transport,'/usr/bin/crontab -l')
-              active=[l for l in cron.splitlines() if entry.encode() in l and not l.lstrip().startswith(b'#')]
-              if len(active)!=1 or active[0].split()[:5]!=[b'*']*5:
-                  raise ValueError('single minute job required')
-              prefix=periodic+"/releases/"
-              pin,=re.findall(re.escape(prefix)+r"([a-f0-9]{40})/"+re.escape(entry),active[0].decode())
-              subprocess.run(["git","merge-base","--is-ancestor",pin,sha],check=True)
-              package={row["path"] for row in json.loads(Path("docs/database/collector_release_contract_schema6_v1.json").read_text())["files"]}|set(r.releases.EXTRAS)
-              changed=sorted(package.intersection(subprocess.check_output(["git","diff","--name-only",pin,sha],text=True).splitlines()))
-              print("RESULT PIN",pin,"minute=1 files",len(package),"diff",changed,flush=True)
-              print('RESULT HK',r.php(transport,binary,r.DB+r"""
-              require $mosa_input['release'].'/scripts/market_collector/mosa_tick.php';
-              $ids=$db->query("SELECT DISTINCT i.normalized_value FROM m2_asset_identifiers i JOIN m2_market_session_volumes v ON v.asset_id=i.asset_id AND v.venue='XHKG' WHERE i.identifier_type='isin' AND i.is_primary=1 AND i.valid_to IS NULL")->fetchAll(PDO::FETCH_COLUMN);
-              echo json_encode(\Mosa2\ListingHints\lookup($db,$mosa_input['folder'],$ids,'Mosa2\\MarketFiles\\hongKongSymbols'));""",release=prefix+pin,folder=periodic+'/state/market-evidence'))
-              with r.paramiko.SFTPClient.from_transport(transport) as sftp:
-                  for name in ['scripts/market_collector/mosa_tick.php','scripts/market_collector/hong_kong_volume.php','scripts/datacedar_hkex_volume_probe.py','api/market_day_volume.php','api/market_volume_batch.php','api/market.php','assets/js/isin_bundle.js','marktdaten.html']:
-                      path=(prefix+pin if name in package else os.environ['MOSA_TEST_SFTP_PATH'])+'/'+name
-                      with sftp.open(path,'rb') as f: content=f.read(600000)
-                      print('RESULT baseline',name,content==Path(name).read_bytes(),hashlib.sha256(content).hexdigest())
+          python3 -B - <<'PY'
+          import sys,os,time
+          sys.path.insert(0,'scripts')
+          from datacedar_hkex_volume_probe import latest_quote
+          for sym in ['hkex:9880','hkex:1211','hkex:1810']:
+              point=latest_quote(sym,os.environ['DATACEDAR_API_KEY'],'daily')
+              assert point and point['session']=='2026-12-18'
+              print('RESULT confirmed',sym,point)
+              time.sleep(1.3)
+          print('RESULT Sunday minutes',latest_quote('hkex:9880',os.environ['DATACEDAR_API_KEY'],'minute'))
           PY
