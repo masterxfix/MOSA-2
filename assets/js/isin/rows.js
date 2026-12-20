@@ -1,5 +1,4 @@
 "use strict";
-const { paintHongKong } = require("./hongKong");
 const { paintImpulse } = require("./impulse");
 
 const { paintPressure } = require("./volume");
@@ -143,7 +142,6 @@ function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking,
           paintInstrumentType(cell, value);
         else if (i === 2) {
           paintPrice(cell, value, marketView && storedQuotes.get(values[8])?.direction,status==="reference");
-          if(marketView)paintHongKong(cell,registeredAssets.get(isin)?.hongKong);
         }
         else if (i === 3 && marketView) {
           const terms = quoteTerms(quote, value);

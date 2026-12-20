@@ -1304,35 +1304,7 @@ const gap=Number.isFinite(ref.gap)?" · Abstand zum angezeigten EUR-Kurs "+pct(r
 const trend=arrow?" · zur Vorminute "+arrow:"";
 return {amount,short,info,converted,move,arrow,full:"Hongkong · "+ref.symbol+" · "+amount+" · "+info+trend+prior+volume+fx+gap+" · DataCedar"};
 }
-function paintHongKong(cell,ref) {
-const prior=cell.querySelector("[data-hk-price]");
-if(!ref&&!prior)return;
-prior?.remove();
-const base=cell.dataset.priceLabel+(cell.dataset.archive==="true"?" · Archivkurs":"");
-const label=hongKongLabel(ref);
-cell.setAttribute("aria-label",base+(label?" · "+label.full:""));
-if(!label)return;
-const native=document.createElement("span"), when=document.createElement("span");
-native.dataset.hkPrice="";
-native.title=label.full;
-native.setAttribute("style","display:block;margin-top:3px;font-size:.76rem;line-height:1.3;color:var(--accent);font-weight:500");
-native.textContent="HK "+label.converted;
-const change=document.createElement("span");
-change.setAttribute("style","display:block;font-size:.72rem;font-weight:500");
-change.textContent=[label.move,label.arrow].filter(Boolean).join(" ");
-if(change.textContent)native.append(change);
-when.setAttribute("style","display:block;color:var(--muted);font-size:.68rem;font-weight:400");
-when.textContent=label.short;
-if(Number.isFinite(ref.gap)){
-const gap=document.createElement("span");
-gap.setAttribute("style","display:block;font-size:.68rem;color:var(--muted);font-weight:400");
-gap.textContent="Abst. "+pct(ref.gap);
-native.append(gap);
-}
-native.append(when);
-cell.append(native);
-}
-module.exports={money,pct,clock,dayLabel,localGap,hongKongLabel,paintHongKong};
+module.exports={money,pct,clock,dayLabel,localGap,hongKongLabel};
     },
     "./impulse": function (module, require) {
 "use strict";
@@ -2380,7 +2352,6 @@ module.exports = { createRequests };
     },
     "./rows": function (module, require) {
 "use strict";
-const { paintHongKong } = require("./hongKong");
 const { paintImpulse } = require("./impulse");
 const { paintPressure } = require("./volume");
 const { dailyReturn } = require("./store");
@@ -2520,7 +2491,6 @@ else if (i === 1 && tbody.dataset.isinTypeBadges !== undefined)
 paintInstrumentType(cell, value);
 else if (i === 2) {
 paintPrice(cell, value, marketView && storedQuotes.get(values[8])?.direction,status==="reference");
-if(marketView)paintHongKong(cell,registeredAssets.get(isin)?.hongKong);
 }
 else if (i === 3 && marketView) {
 const terms = quoteTerms(quote, value);
