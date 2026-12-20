@@ -96,8 +96,13 @@ function renderReference(body,stats,asset,quote,now,side,node){
   const change=node("span","",data?.move||"");
   change.title="Zum vorigen Schlusskurs in Hongkong";
   if(hk?.change)change.dataset.direction=hk.change>0?"up":"down";
-  const local=node("small","",hk?.eur?data?.converted:"");
-  ref.replaceChildren(description,amount,change,local);
+  const comparison=node("span","");
+  comparison.append(change);
+  if(data&&hk.eur>0){
+    const value=data.converted.replaceAll(" ","\u00a0");
+    comparison.append(node("small","",(data.move?" ":"")+"("+value+")"));
+  }
+  ref.replaceChildren(description,amount,comparison);
   const chart=body.querySelector(".focus-chart");
   if(chart)chart.dataset.currency="EUR";
   paintPhase(ref,side.state,asset.windows?.hk);
