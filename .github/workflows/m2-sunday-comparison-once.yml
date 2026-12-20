@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   activate:
-    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 compare Sunday quotes and Monday follow through read only'
+    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 separate Sunday repricing from matched weekday quotes and volumes'
     runs-on: ubuntu-24.04
     timeout-minutes: 14
     steps:
@@ -45,41 +45,63 @@ jobs:
               $ids=implode(',',array_map('intval',array_keys($list)));
               $groups=[];
               foreach($list as $isin)$groups[$isin]=[];
-              foreach([['13','15:00:00','18:10:00'],['14','05:00:00','09:10:00'],['14','16:00:00','16:40:00'],['20','15:00:00','16:40:00']] as [$d,$lo,$hi]){
+              foreach([['11','20:00:00','22:00:00'],['13','15:00:00','18:10:00'],['14','05:00:00','09:00:00'],['14','15:45:00','16:30:00'],['20','15:00:00','16:55:00']] as [$d,$lo,$hi]){
                $from="2026-12-$d $lo";$until="2026-12-$d $hi";
-               $q=$db->prepare("SELECT /*+ MAX_EXECUTION_TIME(1800) */ o.asset_id,o.market_at,o.observed_at,o.bid,o.ask,o.price,o.observation_format_version fv
+               $q=$db->prepare("SELECT /*+ MAX_EXECUTION_TIME(2000) */ o.asset_id,o.market_at,o.observed_at,o.bid,o.ask,o.price,s.source_key src
                FROM m2_market_observations o JOIN m2_sources s ON s.id=o.source_id AND s.source_type='market_data'
-               WHERE o.asset_id IN ($ids) AND s.source_key='provider:lang_schwarz' AND o.currency='EUR' AND o.quote_unit_key='EUR'
-               AND o.price>0 AND o.market_at>=? AND o.market_at<? AND o.observed_at>=o.market_at
-               ORDER BY o.market_at,o.observed_at,o.id LIMIT 20001");
+               WHERE o.asset_id IN ($ids) AND o.currency='EUR' AND o.quote_unit_key='EUR' AND o.price>0 AND o.observation_format_version=2
+               AND o.market_at>=? AND o.market_at<? AND o.observed_at>=o.market_at
+               AND s.source_key IN ('provider:tradegate_bsx','provider:tradegate_bsx_mid','provider:lang_schwarz','provider:boerse_frankfurt_api','provider:mifir_xetr_trade_eur','provider:mifir_xfra_trade_eur')
+               ORDER BY o.market_at,o.observed_at,o.id LIMIT 40001");
                $q->execute([$from,$until]);$k=0;
                while($r=$q->fetch()){
-                if(++$k>20000)throw new RuntimeException('count');
+                if(++$k>40000)throw new RuntimeException('count');
                 $t=strtotime($r['market_at'].' UTC');$seen=strtotime($r['observed_at'].' UTC');$id=$list[$r['asset_id']];
-                $groups[$id]['n'.$d]=($groups[$id]['n'.$d]??0)+1;
                 $b=(float)$r['bid'];$a=(float)$r['ask'];$p=(float)$r['price'];
-                if($r['fv']!=2||$a<$b||$b<=0||abs(($b+$a)*0.5-$p)>0.000001||$seen-$t>1800){$groups[$id]['bad'.$d]=($groups[$id]['bad'.$d]??0)+1;continue;}
-                $sample=[gmdate('His',$t+3600),gmdate('His',$seen+3600),$b,$a];
+                $src=['provider:tradegate_bsx'=>'T','provider:tradegate_bsx_mid'=>'TM','provider:lang_schwarz'=>'L','provider:boerse_frankfurt_api'=>'F','provider:mifir_xetr_trade_eur'=>'X','provider:mifir_xfra_trade_eur'=>'D'][$r['src']];
                 $h=gmdate('His',$t+3600);$s=gmdate('His',$seen+3600);
-                $groups[$id]['first'.$d]??=$sample;
-                if($d==='14'){
-                  foreach(['080000','090000','100000','173000'] as $cut){
-                   if($s<$cut&&((int)$cut-(int)$h)<10000)$groups[$id]['m'.$cut]=$sample;
-                  }
+                $sample=[$h,$s,$p,$b,$a];
+                if($seen-$t>1800)continue;
+                if($d==='13'||$d==='20'){
+                 if($src!=='L'||$a<$b||$b<=0||abs(($b+$a)*0.5-$p)>0.000001)continue;
+                 $groups[$id]['start'.$d]??=$sample;
+                 if(($groups[$id]['last'.$d][2]??$p)!==$p){
+                  $groups[$id]['change'.$d][]=$sample;
+                 }
+                 $groups[$id]['last'.$d]=$sample;
+                 if($s<'172100')$groups[$id]['early'.$d]=$sample;
                 }else{
-                  foreach(['170000','171400','171800','172000','190000'] as $cut){
-                    if($s<$cut)$groups[$id][$d.'s'.$cut]=$sample;
-                    if($h<$cut&&$cut==='172000')$groups[$id][$d.'market']=$sample;
-                  }
-                  if($h>='170000'&&$h<'190000')$groups[$id]['last'.$d]=$sample;
+                 if($d==='11'){
+                  if($h<'220000'&&$s<'220000')$groups[$id]['fri'.$src]=$sample;
+                  continue;
+                 }
+                 if($h<'100000'&&$s<'100000'){
+                   $groups[$id]['open'.$src]??=$sample;
+                   $groups[$id]['am'.$src]=$sample;
+                   if($s<'090000')$groups[$id]['nine'.$src]=$sample;
+                 }
+                 if($h>='164500'&&$s<'173000')$groups[$id]['pm'.$src]=$sample;
                 }
                }
               }
-              $q=$db->query("SELECT /*+ MAX_EXECUTION_TIME(1200) */ asset_id,venue,session_date,pieces,basis,coverage FROM m2_market_session_volumes
-               WHERE asset_id IN ($ids) AND session_date BETWEEN '2026-12-07' AND '2026-12-14'
+              $dir=$base.'/private/mosa2-collector/periodic/state/volume-profiles/';
+              $q=$db->query("SELECT /*+ MAX_EXECUTION_TIME(1200) */ asset_id,venue,session_date,pieces,basis,coverage,observed_at,source_id FROM m2_market_session_volumes
+               WHERE asset_id IN ($ids) AND session_date BETWEEN '2026-12-07' AND '2026-12-14' AND venue IN ('XGAT','XGRM','XFRA','XETA')
                ORDER BY asset_id,venue,session_date,observed_at LIMIT 2501");
               while($v=$q->fetch()){
-               $groups[$list[$v['asset_id']]]['vol'][$v['venue']][$v['basis'].':'.$v['coverage']][substr($v['session_date'],-2)]=(int)$v['pieces'];
+               $day=$v['session_date'];$venue=$v['venue'];$asset=$v['asset_id'];
+               if(!in_array($venue,['XGAT','XGRM','XFRA','XETA'],true))continue;
+               $f=$dir.hash('sha256',$asset.'|'.$venue.'|'.$day).'.json';
+               if(!is_file($f)||is_link($f)||filesize($f)>524288)continue;
+               $p=json_decode((string)@file_get_contents($f),true,30);
+               if(($p['version']??null)!==array_map('strval',[$v['source_id'],$v['observed_at'],$v['pieces'],$v['basis']])
+               ||!is_array($p['bins']??null)||array_sum($p['bins'])!==(int)$v['pieces'])continue;
+               $n=0;
+               foreach($p['bins'] as $i=>$amount){
+                if(!is_int($i)||$i<0||$i>=96||!is_int($amount)||$amount<0)continue 2;
+                if($i<40)$n+=$amount;
+               }
+               $groups[$list[$asset]]['vol'][$venue][substr($day,-2)]=$n;
               }
               $db->rollBack();
               echo json_encode($groups,JSON_THROW_ON_ERROR);
