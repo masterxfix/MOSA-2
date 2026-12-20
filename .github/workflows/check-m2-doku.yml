@@ -1,0 +1,32 @@
+name: M2 Doku
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'api/**'
+      - 'assets/js/**'
+      - 'assets/main-*.html'
+      - '!assets/main-overview.html'
+      - 'assets/css/main.css'
+      - 'scripts/**'
+      - 'config/**'
+      - 'database/**'
+      - 'migrations/**'
+      - 'anbieter-labor.*'
+      - 'doku.html'
+      - '.github/workflows/check-m2-doku.yml'
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check diagram, date, routes and documentation changes
+        env:
+          BASE: ${{ github.event.before }}
+        run: python3 -B scripts/check_doku.py "$BASE"

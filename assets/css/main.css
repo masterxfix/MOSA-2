@@ -1442,23 +1442,24 @@ m2-timeline { display: block; container-type: inline-size; }
 
 /* M2 technical documentation */
 .dw-page { padding-block: clamp(32px, 4vw, 64px) 48px; }
-.dw-page-head { margin-bottom: 25px; }
+.dw-page-head { display: grid; grid-template-columns: 1fr auto; align-items: baseline; margin-bottom: 20px; }
+.dw-date { color: var(--muted); font-size: .85rem; margin: 0; white-space: nowrap; }
 .dw-page-head .eyebrow { margin-bottom: .6rem; }
-.dw-page-head h1 { font-size: clamp(2.1rem, 3.2vw, 3.45rem); letter-spacing: -.035em; margin: 0; }
-.dw-sheet { margin: 0; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.dw-page-head h1 { grid-column: 1 / -1; font-size: clamp(2.1rem, 3.2vw, 3.45rem); letter-spacing: -.035em; margin: 0; }
+.dw-sheet { display: flex; flex-direction: column; margin: 0; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
 .dw-toolbar, .dw-notes { background: var(--surface); padding: 14px clamp(14px, 2vw, 28px); }
-.dw-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); }
+.dw-toolbar { order: -2; position: relative; border-bottom: 1px solid var(--line); }
 .dw-controls { border: 0; margin: 0; padding: 0; min-width: 0; }
 .dw-controls legend { padding: 0; margin-bottom: 6px; color: var(--muted); font-size: .75rem; }
 .dw-options, .dw-legend, .dw-legend span { display: flex; flex-wrap: wrap; align-items: center; }
 .dw-options { gap: 4px; }
 .dw-options label { position: relative; cursor: pointer; }
 .dw-options input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; }
-.dw-options span { display: block; padding: 4px 10px; border: 1px solid transparent; border-radius: 4px; font-size: .8rem; color: var(--muted); }
+.dw-options span { display: block; padding: 5px 8px; border: 1px solid transparent; border-radius: 4px; font-size: .8rem; color: var(--muted); }
 .dw-options label:hover span { color: var(--text); }
 .dw-options input:checked + span { color: var(--watch-eye); border-color: var(--watch-eye); background: var(--bg); }
 .dw-options input:focus-visible + span, .dw-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.dw-legend { gap: 16px; padding-block: 4px; font-size: .78rem; color: var(--muted); }
+.dw-legend { position: absolute; top: 12px; right: clamp(14px, 2vw, 28px); gap: 16px; font-size: .78rem; color: var(--muted); }
 .dw-legend span { gap: 8px; }
 .dw-legend i { width: 26px; border-top: 2px solid var(--watch-eye); }
 .dw-legend span + span i { border-top: 2px dashed var(--muted); }
@@ -1482,17 +1483,37 @@ m2-timeline { display: block; container-type: inline-size; }
 .dw-control { stroke-dasharray: 5 5; }
 .dw-divider { stroke: var(--line); fill: none; }
 .dw-pan { display: none; }
-.dw-notes { min-height: 3.25em; border-top: 1px solid var(--line); color: var(--muted); font-size: .86rem; }
+.dw-notes { order: -1; line-height: 1.5; min-height: 4.9em; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .86rem; }
 .dw-notes p { margin: 0; }
 .dw-notes strong { margin-right: .55em; color: var(--text); }
-.dw-notes p:not([data-route-note="all"]) { display: none; }
+.dw-sheet [data-route-note]:not([data-route-note="all"]) { display: none; }
 .dw-sheet:has(input[value="market"]:checked) [data-ways]:not([data-ways~="market"]),
+.dw-sheet:has(input[value="volume"]:checked) [data-ways]:not([data-ways~="volume"]),
+.dw-sheet:has(input[value="flow"]:checked) [data-ways]:not([data-ways~="flow"]),
+.dw-sheet:has(input[value="hk"]:checked) [data-ways]:not([data-ways~="hk"]),
+.dw-sheet:has(input[value="clock"]:checked) [data-ways]:not([data-ways~="clock"]),
+.dw-sheet:has(input[value="recovery"]:checked) [data-ways]:not([data-ways~="recovery"]),
+.dw-sheet:has(input[value="week"]:checked) [data-ways]:not([data-ways~="week"]),
+.dw-sheet:has(input[value="indices"]:checked) [data-ways]:not([data-ways~="indices"]),
 .dw-sheet:has(input[value="extra"]:checked) [data-ways]:not([data-ways~="extra"]),
-.dw-sheet:has(input[value="facts"]:checked) [data-ways]:not([data-ways~="facts"]) { opacity: .23; }
+.dw-sheet:has(input[value="facts"]:checked) [data-ways]:not([data-ways~="facts"]) { opacity: .25; }
 .dw-sheet:has(input:not([value="all"]):checked) [data-route-note="all"] { display: none; }
 .dw-sheet:has(input[value="market"]:checked) [data-route-note="market"],
+.dw-sheet:has(input[value="volume"]:checked) [data-route-note="volume"],
+.dw-sheet:has(input[value="flow"]:checked) [data-route-note="flow"],
+.dw-sheet:has(input[value="hk"]:checked) [data-route-note="hk"],
+.dw-sheet:has(input[value="clock"]:checked) [data-route-note="clock"],
+.dw-sheet:has(input[value="recovery"]:checked) [data-route-note="recovery"],
+.dw-sheet:has(input[value="week"]:checked) [data-route-note="week"],
+.dw-sheet:has(input[value="indices"]:checked) [data-route-note="indices"],
 .dw-sheet:has(input[value="extra"]:checked) [data-route-note="extra"],
 .dw-sheet:has(input[value="facts"]:checked) [data-route-note="facts"] { display: block; }
+@media (max-width: 560px) {
+  .dw-page-head { display: block; }
+  .dw-date { margin-bottom: 8px; }
+  .dw-legend { position: static; margin-top: 8px; }
+  .dw-options span { padding: 6px; }
+}
 @media (max-width: 1200px) {
   .dw-pan { display: block; margin: 0; padding: 4px 14px; color: var(--muted); font-size: .74rem; border-bottom: 1px solid var(--line); }
 }
