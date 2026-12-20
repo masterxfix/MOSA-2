@@ -47,6 +47,9 @@ function openings(PDO $db,Date $now):array {
         JOIN m2_sources s ON s.id=o.source_id AND s.source_type='market_data'
         JOIN m2_assets a ON a.entity_id=i.asset_id AND a.status='active'
         WHERE i.identifier_type='isin' AND i.is_primary=1 AND i.scope_key='' AND i.valid_to IS NULL
+          AND s.source_key IN ('provider:tradegate_bsx','provider:tradegate_bsx_mid','provider:lang_schwarz',
+          'provider:boerse_frankfurt_api','provider:gettex_mund_delayed','provider:mifir_xetr_trade_eur',
+          'provider:mifir_xfra_trade_eur','provider:mifir_xetr_quote_eur','provider:mifir_xfra_quote_eur')
           AND o.observation_format_version=2 AND o.price>0 AND o.currency='EUR' AND o.quote_unit_key='EUR'
           AND o.observed_at BETWEEN o.market_at AND TIMESTAMPADD(MINUTE,30,o.market_at)
           AND (".implode(' OR ',$ranges).")
@@ -80,10 +83,16 @@ function hkHistory(string $folder,Date $now):array {
         foreach($rows as $id=>$row){
             $samples=$row['samples']??[];
             if(!is_array($samples)||!$samples)continue;
-            $sample=reset($samples);
-            $seen=$sample['observed']??null;
-            if(($sample['session']??null)===$day&&is_int($seen)&&$seen>=$open&&$seen<=$open+3600)
-                $out[$id][]=intdiv($seen-$open,60);
+            $first=null;
+            foreach($samples as $sample){
+                $seen=$sample['observed']??null;
+                $at=$sample['market_at']??null;
+                if(($sample['session']??null)!==$day||!is_int($seen)||!is_int($at)
+                    ||$at<$open||$seen<$at||$seen>$open+3600||$seen-$at>1800
+                    ||!is_numeric($sample['price']??null)||!is_finite((float)$sample['price'])||(float)$sample['price']<=0)continue;
+                $first=min($seen,$first??$seen);
+            }
+            if($first!==null)$out[$id][]=intdiv($first-$open,60);
         }
     }
     return $out;

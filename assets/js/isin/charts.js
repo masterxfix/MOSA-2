@@ -1,7 +1,7 @@
 "use strict";
 
 const { marketNow }=require("./store");
-const { referenceState,renderReference }=require("./marketClock");
+const { referenceState,euroLabel,renderReference }=require("./marketClock");
 const { displayable } = require("./readState");
 
 const { paintVolumeGroup, currentRating } = require("./volume");
@@ -142,7 +142,7 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
       return pair;
     };
     if(store.portfolioOpen)metric("Tagesperformance",displayable(store) && Number.isFinite(store.portfolioDay?.return)?focusPercent.format(store.portfolioDay.return):"—");
-    else metric("Letzter Kurs",quote?fmtPrice(quote.price)+" "+unit:side&&asset.archive?fmtPrice(asset.archive.price)+" €":"—");
+    else metric(side?euroLabel(quote,asset.archive,side.day):"Letzter Kurs",quote?fmtPrice(quote.price)+" "+unit:side&&asset.archive?fmtPrice(asset.archive.price)+" €":"—");
     const points=store.portfolioOpen?(displayable(store) && store.portfolioDay?.points || []):range?.points || (chartPeriod==="day" ? quote?.history || [] : []);
     if(points.length>=2){
       const prices=points.map(point=>Number(point[1]));

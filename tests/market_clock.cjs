@@ -35,3 +35,63 @@ test("wait for a real receipt, switch once and keep the first domestic lead",()=
  assert.equal(referenceState(asset,{...q,currency:"USD"},at("02:47"),true),null);
  assert.equal(referenceState({},q,at("02:47"),true),null);
 });
+
+test("a gap inside the session is distinct from a missing opening",()=>{
+ const {paintPhase}=require("../assets/js/isin/marketClock");
+ const element={dataset:{}};
+ const plan={...de,samples:1};
+ paintPhase(element,phase(plan,at("06:59"),NaN,15),plan);
+ assert.match(element.title,/1 Vergleichstag$/);
+ const state=phase(plan,at("12:09"),at("11:45"),15);
+ assert.equal(state.mode,"stale");
+ paintPhase(element,state,plan);
+ assert.equal(element.title,"Letzter Kurs vor 24 Min.");
+ paintPhase(element,phase(plan,at("12:10"),at("12:09"),15),plan);
+ assert.equal(element.title,"");
+});
+test("render the same header through HK opening, identical EUR return and reduced motion",t=>{
+ const {E}=require("./fixtures/isin_dom.cjs");
+ const {renderReference,euroLabel}=require("../assets/js/isin/marketClock");
+ const saved=global.window;
+ t.after(()=>{global.window=saved});
+ let animations=0,reduced=false;
+ global.window={matchMedia:()=>({matches:reduced})};
+ const node=(tag,cls,label)=>{
+   const el=new E(tag);
+   el.className=cls;
+   if(label)el.textContent=label;
+   el.before=other=>el.parentNode.insertBefore(other,el);
+   el.querySelector=sel=>el.children.find(c=>"."+c.className===sel);
+   el.getBoundingClientRect=()=>({top:0,left:el.parentNode.dataset.lead==="hk"=== (cls==="market-hk")?0:280});
+   el.animate=(frames,options)=>{assert.match(frames[0].transform,/280px/);assert.equal(options.duration,800);animations++};
+   return el;
+ };
+ const body=node("div","body"),stats=node("div","focus-stats"),chart=node("div","focus-chart");
+ body.append(stats,chart);
+ const m={...asset,hongKong:{...h,symbol:"9880",age:16}};
+ let prior;
+ function show(time,domestic){
+   prior=referenceState(m,domestic,at(time),true,prior);
+   renderReference(body,stats,m,domestic,at(time),prior,node);
+   assert.equal(body.children.length,2);
+   assert.equal(chart.dataset.currency,"EUR");
+   assert.equal(body.firstElementChild.firstElementChild,stats);
+   return body.firstElementChild.dataset.lead;
+ }
+ assert.equal(show("02:46",q),"de");
+ assert.equal(show("02:47",q),"hk");
+ assert.equal(animations,2);
+ assert.match(body.firstElementChild.textContent,/79,00 HKD/);
+ assert.equal(show("02:48",q),"hk");
+ assert.equal(animations,2);
+ const same={...q,market_at:"2026-12-21T06:08:00Z",captured_at:"2026-12-21T06:09:00Z"};
+ assert.equal(euroLabel(same,null,"2026-12-21"),"EUR · 07:08");
+ assert.equal(show("07:09",same),"de");
+ assert.equal(animations,4);
+ reduced=true;prior=null;
+ assert.equal(show("02:47",q),"hk");
+ assert.equal(animations,4);
+ renderReference(body,stats,{},q,at("07:09"),null,node);
+ assert.equal(body.firstElementChild,stats);
+ assert.equal(body.children[1],chart);
+});

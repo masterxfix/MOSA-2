@@ -1641,7 +1641,7 @@ m2-timeline { display: block; container-type: inline-size; }
   content:"";position:absolute;inset:-.34rem -.42rem;border-radius:.42rem;
   border:1px solid var(--muted);opacity:0;pointer-events:none;transition:opacity 1s linear;
 }
-.market-price:is([data-quote-phase="sleep"],[data-quote-phase="wake"],[data-quote-phase="waiting"],[data-quote-phase="late"],[data-quote-phase="offline"]) .market-amount {
+.market-price:is([data-quote-phase="sleep"],[data-quote-phase="wake"],[data-quote-phase="waiting"],[data-quote-phase="late"],[data-quote-phase="stale"],[data-quote-phase="offline"]) .market-amount {
   opacity:calc(.6 + .25 * var(--wake,0));color:var(--text);font-weight:400;
 }
 .market-price:is([data-quote-phase="sleep"],[data-quote-phase="wake"]) .market-amount::after {
@@ -1650,7 +1650,7 @@ m2-timeline { display: block; container-type: inline-size; }
 .market-price[data-quote-phase="wake"]:not(:hover) .market-amount,
 .market-price[data-quote-phase="wake"] .market-amount::after { transition-duration:30s; }
 .market-price[data-quote-phase]:not([data-quote-phase="active"],[data-quote-phase="unknown"]) .market-amount > span:first-child { font-weight:400; }
-.market-price:is([data-quote-phase="late"],[data-quote-phase="offline"]) .market-amount::after {
+.market-price:is([data-quote-phase="late"],[data-quote-phase="stale"],[data-quote-phase="offline"]) .market-amount::after {
   opacity:1;border-style:dashed;border-color:#d39751;
 }
 .market-pair { display:flex;align-items:center;gap:1.15rem;min-width:0; }
@@ -1666,8 +1666,8 @@ m2-timeline { display: block; container-type: inline-size; }
 .market-hk [data-direction="up"] {color:var(--gain);}
 .market-hk [data-direction="down"] {color:var(--loss);}
 .market-pair[data-lead="de"] .market-hk strong,.market-pair[data-lead="hk"] .focus-metric strong { font-size:1rem;font-weight:450; }
-.market-pair[data-lead="de"] .market-hk[data-quote-phase="wake"] {opacity:calc(.65 + .35 * var(--wake));transition:opacity 30s linear;}
-.market-hk:is([data-quote-phase="late"],[data-quote-phase="offline"]) small:first-child {text-decoration:underline dashed #d39751;text-underline-offset:.18rem;}
+.market-pair[data-lead="de"] .market-hk:is([data-quote-phase="sleep"],[data-quote-phase="wake"]) {opacity:calc(.86 + .14 * var(--wake));transition:opacity 30s linear;}
+.market-hk:is([data-quote-phase="late"],[data-quote-phase="stale"],[data-quote-phase="offline"]) small:first-child {text-decoration:underline dashed #d39751;text-underline-offset:.18rem;}
 @container (max-width: 39rem) {
   .market-pair {gap:.7rem;}
   .market-pair .focus-stats {gap:.2rem .75rem;}
