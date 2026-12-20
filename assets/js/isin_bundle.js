@@ -785,7 +785,7 @@ module.exports = { createContributions };
 const { paintHongKongDetail } = require("./hongKong");
 const { marketNow } = require("./store");
 const { impulse, paintImpulse } = require("./impulse");
-const { date } = require("./format");
+const { quoteOrigin,paintSource } = require("./quoteSource");
 const { paintComparison, paintPressure } = require("./volume");
 const { detailFact, paintVenueVolume } = require("./venueVolume");
 function createDetails({ store, paintTracking, dbRegistry, trendBalance, contributions, paint, paintFocus, paintFocusFacts }) {
@@ -840,15 +840,20 @@ panel.id="market-detail-"+isin;
 inner.className="market-detail-inner";
 facts.className="market-detail-facts";
 panel.append(inner);
-inner.append(facts);
+const sourceBar=document.createElement("div");
+sourceBar.setAttribute("style","display:flex;flex-wrap:wrap;align-items:center;gap:.3rem 1rem;margin:0 1.2rem .65rem;font-size:.8rem;color:var(--muted);font-variant-numeric:tabular-nums");
+inner.append(sourceBar,facts);
 cell.append(panel);
 row.append(cell);
 const volume=detailFact(facts,"Tagesvolumen","Wird geladen …");
 volume.setAttribute("role","status");
 const quote=storedQuotes.get(isin);
-if(quote?.captured_at)detailFact(facts,"Kurs erfasst",date(quote.captured_at));
 const request=new AbortController();
-const detail={isin,owner,row,panel,request};
+let shown=null,loading=false,volumeView=null;
+const detail={isin,owner,row,panel,request,sourceBar};
+detail.refreshSource=()=>paintSource(detail,quoteOrigin(storedQuotes.get(isin),
+store.registeredAssets.get(isin)?.archive),volumeView?.labels);
+detail.refreshSource();
 if(owner.parentElement?.dataset.impulse!==undefined){
 detail.impulse=detailFact(facts,"Kursimpuls","");
 detail.impulse.className="impulse-windows";
@@ -877,7 +882,6 @@ button?.setAttribute("aria-expanded","true");
 button?.setAttribute("aria-controls",panel.id);
 owner.after(row);
 animateDetail(detail,true);
-let shown=null,loading=false,volumeView=null;
 const tickVolumeTime=()=>{
 if(!document.hidden && store.openDetail===detail)volumeView?.updateTime(marketNow(store));
 };
@@ -907,6 +911,7 @@ detail.fundamentals=data.fundamentals??null;
 paintFocusFacts(detail,storedQuotes.get(isin));
 volumeView=paintVenueVolume(data, facts, volume);
 }
+detail.refreshSource();
 tickVolumeTime();
 shown=data.daily_volume?.pieces??null;
 const item=store.ratings.get(isin);
@@ -1772,6 +1777,65 @@ return { portfolioRequestMode, paintTrendBalance, paintPortfolioDays };
 }
 module.exports = { createPortfolio };
     },
+    "./quoteSource": function (module, require) {
+"use strict";
+const {date,fmtPrice,displayUnit}=require("./format");
+// The displayed main quote owns the marker. Never infer it from volume, the
+// instrument's reference market, a secondary HK conversion or the newest bar.
+function quoteOrigin(quote,archive){
+if(!quote&&!archive)return null;
+const point=quote||archive;
+const venue=quote?.venue;
+const name=quote?(venue&&venue!=="—"?venue:quote.source?.replace(/ · —$/,"")):"Börse Frankfurt · XFRA";
+if(!name||name==="—"||!Number.isFinite(Date.parse(point.market_at)))return null;
+const mic=quote?venue?.match(/ · ([A-Z0-9]{4})$/)?.[1]:archive.mic;
+const kind=quote?(quote.quote_type||"Gespeicherter Kurs").replace(/^Mid \(Geld\/Brief/,"Mittelwert (Geld/Brief"):"Archiv · Letzter Handel";
+const price=fmtPrice(point.price)+" "+displayUnit(point.unit||point.currency);
+return {name,mic,tradegate:venue==="Tradegate BSX",price,kind,archive:!quote,
+market:date(point.market_at,""),captured:quote?.captured_at?date(quote.captured_at,""):null};
+}
+function sourceMark(origin){
+const icon=document.createElement("span");
+icon.textContent="◉";
+icon.title=(origin.archive?"Quelle des Archivkurses":"Quelle des angezeigten Kurses")+" · "+origin.name+" · "+origin.price+" · "+origin.market;
+icon.setAttribute("role","img");
+icon.setAttribute("aria-label",icon.title);
+icon.setAttribute("style","color:var(--accent);font-size:1rem;font-weight:600;line-height:1;cursor:help;vertical-align:middle");
+return icon;
+}
+function paintSource(detail,origin,labels){
+const key=JSON.stringify(origin);
+if(detail.sourceKey===key&&detail.sourceLabels===labels)return;
+detail.sourceKey=key;
+detail.sourceLabels=labels;
+detail.venueMark?.remove();
+detail.venueMark=null;
+const bar=detail.sourceBar;
+bar.replaceChildren();
+if(!origin){bar.textContent="Kursquelle · Keine eindeutige Zuordnung";return;}
+const caption=document.createElement("span"),provider=document.createElement("strong");
+caption.textContent=origin.archive?"Archivquelle":"Kursquelle";
+provider.setAttribute("style","display:inline-flex;align-items:center;gap:.35rem;color:var(--text);font-weight:600");
+provider.textContent=origin.name;
+provider.append(sourceMark(origin));
+bar.append(caption,provider);
+for(const text of [origin.price+" · "+origin.kind,"Marktzeit "+origin.market,
+origin.captured?"Erfasst "+origin.captured:null]){
+if(!text)continue;
+const field=document.createElement("span");
+field.textContent=text;
+bar.append(field);
+}
+if(!labels)return;
+const matches=[...labels].filter(([mic])=>origin.mic?mic===origin.mic:
+origin.tradegate&&["XGAT","XGRM","TGAT"].includes(mic));
+if(matches.length===1){
+detail.venueMark=sourceMark(origin);
+matches[0][1].append(detail.venueMark);
+}
+}
+module.exports={quoteOrigin,paintSource};
+    },
     "./quotes": function (module, require) {
 "use strict";
 // No client-side provider catalog: the MOSA core defines response scopes.
@@ -2491,6 +2555,7 @@ if(store.openDetail.owner.parentElement!==tbody||!store.openDetail.owner.dataset
 else {
 if(store.openDetail.owner.nextElementSibling!==store.openDetail.row)store.openDetail.owner.after(store.openDetail.row);
 paintTracking(store.openDetail);
+store.openDetail.refreshSource?.();
 paintHongKongDetail(store.openDetail,registeredAssets.get(store.openDetail.isin)?.hongKong);
 }
 }
@@ -2892,7 +2957,7 @@ function paintVenueVolume(data, facts, volume, previous=null) {
 const priorProfiles=previous?.profiles;
 previous?.dispose();
 const animate=!!previous && !document.hidden && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const markers=[],transitions=[],profiles=new Map();
+const markers=[],transitions=[],profiles=new Map(),labels=new Map();
 const monthly=data.nasdaq_monthly;
 if (monthly?.mic==="XNAS" && monthly.basis==="matched" && Number.isFinite(monthly.pieces) &&
 /^20\d{2}(0[1-9]|1[0-2])$/.test(monthly.month)) {
@@ -2937,6 +3002,7 @@ for(const mic of new Set(days.flatMap(day=>Object.keys(day?.venues??{})))){
 const venue=el("div","volume-market");
 const {name,icon}=venueInfo(mic);
 const label=el("span","volume-market-name",name);
+labels.set(mic,label);
 if(icon){
 const image=document.createElement("img");
 image.alt="";
@@ -3051,7 +3117,7 @@ for(const entry of markers)alignMarker(entry);
 if(elapsed<VOLUME_ANIMATION_MS)frame=requestAnimationFrame(step);
 }
 if(transitions.length)frame=requestAnimationFrame(step);
-return {profiles,updateTime,dispose(){
+return {profiles,labels,updateTime,dispose(){
 if(frame!==null)cancelAnimationFrame(frame);
 frame=null;
 }};

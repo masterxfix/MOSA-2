@@ -106,7 +106,7 @@ function paintVenueVolume(data, facts, volume, previous=null) {
   const priorProfiles=previous?.profiles;
   previous?.dispose();
   const animate=!!previous && !document.hidden && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const markers=[],transitions=[],profiles=new Map();
+  const markers=[],transitions=[],profiles=new Map(),labels=new Map();
   const monthly=data.nasdaq_monthly;
   if (monthly?.mic==="XNAS" && monthly.basis==="matched" && Number.isFinite(monthly.pieces) &&
       /^20\d{2}(0[1-9]|1[0-2])$/.test(monthly.month)) {
@@ -151,6 +151,7 @@ function paintVenueVolume(data, facts, volume, previous=null) {
       const venue=el("div","volume-market");
       const {name,icon}=venueInfo(mic);
       const label=el("span","volume-market-name",name);
+      labels.set(mic,label);
       if(icon){
         const image=document.createElement("img");
         image.alt="";
@@ -265,7 +266,7 @@ function paintVenueVolume(data, facts, volume, previous=null) {
     if(elapsed<VOLUME_ANIMATION_MS)frame=requestAnimationFrame(step);
   }
   if(transitions.length)frame=requestAnimationFrame(step);
-  return {profiles,updateTime,dispose(){
+  return {profiles,labels,updateTime,dispose(){
     if(frame!==null)cancelAnimationFrame(frame);
     frame=null;
   }};

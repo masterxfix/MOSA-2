@@ -1,0 +1,36 @@
+const {test}=require("node:test");
+const assert=require("node:assert/strict");
+const {E}=require("./fixtures/isin_dom.cjs");
+const {quoteOrigin,paintSource}=require("../assets/js/isin/quoteSource");
+const q={price:9.3755,currency:"EUR",venue:"Lang & Schwarz · TradeCenter",quote_type:"Mid (Geld/Brief)",
+  market_at:"2026-12-19T11:58:21Z",captured_at:"2026-12-19T12:02:03Z"};
+test("Separate source, changing venues, archive, missing quote and refreshed volume labels",t=>{
+  const prior=global.document;
+  global.document={createElement:tag=>new E(tag)};
+  t.after(()=>{global.document=prior;});
+  const detail={sourceBar:new E()};
+  const labels=new Map(["XFRA","XGAT","XHKG"].map(m=>[m,new E()]));
+  const ls=quoteOrigin(q);
+  paintSource(detail,ls,labels);
+  assert.match(detail.sourceBar.textContent,/Lang & Schwarz · TradeCenter◉9,3755 € · Mittelwert/);
+  assert.match(detail.sourceBar.textContent,/12:58:21 Uhr/);
+  assert.match(detail.sourceBar.textContent,/13:02:03 Uhr/);
+  assert.equal(detail.venueMark,null);
+  const tg=quoteOrigin({...q,venue:"Tradegate BSX"});
+  paintSource(detail,tg,labels);
+  paintSource(detail,tg,labels);
+  assert.equal(labels.get("XGAT").textContent,"◉");
+  assert.equal(labels.get("XHKG").textContent,"");
+  const fresh=new Map([["XGAT",new E()]]);
+  paintSource(detail,tg,fresh);
+  assert.equal(labels.get("XGAT").textContent,"");
+  assert.equal(fresh.get("XGAT").textContent,"◉");
+  paintSource(detail,tg,new Map([...labels,["TGAT",new E()]]));
+  assert.equal(detail.venueMark,null);
+  paintSource(detail,quoteOrigin(null,{...q,mic:"XFRA"}),labels);
+  assert.match(detail.sourceBar.textContent,/Archivquelle/);
+  assert.equal(labels.get("XFRA").textContent,"◉");
+  paintSource(detail,quoteOrigin(null,null),labels);
+  assert.equal(labels.get("XFRA").textContent,"");
+  assert.doesNotMatch(detail.sourceBar.textContent,/◉/);
+});

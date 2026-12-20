@@ -3,7 +3,7 @@ const { paintHongKongDetail } = require("./hongKong");
 const { marketNow } = require("./store");
 const { impulse, paintImpulse } = require("./impulse");
 
-const { date } = require("./format");
+const { quoteOrigin,paintSource } = require("./quoteSource");
 const { paintComparison, paintPressure } = require("./volume");
 const { detailFact, paintVenueVolume } = require("./venueVolume");
 
@@ -59,15 +59,20 @@ function createDetails({ store, paintTracking, dbRegistry, trendBalance, contrib
     inner.className="market-detail-inner";
     facts.className="market-detail-facts";
     panel.append(inner);
-    inner.append(facts);
+    const sourceBar=document.createElement("div");
+    sourceBar.setAttribute("style","display:flex;flex-wrap:wrap;align-items:center;gap:.3rem 1rem;margin:0 1.2rem .65rem;font-size:.8rem;color:var(--muted);font-variant-numeric:tabular-nums");
+    inner.append(sourceBar,facts);
     cell.append(panel);
     row.append(cell);
     const volume=detailFact(facts,"Tagesvolumen","Wird geladen …");
     volume.setAttribute("role","status");
     const quote=storedQuotes.get(isin);
-    if(quote?.captured_at)detailFact(facts,"Kurs erfasst",date(quote.captured_at));
     const request=new AbortController();
-    const detail={isin,owner,row,panel,request};
+    let shown=null,loading=false,volumeView=null;
+    const detail={isin,owner,row,panel,request,sourceBar};
+    detail.refreshSource=()=>paintSource(detail,quoteOrigin(storedQuotes.get(isin),
+      store.registeredAssets.get(isin)?.archive),volumeView?.labels);
+    detail.refreshSource();
     if(owner.parentElement?.dataset.impulse!==undefined){
       detail.impulse=detailFact(facts,"Kursimpuls","");
       detail.impulse.className="impulse-windows";
@@ -96,7 +101,6 @@ function createDetails({ store, paintTracking, dbRegistry, trendBalance, contrib
     button?.setAttribute("aria-controls",panel.id);
     owner.after(row);
     animateDetail(detail,true);
-    let shown=null,loading=false,volumeView=null;
     const tickVolumeTime=()=>{
       if(!document.hidden && store.openDetail===detail)volumeView?.updateTime(marketNow(store));
     };
@@ -126,6 +130,7 @@ function createDetails({ store, paintTracking, dbRegistry, trendBalance, contrib
           paintFocusFacts(detail,storedQuotes.get(isin));
           volumeView=paintVenueVolume(data, facts, volume);
         }
+        detail.refreshSource();
         tickVolumeTime();
         shown=data.daily_volume?.pieces??null;
         const item=store.ratings.get(isin);

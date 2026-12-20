@@ -10,6 +10,7 @@
 | Stammdaten, Namen, Logos, Zahlen und Berliner Zeit | marketMetadata.js, instruments.js, format.js |
 | Frühe Hongkong-Meldungen und erste deutsche Kurse je Platz, getrennt von Wertung und Volumen | weekHongKong.js, weekly.js, hongKong.js |
 | Hongkong in HKD, Zeit in Berlin und Datenalter, getrennt von EUR | hongKong.js, store.js, rows.js, details.js |
+| Quelle des angezeigten Hauptkurses und Markierung beim zugehörigen Handelsplatz | quoteSource.js, details.js, rows.js, venueVolume.js |
 | Sortierung, Filter, Tabellenmodell, Zeilen und Zellen | filters.js, table.js, rows.js, cells.js |
 | Kursimpuls aus der Tagesreihe, Zeitfenster und Signalstärke | impulse.js, table.js, rows.js, filters.js, details.js |
 | Chart-Abruf und Zeichnung | chartData.js, charts.js |
