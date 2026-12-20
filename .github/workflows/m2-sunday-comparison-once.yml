@@ -1,0 +1,90 @@
+name: M2 Sunday comparison in read-only session
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m2-sunday-comparison-once.yml']
+permissions: {contents: read}
+concurrency:
+  group: m2-sunday-read
+  cancel-in-progress: false
+jobs:
+  activate:
+    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 compare Sunday quotes and Monday follow through read only'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false, fetch-depth: 1}
+      - run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
+      - name: Select historical M2 quotes with read-only account
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+        run: |
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import os, re, subprocess, hashlib, json
+          from pathlib import Path
+          import market_release_check as r
+          sha=os.environ["GITHUB_SHA"]
+          entry="scripts/market_collector/mosa_tick.php"
+          periodic=r.releases.PERIODIC
+          with r.ssh.ssh_client(r.testsite.configuration(),{},r.paramiko) as transport:
+              binary,_=r.remote.capability(transport)
+              report=r.php(transport,binary,r.DB+r"""
+              $list=$db->query("SELECT i.asset_id,i.normalized_value isin FROM m2_asset_identifiers i
+               JOIN m2_assets a ON a.entity_id=i.asset_id AND a.status='active'
+               JOIN m2_entities e ON e.id=a.entity_id AND e.entity_type='asset' AND e.status='active'
+               WHERE i.identifier_type='isin' AND i.is_primary=1 AND i.scope_key='' AND i.valid_to IS NULL
+               AND COALESCE((SELECT ev.metadata_json->>'$.state' FROM m2_events ev
+               WHERE ev.entity_id=a.entity_id AND ev.event_type='market_tracking' ORDER BY ev.occurred_at DESC,ev.id DESC LIMIT 1),'')<>'watch'
+               ORDER BY i.normalized_value LIMIT 40")->fetchAll(PDO::FETCH_KEY_PAIR);
+              $ids=implode(',',array_map('intval',array_keys($list)));
+              $groups=[];
+              foreach($list as $isin)$groups[$isin]=[];
+              foreach([['13','15:00:00','18:10:00'],['14','05:00:00','09:10:00'],['14','16:00:00','16:40:00'],['20','15:00:00','16:40:00']] as [$d,$lo,$hi]){
+               $from="2026-12-$d $lo";$until="2026-12-$d $hi";
+               $q=$db->prepare("SELECT /*+ MAX_EXECUTION_TIME(1800) */ o.asset_id,o.market_at,o.observed_at,o.bid,o.ask,o.price,o.observation_format_version fv
+               FROM m2_market_observations o JOIN m2_sources s ON s.id=o.source_id AND s.source_type='market_data'
+               WHERE o.asset_id IN ($ids) AND s.source_key='provider:lang_schwarz' AND o.currency='EUR' AND o.quote_unit_key='EUR'
+               AND o.price>0 AND o.market_at>=? AND o.market_at<? AND o.observed_at>=o.market_at
+               ORDER BY o.market_at,o.observed_at,o.id LIMIT 20001");
+               $q->execute([$from,$until]);$k=0;
+               while($r=$q->fetch()){
+                if(++$k>20000)throw new RuntimeException('count');
+                $t=strtotime($r['market_at'].' UTC');$seen=strtotime($r['observed_at'].' UTC');$id=$list[$r['asset_id']];
+                $groups[$id]['n'.$d]=($groups[$id]['n'.$d]??0)+1;
+                $b=(float)$r['bid'];$a=(float)$r['ask'];$p=(float)$r['price'];
+                if($r['fv']!=2||$a<$b||$b<=0||abs(($b+$a)*0.5-$p)>0.000001||$seen-$t>1800){$groups[$id]['bad'.$d]=($groups[$id]['bad'.$d]??0)+1;continue;}
+                $sample=[gmdate('His',$t+3600),gmdate('His',$seen+3600),$b,$a];
+                $h=gmdate('His',$t+3600);$s=gmdate('His',$seen+3600);
+                $groups[$id]['first'.$d]??=$sample;
+                if($d==='14'){
+                  foreach(['080000','090000','100000','173000'] as $cut){
+                   if($s<$cut&&((int)$cut-(int)$h)<10000)$groups[$id]['m'.$cut]=$sample;
+                  }
+                }else{
+                  foreach(['170000','171400','171800','172000','190000'] as $cut){
+                    if($s<$cut)$groups[$id][$d.'s'.$cut]=$sample;
+                    if($h<$cut&&$cut==='172000')$groups[$id][$d.'market']=$sample;
+                  }
+                  if($h>='170000'&&$h<'190000')$groups[$id]['last'.$d]=$sample;
+                }
+               }
+              }
+              $q=$db->query("SELECT /*+ MAX_EXECUTION_TIME(1200) */ asset_id,venue,session_date,pieces,basis,coverage FROM m2_market_session_volumes
+               WHERE asset_id IN ($ids) AND session_date BETWEEN '2026-12-07' AND '2026-12-14'
+               ORDER BY asset_id,venue,session_date,observed_at LIMIT 2501");
+              while($v=$q->fetch()){
+               $groups[$list[$v['asset_id']]]['vol'][$v['venue']][$v['basis'].':'.$v['coverage']][substr($v['session_date'],-2)]=(int)$v['pieces'];
+              }
+              $db->rollBack();
+              echo json_encode($groups,JSON_THROW_ON_ERROR);
+              """)
+              for name,item in report.items():
+                  if re.fullmatch('[A-Z]{2}[A-Z0-9]{9}[0-9]',name):
+                      print('RESULT '+name+' '+json.dumps(item,separators=(',',':')))
+          PY
