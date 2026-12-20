@@ -1,4 +1,9 @@
 const {readFileSync}=require("node:fs"),vm=require("node:vm"),assert=require("node:assert/strict");
+const html=readFileSync("anbieter-labor.html","utf8");
+const labForm=html.match(/<form data-provider-lab-form[\s\S]*?<\/form>/)[0];
+assert.equal(labForm.match(/name="provider"/g).length,4);
+assert.equal(html.match(/name="provider"/g).length,4);
+assert.match(labForm,/value="baader" checked/);
 const code=readFileSync("assets/js/lab_compare.js","utf8");
 const keys=["baader","tradegate_bsx","lang_schwarz","boerse_frankfurt_api"];
 (async()=>{

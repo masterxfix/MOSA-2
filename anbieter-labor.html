@@ -40,14 +40,7 @@
         <form class="nova-chat-form">
           <textarea name="message" aria-label="Nachricht an NOVA" placeholder="Nachricht an NOVA" rows="2" required></textarea>
           <button type="submit" disabled>Senden</button>
-          <fieldset class="lab-options">
-          <legend>Anbieter</legend>
-          <label><input type="checkbox" name="provider" value="baader" checked> Baader Bank</label>
-          <label><input type="checkbox" name="provider" value="tradegate_bsx"> Tradegate BSX</label>
-          <label><input type="checkbox" name="provider" value="lang_schwarz"> Lang &amp; Schwarz</label>
-          <label><input type="checkbox" name="provider" value="boerse_frankfurt_api"> Börse Frankfurt</label>
-        </fieldset>
-      </form>
+        </form>
       </dialog>
       <dialog id="codex-chat" data-m2-chat="codex" class="nova-chat" aria-labelledby="codex-chat-title">
         <div class="nova-chat-top">
@@ -91,6 +84,13 @@
             pattern="[A-Za-z]{2}[A-Za-z0-9]{9}[0-9]" placeholder="z. B. DE0007030009" required spellcheck="false">
           <button type="submit">Abfragen</button>
         </div>
+        <fieldset class="lab-options">
+          <legend>Anbieter</legend>
+          <label><input type="checkbox" name="provider" value="baader" checked> Baader Bank</label>
+          <label><input type="checkbox" name="provider" value="tradegate_bsx"> Tradegate BSX</label>
+          <label><input type="checkbox" name="provider" value="lang_schwarz"> Lang &amp; Schwarz</label>
+          <label><input type="checkbox" name="provider" value="boerse_frankfurt_api"> Börse Frankfurt</label>
+        </fieldset>
       </form>
       <p class="provider-lab-status" data-provider-lab-status role="status">Einmalige Abfrage ohne Speicherung.</p>
       <div data-provider-lab-results aria-live="off"></div>

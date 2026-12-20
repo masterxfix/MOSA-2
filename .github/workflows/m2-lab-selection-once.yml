@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   overview:
-    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.head_commit.message == 'M2 Anbieterauswahl im Datenlabor auf Baader voreinstellen' && github.event.before == '2a73cad72f08bdf04df21d8b14e92032d580f5e8'
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.head_commit.message == 'M2 Anbieterauswahl im ISIN-Formular verankern und Einbau prüfen' && github.event.before == '881029c4cc58086bba06cf83ec8f40033ce98f7c'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -27,6 +27,7 @@ jobs:
           php -l api/market_provider_lab.php
           php tests/provider_lab_selection.php
           node tests/provider_lab_selection.cjs
+          python3 -B scripts/build_pages.py --check
       - name: Test upload isolation
         run: python3 -m unittest discover -s tests -p 'test_deploy*.py' -v
       - name: Install pinned SFTP client
