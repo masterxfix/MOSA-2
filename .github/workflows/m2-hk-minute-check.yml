@@ -6,7 +6,7 @@ on:
 permissions: {}
 jobs:
   sample:
-    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 verify HKEX sample against five daily bars and check coverage'
+    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 confirm HKEX minute exchange dates and first reporting timestamps'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
@@ -27,7 +27,7 @@ jobs:
           if not key: raise SystemExit('Missing configured key')
           def get(tf):
               params=urlencode(dict(timeframe=tf,adjustment='raw',start='2026-12-18',end='2026-12-19',limit=500))
-              if tf=='1d': params=urlencode(dict(timeframe=tf,adjustment='raw',limit=5))
+          
               url='https://api.datacedar.com/v3/stocks/hkex%3A9880/bars?'+params
               try:
                   with build_opener(NoRedirect()).open(Request(url,headers={'Accept':'application/json','X-API-Key':key}),timeout=20) as res:
@@ -46,6 +46,7 @@ jobs:
               print('RESULT rows',len(rows), sorted(rows[0]) if rows else [])
               print('RESULT pagination',list(p.get('pagination') or {}),bool((p.get('pagination') or {}).get('next_cursor')))
               delays=[]
+              print('RESULT more',bool(p['pagination'].get('has_more')))
               result={}
               for r in rows:
                   d=datetime.fromtimestamp(int(r['ts_ms'])/1000,timezone(timedelta(hours=8)))
@@ -57,11 +58,15 @@ jobs:
                   prices=[Decimal(str(r[k])) for k in ('open','high','low','close')]
                   vol=int(r['volume'])
                   assert min(prices)>0 and vol>=0
+                  assert str(r['exchange_date'])=='2026-12-18'
+                  if len(result)<2 or d.strftime('%H:%M')=='15:58':
+                      print('RESULT time',d.isoformat(),datetime.fromtimestamp(int(r['known_at_ms'])/1000,timezone(timedelta(hours=1))).isoformat())
                   if r.get('known_at_ms'): delays.append((int(r['known_at_ms'])-int(r['ts_ms']))/1000)
                   result[d]=(*prices,vol)
               if not result:return []
               print('RESULT',tf,len(result),'total',sum(v[-1] for v in result.values()),'positive',sum(v[-1]>0 for v in result.values()))
               times=sorted(result)
+              print('RESULT price range',min(v[2] for v in result.values()),max(v[1] for v in result.values()))
               if delays: print('RESULT known minus ts (seconds)',min(delays),sorted(delays)[len(delays)//2],max(delays))
               if tf=='1m':
                   for x,y in [('09:30','12:00'),('13:00','16:00')]:
@@ -72,8 +77,6 @@ jobs:
                       print('RESULT',tf,d.strftime('%H:%M'),*result[d])
               return result
           a=get('1m')
-          time.sleep(2)
-          b=get('1d')
-          if not a or not b: raise SystemExit(1)
-          print('RESULT delta',sum(v[-1] for v in a.values())-sum(v[-1] for v in b.values()))
+          assert len(a)>0
+          
           PY
