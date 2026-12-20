@@ -6,7 +6,7 @@ on:
 permissions: {}
 jobs:
   sample:
-    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 confirm HKEX minute exchange dates and first reporting timestamps'
+    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 verify first Hong Kong morning bars in Berlin time'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
@@ -59,7 +59,7 @@ jobs:
                   vol=int(r['volume'])
                   assert min(prices)>0 and vol>=0
                   assert str(r['exchange_date'])=='2026-12-18'
-                  if len(result)<2 or d.strftime('%H:%M')=='15:58':
+                  if d.strftime('%H:%M') in ('09:31','09:33','09:34'):
                       print('RESULT time',d.isoformat(),datetime.fromtimestamp(int(r['known_at_ms'])/1000,timezone(timedelta(hours=1))).isoformat())
                   if r.get('known_at_ms'): delays.append((int(r['known_at_ms'])-int(r['ts_ms']))/1000)
                   result[d]=(*prices,vol)
