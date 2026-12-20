@@ -8,6 +8,7 @@
 | ISIN, Zeitvergleich, manuelle Kurse, Anfragen und Register | quotes.js, manual.js, requests.js, registry.js |
 | Sichtbarkeit, 30-Sekunden-Takt, Abbruch, Serverzeit und Ausfallhinweise | refresh.js, readState.js |
 | Stammdaten, Namen, Logos, Zahlen und Berliner Zeit | marketMetadata.js, instruments.js, format.js |
+| Hongkong in HKD, Zeit in Berlin und Datenalter, getrennt von EUR | hongKong.js, store.js, rows.js, details.js |
 | Sortierung, Filter, Tabellenmodell, Zeilen und Zellen | filters.js, table.js, rows.js, cells.js |
 | Kursimpuls aus der Tagesreihe, Zeitfenster und Signalstärke | impulse.js, table.js, rows.js, filters.js, details.js |
 | Chart-Abruf und Zeichnung | chartData.js, charts.js |

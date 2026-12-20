@@ -1,22 +1,34 @@
-name: M2 Hong Kong qualification
+name: M2 Hong Kong web verification
 on:
   push:
     branches: [main]
     paths: ['.github/workflows/m2-hk-qualify-once.yml']
 permissions: {contents: read}
 concurrency:
-  group: m2-market-qualified-release
+  group: mosa-2-testsite-sftp
   cancel-in-progress: false
 jobs:
   activate:
-    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 verify XHKG collector rotation connection 2'
+    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 show separate Hong Kong prices with session and delay in market rows'
     runs-on: ubuntu-24.04
     timeout-minutes: 14
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false, fetch-depth: 0}
       - run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
-      - name: Read and verify M2 collector state
+      - name: Check reader and display
+        run: |
+          php -l api/market_archive_price.php
+          php tests/test_hk_display.php
+          node --check assets/js/isin_bundle.js
+          node --test tests/hk_display.cjs tests/isin_modules.cjs
+          python3 -B scripts/build_pages.py --check
+          echo "RESULT build and tests OK"
+      - name: Require current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: Backup explicit web files before deployment
         env:
           MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
           MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
@@ -24,138 +36,44 @@ jobs:
           MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
           MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
           MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+          MOSA_TEST_SFTP_FILES: '["api/market_archive_price.php","assets/main-overview.html","assets/js/isin_bundle.js","ai.html","doku.html","gesundheitsmonitor.html","home.html","index.html","marktdaten.html","wochenanalyse.html"]'
+          TEST_OPERATION: deploy
+        run: python3 scripts/deploy_test_sftp.py backup
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: encrypted-testsite-web-backup
+          path: ${{ runner.temp }}/mosa2-web-backup.sealed.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Require current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: Confirm baseline
         run: |
-          PYTHONPATH=scripts python3 -B - <<'PY'
-          import os, re, subprocess, hashlib, json
-          from pathlib import Path
-          import market_release_check as r
-          sha=os.environ["GITHUB_SHA"]
-          entry="scripts/market_collector/mosa_tick.php"
-          periodic=r.releases.PERIODIC
-          with r.ssh.ssh_client(r.testsite.configuration(),{},r.paramiko) as transport:
-              binary,_=r.remote.capability(transport)
-              cron=r.run(transport,'/usr/bin/crontab -l')
-              active=[l for l in cron.splitlines() if entry.encode() in l and not l.lstrip().startswith(b'#')]
-              if len(active)!=1 or active[0].split()[:5]!=[b'*']*5:
-                  raise ValueError('single minute job required')
-              prefix=periodic+"/releases/"
-              pin,=re.findall(re.escape(prefix)+r"([a-f0-9]{40})/"+re.escape(entry),active[0].decode())
-              subprocess.run(["git","merge-base","--is-ancestor",pin,sha],check=True)
-              package={row["path"] for row in json.loads(Path("docs/database/collector_release_contract_schema6_v1.json").read_text())["files"]}|set(r.releases.EXTRAS)
-              changed=sorted(package.intersection(subprocess.check_output(["git","diff","--name-only",pin,sha],text=True).splitlines()))
-              print("RESULT PIN",pin,"minute=1 files",len(package),"diff",changed,flush=True)
-              allowed=['scripts/datacedar_hkex_volume_probe.py','scripts/market_collector/hong_kong_volume.php',entry]
-              if pin!='0c4da302b9e23251add5a8a3a42e245d8cacad01' or changed!=allowed or len(package)!=97:
-                  raise ValueError('unexpected baseline')
-              tested='5bb442481185e5a47cefdf54d9f7b7a3133a0add'
-              if subprocess.check_output(['git','diff','--name-only',tested,sha,'--',*allowed]):
-                  raise ValueError('untested collector changes')
-              preserve={'api/market_day_volume.php':'05c3830aa5e1f1138b0ae7379874cc7eb3b7044d264fc37d65a31bcdf1168cfa','api/market_volume_batch.php':'69c23c993faf9d5ce30320340e7b1aa459d7e4faf81ca94f4049c549e89f302b'}
-              with r.paramiko.SFTPClient.from_transport(transport) as sftp:
-                  files={}
-                  for name in sorted(package):
-                      if not re.fullmatch(r"(?:api|scripts|docs|config)/(?:[a-zA-Z0-9_][a-zA-Z0-9_.-]*/)*[a-zA-Z0-9_][a-zA-Z0-9_.-]*",name):
-                          raise ValueError("private path")
-                      old=subprocess.check_output(["git","show",pin+":"+name])
-                      with sftp.open(prefix+pin+"/"+name,"rb") as f:
-                          remote=f.read(524288)
-                          if name in preserve and hashlib.sha256(remote).hexdigest()==preserve[name]: old=remote
-                          if not 0<len(old)<524288 or remote!=old:
-                              raise ValueError("private baseline differs: "+name)
-                      files[name]=Path(name).read_bytes() if name in allowed else old
-                  root=prefix+sha
-                  r.releases.directory(sftp,root)
-                  directories=set()
-                  for name,data in files.items():
-                      parent=root
-                      for part in name.split("/")[:-1]:
-                          parent+="/"+part
-                          if parent not in directories:
-                              r.releases.directory(sftp,parent)
-                              directories.add(parent)
-                      r.releases.write(sftp,root+"/"+name,data)
-                  print("RESULT PACKAGE",len(files),"read back, 3 changed",hashlib.sha256(files[entry]).hexdigest(),flush=True)
-              if r.run(transport,'/usr/bin/crontab -l')!=cron:
-                  raise ValueError("schedule changed")
-              import time
-              from datetime import datetime
-              def read_state(transport,binary):
-                  return r.php(transport,binary,r.DB+r"""
-              $rows=$db->query("SELECT i.normalized_value AS isin,c.observation_id,o.id AS origin FROM m2_asset_identifiers i
-                  JOIN m2_assets a ON a.entity_id=i.asset_id AND a.status='active'
-                  JOIN m2_entities e ON e.id=a.entity_id AND e.status='active'
-                  LEFT JOIN m2_market_current c ON c.asset_id=a.entity_id
-                  LEFT JOIN m2_market_observations o ON o.id=c.observation_id AND o.asset_id=c.asset_id AND o.source_id=c.source_id
-                      AND o.route_id=c.route_id AND o.dedupe_key=c.observation_dedupe_key AND o.market_at=c.market_at
-                      AND o.observed_at=c.observed_at AND o.price <=> c.price
-                  WHERE i.identifier_type='isin' AND i.scope_key='' AND i.is_primary=1 AND i.valid_to IS NULL
-                    AND (i.valid_from IS NULL OR i.valid_from<=UTC_TIMESTAMP(6))
-                  ORDER BY i.normalized_value")->fetchAll();
-              foreach($rows as $row)if($row['observation_id']!==null && $row['origin']!=$row['observation_id'])exit(4);
-              $last=$db->query("SELECT COALESCE(MAX(id),0) FROM m2_market_observations")->fetchColumn();
-              $db->rollBack();echo json_encode([array_column($rows,'isin'),$last]);""")
-              ids,old_id=read_state(transport,binary)
-              if not ids or sorted(set(ids))!=ids:
-                  raise ValueError("invalid active registry")
-              def verify(transport,binary,baseline):
-                  deadline=time.monotonic()+540
-                  last=0
-                  while time.monotonic()<deadline:
-                      with r.paramiko.SFTPClient.from_transport(transport) as sftp:
-                          with sftp.open(periodic+"/state/quote-audit.json","rb") as f:
-                              ticks=json.loads(f.read(2097152))
-                          with sftp.open(periodic+"/state/market-file-health.json","rb") as f:
-                              health=json.loads(f.read(524288))
-                      new=[t for t in ticks if t['release']==sha]
-                      if len(new)>last:
-                          print("RESULT TICKS",len(new),"attempts",sum(len(t['items']) for t in new),flush=True)
-                          last=len(new)
-                      if new and health['release']==sha and health['started']==new[-1]['start']:
-                          if (health['errors'] or health['stored']!=health['due'] or health['registered']!=len(ids)
-                              or health['due']!=len(new[-1]['items'])):
-                              raise ValueError('tick health')
-                          first=ticks.index(new[0])
-                          if not first or ticks[first:]!=new or ticks[first-1]['release']!=pin:
-                              raise ValueError("release boundary")
-                          previous=ticks[first-1]
-                          prior_end=previous["end"]
-                          pos=ids.index(list(previous['items'])[-1])+1
-                          attempts=http=live=0
-                          for tick in new:
-                              if not prior_end<=tick['start']<=tick['end'] or not tick['items']:
-                                  raise ValueError('overlap or empty tick')
-                              prior_end=tick['end']
-                              for key,data in tick['items'].items():
-                                  if key!=ids[pos%len(ids)] or data['result'] not in ('PASS','UNCHANGED','UNAVAILABLE'):
-                                      raise ValueError('unexpected cursor or item failure')
-                                  http+=sum(status==200 for statuses in data['http'].values() for status in statuses)
-                                  live+=data['result']=='PASS'
-                                  attempts+=1
-                                  pos+=1
-                          if attempts>=len(ids) and len(new)>=2 and http:
-                              with r.paramiko.SFTPClient.from_transport(transport) as ftp:
-                                  with ftp.open(periodic+'/state/xhkg-latest.json','rb') as f: points=json.loads(f.read(524288))
-                              for isin in ['CNE100006CQ4','CNE100000296','KYG9830T1067']:
-                                  item=points[isin]
-                                  print('RESULT reference',isin,item['symbol'],item.get('daily'),flush=True)
-                                  assert float(item['daily']['price'])>0 and item['daily']['session']=='2026-12-18'
-                              if read_state(transport,binary)[0]!=ids:
-                                  raise ValueError('registry changed')
-                              current=r.php(transport,binary,r.PROGRESS)
-                              if not baseline or any(int(current.get(k,0))<int(v) for k,v in baseline.items()):
-                                  raise ValueError('lost current or origin')
-                              dup=r.php(transport,binary,r.DB+r"""
-              $q=$db->prepare("SELECT COUNT(*) FROM m2_market_observations a JOIN m2_market_observations b
-                  ON a.asset_id=b.asset_id AND a.source_id=b.source_id AND a.route_id=b.route_id AND a.market_at=b.market_at AND a.id>b.id
-                  WHERE a.id>?");
-              $q->execute([$mosa_input['after']]);echo json_encode((int)$q->fetchColumn());""",after=old_id)
-                              if dup:
-                                  raise ValueError('new duplicate market slots')
-                              print('RESULT ACCEPT',len(ids),'active origins',len(new),'ticks',attempts,'ordered',
-                                    http,'HTTP 200',live,'writer readbacks',sum(current[k]!=v for k,v in baseline.items()),
-                                    'advanced',dup,'new duplicate slots',new[0]['start'],health['utc'],flush=True)
-                              return
-                      time.sleep(10)
-                  raise TimeoutError('automatic cycle incomplete')
-              r.activate(transport,sha,prefix+sha,pin,verify)
+          python3 -B - <<'PY'
+          import json,os,hashlib,subprocess,pathlib
+          before=json.loads((pathlib.Path(os.environ['RUNNER_TEMP'])/'mosa2-web-before.json').read_text())
+          for p,h in before.items():
+              expected=hashlib.sha256(subprocess.check_output(['git','show','5bb442481185e5a47cefdf54d9f7b7a3133a0add:'+p])).hexdigest()
+              print('RESULT baseline',p,h==expected,h,flush=True)
+              assert expected==h
           PY
+      - name: SFTP testsite only
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+          MOSA_TEST_SFTP_FILES: '["api/market_archive_price.php","assets/main-overview.html","assets/js/isin_bundle.js","ai.html","doku.html","gesundheitsmonitor.html","home.html","index.html","marktdaten.html","wochenanalyse.html"]'
+          TEST_OPERATION: deploy
+        run: |
+          set -euo pipefail
+          python3 scripts/deploy_test_sftp.py check-config
+          case "$TEST_OPERATION" in
+            probe|deploy) python3 scripts/deploy_test_sftp.py "$TEST_OPERATION" ;;
+            *) echo 'Unsupported operation'; exit 1 ;;
+          esac
+          printf 'MOSA-2 testsite SFTP: PASS\nCommit: %s\nOperation: %s\n' "$GITHUB_SHA" "$TEST_OPERATION" >> "$GITHUB_STEP_SUMMARY"

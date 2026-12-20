@@ -782,6 +782,7 @@ module.exports = { createContributions };
     },
     "./details": function (module, require) {
 "use strict";
+const { paintHongKongDetail } = require("./hongKong");
 const { marketNow } = require("./store");
 const { impulse, paintImpulse } = require("./impulse");
 const { date } = require("./format");
@@ -857,6 +858,7 @@ if(owner.parentElement?.dataset.pressure!==undefined){
 detail.pressure=detailFact(facts,"Handelsdruck","");
 paintPressure(detail.pressure,store.ratings.get(isin),true);
 }
+paintHongKongDetail(detail,store.registeredAssets.get(isin)?.hongKong);
 if(dbRegistry){
 detail.actions=document.createElement("div");
 detail.actions.className="market-tracking-actions";
@@ -1215,6 +1217,52 @@ const focusPercent=new Intl.NumberFormat("de-DE",{style:"percent",maximumFractio
 const axisClock=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",hour:"2-digit",minute:"2-digit"});
 const weekDays=["Montag","Dienstag","Mittwoch","Donnerstag","Freitag"];
 module.exports = { todayInBerlin, volumeFormat, priceFormat, fmtPrice, date, age, displayUnit, quoteTerms, chartDate, focusPercent, axisClock, weekDays };
+    },
+    "./hongKong": function (module, require) {
+"use strict";
+const clock=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",hour:"2-digit",minute:"2-digit"});
+const price=new Intl.NumberFormat("de-DE",{minimumFractionDigits:2,maximumFractionDigits:3});
+function hongKongLabel(ref) {
+if(ref?.mic!=="XHKG" || ref.currency!=="HKD" || !(ref.price>0) || !Number.isFinite(ref.price))return null;
+const minute=ref.kind==="minute",stamp=Date.parse(ref.market_at);
+if(minute ? !Number.isFinite(stamp)||!Number.isInteger(ref.age)||ref.age<0 : ref.kind!=="daily")return null;
+const amount=price.format(ref.price)+" HKD";
+const date=ref.session.slice(8)+"."+ref.session.slice(5,7)+".";
+const time=minute?clock.format(stamp):"";
+const short=minute?time+" · "+ref.age+" Min.":date+" Schluss";
+const info=minute?"Minutenkurs · "+date+" "+time+" Uhr (Berlin) · "+ref.age+" Min. alt":"Schlusskurs · "+date;
+const volume=Number.isSafeInteger(ref.pieces)?" · "+(minute?"Minute":"Tag")+" "+ref.pieces.toLocaleString("de-DE")+" Stück":"";
+return {amount,short,info,full:"Hongkong · "+ref.symbol+" · "+amount+" · "+info+volume+" · DataCedar"};
+}
+function paintHongKong(cell,ref) {
+const prior=cell.querySelector("[data-hk-price]");
+if(!ref&&!prior)return;
+prior?.remove();
+const base=cell.dataset.priceLabel+(cell.dataset.archive==="true"?" · Archivkurs":"");
+const label=hongKongLabel(ref);
+cell.setAttribute("aria-label",base+(label?" · "+label.full:""));
+if(!label)return;
+const native=document.createElement("span"), when=document.createElement("span");
+native.dataset.hkPrice="";
+native.title=label.full;
+native.setAttribute("style","display:block;margin-top:3px;font-size:.76rem;line-height:1.3;color:var(--accent);font-weight:500");
+native.textContent=label.amount;
+when.setAttribute("style","display:block;color:var(--muted);font-size:.68rem;font-weight:400");
+when.textContent=label.short;
+native.append(when);
+cell.append(native);
+}
+function paintHongKongDetail(detail,ref) {
+const label=hongKongLabel(ref);
+if(!label){detail.hk?.remove();delete detail.hk;return;}
+if(!detail.hk){
+detail.hk=document.createElement("div");
+detail.hk.setAttribute("style","flex-basis:100%;font-size:.78rem;line-height:1.5;font-weight:400");
+detail.panel.querySelector(".market-detail-facts").append(detail.hk);
+}
+detail.hk.textContent=label.full;
+}
+module.exports={hongKongLabel,paintHongKong,paintHongKongDetail};
     },
     "./impulse": function (module, require) {
 "use strict";
@@ -2150,6 +2198,7 @@ module.exports = { createRequests };
     },
     "./rows": function (module, require) {
 "use strict";
+const { paintHongKong, paintHongKongDetail } = require("./hongKong");
 const { paintImpulse } = require("./impulse");
 const { paintPressure } = require("./volume");
 const { dailyReturn } = require("./store");
@@ -2289,6 +2338,7 @@ else if (i === 1 && tbody.dataset.isinTypeBadges !== undefined)
 paintInstrumentType(cell, value);
 else if (i === 2) {
 paintPrice(cell, value, marketView && storedQuotes.get(values[8])?.direction,status==="reference");
+if(marketView)paintHongKong(cell,registeredAssets.get(isin)?.hongKong);
 }
 else if (i === 3 && marketView) {
 const terms = quoteTerms(quote, value);
@@ -2414,6 +2464,7 @@ if(store.openDetail.owner.parentElement!==tbody||!store.openDetail.owner.dataset
 else {
 if(store.openDetail.owner.nextElementSibling!==store.openDetail.row)store.openDetail.owner.after(store.openDetail.row);
 paintTracking(store.openDetail);
+paintHongKongDetail(store.openDetail,registeredAssets.get(store.openDetail.isin)?.hongKong);
 }
 }
 }
@@ -2528,6 +2579,7 @@ Number.isFinite(ref.price) && ref.price>0 && fmtPrice(ref.price)!=="0,00" &&
 at<=end && end-at<=7*86400000 ? ref : null;
 assets.set(asset.isin,{isin:asset.isin,name:asset.name,instrument_type,quotes:[],tracking:asset.tracking,
 ...(archive?{archive}:{}),
+...(asset.hong_kong?{hongKong:asset.hong_kong}:{}),
 has_session_volume:asset.has_session_volume,isin_country:asset.isin_country,
 reference_venue:asset.reference_venue,listingHints:result.listing_hints?.[asset.isin]});
 }

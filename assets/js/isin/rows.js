@@ -1,4 +1,5 @@
 "use strict";
+const { paintHongKong, paintHongKongDetail } = require("./hongKong");
 const { paintImpulse } = require("./impulse");
 
 const { paintPressure } = require("./volume");
@@ -142,6 +143,7 @@ function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking,
           paintInstrumentType(cell, value);
         else if (i === 2) {
           paintPrice(cell, value, marketView && storedQuotes.get(values[8])?.direction,status==="reference");
+          if(marketView)paintHongKong(cell,registeredAssets.get(isin)?.hongKong);
         }
         else if (i === 3 && marketView) {
           const terms = quoteTerms(quote, value);
@@ -267,6 +269,7 @@ function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking,
       else {
         if(store.openDetail.owner.nextElementSibling!==store.openDetail.row)store.openDetail.owner.after(store.openDetail.row);
         paintTracking(store.openDetail);
+        paintHongKongDetail(store.openDetail,registeredAssets.get(store.openDetail.isin)?.hongKong);
       }
     }
   }

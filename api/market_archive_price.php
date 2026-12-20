@@ -65,7 +65,50 @@ function gaps(PDO $db,string $folder,Date $now):array {
     }
     return $out;
 }
+// Separate native-currency reference. Never changes items, EUR analytics or the volume feed.
+function attachHongKong(string $path,Date $now,array &$view):void {
+    if(is_link($path)||!is_file($path))return;
+    $raw=file_get_contents($path,false,null,0,524289);
+    if($raw===false||strlen($raw)>524288)return;
+    $map=json_decode($raw,true,12,JSON_THROW_ON_ERROR);
+    if(!is_array($map))return;
+    $hk=$now->setTimezone(new Zone('Asia/Hong_Kong'));
+    $today=$hk->format('Y-m-d');
+    foreach($view['registered'] as $i=>$entry){
+        $row=$map[$entry['isin']]??null;
+        if(!is_array($row)||!is_string($row['symbol']??null)||!preg_match('/^hkex:[1-9]\d{0,3}$/D',$row['symbol']))continue;
+        foreach(['daily','minute'] as $kind){
+            $point=$row[$kind]??null;
+            if(!is_array($point)||!is_numeric($point['price']??null))continue;
+            $price=(float)$point['price'];
+            $day=$point['session']??null;
+            $seen=$point['observed']??null;
+            if(!is_finite($price)||$price<=0||!is_int($seen)||$seen>$now->getTimestamp()
+                ||!is_string($day)||!preg_match('/^\d{4}-\d\d-\d\d$/D',$day)
+                ||$day<$hk->modify('-7 days')->format('Y-m-d')||$day>$today)continue;
+            $date=Date::createFromFormat('!Y-m-d',$day,$hk->getTimezone());
+            if(!$date||$date->format('Y-m-d')!==$day||$date->format('N')>5)continue;
+            $at=null;
+            if($kind==='daily'){
+                if($seen<$date->setTime(16,10)->getTimestamp())continue;
+            }else{
+                $at=$point['market_at']??null;
+                if(!is_int($at)||$at>$seen||$day!==$today||$hk->setTimestamp($at)->format('Y-m-d')!==$day)continue;
+            }
+            $previous=$view['registered'][$i]['hong_kong']??null;
+            if($previous && $previous['session']>=$day)continue;
+            $pieces=$point['pieces']??null;
+            $view['registered'][$i]['hong_kong']=[
+                'mic'=>'XHKG','symbol'=>substr($row['symbol'],5),'currency'=>'HKD','kind'=>$kind,
+                'price'=>$price,'session'=>$day,'market_at'=>$at===null?null:gmdate('Y-m-d\TH:i:s\Z',$at),
+                'age'=>$at===null?null:intdiv($now->getTimestamp()-$at,60),
+                'pieces'=>is_int($pieces)&&$pieces>=0?$pieces:null
+            ];
+        }
+    }
+}
 function attach(PDO $db,string $folder,Date $now,array &$view):void {
+    try{attachHongKong(dirname($folder).'/xhkg-latest.json',$now,$view);}catch(Throwable){}
     $published=array_fill_keys(array_column($view['items'],'isin'),true);
     if(!array_diff(array_column($view['registered'],'isin'),array_keys($published)))return;
     $missing=\Mosa2\ObservationRead\readTransaction($db,static fn()=>gaps($db,$folder,$now));
