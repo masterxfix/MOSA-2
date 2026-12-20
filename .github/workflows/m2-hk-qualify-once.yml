@@ -1,0 +1,50 @@
+name: M2 Hong Kong qualification
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m2-hk-qualify-once.yml']
+permissions: {contents: read}
+concurrency:
+  group: m2-hk-inspect
+  cancel-in-progress: false
+jobs:
+  activate:
+    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 verify dated HKD fixings and existing German quote types'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false, fetch-depth: 0}
+      - run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
+      - name: Read and verify M2 collector state
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+        run: |
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import os, re, subprocess, hashlib, json
+          from pathlib import Path
+          import market_release_check as r
+          sha=os.environ["GITHUB_SHA"]
+          entry="scripts/market_collector/mosa_tick.php"
+          periodic=r.releases.PERIODIC
+          with r.ssh.ssh_client(r.testsite.configuration(),{},r.paramiko) as transport:
+              binary,_=r.remote.capability(transport)
+              cron=r.run(transport,'/usr/bin/crontab -l')
+              active=[l for l in cron.splitlines() if entry.encode() in l and not l.lstrip().startswith(b'#')]
+              if len(active)!=1 or active[0].split()[:5]!=[b'*']*5:
+                  raise ValueError('single minute job required')
+              prefix=periodic+"/releases/"
+              pin,=re.findall(re.escape(prefix)+r"([a-f0-9]{40})/"+re.escape(entry),active[0].decode())
+              print('RESULT pin',pin,flush=True)
+              sample=r.php(transport,binary,r.DB+r"""
+              $fx=$db->query("SELECT x.market_at,x.rate FROM m2_market_fx_rates x JOIN m2_sources s ON s.id=x.source_id WHERE s.source_key='ecb_euro_reference' AND x.base_currency='EUR' AND x.quote_currency='HKD' AND x.rate_type='reference' ORDER BY x.market_at DESC LIMIT 4")->fetchAll();
+              $obs=$db->query("SELECT i.normalized_value,s.source_key,o.currency,MIN(o.market_at),MAX(o.market_at),count(*) FROM m2_asset_identifiers i JOIN m2_market_observations o ON i.asset_id=o.asset_id JOIN m2_sources s ON s.id=o.source_id WHERE i.identifier_type='isin' AND i.is_primary=1 AND i.valid_to IS NULL AND i.normalized_value IN ('CNE100006CQ4','CNE100000296','KYG9830T1067') AND o.market_at>='2026-12-17' GROUP BY i.normalized_value,s.source_key,o.currency")->fetchAll();
+              echo json_encode([$fx,$obs]);""")
+              for group in sample:
+                  for item in group:print("RESULT sample",item)
+          PY
