@@ -73,7 +73,22 @@ function paintSource(detail,origin,view){
     extra.setAttribute("style","flex:0 0 auto;align-self:flex-start");
     label=document.createElement("span");
     label.className="volume-market-name";
-    label.textContent=origin.name.split(" · ")[0];
+    if(origin.name==="Lang & Schwarz · TradeCenter"){
+      // Official ls-tc.de favicon, embedded to keep the market page independent of third-party requests.
+      const logo=document.createElement("img");
+      logo.width=logo.height=16;
+      logo.setAttribute("style","border-radius:3px");
+      logo.alt="Lang & Schwarz";
+      logo.title=origin.name;
+      logo.addEventListener("error",()=>{
+        const short=document.createElement("span");
+        short.textContent="L&S";
+        short.title=origin.name;
+        logo.replaceWith(short);
+      },{once:true});
+      logo.src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAACUUlEQVR4nI2TXWiPURzHP+ec59mLveCfYVutydQ2L4spopCXvOatvBS5U+KGC4kyZbmRO+VCcUG5WLkQpSY1RXm7ME1tScpL3Kxo2//P8zznfF38bZoJvzpXv36f3znf8/0aSeIfJQnvA5Kw1uKcHesZSRptGgPOuXHDIQSstROAAMaYIuBvm40xBC96X/YzMjxCbe10Zjc1/AKFEHT5UpcOHjypM6cuKkkShRCUZZkk6fnTPi1q266YuYJGlTBPq1cd0MveAXnvhSRtWXtIMFn1U1eoUPim0cqPFNQ6a7OgUVVRu5a07VFT/XpBnZ496ZMkRZKoqq4ginJMzVUjaeyNA/1vefP2PZEtZ+myNrofXGF4OM+dWz3Mb5tTFDWEgPeeLPN47wkhjJ3ctCmUuAgrS9+rAS6cv4pzlr37NhFFjqCANcaME84YUxQuiIaGmXR0HiFRgU+Dnzl+4hwL5m7lZlc3zjmCD+C91+5tRwUNam7cqKGhYaVpqiRJlCSJJKn77iOtXL5fjhZZWgRNun/vsbIsk/31i8IaQ2VlBVEUEccxcRwDsG7DMnoeXqfj9GGsBQzcuHYbgMg5RxyXAI40Fb0vXlNWWkIIRWMBpGmGc46hr9+RLMhSWzcD5xxRlmXk8yOA592HjyxeuGOCoQwQEJ5vgChzlezctYY0TYs3mFRRTllZFVVRBVnmQT+nfqOUludontdI59ljLGxvJct80cqDg1/I5wtYYydsH7M1UFoaU1OTAyAEYe0/svBH0E+jjQYsKtIC/8cxWGvGpfMHlXFSkZilxF8AAAAASUVORK5CYII=";
+      label.append(logo);
+    }else label.textContent=origin.name.split(" · ")[0];
     extra.append(label);
     (view?.comparison||detail.sourceHost).append(extra);
     detail.sourceOnly=extra;

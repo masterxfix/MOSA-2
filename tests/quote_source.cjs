@@ -13,7 +13,12 @@ test("Separate source, changing venues, archive, missing quote and refreshed vol
   const view={comparison:new E(),labels:new Map(["XFRA","XGAT","XHKG"].map(m=>[m,new E()]))};
   const ls=quoteOrigin(q);
   paintSource(detail,ls,view);
-  assert.equal(view.comparison.textContent,"Lang & Schwarz·");
+  assert.equal(view.comparison.textContent,"·");
+  const [logo,marker]=detail.sourceOnly.firstElementChild.children;
+  assert.equal(logo.tagName,"img");
+  assert.equal(logo.alt,"Lang & Schwarz");
+  assert.match(logo.src,/^data:image\/png;base64,iVBOR/);
+  assert.equal(marker,detail.venueMark);
   assert.equal(detail.venueMark.children[1].tagName,"svg");
   assert.match(detail.venueMark.title,/9,3755 € · Mittelwert/);
   assert.match(detail.venueMark.title,/12:58:21 Uhr/);
