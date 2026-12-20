@@ -10,8 +10,9 @@ const keys=["gettex","tradegate_bsx","lang_schwarz","boerse_frankfurt_api"];
   for(let mask=0;mask<16;mask++){
     const selected=keys.filter((k,i)=>mask&(1<<i));
     const calls=[];
-    let paste,feedback;
+    let paste,feedback,headline;
     function mock(tag){const node={append(){},insertBefore(){},replaceChildren(){},setAttribute(){},addEventListener(k,f){this[k]=f}};
+      if(tag==="strong"&&!headline)headline=node;
       if(tag==="textarea")paste=node;
       if(tag==="p")feedback=node;
       return node;
@@ -38,6 +39,11 @@ const keys=["gettex","tradegate_bsx","lang_schwarz","boerse_frankfurt_api"];
       paste.oninput();
       assert.match(feedback.textContent,/62,50 EUR.*ISIN nicht bestätigt.*61,65.*62,60/);
       assert.equal(paste.value,"");
+      assert.equal(headline.textContent,"62,50 EUR");
+      paste.value="https://www.gettex.de/aktie/DE0007030009/ Last Price 55,00 18.12.2026 22:44:00 WKN 703000";
+      paste.oninput();
+      assert.match(feedback.textContent,/Keine Übernahme/);
+      assert.equal(headline.textContent,"62,50 EUR");
     }
   }
   console.log("16 selections OK");

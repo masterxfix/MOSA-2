@@ -105,6 +105,7 @@
   }
   const gettex=root.querySelector("[data-gettex-link]");
   function gettexPanel(reports,isin,wkn){
+    let showPrice;
     const grid=element("div","lab-grid");
     for(const [key,title] of [["stock","Aktienseite"],["pretrade","Vorhandel"],["posttrade","Nachhandel"]]){
       const row=reports[key], card=element("section","lab-tile"),list=element("dl");
@@ -117,11 +118,21 @@
       const stock=key==="stock", n=row.munc+row.mund;
       const result=!row.ok?"Abruf fehlgeschlagen":stock?"Seite erreichbar":!row.catalog?"Format unbekannt":
         n===0?"Keine Dateien":n+" "+(n===1?"Datei":"Dateien");
-      card.append(element("strong",null,result),element("small",null,(row.http?"HTTP "+row.http:"Keine HTTP-Antwort")+" · "+row.ms+" ms · "+number.format(row.bytes)+" Byte"));
+      const headline=element("strong",null,result),subtitle=element("small",null,(row.http?"HTTP "+row.http:"Keine HTTP-Antwort")+" · "+row.ms+" ms · "+number.format(row.bytes)+" Byte");
+      card.append(headline,subtitle);
       if(stock){
         metric(list,"Kursformat im Text",row.ok?(row.price_format?"Erkannt":"Fehlt"):"—");
         metric(list,"Datum und Uhrzeit",row.ok?(row.timestamp?"Erkannt":"Fehlen"):"—");
         metric(list,"Kursvergleich","Manuell im Browser");
+        showPrice=(price,stamp,id,match)=>{
+          headline.textContent=price+" EUR";
+          subtitle.textContent="Letzter Kurs · manuell aus gettex";
+          list.replaceChildren();
+          metric(list,"Kurszeit",stamp);
+          metric(list,"WKN",id);
+          metric(list,"Zuordnung",match);
+
+        };
       }else{
         const known=row.ok&&row.catalog;
         metric(list,"MUNC · Reguliert",known?String(row.munc):"—");
@@ -137,17 +148,22 @@
     const more=element("details"), field=element("textarea"), feedback=element("p","lab-note");
     field.rows=2;field.maxLength=100000;
     field.setAttribute("aria-label","gettex-Seitentext");
-    field.placeholder="Auf gettex die Übersicht markieren und kopieren, dann hier einfügen.";
+    field.placeholder="gettex-Übersicht hier einfügen. Optional die Adresse der Aktienseite als erste Zeile mitkopieren.";
     more.append(element("summary",null,"gettex-Kurs aus der Browseransicht prüfen"),field,feedback);
     field.oninput=()=>{
       const text=field.value.replace(/\s+/g," ").trim();field.value="";
       const id=text.match(/\bWKN\s+([A-Z0-9]{6})\b/i)?.[1]?.toUpperCase();
       const quote=text.match(/Last Price\s+([\d.]+,\d+).*?(\d\d\.\d\d\.20\d\d \d\d:\d\d:\d\d)\s+WKN/i);
       const ref=text.match(/\bISIN\s*:?\s*([A-Z]{2}[A-Z0-9]{9}\d)\b/i)?.[1]?.toUpperCase();
-      if(!id||!quote||(wkn&&wkn!==id)||(ref&&ref!==isin)){
-        feedback.textContent="Keine Übernahme. Kurs, Uhrzeit und WKN in der gettex-Übersicht prüfen.";return;
+      const source=text.match(/^https:\/\/www\.gettex\.de\/aktie\/([A-Z]{2}[A-Z0-9]{9}\d)\/?(?:\s|$)/i)?.[1]?.toUpperCase();
+      if(!id||!quote||!showPrice||(wkn&&wkn!==id)||(ref&&ref!==isin)||(source&&source!==isin)
+        ||(text.match(/Last Price\s+[\d.]+,\d+/gi)||[]).length!==1
+        ||!/^(?:\d{1,3}(?:\.\d{3})+|\d+),\d{1,8}$/.test(quote[1])
+        ||!(Number(quote[1].replaceAll(".","").replace(",","."))>0)){
+        feedback.textContent="Keine Übernahme. Bisherige Anzeige unverändert. Kurs, Uhrzeit und Kennung prüfen.";return;
       }
-      const name=(ref||wkn)?"Kennung stimmt überein":"ISIN nicht bestätigt · WKN selbst abgleichen";
+      showPrice(quote[1],quote[2],id,ref?"ISIN stimmt überein":wkn?"WKN stimmt überein":source?"ISIN im Link stimmt überein":"WKN selbst abgleichen");
+      const name=(ref||wkn||source)?"Kennung stimmt überein":"ISIN nicht bestätigt · WKN selbst abgleichen";
       feedback.textContent="Manuell · WKN "+id+" · "+quote[1]+" EUR · "+quote[2]+" · "+name;
       const prices=text.match(/(\d[\d.]*,\d+)\s+(\d[\d.]*,\d+)\s+(?:Sie betreten ein Daten-Grid\. Anleitung anschauen\. )?SIZE\s*([\d.]+)\s+SIZE\s*([\d.]+)/i);
       if(prices)feedback.textContent+=" · Geld "+prices[1]+" × "+prices[3]+" · Brief "+prices[2]+" × "+prices[4];
