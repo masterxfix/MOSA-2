@@ -6,7 +6,7 @@ on:
 permissions: {}
 jobs:
   sample:
-    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 HKEX 9880 read-only minute and daily comparison 2026-12-18'
+    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 verify HKEX sample against five daily bars and check coverage'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
@@ -27,6 +27,7 @@ jobs:
           if not key: raise SystemExit('Missing configured key')
           def get(tf):
               params=urlencode(dict(timeframe=tf,adjustment='raw',start='2026-12-18',end='2026-12-19',limit=500))
+              if tf=='1d': params=urlencode(dict(timeframe=tf,adjustment='raw',limit=5))
               url='https://api.datacedar.com/v3/stocks/hkex%3A9880/bars?'+params
               try:
                   with build_opener(NoRedirect()).open(Request(url,headers={'Accept':'application/json','X-API-Key':key}),timeout=20) as res:
@@ -43,9 +44,12 @@ jobs:
                   if str(m.get(k)).lower() in ['free','explorer','quant','desk','desk lite']: print('RESULT plan',m[k])
               rows=p.get('data') or []
               print('RESULT rows',len(rows), sorted(rows[0]) if rows else [])
+              print('RESULT pagination',list(p.get('pagination') or {}),bool((p.get('pagination') or {}).get('next_cursor')))
+              delays=[]
               result={}
               for r in rows:
                   d=datetime.fromtimestamp(int(r['ts_ms'])/1000,timezone(timedelta(hours=8)))
+                  if tf=='1d': print('RESULT day',d.date(),r.get('exchange_date'),int(r['volume']))
                   if str(d.date())!='2026-12-18':continue
                   assert r.get('sid','hkex:9880')=='hkex:9880' and r['adjustment']=='raw'
                   assert r['timeframe'].lower() in (['1m','1min'] if tf=='1m' else ['1d','1day'])
@@ -53,12 +57,18 @@ jobs:
                   prices=[Decimal(str(r[k])) for k in ('open','high','low','close')]
                   vol=int(r['volume'])
                   assert min(prices)>0 and vol>=0
+                  if r.get('known_at_ms'): delays.append((int(r['known_at_ms'])-int(r['ts_ms']))/1000)
                   result[d]=(*prices,vol)
               if not result:return []
               print('RESULT',tf,len(result),'total',sum(v[-1] for v in result.values()),'positive',sum(v[-1]>0 for v in result.values()))
               times=sorted(result)
+              if delays: print('RESULT known minus ts (seconds)',min(delays),sorted(delays)[len(delays)//2],max(delays))
+              if tf=='1m':
+                  for x,y in [('09:30','12:00'),('13:00','16:00')]:
+                      section=[d for d in times if x<=d.strftime('%H:%M')<y]
+                      print('RESULT block',x,len(section),sum(result[d][-1] for d in section))
               for i,d in enumerate(times):
-                  if i<4 or i>=len(times)-3 or d.strftime('%H:%M') in ('09:30','10:00','11:59','13:00','14:00','15:00','15:59') or (d-times[i-1]).total_seconds()>60:
+                  if i<4 or i>=len(times)-3 or d.strftime('%H:%M') in ('09:30','10:00','11:59','13:00','14:00','15:00','15:59'):
                       print('RESULT',tf,d.strftime('%H:%M'),*result[d])
               return result
           a=get('1m')
