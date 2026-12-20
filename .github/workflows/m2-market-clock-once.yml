@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   activate:
-    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 inspect observed first and last quote times with read only access'
+    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 measure personalized opening time calculation on testsite'
     runs-on: ubuntu-24.04
     timeout-minutes: 14
     steps:
@@ -34,12 +34,12 @@ jobs:
           periodic=r.releases.PERIODIC
           with r.ssh.ssh_client(r.testsite.configuration(),{},r.paramiko) as transport:
               binary,_=r.remote.capability(transport)
-              probe=r.php(transport,binary,r.DB+r"""
-              $times=$db->query("SELECT /*+ MAX_EXECUTION_TIME(1800) */ DATE(o.market_at) d, s.source_key src,MIN(o.market_at) firstAt,MIN(o.observed_at) firstSeen,MAX(o.market_at) lastAt,COUNT(DISTINCT o.asset_id) n FROM m2_market_observations o JOIN m2_sources s ON s.id=o.source_id WHERE o.market_at>=UTC_DATE()-INTERVAL 10 DAY AND o.observation_format_version=2 AND o.price>0 GROUP BY d,src ORDER BY d DESC,src")->fetchAll();
-              $idx=$db->query('SHOW INDEX FROM m2_market_observations')->fetchAll();
-              $keys=[];
-              foreach($idx as $i)$keys[$i['Key_name']][]=$i['Column_name'];
-              echo json_encode([$times,$keys]);""")
-              for item in probe[0]:print('RESULT series',*item.values())
-              for item in probe[1].values(): print("RESULT index",*item)
+              clock=Path('api/market_clock.php').read_text()
+              fun=clock[clock.index('function openings'):clock.index('function hkHistory')].replace('new Zone(', 'new DateTimeZone(').replace('new Date(', 'new DateTimeImmutable(').replace('Date $now','DateTimeImmutable $now')
+              dates=clock[clock.index('const DE_OFF'):clock.index('const HK_OFF')]
+              probe=r.php(transport,binary,r.DB+dates+fun+r"""
+              $start=hrtime(true);
+              $history=openings($db,new DateTimeImmutable('now',new DateTimeZone('UTC')));
+              echo json_encode([round((hrtime(true)-$start)/1000000,1),count($history),$history['CNE100006CQ4']??null,$history['CNE100000296']??null]);""")
+              print('RESULT 14 day opening query ms and coverage',probe)
           PY
