@@ -127,7 +127,7 @@
         metric(list,"MUNC · Reguliert",known?String(row.munc):"—");
         metric(list,"MUND · Freiverkehr",known?String(row.mund):"—");
         const t=row.latest;
-        metric(list,"Neueste Datei · UTC",t?t.slice(6,8)+"."+t.slice(4,6)+". "+t.slice(9,11)+":"+t.slice(12):"—");
+        metric(list,"Neueste Datei · Berlin",t?local(t.slice(0,4)+"-"+t.slice(4,6)+"-"+t.slice(6,8)+"T"+t.slice(9,11)+":"+t.slice(12)+":00Z"):"—");
       }
       const link=element("a","text-link",stock?"Aktienseite öffnen ↗":"Dateikatalog öffnen ↗");
       link.href=row.url;link.target="_blank";link.rel="noopener noreferrer";
@@ -169,7 +169,8 @@
     const candidate=data.providers?.find(p=>p.key==="lang_schwarz")?.raw_fields||[];
     const key=candidate.find(r=>r.field.endsWith(".isin")&&r.value===data.isin)?.field.slice(0,-5);
     const wkn=identity.wkn||candidate.find(r=>key&&r.field===key+".wkn"&&/^[A-Z0-9]{6}$/.test(r.value))?.value;
-    output.append(element("p","provider-lab-identity",[identity.name,data.isin,wkn&&"WKN "+wkn].filter(Boolean).join(" · ")));
+    if(identity.name||wkn)output.append(element("p","provider-lab-identity",[identity.name,wkn&&"WKN "+wkn].filter(Boolean).join(" · ")));
+    if(data.gettex?.stock)gettex.hidden=true;
     const grid=element("div","lab-grid"), tech=element("details");
     tech.append(element("summary",null,"Abrufdetails und Originaldaten"));
     const cards=(data.providers||[]).map(tile);
@@ -227,6 +228,7 @@
     }
     const providers=selected();
     if(!providers.length)return;
+    updateLink();
     options.disabled=true;
     input.readOnly=true;
     button.disabled=true;output.replaceChildren();
