@@ -42,7 +42,8 @@ async function setup(t,initial){
   const controls=(key,values)=>values.map(v=>{const b=create("button");b.dataset[key]=String(v);return b;});
   const shifts=controls("shift",[1,-1]),cuts=controls("cut",[0,1,2,3,4]),scopes=controls("scope",["depot","watch","all"]);
   const play=create("button"),rank=create(),fields={};
-  for(const k of ["phase","date","amount","list","breadth","status","content","venues","coverage","spread","leaders","exposure","hours","replay","podium","podium-coverage"])fields[k]=create();
+  for(const k of ["hk","phase","date","amount","list","breadth","status","content","venues","coverage","spread","leaders","exposure","hours","replay","podium","podium-coverage"])fields[k]=create();
+  fields.hk.querySelectorAll=()=>[];
   const root={querySelector:s=>s==="[data-play]"?play:s==="#wk-rank"?rank:fields[s.slice(11,-1)],
     querySelectorAll:s=>({"[data-shift]":shifts,"[data-cut]":cuts,"[data-scope]":scopes,"[data-row]":[]})[s],
     addEventListener:(type,fn)=>events.set(type,fn)};
@@ -181,4 +182,20 @@ test("Both replay controls share their timer and podium follows refreshes and se
   assert.match(w["podium-coverage"].textContent,/Do · 2\/2/);
   assert.equal(w.replay.textContent,"▶");
   assert.match(w.podium.textContent,/GoldBeta/);
+});
+
+test("Berlin Monday waits at 02:45 and shows the first HK receipt without changing EUR returns",async t=>{
+  const w=await setup(t,payload(0,{empty:true,first:21,at:"2026-12-21T01:45:00Z"}));
+  assert.equal(w.content.hidden,true);
+  const next=payload(0,{empty:true,first:21,at:"2026-12-21T01:47:23Z"});
+  next.items[0].hk=[{kind:"minute",session:"2026-12-21",market_at:1797816660,price:79,eur:9.42,change:0.03,
+    first:{at:1797816660,seen:1797817643,price:79,eur:9.42}}];
+  w.tick();await w.send(next);
+  assert.equal(w.hk.hidden,false);
+  assert.match(w.hk.textContent,/9,42/);
+  assert.match(w.hk.textContent,/02:31/);
+  assert.match(w.hk.textContent,/02:47/);
+  assert.match(w.coverage.textContent,/0 von 1/);
+  assert.equal(w.cuts[0].disabled,false);
+  w.click(w.scopes[1]);assert.equal(w.hk.hidden,true);
 });

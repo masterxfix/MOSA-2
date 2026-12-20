@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   activate:
-    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 show HK returns EUR reference and early morning session in weekly review'
+    if: github.repository == 'masterxfix/MOSA-2' && github.run_attempt == 1 && github.event.head_commit.message == 'M2 verify Berlin Monday receipt and apply tested web files 2'
     runs-on: ubuntu-24.04
     timeout-minutes: 14
     steps:
