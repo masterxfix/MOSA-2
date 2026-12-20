@@ -1,0 +1,37 @@
+const {test}=require("node:test");
+const assert=require("node:assert/strict");
+const {phase,domesticPhase,referenceState}=require("../assets/js/isin/marketClock");
+const at=time=>Date.parse("2026-12-21T"+time+":00+01:00");
+const de={start:at("06:00")/1000,expected:at("07:09")/1000,end:at("23:00")/1000};
+const hk={start:at("02:30")/1000,expected:at("02:47")/1000,end:at("05:25")/1000};
+const q={currency:"EUR",price:"9.3755",venue:"Lang & Schwarz · TradeCenter",market_at:"2026-12-19T11:58:21Z",captured_at:"2026-12-19T12:02:03Z"};
+const h={mic:"XHKG",currency:"HKD",kind:"minute",session:"2026-12-21",price:79,market_at:"2026-12-21T01:31:00Z",received:at("02:47")/1000};
+const asset={windows:{de,hk},hongKong:h};
+test("clock never promotes the last EUR price before a new observation",()=>{
+ const mode=t=>domesticPhase(de,at(t),q,true);
+ assert.equal(mode("02:47").mode,"sleep");
+ assert.deepEqual(mode("06:54"),{mode:"wake",progress:0});
+ assert.ok(mode("07:07").progress>mode("06:57").progress);
+ assert.equal(mode("07:09").mode,"waiting");
+ assert.equal(mode("07:15").mode,"late");
+ assert.equal(domesticPhase(de,at("06:55"),q,false).mode,"offline");
+ assert.equal(phase(hk,at("02:32"),NaN,30).mode,"wake");
+ assert.equal(phase(hk,at("02:47"),at("02:31"),30).mode,"active");
+});
+test("wait for a real receipt, switch once and keep the first domestic lead",()=>{
+ for(const t of ["02:31","02:45","02:46"])assert.equal(referenceState(asset,q,at(t),true).lead,false);
+ const first=referenceState(asset,q,at("02:47"),true);
+ assert.equal(first.lead,true);
+ assert.equal(referenceState(asset,q,at("02:47"),false).lead,false);
+ assert.equal(referenceState(asset,q,at("03:45"),true).lead,false);
+ assert.equal(referenceState(asset,q,at("05:55"),true,first).lead,true);
+ const next={...q,market_at:"2026-12-21T06:08:00Z",captured_at:"2026-12-21T06:09:00Z"};
+ assert.equal(domesticPhase(de,at("07:09"),next,true).mode,"active");
+ const germany=referenceState(asset,next,at("07:09"),true,first);
+ assert.equal(germany.lead,false);
+ const later={...asset,hongKong:{...h,market_at:"2026-12-21T06:10:00Z",received:at("07:26")/1000}};
+ assert.equal(referenceState(later,q,at("07:26"),true,germany).lead,false);
+ assert.equal(referenceState({...asset,hongKong:{...h,kind:"daily"}},q,at("02:47"),true).lead,false);
+ assert.equal(referenceState(asset,{...q,currency:"USD"},at("02:47"),true),null);
+ assert.equal(referenceState({},q,at("02:47"),true),null);
+});

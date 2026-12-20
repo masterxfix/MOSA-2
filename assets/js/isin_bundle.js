@@ -361,6 +361,8 @@ module.exports = { createChartReader };
     },
     "./charts": function (module, require) {
 "use strict";
+const { marketNow }=require("./store");
+const { referenceState,renderReference }=require("./marketClock");
 const { displayable } = require("./readState");
 const { paintVolumeGroup, currentRating } = require("./volume");
 const { createChartReader } = require("./chartData");
@@ -371,7 +373,7 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
 const { registeredAssets, storedQuotes, ratings } = store;
 const { paintPortfolioDays, portfolioRequestMode } = portfolio;
 const focus=root.querySelector("[data-market-focus]");
-let focusSignature="";
+let focusSignature="",priorSide,priorIsin;
 let chartPeriod = "day";
 const reader = createChartReader(scope.signal, paintFocus);
 const berlinWeekday=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",weekday:"long"});
@@ -398,7 +400,11 @@ const range=chartRequest?.ranges?.[chartPeriod];
 const period=store.portfolioOpen?store.portfolioPeriod:chartPeriod;
 const multipleDays=store.portfolioOpen && period!=="day";
 const readStatus=displayable(store)?"ok":store.storedStatus;
-const signature=JSON.stringify([store.portfolioOpen,store.portfolioOpen && [store.portfolioDay,readStatus],period,range?.count,chartRequest?.error,isin,name,fullName,logos,country,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,itemForVolume,!isin && !store.portfolioOpen && [store.volumeGroup,readStatus,[...store.displayNames],[...store.ringTrends]],store.openDetail?.fundamentals]);
+const now=marketNow(store);
+const side=isin&&!store.portfolioOpen?referenceState(asset,quote,now,store.storedStatus==="ok",
+priorIsin===isin?priorSide:null):null;
+priorSide=side;priorIsin=isin;
+const signature=JSON.stringify([side,asset?.hongKong,asset?.windows?.hk,asset?.archive,store.portfolioOpen,store.portfolioOpen && [store.portfolioDay,readStatus],period,range?.count,chartRequest?.error,isin,name,fullName,logos,country,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,itemForVolume,!isin && !store.portfolioOpen && [store.volumeGroup,readStatus,[...store.displayNames],[...store.ringTrends]],store.openDetail?.fundamentals]);
 if(signature===focusSignature)return;
 focusSignature=signature;
 for (const panel of root.querySelectorAll("[data-hide-with-instrument]")) {
@@ -494,7 +500,7 @@ paintNumericText(pair.lastElementChild,value,unit);
 return pair;
 };
 if(store.portfolioOpen)metric("Tagesperformance",displayable(store) && Number.isFinite(store.portfolioDay?.return)?focusPercent.format(store.portfolioDay.return):"—");
-else metric("Letzter Kurs",quote?fmtPrice(quote.price)+" "+unit:"—");
+else metric("Letzter Kurs",quote?fmtPrice(quote.price)+" "+unit:side&&asset.archive?fmtPrice(asset.archive.price)+" €":"—");
 const points=store.portfolioOpen?(displayable(store) && store.portfolioDay?.points || []):range?.points || (chartPeriod==="day" ? quote?.history || [] : []);
 if(points.length>=2){
 const prices=points.map(point=>Number(point[1]));
@@ -599,6 +605,7 @@ const relative=metric((partial?"Teilvolumen bis ":"Volumen bis ")+rating.until,r
 relative.title="Vergleich mit "+rating.days+(rating.days===1?" Handelstag":" Handelstagen")+" bis zur gleichen Uhrzeit · "+rating.venues.join(", ");
 }
 while(stats.children.length>metricIndex)stats.lastElementChild.remove();
+if(side||body.querySelector(".market-pair"))renderReference(body,stats,asset,quote,now,side,node);
 }
 return { paintFocus };
 }
@@ -1647,6 +1654,112 @@ entry.errors.push({provider:"all",code:reason,captured_at:capturedAt});
 }
 module.exports = { requestAll, applyResult, markRequestFailure };
     },
+    "./marketClock": function (module, require) {
+"use strict";
+const {todayInBerlin,date}=require("./format");
+const {clock,dayLabel,hongKongLabel}=require("./hongKong");
+const minute=60000;
+const nextTime=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",weekday:"short",hour:"2-digit",minute:"2-digit"});
+const isDomestic=q=>q?.currency==="EUR"&&(!q.unit||q.unit==="EUR")&&
+/Tradegate|Lang & Schwarz|Frankfurt|gettex|XETR|XETA|XFRA|FRA[A-Z]|XGAT|XGRM|TGAT|MUND/i.test(q.venue||"");
+function phase(plan,now,stamp,delay,healthy=true){
+if(!healthy)return {mode:"offline"};
+if(stamp<=now&&now-stamp<=delay*minute)return {mode:"active"};
+if(!plan||![plan.start,plan.expected,plan.end].every(Number.isFinite)||
+plan.start>plan.expected||plan.expected>=plan.end||now>=plan.end*1000)return {mode:"unknown"};
+const left=(plan.expected*1000-now)/minute;
+if(left>15)return {mode:"sleep",progress:0};
+if(left>0)return {mode:"wake",progress:1-left/15};
+return {mode:left>=-5?"waiting":"late",progress:1};
+}
+function domesticPhase(plan,now,q,healthy){
+if(q&&!isDomestic(q))return {mode:"unknown"};
+return phase(plan,now,Date.parse(q?.market_at),15,healthy);
+}
+function paintPhase(element,state,plan){
+if(!element||!element.dataset)return;
+const {mode,progress}=state;
+element.dataset.quotePhase=mode;
+if(element.style?.setProperty)element.style.setProperty("--wake",String(progress??1));
+let hint="";
+if(plan&&["sleep","wake","waiting","late"].includes(mode)){
+const when=nextTime.format(plan.expected*1000);
+hint=({sleep:"Ruhephase",wake:"Kurs erwartet",waiting:"Warte auf Kurs",late:"Kurs überfällig"})[mode]+
+" · ca. "+when+" (Berlin) · "+(plan.samples?plan.samples+" Vergleichstage":"Schätzung");
+}else if(mode==="offline")hint="Letzter gespeicherter Stand · Abruf prüfen";
+if(hint)element.title=hint;
+else if(element.dataset.phaseHint)element.title="";
+element.dataset.phaseHint=hint;
+}
+// Only the header changes priority. The stored EUR quote, chart series and portfolio stay in EUR.
+function referenceState(asset,q,now,healthy,previous){
+const hk=asset?.hongKong;
+const plan=asset?.windows?.hk;
+if((!hk&&!plan)||(q&&!isDomestic(q)))return null;
+const day=todayInBerlin(now);
+const local=Date.parse(q?.market_at),seen=Date.parse(q?.captured_at);
+const stamp=Date.parse(hk?.market_at),received=hk?.received*1000;
+const valid=hk?.kind==="minute"&&hk.mic==="XHKG"&&hk.currency==="HKD"&&hk.price>0&&
+hk.session===day&&stamp<=received&&received<=now&&todayInBerlin(stamp)===day;
+const de=local<=seen&&seen<=now&&todayInBerlin(local)===day&&seen-local<=30*minute;
+const prior=previous?.day===day?previous:null;
+const domestic=de||!!prior?.domestic;
+const fresh=valid&&now-stamp<=30*minute;
+const lead=!!(valid&&!domestic&&(prior?.lead||(fresh&&healthy)));
+const state=phase(plan,now,valid?stamp:NaN,30,healthy);
+return {day,lead,domestic,state,stamp,fresh};
+}
+function renderReference(body,stats,asset,quote,now,side,node){
+let group=body.querySelector(".market-pair");
+if(!side){
+if(group){group.before(stats);group.remove();}
+return;
+}
+const hk=asset.hongKong;
+let ref=group?.querySelector(".market-hk");
+if(!group){
+group=node("div","market-pair");
+ref=node("div","market-hk");
+stats.before(group);
+group.append(stats,ref);
+}
+const old=group.dataset.lead;
+const lead=side.lead?"hk":"de";
+const moving=old&&lead!==old&&group.animate&&!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+const boxes=moving?[stats,ref].map(el=>el.getBoundingClientRect()):[];
+group.dataset.lead=lead;
+const primary=quote||asset.archive;
+const market=Date.parse(primary?.market_at);
+const unit=stats.children[0]?.firstElementChild;
+const label=Number.isFinite(market)?(quote?"EUR":"Archiv")+" · "+
+(todayInBerlin(market)===side.day?"":dayLabel(todayInBerlin(market))+" ")+clock.format(market):"EUR · —";
+if(unit)unit.textContent=label;
+stats.title=quote?quote.venue+" · "+quote.quote_type+" · "+date(quote.market_at,""):primary?"Archivkurs":"Noch kein EUR-Kurs";
+const dayBar=hk?.kind==="daily";
+const data=hongKongLabel(hk);
+const stamp=dayBar?dayLabel(hk.session)+" Schluss":data?clock.format(side.stamp)+" · "+Math.floor((now-side.stamp)/minute)+" Min.":"—";
+const description=node("small","","HK · "+stamp);
+const amount=node("strong","",data?.amount||"—");
+const change=node("span","",data?.move||"");
+change.title="Zum vorigen Schlusskurs in Hongkong";
+if(hk?.change)change.dataset.direction=hk.change>0?"up":"down";
+const local=node("small","",hk?.eur?data?.converted:"");
+ref.replaceChildren(description,amount,change,local);
+const chart=body.querySelector(".focus-chart");
+if(chart)chart.dataset.currency="EUR";
+paintPhase(ref,side.state,asset.windows?.hk);
+ref.title=[ref.dataset.phaseHint,data?.full].filter(Boolean).join(" · ");
+if(moving){
+const after=[stats,ref].map(el=>el.getBoundingClientRect());
+[stats,ref].forEach((el,i)=>{
+const x=boxes[i].left-after[i].left,y=boxes[i].top-after[i].top;
+el.animate([{transform:"translate("+x+"px,"+y+"px)",opacity:.75},{opacity:0,offset:.46},
+{opacity:0,offset:.54},{transform:"translate(0,0)",opacity:1}],{duration:800,easing:"ease-in-out"});
+});
+}
+}
+module.exports={phase,domesticPhase,paintPhase,referenceState,renderReference};
+    },
     "./marketMetadata": function (module, require) {
 "use strict";
 // Generated from config/market_metadata.json by scripts/build_pages.py.
@@ -2354,7 +2467,8 @@ module.exports = { createRequests };
 "use strict";
 const { paintImpulse } = require("./impulse");
 const { paintPressure } = require("./volume");
-const { dailyReturn } = require("./store");
+const { domesticPhase,paintPhase }=require("./marketClock");
+const { dailyReturn,marketNow } = require("./store");
 const { quoteTerms, focusPercent } = require("./format");
 const { paintTrend, paintPrice, paintHistory, paintAge, paintNumericText } = require("./cells");
 const { paintInstrument, paintInstrumentType, logoUrls } = require("./instruments");
@@ -2411,6 +2525,7 @@ const existing=new Map(Array.from(tbody.children).filter(row=>row.dataset.isinDe
 let next=tbody.firstElementChild;
 const skipDetails=node=>{while(node&&node.dataset.isinDetailRow!==undefined)node=node.nextElementSibling;return node;};
 next=skipDetails(next);
+const clockNow=marketNow(store);
 for(const [key,status,values,removeIsin,dbIsin,,quote,movement] of rows){
 let row=existing.get(key);
 existing.delete(key);
@@ -2456,12 +2571,14 @@ row.append(cell);
 // Include time-sensitive strings, action ownership and all non-text cells.
 // Even if contents match, the row can still have moved after a sort.
 const isin = values[8];
+const plan=registeredAssets.get(isin)?.windows?.de;
+const phase=marketView&&isin&&plan?domesticPhase(plan,clockNow,storedQuotes.get(isin),store.storedStatus==="ok"):null;
 const change = extra && isin ? dailyReturn(store, isin) : null;
 if (movement) paintImpulse(row.cells[4],movement,store.openDetail?.owner===row?store.openDetail.impulse:null);
 const content = values.slice();
 if (marketView && isin) content[7] = null; // Age changes independently of price and date.
 const signature = JSON.stringify([
-status, change, content, removeIsin, dbIsin, store.logoClientId, store.openDetail?.isin === dbIsin,
+status, change, phase, content, removeIsin, dbIsin, store.logoClientId, store.openDetail?.isin === dbIsin,
 registeredAssets.get(isin), fullNames.get(isin), quote?.history, quote?.bid, quote?.ask,
 quote?.currency, quote?.unit, storedQuotes.get(isin)?.direction,
 store.ratings.get(isin)
@@ -2511,6 +2628,7 @@ if (priceCell.dataset.direction !== direction) {
 priceCell.dataset.direction = direction;
 priceCell.title = direction === "up" ? "Kurs gestiegen" : direction === "down" ? "Kurs gefallen" : "";
 }
+if(phase||priceCell.dataset.quotePhase)paintPhase(priceCell,phase||{mode:"unknown"},plan);
 }
 const original=fullNames.get(values[8])||"";
 const tooltip=original && original!==values[0]?original:"";
@@ -2733,6 +2851,7 @@ Number.isFinite(ref.price) && ref.price>0 && fmtPrice(ref.price)!=="0,00" &&
 at<=end && end-at<=7*86400000 ? ref : null;
 assets.set(asset.isin,{isin:asset.isin,name:asset.name,instrument_type,quotes:[],tracking:asset.tracking,
 ...(archive?{archive}:{}),
+...(asset.quote_windows?{windows:asset.quote_windows}:{}),
 ...(asset.hk_profiles?{hkProfiles:asset.hk_profiles}:{}),
 ...(asset.hong_kong?{hongKong:{...asset.hong_kong,gap:localGap(asset.hong_kong,fresh.get(asset.isin)||archive)}}:{}),
 has_session_volume:asset.has_session_volume,isin_country:asset.isin_country,

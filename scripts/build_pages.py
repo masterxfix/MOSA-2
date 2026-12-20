@@ -118,7 +118,7 @@ def render(filename, quote_version):
   <meta name="color-scheme" content="dark">
   <script src="assets/js/display_mode.js?v=2"></script>
   <title>MOSA 2 · {escape(title)}</title>
-  <link rel="stylesheet" href="assets/css/main.css?v=market-read-1">
+  <link rel="stylesheet" href="assets/css/main.css?v={hashlib.sha256((ROOT / 'assets/css/main.css').read_bytes()).hexdigest()[:12]}">
   <link rel="stylesheet" href="assets/css/week.css?v=6">
   <link rel="stylesheet" href="assets/css/health.css?v={hashlib.sha256((ROOT / 'assets/css/health.css').read_bytes()).hexdigest()[:12]}">
 {scripts}

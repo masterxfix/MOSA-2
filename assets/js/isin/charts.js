@@ -1,5 +1,7 @@
 "use strict";
 
+const { marketNow }=require("./store");
+const { referenceState,renderReference }=require("./marketClock");
 const { displayable } = require("./readState");
 
 const { paintVolumeGroup, currentRating } = require("./volume");
@@ -12,7 +14,7 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
   const { registeredAssets, storedQuotes, ratings } = store;
   const { paintPortfolioDays, portfolioRequestMode } = portfolio;
   const focus=root.querySelector("[data-market-focus]");
-  let focusSignature="";
+  let focusSignature="",priorSide,priorIsin;
   let chartPeriod = "day";
   const reader = createChartReader(scope.signal, paintFocus);
   const berlinWeekday=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",weekday:"long"});
@@ -40,7 +42,11 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
     const period=store.portfolioOpen?store.portfolioPeriod:chartPeriod;
     const multipleDays=store.portfolioOpen && period!=="day";
     const readStatus=displayable(store)?"ok":store.storedStatus;
-    const signature=JSON.stringify([store.portfolioOpen,store.portfolioOpen && [store.portfolioDay,readStatus],period,range?.count,chartRequest?.error,isin,name,fullName,logos,country,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,itemForVolume,!isin && !store.portfolioOpen && [store.volumeGroup,readStatus,[...store.displayNames],[...store.ringTrends]],store.openDetail?.fundamentals]);
+    const now=marketNow(store);
+    const side=isin&&!store.portfolioOpen?referenceState(asset,quote,now,store.storedStatus==="ok",
+      priorIsin===isin?priorSide:null):null;
+    priorSide=side;priorIsin=isin;
+    const signature=JSON.stringify([side,asset?.hongKong,asset?.windows?.hk,asset?.archive,store.portfolioOpen,store.portfolioOpen && [store.portfolioDay,readStatus],period,range?.count,chartRequest?.error,isin,name,fullName,logos,country,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,itemForVolume,!isin && !store.portfolioOpen && [store.volumeGroup,readStatus,[...store.displayNames],[...store.ringTrends]],store.openDetail?.fundamentals]);
     if(signature===focusSignature)return;
     focusSignature=signature;
     for (const panel of root.querySelectorAll("[data-hide-with-instrument]")) {
@@ -136,7 +142,7 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
       return pair;
     };
     if(store.portfolioOpen)metric("Tagesperformance",displayable(store) && Number.isFinite(store.portfolioDay?.return)?focusPercent.format(store.portfolioDay.return):"—");
-    else metric("Letzter Kurs",quote?fmtPrice(quote.price)+" "+unit:"—");
+    else metric("Letzter Kurs",quote?fmtPrice(quote.price)+" "+unit:side&&asset.archive?fmtPrice(asset.archive.price)+" €":"—");
     const points=store.portfolioOpen?(displayable(store) && store.portfolioDay?.points || []):range?.points || (chartPeriod==="day" ? quote?.history || [] : []);
     if(points.length>=2){
       const prices=points.map(point=>Number(point[1]));
@@ -242,6 +248,7 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
 
     }
     while(stats.children.length>metricIndex)stats.lastElementChild.remove();
+    if(side||body.querySelector(".market-pair"))renderReference(body,stats,asset,quote,now,side,node);
   }
 
   return { paintFocus };

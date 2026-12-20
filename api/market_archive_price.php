@@ -146,6 +146,7 @@ function attachHongKong(string $path,Date $now,array &$view,array $rates=[]):voi
     foreach($view['registered'] as $i=>$entry){
         $row=$map[$entry['isin']]??null;
         if(!is_array($row)||!is_string($row['symbol']??null)||!preg_match('/^hkex:[1-9]\d{0,3}$/D',$row['symbol']))continue;
+        $view['registered'][$i]['hk_listing']=true;
         $profiles=volumeProfiles($row,$now);
         if($profiles)$view['registered'][$i]['hk_profiles']=$profiles;
         foreach(['daily','minute'] as $kind){
@@ -171,7 +172,7 @@ function attachHongKong(string $path,Date $now,array &$view,array $rates=[]):voi
             $pieces=$point['pieces']??null;
             $view['registered'][$i]['hong_kong']=[
                 'mic'=>'XHKG','symbol'=>substr($row['symbol'],5),'currency'=>'HKD','kind'=>$kind,
-                'price'=>$price,'session'=>$day,'market_at'=>$at===null?null:gmdate('Y-m-d\TH:i:s\Z',$at),
+                'price'=>$price,'session'=>$day,'received'=>$seen,'market_at'=>$at===null?null:gmdate('Y-m-d\TH:i:s\Z',$at),
                 'age'=>$at===null?null:intdiv($now->getTimestamp()-$at,60),
                 'pieces'=>is_int($pieces)&&$pieces>=0?$pieces:null
             ]+comparison($row,$kind,$point,$rates,$now->getTimestamp());
@@ -181,6 +182,10 @@ function attachHongKong(string $path,Date $now,array &$view,array $rates=[]):voi
 function attach(PDO $db,string $folder,Date $now,array &$view):void {
     try{$rates=fixings($db,$now);}catch(Throwable){$rates=[];}
     try{attachHongKong(dirname($folder).'/xhkg-latest.json',$now,$view,$rates);}catch(Throwable){}
+    try{
+        require_once __DIR__.'/market_clock.php';
+        \Mosa2\MarketClock\attach($db,dirname($folder),$now,$view);
+    }catch(Throwable){} // The estimate cannot suppress any actual prices.
     $published=array_fill_keys(array_column($view['items'],'isin'),true);
     if(!array_diff(array_column($view['registered'],'isin'),array_keys($published)))return;
     $missing=\Mosa2\ObservationRead\readTransaction($db,static fn()=>gaps($db,$folder,$now));

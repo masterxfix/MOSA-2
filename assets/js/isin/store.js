@@ -81,6 +81,7 @@ function applySnapshot(store, result, requireTime=false) {
         at<=end && end-at<=7*86400000 ? ref : null;
     assets.set(asset.isin,{isin:asset.isin,name:asset.name,instrument_type,quotes:[],tracking:asset.tracking,
       ...(archive?{archive}:{}),
+      ...(asset.quote_windows?{windows:asset.quote_windows}:{}),
       ...(asset.hk_profiles?{hkProfiles:asset.hk_profiles}:{}),
       ...(asset.hong_kong?{hongKong:{...asset.hong_kong,gap:localGap(asset.hong_kong,fresh.get(asset.isin)||archive)}}:{}),
       has_session_volume:asset.has_session_volume,isin_country:asset.isin_country,

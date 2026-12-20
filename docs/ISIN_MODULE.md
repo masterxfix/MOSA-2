@@ -13,6 +13,7 @@
 | Quelle des angezeigten Hauptkurses und Markierung beim zugehörigen Handelsplatz | quoteSource.js, details.js, rows.js, venueVolume.js |
 | Sortierung, Filter, Tabellenmodell, Zeilen und Zellen | filters.js, table.js, rows.js, cells.js |
 | Kursimpuls aus der Tagesreihe, Zeitfenster und Signalstärke | impulse.js, table.js, rows.js, filters.js, details.js |
+| Ruhephase, erste Empfangszeiten, EUR- und HKD-Reihenfolge | api/market_clock.php, marketClock.js, charts.js, rows.js |
 | Chart-Abruf und Zeichnung | chartData.js, charts.js |
 | Tagesvolumen, Handelsplätze und Bewertung | venueVolume.js, hkVolume.js, volume.js, api/market_volume_batch.php |
 | Depot, Tagesverlauf und Beiträge beider Filter | portfolio.js, balanceMeter.js, contributions.js |

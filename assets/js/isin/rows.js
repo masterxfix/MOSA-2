@@ -2,7 +2,8 @@
 const { paintImpulse } = require("./impulse");
 
 const { paintPressure } = require("./volume");
-const { dailyReturn } = require("./store");
+const { domesticPhase,paintPhase }=require("./marketClock");
+const { dailyReturn,marketNow } = require("./store");
 const { quoteTerms, focusPercent } = require("./format");
 const { paintTrend, paintPrice, paintHistory, paintAge, paintNumericText } = require("./cells");
 const { paintInstrument, paintInstrumentType, logoUrls } = require("./instruments");
@@ -62,6 +63,7 @@ function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking,
     let next=tbody.firstElementChild;
     const skipDetails=node=>{while(node&&node.dataset.isinDetailRow!==undefined)node=node.nextElementSibling;return node;};
     next=skipDetails(next);
+    const clockNow=marketNow(store);
     for(const [key,status,values,removeIsin,dbIsin,,quote,movement] of rows){
       let row=existing.get(key);
       existing.delete(key);
@@ -107,12 +109,14 @@ function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking,
       // Include time-sensitive strings, action ownership and all non-text cells.
       // Even if contents match, the row can still have moved after a sort.
       const isin = values[8];
+      const plan=registeredAssets.get(isin)?.windows?.de;
+      const phase=marketView&&isin&&plan?domesticPhase(plan,clockNow,storedQuotes.get(isin),store.storedStatus==="ok"):null;
       const change = extra && isin ? dailyReturn(store, isin) : null;
       if (movement) paintImpulse(row.cells[4],movement,store.openDetail?.owner===row?store.openDetail.impulse:null);
       const content = values.slice();
       if (marketView && isin) content[7] = null; // Age changes independently of price and date.
       const signature = JSON.stringify([
-        status, change, content, removeIsin, dbIsin, store.logoClientId, store.openDetail?.isin === dbIsin,
+        status, change, phase, content, removeIsin, dbIsin, store.logoClientId, store.openDetail?.isin === dbIsin,
         registeredAssets.get(isin), fullNames.get(isin), quote?.history, quote?.bid, quote?.ask,
         quote?.currency, quote?.unit, storedQuotes.get(isin)?.direction,
         store.ratings.get(isin)
@@ -162,6 +166,7 @@ function createRows({ store, marketView, dbRegistry, closeDetail, paintTracking,
             priceCell.dataset.direction = direction;
             priceCell.title = direction === "up" ? "Kurs gestiegen" : direction === "down" ? "Kurs gefallen" : "";
           }
+          if(phase||priceCell.dataset.quotePhase)paintPhase(priceCell,phase||{mode:"unknown"},plan);
         }
         const original=fullNames.get(values[8])||"";
         const tooltip=original && original!==values[0]?original:"";
