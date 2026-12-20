@@ -1,5 +1,6 @@
 "use strict";
 
+const { renderMorning }=require("./weekHongKong");
 const { summarize }=require("./weekModel");
 const { breadth, volume, venues, list, button, words }=require("./weekCharts");
 const { weekFeed }=require("./weekFeed");
@@ -12,7 +13,7 @@ function availableDays(data,scope){
   const rows=data.items.filter(i=>scope==="all"||(scope==="watch")===(i.tracking==="watch"));
   const days=[];
   for(let i=0;i<=data.through;i++){
-    if(rows.some(r=>r.quotes[i]||r.volume[i]))days.push(i);
+    if(rows.some(r=>r.quotes[i]||r.volume[i]||r.hk?.[i]))days.push(i);
   }
   return days;
 }
@@ -51,6 +52,7 @@ function mount(root){
     const title="KW "+data.kw+" · "+print(data.dates[0]).slice(0,6)+" – "+print(data.dates[4]);
     if(el("date").textContent!==title)el("date").textContent=title;
     showPhase();
+    renderMorning(el("hk"),data,state.scope,state.cut);
     for(const b of root.querySelectorAll("[data-scope]")){
       const scope=b.dataset.scope;
       const n=data.items.filter(i=>scope==="all"||(scope==="watch")===(i.tracking==="watch")).length;

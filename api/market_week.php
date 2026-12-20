@@ -81,6 +81,101 @@ function summarize(array $week,array $assets,iterable $prices,iterable $volumes)
         'through'=>$week['through'],'next_monday'=>$week['next_monday'],'items'=>array_values($out)];
 }
 
+// Read the first stored quote at each domestic venue independently of the
+// consolidated courseRows series. Keep mids and trades explicitly distinct.
+function firstDomestic(PDO $db,array $ids,array $week):array {
+    if(!$ids)return [];
+    $marks=implode(',',array_fill(0,count($ids),'?'));
+    $q=$db->prepare("SELECT /*+ MAX_EXECUTION_TIME(800) */ i.normalized_value isin,o.market_at,
+        o.price,s.source_key FROM m2_asset_identifiers i
+        JOIN m2_market_observations o ON i.asset_id=o.asset_id
+        JOIN m2_sources s ON s.id=o.source_id AND s.source_type='market_data'
+        WHERE i.identifier_type='isin' AND i.is_primary=1 AND i.scope_key='' AND i.valid_to IS NULL
+          AND i.normalized_value IN ($marks) AND o.market_at BETWEEN ? AND ?
+          AND o.observation_format_version=2 AND o.currency='EUR' AND o.quote_unit_key='EUR' AND o.price>0
+          AND s.source_key IN ('provider:tradegate_bsx','provider:tradegate_bsx_mid','provider:lang_schwarz',
+          'provider:boerse_frankfurt_api','provider:gettex_mund_delayed','provider:mifir_xetr_trade_eur',
+          'provider:mifir_xfra_trade_eur','provider:mifir_xetr_quote_eur','provider:mifir_xfra_quote_eur')
+        ORDER BY o.market_at,o.observed_at,o.id LIMIT 20001");
+    $q->execute([...$ids,$week['start'],$week['end']]);
+    $berlin=new DateTimeZone('Europe/Berlin');$utc=new DateTimeZone('UTC');
+    $open=[];
+    while($row=$q->fetch(PDO::FETCH_ASSOC)){
+        $date=(new DateTimeImmutable($row['market_at'],$utc))->setTimezone($berlin);
+        $source=\Mosa2\ObservationRead\sourceDetails($row['source_key']);
+        $venue=$source['venue'];
+        if($venue==='—')continue;
+        $open[$row['isin']][$date->format('Y-m-d')][$venue]??=[
+            'venue'=>$venue,'type'=>$source['quote_type'],'price'=>(float)$row['price'],
+            'at'=>$date->getTimestamp(),'time'=>$date->format('H:i:s')];
+    }
+    return $open;
+}
+
+function morning(array $row,string $day,array $rates,int $until,array $opens):?array {
+    $kind=isset($row['daily'])?'daily':'minute';
+    $point=$row[$kind]??null;
+    if(($point['session']??null)!==$day||!is_numeric($point['price']??null)||(float)$point['price']<=0
+        ||!is_finite((float)$point['price'])||!is_int($point['observed']??null)
+        ||($kind==='minute'&&($point['observed']>$until||!is_int($point['market_at']??null)
+            ||$point['market_at']>$point['observed']||gmdate('Y-m-d',$point['market_at'])!==$day)))return null;
+    $result=['kind'=>$kind,'price'=>(float)$point['price'],'session'=>$day,'market_at'=>$point['market_at']??null]
+        +\Mosa2\ArchivePrice\comparison($row,$kind,$point,$rates,$until);
+    $samples=[];
+    foreach($row['samples']??[] as $sample){
+        $receipt=$sample['observed']??null;$stamp=$sample['market_at']??null;
+        if(!is_int($receipt)||!is_int($stamp)||$receipt>$until||$receipt<$stamp
+            ||($sample['session']??null)!==$day||gmdate('Y-m-d',$stamp)!==$day
+            ||!is_numeric($sample['price']??null)||($price=(float)$sample['price'])<=0||!is_finite($price))continue;
+        $samples[$receipt]=['at'=>$stamp,'seen'=>$receipt,'price'=>$price]
+            +\Mosa2\ArchivePrice\convert($rates,$price,$stamp);
+    }
+    ksort($samples);
+    if($samples)$result['first']=reset($samples);
+    foreach($opens as $open){
+        $prior=null;
+        foreach($samples as $snap){
+            if($snap['seen']>=$open['at'])break;
+            $prior=$snap;
+        }
+        // Never compare an opening quote with a later receipt or a stale reference.
+        if(isset($prior['eur']) && $open['at']-$prior['at']<=2700){
+            $open['sample']=$prior;
+            $open['gap']=$open['price']/$prior['eur']-1;
+            $open['lag']=$open['at']-$prior['at'];
+        }
+        $result['open'][]=$open;
+    }
+    return $result;
+}
+
+function addMorning(PDO $db,array $week,array &$result):void {
+    $folder=dirname(__DIR__,2).'/private/mosa2-collector/periodic/state/';
+    $index=array_flip(array_column($result['items'],'isin'));
+    $series=[];
+    foreach(array_slice($week['dates'],0,$week['through']+1) as $i=>$day){
+        $path=$folder.'xhkg-day-'.$day.'.json';
+        if(!is_file($path)||is_link($path))continue;
+        $raw=file_get_contents($path,false,null,0,524289);
+        if(!$raw||strlen($raw)>524288)continue;
+        $entries=json_decode($raw,true,20);
+        if(!is_array($entries))continue;
+        foreach(array_intersect_key($entries,$index) as $isin=>$row){
+            if(is_array($row)&&preg_match('/^hkex:[1-9]\d{0,3}$/D',$row['symbol']??''))$series[$isin][$i]=$row;
+        }
+    }
+    if(!$series)return;
+    require_once __DIR__.'/market_archive_price.php';
+    $end=new DateTimeImmutable($week['end'],new DateTimeZone('UTC'));
+    try{$rates=\Mosa2\ArchivePrice\fixings($db,$end);}catch(\Throwable){$rates=[];}
+    try{$open=firstDomestic($db,array_keys($series),$week);}catch(\Throwable){$open=[];}
+    foreach($series as $isin=>$days)foreach($days as $i=>$row){
+        $day=$week['dates'][$i];
+        $hk=morning($row,$day,$rates,$end->getTimestamp(),$open[$isin][$day]??[]);
+        if($hk)$result['items'][$index[$isin]]['hk'][$i]=$hk;
+    }
+}
+
 function read(PDO $db,string $now,int $back):array {
     $week=window(new DateTimeImmutable($now,new DateTimeZone('UTC')),$back);
     return ['as_of'=>$now.'Z']+readTransaction($db,static function()use($db,$week){
@@ -98,6 +193,7 @@ function read(PDO $db,string $now,int $back):array {
         $volumes=$query->fetchAll(PDO::FETCH_ASSOC);
         $result=summarize($week,$assets,courseRows($db,$ids,$week['end'],$week['start']),$volumes);
         $result['model']=weekPositions($db,$result['items'],$week);
+        try{addMorning($db,$week,$result);}catch(\Throwable){} // Independent of ranking and volumes.
         return $result;
     });
 }

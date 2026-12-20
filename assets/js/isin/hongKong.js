@@ -3,6 +3,16 @@
 const clock=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",hour:"2-digit",minute:"2-digit"});
 const price=new Intl.NumberFormat("de-DE",{minimumFractionDigits:2,maximumFractionDigits:3});
 
+const percent=new Intl.NumberFormat("de-DE",{style:"percent",signDisplay:"exceptZero",minimumFractionDigits:2,maximumFractionDigits:2});
+const euros=new Intl.NumberFormat("de-DE",{minimumFractionDigits:2,maximumFractionDigits:4});
+const dayLabel=day=>day.slice(8)+"."+day.slice(5,7)+".";
+const money=value=>euros.format(value)+" €";
+const pct=value=>Number.isFinite(value)?percent.format(value):"—";
+function localGap(ref,quote){
+  if(!(ref?.eur>0)||!Number.isFinite(ref.eur)||!(quote?.price>0)||quote.currency!=="EUR"||
+     (quote.unit&&quote.unit!=="EUR")||!/(Tradegate|Lang & Schwarz|Frankfurt|gettex|XETR|XFRA)/i.test(quote.venue||quote.mic||""))return null;
+  return ref.eur/Number(quote.price)-1;
+}
 function hongKongLabel(ref) {
   if(ref?.mic!=="XHKG" || ref.currency!=="HKD" || !(ref.price>0) || !Number.isFinite(ref.price))return null;
   const minute=ref.kind==="minute",stamp=Date.parse(ref.market_at);
@@ -13,7 +23,14 @@ function hongKongLabel(ref) {
   const short=minute?time+" · "+ref.age+" Min.":date+" Schluss";
   const info=minute?"Minutenkurs · "+date+" "+time+" Uhr (Berlin) · "+ref.age+" Min. alt":"Schlusskurs · "+date;
   const volume=Number.isSafeInteger(ref.pieces)?" · "+(minute?"Minute":"Tag")+" "+ref.pieces.toLocaleString("de-DE")+" Stück":"";
-  return {amount,short,info,full:"Hongkong · "+ref.symbol+" · "+amount+" · "+info+volume+" · DataCedar"};
+  const arrow=({1:"↗","-1":"↘",0:"→"})[ref.trend]||"";
+  const converted=ref.eur>0?"≈ "+money(ref.eur):amount;
+  const move=Number.isFinite(ref.change)?pct(ref.change):"";
+  const prior=ref.base>0?" · Schluss "+dayLabel(ref.base_day)+" "+price.format(ref.base)+" HKD · "+move:"";
+  const fx=ref.eur>0?" · "+converted+" · EZB "+dayLabel(ref.fixing)+" 1 € = "+euros.format(ref.fx)+" HKD":" · Kein aktueller EZB-Kurs";
+  const gap=Number.isFinite(ref.gap)?" · Abstand zum angezeigten EUR-Kurs "+pct(ref.gap):"";
+  const trend=arrow?" · zur Vorminute "+arrow:"";
+  return {amount,short,info,converted,move,arrow,full:"Hongkong · "+ref.symbol+" · "+amount+" · "+info+trend+prior+volume+fx+gap+" · DataCedar"};
 }
 
 function paintHongKong(cell,ref) {
@@ -28,9 +45,19 @@ function paintHongKong(cell,ref) {
   native.dataset.hkPrice="";
   native.title=label.full;
   native.setAttribute("style","display:block;margin-top:3px;font-size:.76rem;line-height:1.3;color:var(--accent);font-weight:500");
-  native.textContent=label.amount;
+  native.textContent="HK "+label.converted;
+  const change=document.createElement("span");
+  change.setAttribute("style","display:block;font-size:.72rem;font-weight:500");
+  change.textContent=[label.move,label.arrow].filter(Boolean).join(" ");
+  if(change.textContent)native.append(change);
   when.setAttribute("style","display:block;color:var(--muted);font-size:.68rem;font-weight:400");
   when.textContent=label.short;
+  if(Number.isFinite(ref.gap)){
+    const gap=document.createElement("span");
+    gap.setAttribute("style","display:block;font-size:.68rem;color:var(--muted);font-weight:400");
+    gap.textContent="Abst. "+pct(ref.gap);
+    native.append(gap);
+  }
   native.append(when);
   cell.append(native);
 }
@@ -45,4 +72,4 @@ function paintHongKongDetail(detail,ref) {
   }
   detail.hk.textContent=label.full;
 }
-module.exports={hongKongLabel,paintHongKong,paintHongKongDetail};
+module.exports={money,pct,clock,dayLabel,localGap,hongKongLabel,paintHongKong,paintHongKongDetail};

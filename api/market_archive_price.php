@@ -66,7 +66,46 @@ function gaps(PDO $db,string $folder,Date $now):array {
     return $out;
 }
 // Separate native-currency reference. Never changes items, EUR analytics or the volume feed.
-function attachHongKong(string $path,Date $now,array &$view):void {
+// Rates are HKD per EUR. A historical sample may only use a fixing already available then.
+function fixings(PDO $db,Date $end):array {
+    $q=$db->prepare("SELECT /*+ MAX_EXECUTION_TIME(400) */ x.market_at,x.rate FROM m2_market_fx_rates x
+        JOIN m2_sources s ON s.id=x.source_id WHERE s.source_key='ecb_euro_reference'
+        AND x.base_currency='EUR' AND x.quote_currency='HKD' AND x.rate_type='reference'
+        AND x.market_at BETWEEN ? AND ? ORDER BY x.market_at DESC LIMIT 20");
+    $end=$end->setTimezone(new Zone('UTC'));
+    $q->execute([$end->modify('-15 days')->format('Y-m-d H:i:s'),$end->format('Y-m-d H:i:s')]);
+    return $q->fetchAll(PDO::FETCH_ASSOC);
+}
+
+function convert(array $rates,float $price,int $at):array {
+    foreach($rates as $row){
+        $fx=(float)$row['rate'];
+        $stamp=strtotime($row['market_at'].' UTC');
+        if(!$stamp || $stamp>$at || $stamp<$at-604800 || !is_finite($fx)||$fx<=0)continue;
+        return ['fx'=>$fx,'fixing'=>substr($row['market_at'],0,10),'eur'=>$price/$fx];
+    }
+    return [];
+}
+
+function comparison(array $row,string $kind,array $point,array $rates,int $until):array {
+    $day=$point['session'];
+    $price=(float)$point['price'];
+    $minute=$kind==='minute';
+    $at=$minute?$point['market_at']:min($until,strtotime($day.' 23:59:59 UTC'));
+    $result=convert($rates,$price,$at);
+    $prev=$minute?($row['base']??$row['daily']??null):($point['previous']??null);
+    if(is_numeric($prev['price']??null)&&($base=(float)$prev['price'])>0 && is_finite($base)
+        && is_string($prev['session']??null)&&$prev['session']<$day&&$prev['session']>=gmdate('Y-m-d',$at-7*86400)){
+        $result+=['base'=>$base,'base_day'=>$prev['session'],'change'=>$price/$base-1];
+    }
+    $last=$point['previous']??null;
+    if($minute&&($last['session']??null)===$day&&($last['market_at']??0)===$at-60
+        &&is_numeric($last['price']??null)&&(float)$last['price']>0)
+        $result['trend']=$price<=>(float)$last['price'];
+    return $result;
+}
+
+function attachHongKong(string $path,Date $now,array &$view,array $rates=[]):void {
     if(is_link($path)||!is_file($path))return;
     $raw=file_get_contents($path,false,null,0,524289);
     if($raw===false||strlen($raw)>524288)return;
@@ -103,12 +142,13 @@ function attachHongKong(string $path,Date $now,array &$view):void {
                 'price'=>$price,'session'=>$day,'market_at'=>$at===null?null:gmdate('Y-m-d\TH:i:s\Z',$at),
                 'age'=>$at===null?null:intdiv($now->getTimestamp()-$at,60),
                 'pieces'=>is_int($pieces)&&$pieces>=0?$pieces:null
-            ];
+            ]+comparison($row,$kind,$point,$rates,$now->getTimestamp());
         }
     }
 }
 function attach(PDO $db,string $folder,Date $now,array &$view):void {
-    try{attachHongKong(dirname($folder).'/xhkg-latest.json',$now,$view);}catch(Throwable){}
+    try{$rates=fixings($db,$now);}catch(Throwable){$rates=[];}
+    try{attachHongKong(dirname($folder).'/xhkg-latest.json',$now,$view,$rates);}catch(Throwable){}
     $published=array_fill_keys(array_column($view['items'],'isin'),true);
     if(!array_diff(array_column($view['registered'],'isin'),array_keys($published)))return;
     $missing=\Mosa2\ObservationRead\readTransaction($db,static fn()=>gaps($db,$folder,$now));

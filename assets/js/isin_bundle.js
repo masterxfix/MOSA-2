@@ -1222,6 +1222,16 @@ module.exports = { todayInBerlin, volumeFormat, priceFormat, fmtPrice, date, age
 "use strict";
 const clock=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",hour:"2-digit",minute:"2-digit"});
 const price=new Intl.NumberFormat("de-DE",{minimumFractionDigits:2,maximumFractionDigits:3});
+const percent=new Intl.NumberFormat("de-DE",{style:"percent",signDisplay:"exceptZero",minimumFractionDigits:2,maximumFractionDigits:2});
+const euros=new Intl.NumberFormat("de-DE",{minimumFractionDigits:2,maximumFractionDigits:4});
+const dayLabel=day=>day.slice(8)+"."+day.slice(5,7)+".";
+const money=value=>euros.format(value)+" €";
+const pct=value=>Number.isFinite(value)?percent.format(value):"—";
+function localGap(ref,quote){
+if(!(ref?.eur>0)||!Number.isFinite(ref.eur)||!(quote?.price>0)||quote.currency!=="EUR"||
+(quote.unit&&quote.unit!=="EUR")||!/(Tradegate|Lang & Schwarz|Frankfurt|gettex|XETR|XFRA)/i.test(quote.venue||quote.mic||""))return null;
+return ref.eur/Number(quote.price)-1;
+}
 function hongKongLabel(ref) {
 if(ref?.mic!=="XHKG" || ref.currency!=="HKD" || !(ref.price>0) || !Number.isFinite(ref.price))return null;
 const minute=ref.kind==="minute",stamp=Date.parse(ref.market_at);
@@ -1232,7 +1242,14 @@ const time=minute?clock.format(stamp):"";
 const short=minute?time+" · "+ref.age+" Min.":date+" Schluss";
 const info=minute?"Minutenkurs · "+date+" "+time+" Uhr (Berlin) · "+ref.age+" Min. alt":"Schlusskurs · "+date;
 const volume=Number.isSafeInteger(ref.pieces)?" · "+(minute?"Minute":"Tag")+" "+ref.pieces.toLocaleString("de-DE")+" Stück":"";
-return {amount,short,info,full:"Hongkong · "+ref.symbol+" · "+amount+" · "+info+volume+" · DataCedar"};
+const arrow=({1:"↗","-1":"↘",0:"→"})[ref.trend]||"";
+const converted=ref.eur>0?"≈ "+money(ref.eur):amount;
+const move=Number.isFinite(ref.change)?pct(ref.change):"";
+const prior=ref.base>0?" · Schluss "+dayLabel(ref.base_day)+" "+price.format(ref.base)+" HKD · "+move:"";
+const fx=ref.eur>0?" · "+converted+" · EZB "+dayLabel(ref.fixing)+" 1 € = "+euros.format(ref.fx)+" HKD":" · Kein aktueller EZB-Kurs";
+const gap=Number.isFinite(ref.gap)?" · Abstand zum angezeigten EUR-Kurs "+pct(ref.gap):"";
+const trend=arrow?" · zur Vorminute "+arrow:"";
+return {amount,short,info,converted,move,arrow,full:"Hongkong · "+ref.symbol+" · "+amount+" · "+info+trend+prior+volume+fx+gap+" · DataCedar"};
 }
 function paintHongKong(cell,ref) {
 const prior=cell.querySelector("[data-hk-price]");
@@ -1246,9 +1263,19 @@ const native=document.createElement("span"), when=document.createElement("span")
 native.dataset.hkPrice="";
 native.title=label.full;
 native.setAttribute("style","display:block;margin-top:3px;font-size:.76rem;line-height:1.3;color:var(--accent);font-weight:500");
-native.textContent=label.amount;
+native.textContent="HK "+label.converted;
+const change=document.createElement("span");
+change.setAttribute("style","display:block;font-size:.72rem;font-weight:500");
+change.textContent=[label.move,label.arrow].filter(Boolean).join(" ");
+if(change.textContent)native.append(change);
 when.setAttribute("style","display:block;color:var(--muted);font-size:.68rem;font-weight:400");
 when.textContent=label.short;
+if(Number.isFinite(ref.gap)){
+const gap=document.createElement("span");
+gap.setAttribute("style","display:block;font-size:.68rem;color:var(--muted);font-weight:400");
+gap.textContent="Abst. "+pct(ref.gap);
+native.append(gap);
+}
 native.append(when);
 cell.append(native);
 }
@@ -1262,7 +1289,7 @@ detail.panel.querySelector(".market-detail-facts").append(detail.hk);
 }
 detail.hk.textContent=label.full;
 }
-module.exports={hongKongLabel,paintHongKong,paintHongKongDetail};
+module.exports={money,pct,clock,dayLabel,localGap,hongKongLabel,paintHongKong,paintHongKongDetail};
     },
     "./impulse": function (module, require) {
 "use strict";
@@ -2502,6 +2529,7 @@ module.exports = { KEY, restore, save };
     },
     "./store": function (module, require) {
 "use strict";
+const { localGap } = require("./hongKong");
 const { restore } = require("./storage");
 const { fmtPrice } = require("./format");
 const { acceptRevision, displayable } = require("./readState");
@@ -2579,7 +2607,7 @@ Number.isFinite(ref.price) && ref.price>0 && fmtPrice(ref.price)!=="0,00" &&
 at<=end && end-at<=7*86400000 ? ref : null;
 assets.set(asset.isin,{isin:asset.isin,name:asset.name,instrument_type,quotes:[],tracking:asset.tracking,
 ...(archive?{archive}:{}),
-...(asset.hong_kong?{hongKong:asset.hong_kong}:{}),
+...(asset.hong_kong?{hongKong:{...asset.hong_kong,gap:localGap(asset.hong_kong,fresh.get(asset.isin)||archive)}}:{}),
 has_session_volume:asset.has_session_volume,isin_country:asset.isin_country,
 reference_venue:asset.reference_venue,listingHints:result.listing_hints?.[asset.isin]});
 }
@@ -3966,6 +3994,60 @@ return {load};
 }
 module.exports={weekFeed};
     },
+    "./weekHongKong": function (module, require) {
+"use strict";
+const {money,pct,clock,dayLabel}=require("./hongKong");
+const time=stamp=>clock.format(stamp*1000);
+const piece=(tag,text,style)=>{
+const el=document.createElement(tag);el.textContent=text;
+if(style)el.setAttribute("style",style);
+return el;
+};
+function morningRows(data,scope,cut){
+return data.items.filter(item=>item.hk?.[cut]&&(scope==="all"||(scope==="watch")===(item.tracking==="watch")))
+.map(item=>({name:item.name,isin:item.isin,ref:item.hk[cut]}));
+}
+function renderMorning(target,data,scope,cut){
+if(!target)return;
+const rows=morningRows(data,scope,cut);
+const expanded=new Set([...target.querySelectorAll("details[open]")].map(el=>el.dataset.hk));
+target.replaceChildren();
+target.hidden=!rows.length;
+if(!rows.length)return;
+const muted="font-size:.77rem;color:var(--muted);font-weight:400";
+const head=piece("div","","display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:6px");
+head.append(piece("h2","Hongkong · "+dayLabel(data.dates[cut]),"margin:0;font-size:1rem"),
+piece("span","Zum letzten HK-Schluss · Euro-Richtwerte · Zeiten in Berlin",muted));
+target.append(head);
+for(const {name,isin,ref} of rows){
+const details=piece("details","","padding:5px 0");
+details.dataset.hk=isin;
+details.open=expanded.has(isin);
+const summary=piece("summary","","cursor:pointer;font-size:.86rem");
+const line=piece("span","","display:inline-grid;width:calc(100% - 24px);grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));align-items:baseline;gap:4px 10px;vertical-align:top");
+const age=Math.floor((Date.parse(data.as_of.replace(" ","T"))/1000-ref.market_at)/60);
+const stamp=ref.kind==="daily"?"Schluss":time(ref.market_at)+(age>=0&&age<1440?" · "+age+" Min. alt":"");
+line.append(piece("strong",name),piece("span",pct(ref.change)+" "+(({1:"↗","-1":"↘",0:"→"})[ref.trend]||"") ),
+piece("span",ref.eur?"≈ "+money(ref.eur):"EUR offen"),piece("span",stamp,muted),
+piece("span",ref.first?"Erster Empfang "+time(ref.first.seen):"Nur Tagesstand",muted));
+summary.append(line);details.append(summary);
+const info=piece("div","",muted+";padding:6px 0 2px 20px;line-height:1.75");
+const native=n=>n.toLocaleString("de-DE",{minimumFractionDigits:2,maximumFractionDigits:3})+" HKD";
+info.append(piece("div",native(ref.price)+(ref.base?" · Schluss "+dayLabel(ref.base_day)+" "+native(ref.base):"")+
+(ref.fx?" · EZB "+dayLabel(ref.fixing)+" 1 € = "+nativeRate(ref.fx):" · Wechselkurs fehlt")+" · DataCedar"));
+if(ref.first)info.append(piece("div","Erster Minutenkurs "+time(ref.first.at)+" · "+native(ref.first.price)+
+(ref.first.eur?" ≈ "+money(ref.first.eur):"")+" · empfangen "+time(ref.first.seen)));
+for(const o of ref.open||[]){
+const s=o.sample;
+const note=s?" · HK "+time(s.at)+" ≈ "+money(s.eur)+" · Abstand DE zu HK "+pct(o.gap)+" · "+Math.floor(o.lag/60)+" Min. Zeitversatz":" · Kein zeitnaher HK-Vergleich";
+info.append(piece("div","Erster erfasster Kurs · "+o.venue+" · "+o.time+" · "+money(o.price)+" · "+o.type+note));
+}
+details.append(info);target.append(details);
+}
+}
+function nativeRate(n){return n.toLocaleString("de-DE",{minimumFractionDigits:4,maximumFractionDigits:6})+" HKD";}
+module.exports={morningRows,renderMorning};
+    },
     "./weekModel": function (module, require) {
 "use strict";
 const { listNames } = require("./instruments");
@@ -4317,6 +4399,7 @@ module.exports={signals,streak};
     },
     "./weekly": function (module, require) {
 "use strict";
+const { renderMorning }=require("./weekHongKong");
 const { summarize }=require("./weekModel");
 const { breadth, volume, venues, list, button, words }=require("./weekCharts");
 const { weekFeed }=require("./weekFeed");
@@ -4328,7 +4411,7 @@ function availableDays(data,scope){
 const rows=data.items.filter(i=>scope==="all"||(scope==="watch")===(i.tracking==="watch"));
 const days=[];
 for(let i=0;i<=data.through;i++){
-if(rows.some(r=>r.quotes[i]||r.volume[i]))days.push(i);
+if(rows.some(r=>r.quotes[i]||r.volume[i]||r.hk?.[i]))days.push(i);
 }
 return days;
 }
@@ -4366,6 +4449,7 @@ const print=d=>d.split("-").reverse().join(".");
 const title="KW "+data.kw+" · "+print(data.dates[0]).slice(0,6)+" – "+print(data.dates[4]);
 if(el("date").textContent!==title)el("date").textContent=title;
 showPhase();
+renderMorning(el("hk"),data,state.scope,state.cut);
 for(const b of root.querySelectorAll("[data-scope]")){
 const scope=b.dataset.scope;
 const n=data.items.filter(i=>scope==="all"||(scope==="watch")===(i.tracking==="watch")).length;
