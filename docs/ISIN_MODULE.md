@@ -13,7 +13,7 @@
 | Quelle des angezeigten Hauptkurses und Markierung beim zugehörigen Handelsplatz | quoteSource.js, details.js, rows.js, venueVolume.js |
 | Sortierung, Filter, Tabellenmodell, Zeilen und Zellen | filters.js, table.js, rows.js, cells.js |
 | Kursimpuls aus der Tagesreihe, Zeitfenster und Signalstärke | impulse.js, table.js, rows.js, filters.js, details.js |
-| Ruhephase, Countdown zum erwarteten EUR-Erstkurs, EUR- und HKD-Reihenfolge | api/market_clock.php, marketClock.js, quoteCountdown.js, charts.js, rows.js |
+| Ruhephase, Gemeinsamer Countdown und jüngster Anzeigekurs, EUR- und HKD-Reihenfolge | api/market_clock.php, marketClock.js, quoteDisplay.js, quoteCountdown.js, charts.js, rows.js |
 | Chart-Abruf und Zeichnung | chartData.js, charts.js |
 | Tagesvolumen, Handelsplätze und Bewertung | venueVolume.js, hkVolume.js, volume.js, api/market_volume_batch.php |
 | Depot, Tagesverlauf und Beiträge beider Filter | portfolio.js, balanceMeter.js, contributions.js |
@@ -73,4 +73,10 @@ Die Anzeige nutzt das bestehende Kursmodul. Das Kennzeichen „Archiv“ verschw
 
 ### Nächster Kurs · 20.12.2026
 
-Die gefilterten Zeilen teilen sich einen lokalen Timer. `quoteCountdown.js` nutzt `marketNow` und die bestehende EUR-Phase aus `marketClock.js`. Die Anzeige rechnet jeweils vom absoluten Schätzwert zurück. Sie wechselt bei 60 Minuten und 300 Sekunden die Einheit und pausiert in verborgenen Tabs. Bei Navigation bricht das bestehende Mount-Signal den Timer ab. Kein weiterer Abruf oder Schreibzugriff. Die Spalte ist unabhängig von den Sortierschlüsseln und verschwindet ohne offene Erstkurse. Die HKD-Uhr im Detail bleibt eigenständig.
+Die gefilterten Zeilen teilen sich einen lokalen Timer. `quoteCountdown.js` nutzt `marketNow` und `quoteDisplay.listClock`. Die früheste offene Empfangszeit aus `windows.de` und `windows.hk` bestimmt Höhe und Einheit der Restzeit. Eine frische EUR- oder HKD-Meldung beendet sie. Die bisherigen Frischegrenzen (15 bzw. 30 Minuten) bleiben bestehen. Die Hongkonger Nachmittagssitzung hat ein eigenes Fenster. Wechsel bei 60 Minuten und 300 Sekunden, Pause in verborgenen Tabs, Abbruch beim Verlassen. Keine weiteren Abrufe oder Schreibzugriffe.
+
+`quoteDisplay.newerReference` vergleicht bestätigte HKD-Minutenmeldungen nach Marktzeit mit dem EUR- bzw. Archivkurs. Bei Gleichstand bleibt EUR sichtbar. Tagesbalken ohne Marktzeit und der EZB-Richtwert dienen ausschließlich als Zusatzinformation. Die Anzeige bestimmt Kurs, Datenalter, Zeitstempel und Quellenmarkierung. Die Sortierung nach Alter folgt der angezeigten Marktzeit. Der Kopfbereich behält seine eigenständige Vorrangregel.
+
+Der gespeicherte EUR-Kurs und seine Historie bleiben getrennt. Nur sie liefern Kurssortierung, Geld/Brief, Tagesperformance, Impuls, Trend, Chart und Depotbewertung. `observations_read.php` begrenzt Beobachtungsrenditen und gemeinsame Kursreihen einschließlich der Wochenanalyse auf EUR als Währung und Einheit. Kein Beimischen von HK-Mengen in deutsche Volumina oder Handelsdruck. Die gesonderten Hongkong-Ansichten bleiben erhalten.
+
+Prüfungen mit `node --test tests/market_clock.cjs tests/quote_source.cjs`, `node tests/isin_automation_browser_check.cjs`, `php tests/test_market_clock.php` und `php tests/test_market_euro_scope.php`.

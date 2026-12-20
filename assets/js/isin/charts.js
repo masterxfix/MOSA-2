@@ -1,5 +1,6 @@
 "use strict";
 
+const { euroQuote }=require("./quoteDisplay");
 const { marketNow }=require("./store");
 const { referenceState,euroLabel,renderReference }=require("./marketClock");
 const { displayable } = require("./readState");
@@ -29,7 +30,7 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
     const isin=store.openDetail?.isin;
 
     const country=registeredAssets.get(isin)?.isin_country;
-    const quote=storedQuotes.get(isin);
+    const quote=euroQuote(storedQuotes.get(isin));
     const itemForVolume=ratings.get(isin);
     const rating=currentRating(itemForVolume);
     const asset=registeredAssets.get(isin);

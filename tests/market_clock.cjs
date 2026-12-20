@@ -117,3 +117,51 @@ test("EUR countdown changes units at 60 and 5 minutes, then waits for a receipt"
  }
  for(const mode of ["unknown","offline","active","stale"])assert.equal(countdown(mode,1000).text,"");
 });
+
+const {listClock,newerReference,euroQuote}=require("../assets/js/isin/quoteDisplay");
+test("one countdown for overnight, lunch break, overlapping markets and holidays",()=>{
+ const atPhase=(a,t,local=q,online=true)=>listClock(a,local,at(t),online);
+ assert.equal(atPhase(asset,"01:00").plan,hk);
+ assert.equal(atPhase(asset,"02:46").state.mode,"wake");
+ assert.equal(atPhase(asset,"02:47").state.mode,"active");
+ assert.equal(atPhase(asset,"02:47",q,false).state.mode,"offline");
+ const pm={start:at("06:00")/1000,expected:at("06:17")/1000,end:at("09:25")/1000};
+ const lunch={windows:{de,hk:pm},hongKong:{...h,market_at:"2026-12-21T03:59:00Z",received:at("05:16")/1000}};
+ assert.equal(atPhase(lunch,"05:25").state.mode,"active");
+ assert.equal(atPhase(lunch,"05:32").plan,pm);
+ assert.equal(atPhase(lunch,"06:14").state.mode,"wake");
+ assert.equal(atPhase(lunch,"06:17").state.mode,"waiting");
+ assert.equal(atPhase(lunch,"06:23").state.mode,"late");
+ const afternoon={...lunch,hongKong:{...h,market_at:"2026-12-21T05:01:00Z",received:at("06:17")/1000}};
+ assert.equal(atPhase(afternoon,"06:17").state.mode,"active");
+ const local={...q,market_at:"2026-12-21T06:08:00Z"};
+ assert.equal(atPhase(afternoon,"07:09",local).state.mode,"active");
+ assert.equal(atPhase({windows:{de,hk:{...pm,expected:pm.end}}},"01:00").plan,de);
+ const tomorrow=Object.fromEntries(Object.entries(hk).map(([k,v])=>[k,v+86400]));
+ assert.equal(atPhase({windows:{de,hk:tomorrow}},"01:00").plan,de);
+ assert.equal(atPhase({windows:{de,hk:tomorrow}},"09:30",local).state.mode,"stale");
+ assert.equal(atPhase({windows:{hk}},"01:00",null).plan,hk);
+});
+
+test("only newer, valid market times change the list currency, never the EUR input",()=>{
+ const now=at("07:15");
+ const euro={...q,market_at:"2026-12-21T06:08:00Z"};
+ const fresh={...h,market_at:"2026-12-21T06:09:00Z",received:at("07:15")/1000};
+ const display=override=>newerReference({hongKong:{...fresh,...override}},euro,now);
+ assert.equal(display({}).price,79);
+ assert.equal(display({market_at:euro.market_at}),null);
+ assert.equal(display({market_at:"2026-12-21T06:07:00Z"}),null);
+ for(const invalid of [{mic:"XFRA"},{kind:"daily"},{price:0},{price:Infinity},{currency:"USD"},
+   {received:now/1000+1},{received:at("07:00")/1000},{session:"2026-12-20"},{market_at:null}])
+   assert.equal(display(invalid),null);
+ assert.equal(newerReference({hongKong:fresh,archive:euro},null,now).currency,"HKD");
+ assert.equal(euroQuote(euro),euro);
+ assert.equal(euroQuote(fresh),null);
+ assert.equal(euroQuote({...euro,unit:"GBX"}),null);
+ assert.equal(euro.price,"9.3755");
+ const {quoteOrigin}=require("../assets/js/isin/quoteSource");
+ const source=quoteOrigin(display({}));
+ assert.equal(source.mic,"XHKG");
+ assert.equal(source.price,"79,00 HKD");
+ assert.equal(source.captured,"2026-12-21T06:15:00.000Z");
+});

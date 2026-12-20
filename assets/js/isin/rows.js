@@ -2,7 +2,8 @@
 const { paintImpulse } = require("./impulse");
 
 const { paintPressure } = require("./volume");
-const { domesticPhase,paintPhase }=require("./marketClock");
+const { paintPhase }=require("./marketClock");
+const { listClock }=require("./quoteDisplay");
 const { dailyReturn,marketNow } = require("./store");
 const { quoteTerms, focusPercent } = require("./format");
 const { paintTrend, paintPrice, paintHistory, paintAge, paintNumericText } = require("./cells");
@@ -71,7 +72,7 @@ function createRows({ root, scope, store, marketView, dbRegistry, closeDetail, p
     const skipDetails=node=>{while(node&&node.dataset.isinDetailRow!==undefined)node=node.nextElementSibling;return node;};
     next=skipDetails(next);
     const clockNow=marketNow(store);
-    for(const [key,status,values,removeIsin,dbIsin,,quote,movement] of rows){
+    for(const [key,status,values,removeIsin,dbIsin,,quote,movement,foreign] of rows){
       let row=existing.get(key);
       existing.delete(key);
       if(!row){
@@ -124,8 +125,10 @@ function createRows({ root, scope, store, marketView, dbRegistry, closeDetail, p
       // Even if contents match, the row can still have moved after a sort.
       const isin = values[8];
       if(timers && isin)timers.push({isin,price:row.cells[2],cell:row.cells[3]});
-      const plan=registeredAssets.get(isin)?.windows?.de;
-      const phase=marketView&&isin&&plan?domesticPhase(plan,clockNow,storedQuotes.get(isin),store.storedStatus==="ok"):null;
+      const asset=registeredAssets.get(isin);
+      const {plan,state:phase}=marketView && isin && asset?.windows
+        ? listClock(asset,storedQuotes.get(isin),clockNow,store.storedStatus==="ok") : {};
+      const direction=foreign || (dbRegistry && !quote)?"neutral":storedQuotes.get(isin)?.direction||"neutral";
       const change = extra && isin ? dailyReturn(store, isin) : null;
       if (movement) paintImpulse(row.cells[dailyIndex+1],movement,store.openDetail?.owner===row?store.openDetail.impulse:null);
       const content = values.slice();
@@ -160,28 +163,31 @@ function createRows({ root, scope, store, marketView, dbRegistry, closeDetail, p
         else if (i === 1 && tbody.dataset.isinTypeBadges !== undefined)
           paintInstrumentType(cell, value);
         else if (i === 2) {
-          paintPrice(cell, value, marketView && storedQuotes.get(values[8])?.direction,status==="reference");
+          paintPrice(cell, value, marketView && direction,status==="reference");
         }
         else if (i === 3 && marketView) {
-          const terms = quoteTerms(quote, value);
+          const plain = quoteTerms(quote, value);
+          const terms = foreign && quote?.currency==="EUR" && plain!=="—" ? "€ · "+plain : plain;
           paintNumericText(cell, terms, [quote?.currency, quote?.unit || quote?.currency].join("/"));
           cell.title = terms === value ? "" : value;
         }
         else if (i === 4 && marketView) paintTrend(cell, quote);
-        else if (i === 6 && marketView) paintHistory(cell, storedQuotes.get(values[8])?.history);
+        else if (i === 6 && marketView) paintHistory(cell, quote?.history);
         else if (i === 7 && marketView) paintAge(cell, value);
         else if (i===10 && tbody.dataset.volumeRating!==undefined)paintVolumeCell(cell,values[8]);
         else if (cell.textContent !== value) cell.textContent = value;
       });
       if(key!=="empty"){
         if (marketView) {
-          const direction = storedQuotes.get(values[8])?.direction || "neutral";
           const priceCell = row.cells[2];
-          if (priceCell.dataset.direction !== direction) {
+          const currency=(foreign||quote)?.currency||"";
+          if (priceCell.dataset.direction !== direction || priceCell.dataset.displayCurrency!==currency) {
+            priceCell.dataset.displayCurrency=currency;
             priceCell.dataset.direction = direction;
             priceCell.title = direction === "up" ? "Kurs gestiegen" : direction === "down" ? "Kurs gefallen" : "";
           }
           if(phase||priceCell.dataset.quotePhase)paintPhase(priceCell,phase||{mode:"unknown"},plan);
+          if(foreign)priceCell.title=["Hongkong · "+values[5]+" (Berlin)",priceCell.dataset.phaseHint].filter(Boolean).join(" · ");
         }
         const original=fullNames.get(values[8])||"";
         const tooltip=original && original!==values[0]?original:"";

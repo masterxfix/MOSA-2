@@ -2,6 +2,7 @@
 const { marketNow } = require("./store");
 const { impulse, paintImpulse } = require("./impulse");
 
+const { euroQuote,newerReference } = require("./quoteDisplay");
 const { quoteOrigin,paintSource } = require("./quoteSource");
 const { paintComparison, paintPressure } = require("./volume");
 const { detailFact, paintVenueVolume } = require("./venueVolume");
@@ -63,13 +64,16 @@ function createDetails({ store, paintTracking, dbRegistry, trendBalance, contrib
     row.append(cell);
     const volume=detailFact(facts,"Tagesvolumen","Wird geladen …");
     volume.setAttribute("role","status");
-    const quote=storedQuotes.get(isin);
+    const quote=euroQuote(storedQuotes.get(isin));
     const request=new AbortController();
     let shown=null,loading=false,volumeView=null;
     const captured=detailFact(facts,"Kurs erfasst","");
     const detail={isin,owner,row,panel,request,captured,sourceHost:volume};
-    detail.refreshSource=()=>paintSource(detail,quoteOrigin(storedQuotes.get(isin),
-      store.registeredAssets.get(isin)?.archive),volumeView);
+    detail.refreshSource=()=>{
+      const asset=store.registeredAssets.get(isin),local=storedQuotes.get(isin);
+      const shown=newerReference(asset,local,marketNow(store))||local;
+      paintSource(detail,quoteOrigin(shown,asset?.archive),volumeView);
+    };
     detail.refreshSource();
     if(owner.parentElement?.dataset.impulse!==undefined){
       detail.impulse=detailFact(facts,"Kursimpuls","");
@@ -134,7 +138,7 @@ function createDetails({ store, paintTracking, dbRegistry, trendBalance, contrib
         if(store.openDetail!==detail)return;
         if(initial){
           detail.fundamentals=data.fundamentals??null;
-          paintFocusFacts(detail,storedQuotes.get(isin));
+          paintFocusFacts(detail,euroQuote(storedQuotes.get(isin)));
         }
         drawVolume(data,initial);
         shown=data.daily_volume?.pieces??null;
@@ -148,7 +152,7 @@ function createDetails({ store, paintTracking, dbRegistry, trendBalance, contrib
           volume.textContent="Abruf fehlgeschlagen";
           detail.sourceKey=null;
           detail.refreshSource();
-          if(detail.fundamentals===undefined){detail.fundamentals=null;paintFocusFacts(detail,storedQuotes.get(isin));}
+          if(detail.fundamentals===undefined){detail.fundamentals=null;paintFocusFacts(detail,euroQuote(storedQuotes.get(isin)));}
         }
       } finally {
         loading=false;

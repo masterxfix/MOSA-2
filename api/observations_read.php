@@ -120,7 +120,7 @@ function portfolioDay(PDO $db,array $registered,array $published,array $items,st
           AND o.observation_format_version=2 AND o.quote_unit_key='EUR' AND o.quote_unit_version=1
           AND o.currency='EUR' AND o.price>0
         ORDER BY o.market_at DESC,o.id DESC LIMIT 1");
-    // Watchlist comparisons remain native to their current venue and unit.
+    // Watchlist performance requires an EUR quote on the same route and in the same unit.
     $prior=$db->prepare("SELECT /*+ MAX_EXECUTION_TIME(1000) */ price,market_at FROM m2_market_observations
         WHERE asset_id=? AND source_id=? AND route_id=? AND market_at<?
           AND observation_format_version=2 AND quote_unit_key=? AND quote_unit_version=?
@@ -202,6 +202,7 @@ function portfolioDay(PDO $db,array $registered,array $published,array $items,st
         $route=$routes[$isin]??null;
         $q=$quotes[$isin]??null;
         if(!$route || !isset($q['unit'],$q['unit_version'],$q['currency'],$q['market_at'])
+            || $q['unit']!=='EUR' || $q['currency']!=='EUR'
             || ($q['price']??0)<=0 || substr($q['market_at'],0,-1)<$cutoff)continue;
         $prior->execute([$route['asset_id'],$route['source_id'],$route['route_id'],$cutoff,
             $q['unit'],$q['unit_version'],$q['currency']]);
@@ -306,6 +307,7 @@ function courseRows(PDO $db,array $isins,string $now,?string $from=null,array $n
         JOIN m2_sources s ON s.id=o.source_id AND s.source_type='market_data'
         WHERE i.identifier_type='isin' AND i.normalized_value IN ($marks) AND i.scope_key=''
             AND i.is_primary=1 AND i.valid_to IS NULL AND o.observation_format_version=2
+            AND c.currency='EUR' AND c.quote_unit_key='EUR'
             AND o.price>0 AND o.market_at<=? AND $ceiling $lower
         ORDER BY i.normalized_value,o.market_at,(o.id=c.observation_id) DESC,
             r.priority ASC,o.observed_at DESC,o.id DESC";

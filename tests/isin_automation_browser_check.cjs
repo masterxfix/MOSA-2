@@ -9,7 +9,7 @@ const asset=(isin,name,price)=>({isin,name,price,source:'Tradegate',venue:'Trade
   observed_at:'2026-11-08 11:59:10.000000Z',status:'stored'});
 const stored=[asset(a,'Alpha','10.00'),asset(b,'Beta','20.00')];
 const flush=()=>new Promise(setImmediate);
-function harness({withClock=false,reducedMotion=false,market=true,entries=initial,lifecycle=false,actions=false,volume=false,dbRegistry=false,registered=[],initialItems=stored,clock=base,registerBusy=0,registerConflict=null}={}){
+function harness({withClock=false,portfolio_day,reducedMotion=false,market=true,entries=initial,lifecycle=false,actions=false,volume=false,dbRegistry=false,registered=[],initialItems=stored,clock=base,registerBusy=0,registerConflict=null}={}){
   let ms=0,timerId=0,http=200,items=initialItems,hold=false,release,active=0,maxActive=0,writes=0,focused=true,registryAttempts=0;
   const timers=new Map(),calls=[],events={},windowEvents={};
   const storage=new Map([[key,JSON.stringify(entries)],['mosa2-isin-automation-v1','{"enabled":false}']]);
@@ -79,7 +79,7 @@ function harness({withClock=false,reducedMotion=false,market=true,entries=initia
         assert.equal(opts.cache,'no-store');
         if(hold)await new Promise(resolve=>{release=resolve;});
         const ratings={status:"ok",errors:0,items:{[a]:{rating:{level:'normal',percent:100,days:4,until:'12:00',venues:['test']}}}};
-        return {ok:http===200,status:http,json:async()=>({status:'ok',as_of:new TestDate().toISOString().replace('Z',String(calls.length).padStart(3,'0')+'Z'),items,registered,volume:ratings})};
+        return {ok:http===200,status:http,json:async()=>({status:'ok',as_of:new TestDate().toISOString().replace('Z',String(calls.length).padStart(3,'0')+'Z'),items,registered,portfolio_day,volume:ratings})};
       }
       assert.equal(url,'api/isin_quote.php');
       assert.equal(opts.method,'POST');
@@ -138,6 +138,54 @@ function harness({withClock=false,reducedMotion=false,market=true,entries=initia
   assert.equal(counter.hidden,true);
   assert.equal(timedRow.cells[2].dataset.quotePhase,"active");
   mounted.dispose();
+  {
+    // One row across three snapshots: a live HKD price must not replace the EUR series.
+    const monday=Date.parse("2026-12-21T01:46:50Z");
+    const windows={de:{start:monday/1000+12000,expected:monday/1000+15600,end:monday/1000+70000},
+      hk:{start:monday/1000-1010,expected:monday/1000+10,end:monday/1000+9500}};
+    const listing={isin:a,name:"Alpha",quote_windows:windows};
+    const euro={...stored[0],bid:"9.9",ask:"10.1",market_at:"2026-12-20T17:56:00Z",observed_at:"2026-12-20T17:57:00Z",
+      history:[[monday/1000-28800,"9.95"],[monday/1000-28500,"10.00"]]};
+    const daily={positions:{[a]:{daily_return:0.0123}}};
+    const hkPoint={mic:"XHKG",currency:"HKD",kind:"minute",session:"2026-12-21",price:79,
+      market_at:"2026-12-21T01:31:00Z",received:monday/1000+10,change:0.7};
+    const dual=harness({clock:monday,withClock:true,dbRegistry:true,entries:[],lifecycle:true,
+      initialItems:[euro],registered:[listing],portfolio_day:daily});
+    const mountedDual=dual.mount();
+    await mountedDual.ready;
+    const cells=dual.table.children[0].cells;
+    assert.equal(cells[3].textContent,"10 s");
+    assert.equal(cells[2].getAttribute("aria-label"),"10,00 €");
+    const trend=cells[7].textContent,history=cells[9].firstElementChild;
+    assert.match(cells[4].textContent,/1,23/);
+    dual.setRegistered([{...listing,hong_kong:hkPoint}]);
+    await dual.advance(30000);
+    assert.equal(dual.clockHeader.hidden,true);
+    assert.equal(cells[2].getAttribute("aria-label"),"79,00 HKD");
+    assert.equal(cells[2].dataset.direction,"neutral");
+    assert.equal(cells[2].firstElementChild.dataset.priceLens,undefined);
+    assert.equal(cells[2].dataset.quotePhase,"active");
+    assert.equal(cells[10].textContent,"16 Min.");
+    assert.match(cells[6].textContent,/€ · Geld 9,90/);
+    assert.equal(cells[7].textContent,trend);
+    assert.equal(cells[9].firstElementChild,history);
+    assert.match(cells[4].textContent,/1,23/);
+    assert.equal(cells[5].textContent,"—");
+    dual.update([{...euro,market_at:"2026-12-21T01:47:21Z",observed_at:"2026-12-21T01:47:31Z"}]);
+    await dual.advance(30000);
+    assert.equal(cells[2].getAttribute("aria-label"),"10,00 €");
+    assert.doesNotMatch(cells[2].title,/Hongkong/);
+    assert.equal(cells[2].firstElementChild.dataset.priceLens,undefined);
+    assert.equal(dual.clockHeader.hidden,true);
+    assert.equal(dual.calls.length,3);
+    mountedDual.dispose();
+    const onlyHK=harness({clock:monday+30000,withClock:true,dbRegistry:true,entries:[],initialItems:[],
+      registered:[{...listing,hong_kong:hkPoint}]});
+    await flush();
+    const hkCells=onlyHK.table.children[0].cells;
+    assert.equal(hkCells[2].getAttribute("aria-label"),"79,00 HKD");
+    for(const i of [4,5,6,7,9])assert.equal(hkCells[i].textContent,"—");
+  }
   const session=has_session_volume=>[{isin:a,name:'Alpha',has_session_volume}];
   const archived = {price:10,currency:"EUR",mic:"XFRA",market_at:"2026-11-06T20:58:10Z"};
   const fallback = archive_price=>[{...session(false)[0],archive_price}];

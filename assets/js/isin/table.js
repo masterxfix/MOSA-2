@@ -1,4 +1,5 @@
 "use strict";
+const { euroQuote, newerReference, displayReference } = require("./quoteDisplay");
 const { marketNow } = require("./store");
 const { currentRating } = require("./volume");
 const { impulse, ringTrend } = require("./impulse");
@@ -76,17 +77,24 @@ function createTable({ store, root, scope, marketView, dbRegistry, filters, rows
       for(const entry of displayed){
         const main=entry.isin+":main";
         const latest=(marketView?storedQuotes.get(entry.isin):null) || best(entry);
+        const analytical=dbRegistry?euroQuote(latest):latest;
         const name=store.displayNames.get(entry.isin);
         const row=latest?quoteRow(main,entry,latest,name,today,now):missingRow(main,entry,name,today,now);
+        const foreign=marketView && newerReference(registeredAssets.get(entry.isin),latest,now);
+        if(latest && !analytical)row[2][3]="—";
+        if(foreign)displayReference(row,foreign,now,today,store.storedStatus==="ok");
         if(tbody.dataset.volumeRating!==undefined)row[2].push(volumeLevels[currentRating(ratings.get(entry.isin))?.level]??"—");
         if(ownIsins.has(entry.isin))row[3]=entry.isin;
         if(dbRegistry && registeredAssets.has(entry.isin))row[4]=entry.isin;
         if(tbody.dataset.impulse!==undefined){
-          row[7]=impulse(latest,now);
+          row[7]=impulse(analytical,now);
           store.ringTrends.set(entry.isin,ringTrend(row[7]));
         }
-        if(store.sortColumn!==null)row[5]=sortValue(row[2],latest,row[7]);
-        row[6]=latest;
+        if(store.sortColumn!==null){
+          const timeSort=store.sortColumn===5||store.sortColumn===7;
+          row[5]=sortValue(row[2],timeSort?(foreign||latest):analytical,row[7]);
+        }
+        row[6]=analytical;
         allRows.push(row);
       }
       const pinned = store.openDetail?.owner.parentElement===tbody ? store.openDetail.isin : null;

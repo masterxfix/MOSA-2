@@ -361,6 +361,7 @@ module.exports = { createChartReader };
     },
     "./charts": function (module, require) {
 "use strict";
+const { euroQuote }=require("./quoteDisplay");
 const { marketNow }=require("./store");
 const { referenceState,euroLabel,renderReference }=require("./marketClock");
 const { displayable } = require("./readState");
@@ -387,7 +388,7 @@ function paintFocus(){
 if(!focus)return;
 const isin=store.openDetail?.isin;
 const country=registeredAssets.get(isin)?.isin_country;
-const quote=storedQuotes.get(isin);
+const quote=euroQuote(storedQuotes.get(isin));
 const itemForVolume=ratings.get(isin);
 const rating=currentRating(itemForVolume);
 const asset=registeredAssets.get(isin);
@@ -791,6 +792,7 @@ module.exports = { createContributions };
 "use strict";
 const { marketNow } = require("./store");
 const { impulse, paintImpulse } = require("./impulse");
+const { euroQuote,newerReference } = require("./quoteDisplay");
 const { quoteOrigin,paintSource } = require("./quoteSource");
 const { paintComparison, paintPressure } = require("./volume");
 const { detailFact, paintVenueVolume } = require("./venueVolume");
@@ -851,13 +853,16 @@ cell.append(panel);
 row.append(cell);
 const volume=detailFact(facts,"Tagesvolumen","Wird geladen …");
 volume.setAttribute("role","status");
-const quote=storedQuotes.get(isin);
+const quote=euroQuote(storedQuotes.get(isin));
 const request=new AbortController();
 let shown=null,loading=false,volumeView=null;
 const captured=detailFact(facts,"Kurs erfasst","");
 const detail={isin,owner,row,panel,request,captured,sourceHost:volume};
-detail.refreshSource=()=>paintSource(detail,quoteOrigin(storedQuotes.get(isin),
-store.registeredAssets.get(isin)?.archive),volumeView);
+detail.refreshSource=()=>{
+const asset=store.registeredAssets.get(isin),local=storedQuotes.get(isin);
+const shown=newerReference(asset,local,marketNow(store))||local;
+paintSource(detail,quoteOrigin(shown,asset?.archive),volumeView);
+};
 detail.refreshSource();
 if(owner.parentElement?.dataset.impulse!==undefined){
 detail.impulse=detailFact(facts,"Kursimpuls","");
@@ -922,7 +927,7 @@ if(data.status!=="ok"||data.isin!==isin)throw Error("MARKET_DETAIL");
 if(store.openDetail!==detail)return;
 if(initial){
 detail.fundamentals=data.fundamentals??null;
-paintFocusFacts(detail,storedQuotes.get(isin));
+paintFocusFacts(detail,euroQuote(storedQuotes.get(isin)));
 }
 drawVolume(data,initial);
 shown=data.daily_volume?.pieces??null;
@@ -936,7 +941,7 @@ if(initial && store.openDetail===detail){
 volume.textContent="Abruf fehlgeschlagen";
 detail.sourceKey=null;
 detail.refreshSource();
-if(detail.fundamentals===undefined){detail.fundamentals=null;paintFocusFacts(detail,storedQuotes.get(isin));}
+if(detail.fundamentals===undefined){detail.fundamentals=null;paintFocusFacts(detail,euroQuote(storedQuotes.get(isin)));}
 }
 } finally {
 loading=false;
@@ -1911,7 +1916,8 @@ module.exports = { createPortfolio };
     "./quoteCountdown": function (module, require) {
 "use strict";
 const { marketNow } = require("./store");
-const { domesticPhase, paintPhase } = require("./marketClock");
+const { paintPhase } = require("./marketClock");
+const { listClock } = require("./quoteDisplay");
 const minute=60000, hour=60*minute;
 // Absolute targets keep the timer accurate after delayed callbacks and tab changes.
 function countdown(mode,left) {
@@ -1938,12 +1944,12 @@ let show=false,next=Infinity;
 for(const entry of entries){
 const {price,cell,isin}=entry;
 if(entry.next===undefined || now>=entry.next){
-const plan=store.registeredAssets.get(isin)?.windows?.de;
-const state=plan?domesticPhase(plan,now,store.storedQuotes.get(isin),store.storedStatus==="ok"):{mode:"unknown"};
+const {plan,state}=listClock(store.registeredAssets.get(isin),store.storedQuotes.get(isin),now,store.storedStatus==="ok");
 const {text,delay}=countdown(state.mode,plan?.expected*1000-now);
 if(text!==cell.textContent)cell.textContent=text;
 if(text || cell.dataset.phase){
-if(price.dataset.quotePhase!==state.mode)paintPhase(price,state,plan);
+if(price.dataset.quotePhase!==state.mode || entry.plan!==plan)paintPhase(price,state,plan);
+entry.plan=plan;
 const mode=text?state.mode:"";
 if(cell.dataset.phase!==mode)cell.dataset.phase=mode;
 const hint=text?price.dataset.phaseHint:"";
@@ -1969,6 +1975,57 @@ document.addEventListener("visibilitychange",tick,{signal});
 return visible=>{entries=visible;tick();};
 }
 module.exports={countdown,createCountdown};
+    },
+    "./quoteDisplay": function (module, require) {
+"use strict";
+const { todayInBerlin, fmtPrice, age, date } = require("./format");
+const { domesticPhase, phase } = require("./marketClock");
+// Daily summaries do not carry a comparable market timestamp. Receipt time is
+// only a validation bound: delayed delivery must not displace a newer price.
+function minuteStamp(hk,now) {
+if(hk?.kind!=="minute" || hk.mic!=="XHKG" || hk.currency!=="HKD" ||
+!Number.isFinite(hk.price) || hk.price<=0 || !Number.isInteger(hk.received))return NaN;
+const stamp=Date.parse(hk.market_at), received=hk.received*1000;
+return stamp<=received && received<=now && hk.session===todayInBerlin(stamp)
+&& hk.session===todayInBerlin(now) ? stamp : NaN;
+}
+function euroQuote(quote) {
+return quote?.currency==="EUR" && (!quote.unit || quote.unit==="EUR") ? quote : null;
+}
+function newerReference(asset,quote,now) {
+const hk=asset?.hongKong;
+const stamp=minuteStamp(hk,now);
+const local=Date.parse((quote||asset?.archive)?.market_at);
+if(!Number.isFinite(stamp) || (local<=now && local>=stamp))return null;
+return {...hk,venue:"Hongkong · XHKG",quote_type:"Minutenkurs",
+captured_at:new Date(hk.received*1000).toISOString()};
+}
+// Keep the row model's analytics quote and every stored observation in place.
+// Only the rendered amount, age, timestamp and status describe the other market.
+function displayReference(row,hk,now,today,healthy) {
+const values=row[2];
+const stale=!healthy || now-Date.parse(hk.market_at)>1800000;
+row[1]=stale?"stale":"stored";
+values[2]=fmtPrice(hk.price)+" "+hk.currency;
+values[5]=date(hk.market_at,today);
+values[6]=date(hk.captured_at,today);
+values[7]=age(hk,now);
+values[9]=(stale?"Veraltet · ":"")+"Gespeichert";
+row[8]=hk;
+}
+// One clock per visible title. A live venue covers a pause or delayed opening
+// elsewhere. An intraday gap is not another opening in the same session.
+function listClock(asset,quote,now,healthy) {
+const {de,hk}=asset?.windows||{};
+const local={plan:de,state:domesticPhase(de,now,quote,healthy)};
+if(!healthy || local.state.mode==="active" || (!hk && !asset?.hongKong))return local;
+const other={plan:hk,state:phase(hk,now,minuteStamp(asset.hongKong,now),30,healthy)};
+if(other.state.mode==="active" || local.state.mode==="unknown")return other;
+if(other.state.mode==="unknown" || local.state.mode==="stale")return local;
+if(other.state.mode==="stale")return other;
+return hk.expected<de.expected?other:local;
+}
+module.exports={euroQuote,newerReference,displayReference,listClock};
     },
     "./quoteSource": function (module, require) {
 "use strict";
@@ -2537,7 +2594,8 @@ module.exports = { createRequests };
 "use strict";
 const { paintImpulse } = require("./impulse");
 const { paintPressure } = require("./volume");
-const { domesticPhase,paintPhase }=require("./marketClock");
+const { paintPhase }=require("./marketClock");
+const { listClock }=require("./quoteDisplay");
 const { dailyReturn,marketNow } = require("./store");
 const { quoteTerms, focusPercent } = require("./format");
 const { paintTrend, paintPrice, paintHistory, paintAge, paintNumericText } = require("./cells");
@@ -2602,7 +2660,7 @@ let next=tbody.firstElementChild;
 const skipDetails=node=>{while(node&&node.dataset.isinDetailRow!==undefined)node=node.nextElementSibling;return node;};
 next=skipDetails(next);
 const clockNow=marketNow(store);
-for(const [key,status,values,removeIsin,dbIsin,,quote,movement] of rows){
+for(const [key,status,values,removeIsin,dbIsin,,quote,movement,foreign] of rows){
 let row=existing.get(key);
 existing.delete(key);
 if(!row){
@@ -2655,8 +2713,10 @@ row.append(cell);
 // Even if contents match, the row can still have moved after a sort.
 const isin = values[8];
 if(timers && isin)timers.push({isin,price:row.cells[2],cell:row.cells[3]});
-const plan=registeredAssets.get(isin)?.windows?.de;
-const phase=marketView&&isin&&plan?domesticPhase(plan,clockNow,storedQuotes.get(isin),store.storedStatus==="ok"):null;
+const asset=registeredAssets.get(isin);
+const {plan,state:phase}=marketView && isin && asset?.windows
+? listClock(asset,storedQuotes.get(isin),clockNow,store.storedStatus==="ok") : {};
+const direction=foreign || (dbRegistry && !quote)?"neutral":storedQuotes.get(isin)?.direction||"neutral";
 const change = extra && isin ? dailyReturn(store, isin) : null;
 if (movement) paintImpulse(row.cells[dailyIndex+1],movement,store.openDetail?.owner===row?store.openDetail.impulse:null);
 const content = values.slice();
@@ -2691,28 +2751,31 @@ dbRegistry && registeredAssets.get(values[8])?.tracking==="watch");
 else if (i === 1 && tbody.dataset.isinTypeBadges !== undefined)
 paintInstrumentType(cell, value);
 else if (i === 2) {
-paintPrice(cell, value, marketView && storedQuotes.get(values[8])?.direction,status==="reference");
+paintPrice(cell, value, marketView && direction,status==="reference");
 }
 else if (i === 3 && marketView) {
-const terms = quoteTerms(quote, value);
+const plain = quoteTerms(quote, value);
+const terms = foreign && quote?.currency==="EUR" && plain!=="—" ? "€ · "+plain : plain;
 paintNumericText(cell, terms, [quote?.currency, quote?.unit || quote?.currency].join("/"));
 cell.title = terms === value ? "" : value;
 }
 else if (i === 4 && marketView) paintTrend(cell, quote);
-else if (i === 6 && marketView) paintHistory(cell, storedQuotes.get(values[8])?.history);
+else if (i === 6 && marketView) paintHistory(cell, quote?.history);
 else if (i === 7 && marketView) paintAge(cell, value);
 else if (i===10 && tbody.dataset.volumeRating!==undefined)paintVolumeCell(cell,values[8]);
 else if (cell.textContent !== value) cell.textContent = value;
 });
 if(key!=="empty"){
 if (marketView) {
-const direction = storedQuotes.get(values[8])?.direction || "neutral";
 const priceCell = row.cells[2];
-if (priceCell.dataset.direction !== direction) {
+const currency=(foreign||quote)?.currency||"";
+if (priceCell.dataset.direction !== direction || priceCell.dataset.displayCurrency!==currency) {
+priceCell.dataset.displayCurrency=currency;
 priceCell.dataset.direction = direction;
 priceCell.title = direction === "up" ? "Kurs gestiegen" : direction === "down" ? "Kurs gefallen" : "";
 }
 if(phase||priceCell.dataset.quotePhase)paintPhase(priceCell,phase||{mode:"unknown"},plan);
+if(foreign)priceCell.title=["Hongkong · "+values[5]+" (Berlin)",priceCell.dataset.phaseHint].filter(Boolean).join(" · ");
 }
 const original=fullNames.get(values[8])||"";
 const tooltip=original && original!==values[0]?original:"";
@@ -2968,6 +3031,7 @@ module.exports = { marketNow, createStore, applySnapshot, dailyReturn };
     },
     "./table": function (module, require) {
 "use strict";
+const { euroQuote, newerReference, displayReference } = require("./quoteDisplay");
 const { marketNow } = require("./store");
 const { currentRating } = require("./volume");
 const { impulse, ringTrend } = require("./impulse");
@@ -3042,17 +3106,24 @@ const allRows=[];
 for(const entry of displayed){
 const main=entry.isin+":main";
 const latest=(marketView?storedQuotes.get(entry.isin):null) || best(entry);
+const analytical=dbRegistry?euroQuote(latest):latest;
 const name=store.displayNames.get(entry.isin);
 const row=latest?quoteRow(main,entry,latest,name,today,now):missingRow(main,entry,name,today,now);
+const foreign=marketView && newerReference(registeredAssets.get(entry.isin),latest,now);
+if(latest && !analytical)row[2][3]="—";
+if(foreign)displayReference(row,foreign,now,today,store.storedStatus==="ok");
 if(tbody.dataset.volumeRating!==undefined)row[2].push(volumeLevels[currentRating(ratings.get(entry.isin))?.level]??"—");
 if(ownIsins.has(entry.isin))row[3]=entry.isin;
 if(dbRegistry && registeredAssets.has(entry.isin))row[4]=entry.isin;
 if(tbody.dataset.impulse!==undefined){
-row[7]=impulse(latest,now);
+row[7]=impulse(analytical,now);
 store.ringTrends.set(entry.isin,ringTrend(row[7]));
 }
-if(store.sortColumn!==null)row[5]=sortValue(row[2],latest,row[7]);
-row[6]=latest;
+if(store.sortColumn!==null){
+const timeSort=store.sortColumn===5||store.sortColumn===7;
+row[5]=sortValue(row[2],timeSort?(foreign||latest):analytical,row[7]);
+}
+row[6]=analytical;
 allRows.push(row);
 }
 const pinned = store.openDetail?.owner.parentElement===tbody ? store.openDetail.isin : null;

@@ -1,7 +1,8 @@
 "use strict";
 
 const { marketNow } = require("./store");
-const { domesticPhase, paintPhase } = require("./marketClock");
+const { paintPhase } = require("./marketClock");
+const { listClock } = require("./quoteDisplay");
 const minute=60000, hour=60*minute;
 
 // Absolute targets keep the timer accurate after delayed callbacks and tab changes.
@@ -30,12 +31,12 @@ function createCountdown({store,header,signal}) {
     for(const entry of entries){
       const {price,cell,isin}=entry;
       if(entry.next===undefined || now>=entry.next){
-        const plan=store.registeredAssets.get(isin)?.windows?.de;
-        const state=plan?domesticPhase(plan,now,store.storedQuotes.get(isin),store.storedStatus==="ok"):{mode:"unknown"};
+        const {plan,state}=listClock(store.registeredAssets.get(isin),store.storedQuotes.get(isin),now,store.storedStatus==="ok");
         const {text,delay}=countdown(state.mode,plan?.expected*1000-now);
         if(text!==cell.textContent)cell.textContent=text;
         if(text || cell.dataset.phase){
-          if(price.dataset.quotePhase!==state.mode)paintPhase(price,state,plan);
+          if(price.dataset.quotePhase!==state.mode || entry.plan!==plan)paintPhase(price,state,plan);
+          entry.plan=plan;
           const mode=text?state.mode:"";
           if(cell.dataset.phase!==mode)cell.dataset.phase=mode;
           const hint=text?price.dataset.phaseHint:"";
