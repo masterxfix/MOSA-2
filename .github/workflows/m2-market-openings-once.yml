@@ -13,14 +13,14 @@ concurrency:
 
 jobs:
   release:
-    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.head_commit.message == 'M2 compare German and US opening moves across matched EUR windows'
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && startsWith(github.event.head_commit.message, 'M2 initialize separate DE and US samples for every weekday') && github.event.before == 'f68957de26bc3a20176c8b5479f1f85c35a3729b'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
       - name: Check exact release and navigation
         env:
@@ -28,8 +28,9 @@ jobs:
         run: |
           python3 - <<'PY'
           import os, subprocess
-          paths = set(subprocess.check_output(['git','diff','--name-only','HEAD^','HEAD'],text=True).splitlines())
+          paths = set(subprocess.check_output(['git','diff','--name-only','HEAD^^','HEAD'],text=True).splitlines())
           assert subprocess.check_output(['git','rev-parse','HEAD^'],text=True).strip() == os.environ['BASE']
+          assert subprocess.check_output(['git','rev-parse','HEAD^^'],text=True).strip() == 'f2dc719e8e0f1fe792c977592301468b296b59e6'
           assert paths == set(["ai.html", "api/market_week.php", "api/market_week_us.php", "assets/css/week.css", "assets/js/isin/weekCharts.js", "assets/js/isin/weekOpenings.js", "assets/js/isin/weekPanels.js", "assets/js/isin/weekSignals.js", "assets/js/isin/weekly.js", "assets/js/isin_bundle.js", "assets/main-doku.html", "assets/main-week.html", "docs/ISIN_MODULE.md", "doku.html", "gesundheitsmonitor.html", "home.html", "index.html", "marktdaten.html", "scripts/build_pages.py", "tests/test_market_week_us.php", "tests/week_live.cjs", "tests/week_signals.cjs", "wochenanalyse.html", ".github/workflows/m2-market-openings-once.yml"]), paths
           PY
           python3 -B scripts/build_pages.py

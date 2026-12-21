@@ -40,7 +40,7 @@ function summarize(array $week,array $assets,iterable $prices,iterable $volumes)
         $asset['quotes']=$asset['volume']=array_fill(0,5,null);
         $asset['reference']=($asset['asset_class']??null)==='equity'?($venues[$asset['isin']]['mic']??null):null;
         $out[$asset['isin']]=$asset;
-        $samples[$asset['isin']]=array_fill(0,5,[]);
+        $samples[$asset['isin']]=array_fill(0,5,['de'=>[],'us'=>[]]);
     }
     $berlin=new DateTimeZone('Europe/Berlin');
     $utc=new DateTimeZone('UTC');
