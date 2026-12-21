@@ -1,4 +1,5 @@
 "use strict";
+const {directionProfile,barText,flowCaption,flowLegend}=require("./volumeDirection");
 const {volumeDays,addCoverage}=require("./hkVolume");
 
 const { venueInfo } = require("./marketMetadata");
@@ -74,7 +75,7 @@ const VOLUME_ANIMATION_MS=2000;
 const volumeHeight=(qty,peak)=>qty>0?Math.max(1,31*qty/peak):0;
 const markerY=height=>33-height-4;
 function setVolumeBar(bar,side,height) {
-  bar.setAttribute("y",side?33:33-height);
+  bar.setAttribute("y",side===2?33-height/2:side?33:33-height);
   bar.setAttribute("height",height);
 }
 function animatedHeight(from,to,elapsed) {
@@ -103,10 +104,10 @@ function volumeTimeMarker(now,sessionDate,startHour,endHour,bins,peak) {
   return {x,y2,slot,time:hhmm(displayedMinutes),actualTime:hhmm(minutes)};
 }
 
-function paintVenueVolume(data, facts, volume, previous=null) {
-  const priorProfiles=previous?.profiles;
+function paintVenueVolume(data, facts, volume, previous=null, flow=false) {
+  const priorProfiles=previous?.flow===flow?previous.profiles:null;
   previous?.dispose();
-  const animate=!!previous && !document.hidden && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const animate=!!priorProfiles && !document.hidden && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const markers=[],transitions=[],profiles=new Map(),labels=new Map();
   const monthly=data.nasdaq_monthly;
   if (monthly?.mic==="XNAS" && monthly.basis==="matched" && Number.isFinite(monthly.pieces) &&
@@ -123,6 +124,7 @@ function paintVenueVolume(data, facts, volume, previous=null) {
     item.append(document.createElement("br"),link);
   }
   volume.textContent="";
+  volume.title="";
   let comparison=null;
   const days=volumeDays(data),today=days[0];
   if(!days.some(Boolean)){volume.textContent="⚪ —";volume.title="Keine Volumendaten";}
@@ -134,7 +136,13 @@ function paintVenueVolume(data, facts, volume, previous=null) {
       return item;
     };
     const frame=el("div","volume-comparison"),legend=el("div","volume-days");
-    for(const [side,day] of days.entries()){
+    const mics=new Set(days.flatMap(day=>[...Object.keys(day?.venues??{}),...(day?.hkProfile?["XHKG"]:[])]));
+    const splits=new Map();
+    frame.dataset.view=flow?"flow":"days";
+    if(flow){
+      for(const mic of mics)splits.set(mic,directionProfile(today,mic));
+      flowLegend(legend,today,splits,el);
+    }else for(const [side,day] of days.entries()){
       const label=el("div",side?"volume-before":"volume-now");
       if(day){
         const dot=el("span","volume-dot"+(day.closed?" is-closed":""));
@@ -147,7 +155,8 @@ function paintVenueVolume(data, facts, volume, previous=null) {
       legend.append(label);
     }
     frame.append(legend);
-    for(const mic of new Set(days.flatMap(day=>[...Object.keys(day?.venues??{}),...(day?.hkProfile?["XHKG"]:[])]))){
+    for(const mic of mics){
+      const split=splits.get(mic);
       const venue=el("div","volume-market");
       const {name,icon}=venueInfo(mic);
       const label=el("span","volume-market-name",name);
@@ -169,9 +178,13 @@ function paintVenueVolume(data, facts, volume, previous=null) {
       const chart=svg("svg");
       chart.setAttribute("preserveAspectRatio","none");
       chart.setAttribute("role","img");
-      chart.setAttribute("aria-label","Gemeldetes Volumen je Viertelstunde, Berliner Zeit. Heute oben, Vortag unten.");
-      const series=days.map(day=>day?.intervals?.[mic]);
-      const slots=series.flatMap(bins=>Object.entries(bins??{})
+      const description="Volumen je Viertelstunde, Berliner Zeit. "+(flow?
+        "Heute geschätzt. Kauf oben, Verkauf unten, grau ohne Richtung.":"Heute oben, Vortag unten.");
+      chart.setAttribute("aria-label",description);
+      // The same axis and clock survive a switch, even before today's first trade.
+      const daily=days.map(day=>day?.intervals?.[mic]);
+      const series=flow?split.series:daily;
+      const slots=daily.flatMap(bins=>Object.entries(bins??{})
         .filter(([,quantity])=>quantity>0).map(([slot])=>Number(slot)));
       const profilesHK=mic==="XHKG"?days.map(day=>day?.hkProfile).filter(Boolean):[];
       const startHour=profilesHK.length?Math.min(...profilesHK.map(p=>p.first))/4:Math.floor(Math.min(...slots)/4);
@@ -187,35 +200,46 @@ function paintVenueVolume(data, facts, volume, previous=null) {
       if(slots.length)chart.setAttribute("viewBox", [startHour*12,0,(endHour-startHour)*12,66].join(" "));
       const peak=Math.max(1,...series.flatMap(bins=>Object.values(bins??{})));
       // Retain the actually drawn heights, including an animation interrupted by a refresh.
-      const profile={dates:days.map(day=>day?.session_date),heights:[new Map(),new Map()]};
+      const profile={dates:days.map(day=>day?.session_date),heights:series.map(()=>new Map())};
       const prior=priorProfiles?.get(mic);
       profiles.set(mic,profile);
       const plot=el("div","volume-plot");
       plot.append(chart);
-      for(const [side,bins] of series.entries()){
+      for(const [side,bins] of daily.entries()){
+        if(flow && side){
+          if(slots.length)venue.append(plot);
+          venue.append(flowCaption(split));
+          break;
+        }
         const value=days[side]?.venues?.[mic];
         const hk=mic==="XHKG"?days[side]?.hkProfile:null;
         const amount=el("small",side?"volume-before":"volume-now",value!=null?volumeFormat.format(value):
           hk?"≥ "+volumeFormat.format(hk.sum):"—");
         if(hk)addCoverage(amount,hk,value);
-        if(!side)appendVolumeChange(amount,today,days[1],mic);
-        if(value>0 && !Object.keys(bins??{}).length)amount.append(" · nur Tagesstand");
+        if(!side&&!flow)appendVolumeChange(amount,today,days[1],mic);
+        if(flow)amount.className="volume-flow-total";
+        if(!flow && value>0 && !Object.keys(bins??{}).length)amount.append(" · nur Tagesstand");
         if(side){
           if(slots.length)venue.append(plot);
           venue.append(amount);
         }else heading.append(el("span","volume-market-dot","·"),amount);
+      }
+      for(const [side,bins] of series.entries()){
         for(const [slot,qty] of Object.entries(bins??{})){
           if(!qty)continue;
           const bar=svg("rect"),title=svg("title"),minutes=Number(slot)*15;
-          title.textContent=days[side].session_date+" · "+String(Math.floor(minutes/60)).padStart(2,"0")+":"+String(minutes%60).padStart(2,"0")+" · "+volumeFormat.format(qty)+" Stk.";
+          title.textContent=days[flow?0:side].session_date+" · "+String(Math.floor(minutes/60)).padStart(2,"0")+":"+String(minutes%60).padStart(2,"0")+" · "+
+            (flow?barText(split,slot):volumeFormat.format(qty)+" Stk.");
           const height=volumeHeight(qty,peak),key=Number(slot),heights=profile.heights[side];
-          const priorHeight=prior?.dates[side]===profile.dates[side]?prior.heights[side].get(key):undefined;
+          const priorHeight=prior && prior.dates[flow?0:side]===profile.dates[flow?0:side]?prior.heights[side].get(key):undefined;
           // New current-day bins rise from the baseline; prior-day bars only resize when already visible.
-          const from=animate?(priorHeight??(side?height:0)):height;
+          const from=animate?(priorHeight??(!flow&&side?height:0)):height;
           heights.set(key,from);
-          bar.setAttribute("x",slot*3);bar.setAttribute("width","2.6");
+          const mixed=flow && series[2][slot] && (series[0][slot]||series[1][slot]);
+          bar.setAttribute("x",slot*3+(mixed&&side===2?1.95:0));
+          bar.setAttribute("width",mixed?(side===2?".65":"1.8"):"2.6");
           setVolumeBar(bar,side,from);
-          bar.setAttribute("class",side?"volume-before":"volume-now");
+          bar.setAttribute("class",flow?["volume-buy","volume-sell","volume-unknown"][side]:side?"volume-before":"volume-now");
           bar.append(title);chart.append(bar);
           if(from!==height)transitions.push({bar,side,key,heights,from,to:height});
         }
@@ -228,8 +252,8 @@ function paintVenueVolume(data, facts, volume, previous=null) {
         marker.hidden=true;
         marker.append(timeLabel,pointer);
         plot.append(marker);
-        chart.setAttribute("aria-label","Gemeldetes Volumen je Viertelstunde, Berliner Zeit. Heute oben, Vortag unten. Der Zeiger markiert die aktuelle Zeit auf der dargestellten Achse.");
-        markers.push({marker,timeLabel,startHour,endHour,bins:series[0],peak,date:today?.session_date,heights:profile.heights[0],position:null});
+        chart.setAttribute("aria-label",description+" Der Zeiger markiert die aktuelle Zeit auf der dargestellten Achse.");
+        markers.push({marker,timeLabel,startHour,endHour,bins:series[0],peak,date:today?.session_date,heights:profile.heights[0],neutral:profile.heights[2],position:null});
       }
       const hours=el("div","volume-hours");
       if(slots.length){
@@ -245,9 +269,9 @@ function paintVenueVolume(data, facts, volume, previous=null) {
     comparison=frame;
     volume.append(frame);
   }
-  function alignMarker({marker,position,heights}) {
+  function alignMarker({marker,position,heights,neutral}) {
     if(!position)return;
-    const y2=markerY(heights.get(position.slot)??0);
+    const y2=markerY(Math.max(heights.get(position.slot)??0,(neutral?.get(position.slot)??0)/2));
     marker.style.setProperty("--volume-time-bottom",(66-y2)/66);
   }
   function updateTime(now) {
@@ -279,7 +303,7 @@ function paintVenueVolume(data, facts, volume, previous=null) {
     if(elapsed<VOLUME_ANIMATION_MS)frame=requestAnimationFrame(step);
   }
   if(transitions.length)frame=requestAnimationFrame(step);
-  return {profiles,labels,comparison,updateTime,dispose(){
+  return {flow,profiles,labels,comparison,updateTime,dispose(){
     if(frame!==null)cancelAnimationFrame(frame);
     frame=null;
   }};

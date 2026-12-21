@@ -1188,6 +1188,8 @@ module.exports = { createContributions };
     },
     "./details": function (module, require) {
 "use strict";
+const { volumeSwitch } = require("./volumeDirection");
+const { todayInBerlin } = require("./format");
 const { marketNow } = require("./store");
 const { impulse, paintImpulse } = require("./impulse");
 const { euroQuote,newerReference } = require("./quoteDisplay");
@@ -1253,7 +1255,7 @@ const volume=detailFact(facts,"Tagesvolumen","Wird geladen …");
 volume.setAttribute("role","status");
 const quote=euroQuote(storedQuotes.get(isin));
 const request=new AbortController();
-let shown=null,loading=false,volumeView=null;
+let shown=null,pressureKey,loading=false,volumeView=null;
 const captured=detailFact(facts,"Kurs erfasst","");
 const detail={isin,owner,row,panel,request,captured,sourceHost:volume};
 detail.refreshSource=()=>{
@@ -1289,8 +1291,18 @@ button?.setAttribute("aria-expanded","true");
 button?.setAttribute("aria-controls",panel.id);
 owner.after(row);
 animateDetail(detail,true);
+let baseVolume,profileKey,shownDay;
+const flow=volumeSwitch(volume.parentNode.firstElementChild,request.signal,()=>{
+if(baseVolume)drawVolume(baseVolume,false);
+});
 const tickVolumeTime=()=>{
-if(!document.hidden && store.openDetail===detail)volumeView?.updateTime(marketNow(store));
+if(document.hidden || store.openDetail!==detail)return;
+const now=marketNow(store);
+if(baseVolume && shownDay!==todayInBerlin(now)){
+drawVolume(baseVolume,false);
+return;
+}
+volumeView?.updateTime(now);
 };
 const volumeTimer=setInterval(tickVolumeTime,15000);
 request.signal.addEventListener("abort",()=>{
@@ -1298,12 +1310,14 @@ clearInterval(volumeTimer);
 volumeView?.dispose();
 },{once:true});
 document.addEventListener("visibilitychange",tickVolumeTime,{signal:request.signal});
-let baseVolume,profileKey;
 function drawVolume(data,initial){
 baseVolume=data;
 const hk=store.registeredAssets.get(isin)?.hkProfiles;
 profileKey=JSON.stringify(hk);
-volumeView=paintVenueVolume({...data,nasdaq_monthly:initial?data.nasdaq_monthly:null,hk},facts,volume,volumeView);
+shownDay=todayInBerlin(marketNow(store));
+const current=data.daily_volume?.session_date===shownDay?data.daily_volume:null;
+volumeView=paintVenueVolume({...data,daily_volume:current,nasdaq_monthly:initial?data.nasdaq_monthly:null,
+hk:hk?.today===shownDay?hk:null},facts,volume,volumeView,flow());
 detail.refreshSource();
 tickVolumeTime();
 }
@@ -1311,9 +1325,11 @@ detail.refreshProfiles=()=>{
 if(baseVolume&&profileKey!==JSON.stringify(store.registeredAssets.get(isin)?.hkProfiles))
 drawVolume(baseVolume,false);
 };
+const flowVersion=item=>JSON.stringify([item?.pressureView?.until,item?.rating?.until,item?.recentFlows,item?.rating?.pressureVenues]);
 async function readVolume(initial=false) {
 if(loading || store.openDetail!==detail)return;
 loading=true;
+const version=flowVersion(store.ratings.get(isin));
 try {
 const response=await fetch("api/market.php?view=detail&isin="+encodeURIComponent(isin),{
 credentials:"same-origin",cache:"no-store",signal:AbortSignal.any([request.signal,AbortSignal.timeout(6000)]),
@@ -1328,6 +1344,7 @@ detail.fundamentals=data.fundamentals??null;
 paintFocusFacts(detail,euroQuote(storedQuotes.get(isin)));
 }
 drawVolume(data,initial);
+pressureKey=version;
 shown=data.daily_volume?.pieces??null;
 const item=store.ratings.get(isin);
 if (!detail.comparison && data.daily_volume && item?.markets) {
@@ -1348,7 +1365,9 @@ loading=false;
 detail.refreshVolume=item=>{
 if(!item || item.error || document.hidden)return;
 const pieces=item.noSession?null:item.pieces;
-if((item.noSession || Number.isFinite(pieces)) && pieces!==shown)void readVolume();
+if((item.noSession || Number.isFinite(pieces)) &&
+(pieces!==shown || (flow() && pressureKey!==flowVersion(item)) ||
+(baseVolume?.daily_volume && baseVolume.daily_volume.session_date!==todayInBerlin(marketNow(store)))))void readVolume();
 };
 reorder();
 // Reveal the three summary panels only on explicit opening, never on a refresh.
@@ -3609,6 +3628,7 @@ module.exports = { orderRows, createTable };
     },
     "./venueVolume": function (module, require) {
 "use strict";
+const {directionProfile,barText,flowCaption,flowLegend}=require("./volumeDirection");
 const {volumeDays,addCoverage}=require("./hkVolume");
 const { venueInfo } = require("./marketMetadata");
 const { volumeFormat } = require("./format");
@@ -3680,7 +3700,7 @@ const VOLUME_ANIMATION_MS=2000;
 const volumeHeight=(qty,peak)=>qty>0?Math.max(1,31*qty/peak):0;
 const markerY=height=>33-height-4;
 function setVolumeBar(bar,side,height) {
-bar.setAttribute("y",side?33:33-height);
+bar.setAttribute("y",side===2?33-height/2:side?33:33-height);
 bar.setAttribute("height",height);
 }
 function animatedHeight(from,to,elapsed) {
@@ -3707,10 +3727,10 @@ const hhmm=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(Math.floor(m%6
 const displayedMinutes=Math.max(startHour*60,Math.min(endHour*60,minutes));
 return {x,y2,slot,time:hhmm(displayedMinutes),actualTime:hhmm(minutes)};
 }
-function paintVenueVolume(data, facts, volume, previous=null) {
-const priorProfiles=previous?.profiles;
+function paintVenueVolume(data, facts, volume, previous=null, flow=false) {
+const priorProfiles=previous?.flow===flow?previous.profiles:null;
 previous?.dispose();
-const animate=!!previous && !document.hidden && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const animate=!!priorProfiles && !document.hidden && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const markers=[],transitions=[],profiles=new Map(),labels=new Map();
 const monthly=data.nasdaq_monthly;
 if (monthly?.mic==="XNAS" && monthly.basis==="matched" && Number.isFinite(monthly.pieces) &&
@@ -3727,6 +3747,7 @@ link.title="Auf Nasdaq ausgeführte Stücke · Copyright © 2021, The Nasdaq, In
 item.append(document.createElement("br"),link);
 }
 volume.textContent="";
+volume.title="";
 let comparison=null;
 const days=volumeDays(data),today=days[0];
 if(!days.some(Boolean)){volume.textContent="⚪ —";volume.title="Keine Volumendaten";}
@@ -3738,7 +3759,13 @@ if(text!=null)item.textContent=text;
 return item;
 };
 const frame=el("div","volume-comparison"),legend=el("div","volume-days");
-for(const [side,day] of days.entries()){
+const mics=new Set(days.flatMap(day=>[...Object.keys(day?.venues??{}),...(day?.hkProfile?["XHKG"]:[])]));
+const splits=new Map();
+frame.dataset.view=flow?"flow":"days";
+if(flow){
+for(const mic of mics)splits.set(mic,directionProfile(today,mic));
+flowLegend(legend,today,splits,el);
+}else for(const [side,day] of days.entries()){
 const label=el("div",side?"volume-before":"volume-now");
 if(day){
 const dot=el("span","volume-dot"+(day.closed?" is-closed":""));
@@ -3751,7 +3778,8 @@ label.append(el("small","",(side?"↓ ":"↑ ")+(day?.session_date.split("-").re
 legend.append(label);
 }
 frame.append(legend);
-for(const mic of new Set(days.flatMap(day=>[...Object.keys(day?.venues??{}),...(day?.hkProfile?["XHKG"]:[])]))){
+for(const mic of mics){
+const split=splits.get(mic);
 const venue=el("div","volume-market");
 const {name,icon}=venueInfo(mic);
 const label=el("span","volume-market-name",name);
@@ -3773,9 +3801,13 @@ const svg=tag=>document.createElementNS("http://www.w3.org/2000/svg",tag);
 const chart=svg("svg");
 chart.setAttribute("preserveAspectRatio","none");
 chart.setAttribute("role","img");
-chart.setAttribute("aria-label","Gemeldetes Volumen je Viertelstunde, Berliner Zeit. Heute oben, Vortag unten.");
-const series=days.map(day=>day?.intervals?.[mic]);
-const slots=series.flatMap(bins=>Object.entries(bins??{})
+const description="Volumen je Viertelstunde, Berliner Zeit. "+(flow?
+"Heute geschätzt. Kauf oben, Verkauf unten, grau ohne Richtung.":"Heute oben, Vortag unten.");
+chart.setAttribute("aria-label",description);
+// The same axis and clock survive a switch, even before today's first trade.
+const daily=days.map(day=>day?.intervals?.[mic]);
+const series=flow?split.series:daily;
+const slots=daily.flatMap(bins=>Object.entries(bins??{})
 .filter(([,quantity])=>quantity>0).map(([slot])=>Number(slot)));
 const profilesHK=mic==="XHKG"?days.map(day=>day?.hkProfile).filter(Boolean):[];
 const startHour=profilesHK.length?Math.min(...profilesHK.map(p=>p.first))/4:Math.floor(Math.min(...slots)/4);
@@ -3791,35 +3823,46 @@ pause.append(note);chart.append(pause);
 if(slots.length)chart.setAttribute("viewBox", [startHour*12,0,(endHour-startHour)*12,66].join(" "));
 const peak=Math.max(1,...series.flatMap(bins=>Object.values(bins??{})));
 // Retain the actually drawn heights, including an animation interrupted by a refresh.
-const profile={dates:days.map(day=>day?.session_date),heights:[new Map(),new Map()]};
+const profile={dates:days.map(day=>day?.session_date),heights:series.map(()=>new Map())};
 const prior=priorProfiles?.get(mic);
 profiles.set(mic,profile);
 const plot=el("div","volume-plot");
 plot.append(chart);
-for(const [side,bins] of series.entries()){
+for(const [side,bins] of daily.entries()){
+if(flow && side){
+if(slots.length)venue.append(plot);
+venue.append(flowCaption(split));
+break;
+}
 const value=days[side]?.venues?.[mic];
 const hk=mic==="XHKG"?days[side]?.hkProfile:null;
 const amount=el("small",side?"volume-before":"volume-now",value!=null?volumeFormat.format(value):
 hk?"≥ "+volumeFormat.format(hk.sum):"—");
 if(hk)addCoverage(amount,hk,value);
-if(!side)appendVolumeChange(amount,today,days[1],mic);
-if(value>0 && !Object.keys(bins??{}).length)amount.append(" · nur Tagesstand");
+if(!side&&!flow)appendVolumeChange(amount,today,days[1],mic);
+if(flow)amount.className="volume-flow-total";
+if(!flow && value>0 && !Object.keys(bins??{}).length)amount.append(" · nur Tagesstand");
 if(side){
 if(slots.length)venue.append(plot);
 venue.append(amount);
 }else heading.append(el("span","volume-market-dot","·"),amount);
+}
+for(const [side,bins] of series.entries()){
 for(const [slot,qty] of Object.entries(bins??{})){
 if(!qty)continue;
 const bar=svg("rect"),title=svg("title"),minutes=Number(slot)*15;
-title.textContent=days[side].session_date+" · "+String(Math.floor(minutes/60)).padStart(2,"0")+":"+String(minutes%60).padStart(2,"0")+" · "+volumeFormat.format(qty)+" Stk.";
+title.textContent=days[flow?0:side].session_date+" · "+String(Math.floor(minutes/60)).padStart(2,"0")+":"+String(minutes%60).padStart(2,"0")+" · "+
+(flow?barText(split,slot):volumeFormat.format(qty)+" Stk.");
 const height=volumeHeight(qty,peak),key=Number(slot),heights=profile.heights[side];
-const priorHeight=prior?.dates[side]===profile.dates[side]?prior.heights[side].get(key):undefined;
+const priorHeight=prior && prior.dates[flow?0:side]===profile.dates[flow?0:side]?prior.heights[side].get(key):undefined;
 // New current-day bins rise from the baseline; prior-day bars only resize when already visible.
-const from=animate?(priorHeight??(side?height:0)):height;
+const from=animate?(priorHeight??(!flow&&side?height:0)):height;
 heights.set(key,from);
-bar.setAttribute("x",slot*3);bar.setAttribute("width","2.6");
+const mixed=flow && series[2][slot] && (series[0][slot]||series[1][slot]);
+bar.setAttribute("x",slot*3+(mixed&&side===2?1.95:0));
+bar.setAttribute("width",mixed?(side===2?".65":"1.8"):"2.6");
 setVolumeBar(bar,side,from);
-bar.setAttribute("class",side?"volume-before":"volume-now");
+bar.setAttribute("class",flow?["volume-buy","volume-sell","volume-unknown"][side]:side?"volume-before":"volume-now");
 bar.append(title);chart.append(bar);
 if(from!==height)transitions.push({bar,side,key,heights,from,to:height});
 }
@@ -3832,8 +3875,8 @@ pointer.setAttribute("aria-hidden","true");
 marker.hidden=true;
 marker.append(timeLabel,pointer);
 plot.append(marker);
-chart.setAttribute("aria-label","Gemeldetes Volumen je Viertelstunde, Berliner Zeit. Heute oben, Vortag unten. Der Zeiger markiert die aktuelle Zeit auf der dargestellten Achse.");
-markers.push({marker,timeLabel,startHour,endHour,bins:series[0],peak,date:today?.session_date,heights:profile.heights[0],position:null});
+chart.setAttribute("aria-label",description+" Der Zeiger markiert die aktuelle Zeit auf der dargestellten Achse.");
+markers.push({marker,timeLabel,startHour,endHour,bins:series[0],peak,date:today?.session_date,heights:profile.heights[0],neutral:profile.heights[2],position:null});
 }
 const hours=el("div","volume-hours");
 if(slots.length){
@@ -3849,9 +3892,9 @@ frame.append(venue);
 comparison=frame;
 volume.append(frame);
 }
-function alignMarker({marker,position,heights}) {
+function alignMarker({marker,position,heights,neutral}) {
 if(!position)return;
-const y2=markerY(heights.get(position.slot)??0);
+const y2=markerY(Math.max(heights.get(position.slot)??0,(neutral?.get(position.slot)??0)/2));
 marker.style.setProperty("--volume-time-bottom",(66-y2)/66);
 }
 function updateTime(now) {
@@ -3883,7 +3926,7 @@ for(const entry of markers)alignMarker(entry);
 if(elapsed<VOLUME_ANIMATION_MS)frame=requestAnimationFrame(step);
 }
 if(transitions.length)frame=requestAnimationFrame(step);
-return {profiles,labels,comparison,updateTime,dispose(){
+return {flow,profiles,labels,comparison,updateTime,dispose(){
 if(frame!==null)cancelAnimationFrame(frame);
 frame=null;
 }};
@@ -4526,6 +4569,126 @@ return p==null || (["buy_strong","buy","balanced","sell","sell_strong"].includes
 && Number.isInteger(p.count) && p.count>=5 && Number.isFinite(p.covered));
 }
 module.exports = { groupCoverageHint, currentRating, comparisonIssue, ringDistribution, volumeAliases, layoutVolumeRing, paintPressure, pressureShare, volumeSlices, groupVerdict, paintVolumeGroup, createVolume, volumeSummary, paintComparison };
+    },
+    "./volumeDirection": function (module, require) {
+"use strict";
+const {volumeFormat}=require("./format");
+const key="mosa2-volume-view-v1";
+const fmt=n=>volumeFormat.format(n);
+const valid=n=>Number.isSafeInteger(n)&&n>=0;
+let memory=false;
+// A single browser preference for every instrument. A blocked store is optional.
+function volumeSwitch(term,signal,redraw) {
+try {memory=localStorage.getItem(key)==="flow";} catch {}
+const group=document.createElement("span");
+group.className="volume-switch";
+group.setAttribute("role","group");
+group.setAttribute("aria-label","Volumenansicht für alle Wertpapiere");
+let flow=memory;
+const buttons=["Heute / Vortag","Kauf / Verkauf"].map((label,index)=>{
+const button=document.createElement("button");
+button.type="button";
+button.textContent=label;
+button.title=index?"Heute · geschätzte Handelsrichtung je Viertelstunde":"Tagesvolumen mit dem vorigen Handelstag vergleichen";
+button.addEventListener("click",()=>{
+if(flow===Boolean(index))return;
+memory=flow=Boolean(index);
+try {localStorage.setItem(key,flow?"flow":"days");} catch {}
+mark();
+redraw();
+},{signal});
+group.append(button);
+return button;
+});
+function mark(){
+buttons.forEach((b,i)=>b.setAttribute("aria-pressed",String(flow===Boolean(i))));
+}
+mark();
+term.className="volume-caption";
+term.append(group);
+return ()=>flow;
+}
+// Only today's pieces may acquire a side. Untimed pieces stay in the totals.
+function directionProfile(today,mic) {
+const hk=mic==="XHKG"?today?.hkProfile:null;
+const total=today?.venues?.[mic]??hk?.sum;
+const bins=today?.intervals?.[mic];
+const directions=today?.directions?.[mic];
+const series=[{},{},{}];
+let buy=0,sell=0,timed=0;
+if(valid(total)){
+for(const [slot,qty] of Object.entries(bins??{})){
+if(!valid(qty)||!qty)continue;
+timed+=qty;
+const side=directions?.[slot];
+const ok=valid(side?.buy)&&valid(side?.sell)&&side.buy+side.sell<=qty;
+const up=ok?side.buy:0,down=ok?side.sell:0;
+series[0][slot]=up;
+series[1][slot]=down;
+series[2][slot]=qty-up-down;
+buy+=up;sell+=down;
+}
+}
+if(timed>total)return {series:[{},{},{}],buy:0,sell:0,unknown:total,timed:0,total};
+return {series,buy,sell,unknown:valid(total)?total-buy-sell:null,timed,total};
+}
+function splitText(buy,sell,unknown) {
+if(!buy && !sell)return "Ohne Richtung "+fmt(unknown)+" Stk.";
+return "Kauf "+fmt(buy)+" · Verkauf "+fmt(sell)+" · Ohne Richtung "+fmt(unknown)+" Stk.";
+}
+function barText(profile,slot) {
+const [up,down,open]=profile.series;
+return splitText(up[slot],down[slot],open[slot])+" · geschätzt";
+}
+function flowCaption(profile) {
+const {buy,sell,unknown,total,timed}=profile;
+const info=document.createElement("small");
+info.className="volume-flow-caption";
+if(!valid(total))info.textContent="Heute keine Meldung";
+else if(!total)info.textContent="Kein Umsatz";
+else if(!timed)info.textContent="Nur Tagesstand · ohne Richtung";
+else if(!buy&&!sell)info.textContent="Keine Richtung zugeordnet";
+else {
+const coverage=((buy+sell)/total).toLocaleString("de-DE",{style:"percent",maximumFractionDigits:1});
+for(const [cls,text] of [["buy","↑ "+fmt(buy)],["sell","↓ "+fmt(sell)],["unknown","• "+fmt(unknown)]]){
+const amount=document.createElement("span");
+amount.className="volume-"+cls;
+amount.textContent=text;
+info.append(amount);
+}
+const label=document.createElement("span");
+label.textContent=coverage+" zugeordnet";
+info.append(label);
+}
+if(total>0){
+const missing=total-timed;
+info.title=splitText(buy,sell,unknown)+(missing?" · Davon "+fmt(missing)+" ohne Zeitzuordnung":"")+
+(buy+sell?" · Geschätzte Richtung aus Geld/Brief oder Preisfolge · Saldo "+(buy>sell?"+":"")+fmt(buy-sell)+" Stk.":"");
+info.setAttribute("aria-label",info.title);
+}
+return info;
+}
+function flowLegend(legend,today,profiles,el) {
+const label=el("div","volume-flow-day");
+label.append(el("small","",today?.session_date.split("-").reverse().join(".")??"Heute"),
+el("strong","",valid(today?.pieces)?fmt(today.pieces)+" Stk.":"—"));
+legend.append(label);
+legend.append(el("small","volume-estimate","Richtung geschätzt"));
+const names=["↑ Kauf","↓ Verkauf","• Ohne Richtung"];
+const values=[...profiles.values()];
+const complete=valid(today?.pieces)&&values.every(v=>valid(v.total))&&
+values.reduce((n,v)=>n+v.total,0)===today.pieces;
+["buy","sell","unknown"].forEach((side,i)=>{
+const line=el("div","volume-"+side,names[i]);
+if(complete){
+const sum=values.reduce((n,v)=>n+v[side],0);
+line.append(el("span","",i<2&&!values.some(v=>v.buy+v.sell)?"—":fmt(sum)));
+}
+legend.append(line);
+});
+legend.title="Geschätzte Richtung aus Geld/Brief oder Preisfolge. Graue Stücke sind keiner Seite zugeordnet.";
+}
+module.exports={volumeSwitch,directionProfile,barText,flowCaption,flowLegend};
     },
     "./watchlist": function (module, require) {
 "use strict";

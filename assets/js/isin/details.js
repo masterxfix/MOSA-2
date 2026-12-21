@@ -1,4 +1,6 @@
 "use strict";
+const { volumeSwitch } = require("./volumeDirection");
+const { todayInBerlin } = require("./format");
 const { marketNow } = require("./store");
 const { impulse, paintImpulse } = require("./impulse");
 
@@ -66,7 +68,7 @@ function createDetails({ store, paintTracking, dbRegistry, trendBalance, contrib
     volume.setAttribute("role","status");
     const quote=euroQuote(storedQuotes.get(isin));
     const request=new AbortController();
-    let shown=null,loading=false,volumeView=null;
+    let shown=null,pressureKey,loading=false,volumeView=null;
     const captured=detailFact(facts,"Kurs erfasst","");
     const detail={isin,owner,row,panel,request,captured,sourceHost:volume};
     detail.refreshSource=()=>{
@@ -102,8 +104,18 @@ function createDetails({ store, paintTracking, dbRegistry, trendBalance, contrib
     button?.setAttribute("aria-controls",panel.id);
     owner.after(row);
     animateDetail(detail,true);
+    let baseVolume,profileKey,shownDay;
+    const flow=volumeSwitch(volume.parentNode.firstElementChild,request.signal,()=>{
+      if(baseVolume)drawVolume(baseVolume,false);
+    });
     const tickVolumeTime=()=>{
-      if(!document.hidden && store.openDetail===detail)volumeView?.updateTime(marketNow(store));
+      if(document.hidden || store.openDetail!==detail)return;
+      const now=marketNow(store);
+      if(baseVolume && shownDay!==todayInBerlin(now)){
+        drawVolume(baseVolume,false);
+        return;
+      }
+      volumeView?.updateTime(now);
     };
     const volumeTimer=setInterval(tickVolumeTime,15000);
     request.signal.addEventListener("abort",()=>{
@@ -111,12 +123,14 @@ function createDetails({ store, paintTracking, dbRegistry, trendBalance, contrib
       volumeView?.dispose();
     },{once:true});
     document.addEventListener("visibilitychange",tickVolumeTime,{signal:request.signal});
-    let baseVolume,profileKey;
     function drawVolume(data,initial){
       baseVolume=data;
       const hk=store.registeredAssets.get(isin)?.hkProfiles;
       profileKey=JSON.stringify(hk);
-      volumeView=paintVenueVolume({...data,nasdaq_monthly:initial?data.nasdaq_monthly:null,hk},facts,volume,volumeView);
+      shownDay=todayInBerlin(marketNow(store));
+      const current=data.daily_volume?.session_date===shownDay?data.daily_volume:null;
+      volumeView=paintVenueVolume({...data,daily_volume:current,nasdaq_monthly:initial?data.nasdaq_monthly:null,
+        hk:hk?.today===shownDay?hk:null},facts,volume,volumeView,flow());
       detail.refreshSource();
       tickVolumeTime();
     }
@@ -124,9 +138,11 @@ function createDetails({ store, paintTracking, dbRegistry, trendBalance, contrib
       if(baseVolume&&profileKey!==JSON.stringify(store.registeredAssets.get(isin)?.hkProfiles))
         drawVolume(baseVolume,false);
     };
+    const flowVersion=item=>JSON.stringify([item?.pressureView?.until,item?.rating?.until,item?.recentFlows,item?.rating?.pressureVenues]);
     async function readVolume(initial=false) {
       if(loading || store.openDetail!==detail)return;
       loading=true;
+      const version=flowVersion(store.ratings.get(isin));
       try {
         const response=await fetch("api/market.php?view=detail&isin="+encodeURIComponent(isin),{
           credentials:"same-origin",cache:"no-store",signal:AbortSignal.any([request.signal,AbortSignal.timeout(6000)]),
@@ -141,6 +157,7 @@ function createDetails({ store, paintTracking, dbRegistry, trendBalance, contrib
           paintFocusFacts(detail,euroQuote(storedQuotes.get(isin)));
         }
         drawVolume(data,initial);
+        pressureKey=version;
         shown=data.daily_volume?.pieces??null;
         const item=store.ratings.get(isin);
         if (!detail.comparison && data.daily_volume && item?.markets) {
@@ -161,7 +178,9 @@ function createDetails({ store, paintTracking, dbRegistry, trendBalance, contrib
     detail.refreshVolume=item=>{
       if(!item || item.error || document.hidden)return;
       const pieces=item.noSession?null:item.pieces;
-      if((item.noSession || Number.isFinite(pieces)) && pieces!==shown)void readVolume();
+      if((item.noSession || Number.isFinite(pieces)) &&
+        (pieces!==shown || (flow() && pressureKey!==flowVersion(item)) ||
+         (baseVolume?.daily_volume && baseVolume.daily_volume.session_date!==todayInBerlin(marketNow(store)))))void readVolume();
     };
     reorder();
     // Reveal the three summary panels only on explicit opening, never on a refresh.

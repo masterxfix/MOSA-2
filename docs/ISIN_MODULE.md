@@ -16,6 +16,7 @@
 | Ruhephase, Gemeinsamer Countdown und jüngster Anzeigekurs, EUR- und HKD-Reihenfolge | api/market_clock.php, marketClock.js, quoteDisplay.js, quoteCountdown.js, charts.js, rows.js |
 | Kursreihen, Zeitachse und interaktive Anzeige | api/observations_read.php, api/market_clock.php, chartData.js, chartScale.js, chartInspect.js, charts.js |
 | PNE und Nvidia · Wochenprognose und Vergleich | api/market_forecast.php, chartData.js, chartForecast.js, charts.js |
+| Volumenansicht für alle Titel und Richtungen je Viertelstunde | details.js, volumeDirection.js, venueVolume.js, api/market_day_volume.php |
 | Tagesvolumen, Handelsplätze und Bewertung | venueVolume.js, hkVolume.js, volume.js, api/market_volume_batch.php |
 | Depot, Tagesverlauf und Beiträge beider Filter | portfolio.js, balanceMeter.js, contributions.js |
 | Wochenanalyse, Auswertung und Diagramme | weekly.js, weekFeed.js, weekModel.js, weekCharts.js, weekOpenings.js, weekSignals.js, weekPanels.js, weekPodium.js, api/market_week.php, api/market_week_us.php |
@@ -31,6 +32,10 @@ Der Seitenbau verpackt alle direkt im Modulordner liegenden JS-Dateien und den C
 
 Gezielte Tests mit `node --test tests/isin_modules.cjs` und den vier `tests/isin*_browser_check.cjs` ausführen. Für Navigation zusätzlich `node tests/market_ready_check.cjs` und den Wechsel über den Projektüberblick in Chrome prüfen.
 
+
+Der Schalter am Tagesvolumen speichert die Ansicht für alle ISINs unter `mosa2-volume-view-v1` im Browser. „Heute / Vortag“ ist die Voreinstellung. Der Wechsel baut nur das Diagramm aus der letzten Detailantwort neu auf. Die Markierung der Kursquelle, der Berliner Zeitzeiger und die Zeitachse bleiben erhalten. Am Tageswechsel verfallen die alten Richtungen. Bei geänderten Mengen oder einer neuen Handelsdruckbewertung aktualisiert die offene Richtungsansicht die Daten im normalen Abrufzyklus.
+
+`daily_volume.directions` enthält ausschließlich heute zugeordnete Stücke je MIC und Viertelstunde aus demselben geprüften Profil wie `intervals`. Gleiche Skalierung für Käufe und Verkäufe je Platz. Fehlende oder widersprüchliche Zuordnungen bleiben grau. Ohne Zeitangabe zählt die Menge nur in der Summe. Die offene Viertelstunde kann sich noch ändern. Die getrennte Handelsdruckbewertung nutzt abgeschlossene Vergleichsfenster und ihre bisherigen Mindestwerte. Tests mit `php tests/test_volume_direction.php` und `node --test tests/volume_direction.cjs`.
 
 Der Collector erzeugt im bestehenden Durchlauf versionierte Profile und Bewertungen in seinem privaten Ordner. Der registrierte Marktdatenabruf liefert die Bewertungen gemeinsam. Nur bei fehlerfreier Verarbeitung gilt die Antwortkennung für die nächsten Abrufe derselben Viertelstunde und Sitzungsmenge. Keine Sitzung und kein belastbarer Vergleich sind reguläre Ergebnisse. Fehlende oder beschädigte Bewertungen zählen als Fehler und werden beim nächsten Abruf erneut angefordert. Für Lasttests siehe [Volumenmessung](VOLUMENMESSUNG.md).
 

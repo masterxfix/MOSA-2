@@ -598,6 +598,21 @@ function evaluateSessions(DateTimeImmutable $local,array $sessions,callable $pro
     return $rating;
 }
 
+/** Only expose matched quantities from the same verified profile as the plotted volume. */
+function detailDirections(array $bins,?array $flow):array {
+    $result=[];
+    if (!is_array($flow['slots']??null)) return [];
+    foreach ($flow['slots'] as $slot=>$entry) {
+        if (!isset($bins[$slot]) || !is_array($entry)) continue;
+        $buy=$entry['buy']??null;
+        $sell=$entry['sell']??null;
+        if (!is_int($buy) || !is_int($sell) || $buy<0 || $sell<0 ||
+            $buy+$sell<=0 || $buy+$sell>$bins[$slot]) continue;
+        $result[$slot]=['buy'=>$buy,'sell'=>$sell];
+    }
+    return $result;
+}
+
 function detail(PDO $db,string $folder,DateTimeImmutable $now,string $isin):?array {
     $q=$db->prepare("SELECT i.asset_id FROM m2_asset_identifiers i
         JOIN m2_assets a ON a.entity_id=i.asset_id AND a.status='active'
@@ -615,12 +630,17 @@ function detail(PDO $db,string $folder,DateTimeImmutable $now,string $isin):?arr
         ORDER BY session_date DESC,venue');
     $query->execute([$assetId,$day,$assetId,$day]);
     require_once __DIR__.'/market_volume_batch.php';
-    $sessions=[]; $profiles=[];
+    $sessions=[]; $profiles=[]; $directions=[];
     foreach ($query as $row) {
         $date=$row['session_date'];
         $mic=$row['venue'];
         $row['asset_id']=$assetId;
-        $profiles[$date][$mic]=preparedBins($folder,$row) ?? intervals($db,$folder,$assetId,$isin,$row,true);
+        $flow=null;
+        $bins=preparedBins($folder,$row,$flow);
+        if ($date===$day && $row['basis']==='executions' && $bins && $flow) {
+            $directions[$mic]=detailDirections($bins,$flow);
+        }
+        $profiles[$date][$mic]=$bins ?? intervals($db,$folder,$assetId,$isin,$row,true);
         $sessions[$date][$mic]=['mic'=>$mic,'pieces'=>(int)$row['pieces'],'unit'=>'pieces','session_date'=>$date,
             'kind'=>$row['basis']==='session_snapshot'?'cumulative_session_snapshot':'archived_trades_sum',
             'coverage'=>$row['coverage']];
@@ -635,6 +655,7 @@ function detail(PDO $db,string $folder,DateTimeImmutable $now,string $isin):?arr
         $history[$date]=$total;
     }
     $result=['status'=>'ok','isin'=>$isin,'daily_volume'=>$history[$day]??null,'sessions'=>array_values($history)];
+    if ($directions && isset($result['daily_volume'])) $result['daily_volume']['directions']=$directions;
     try {
         require_once __DIR__.'/market_focus_facts.php';
         $result['fundamentals']=\Mosa2\MarketFocus\facts($db,$assetId);
