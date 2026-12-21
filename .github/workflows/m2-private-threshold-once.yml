@@ -1,0 +1,86 @@
+name: M2 private position setting
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m2-private-threshold-once.yml']
+permissions:
+  contents: read
+concurrency:
+  group: m2-private-threshold-once
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.before == 'eb24645308cb7d5cd0669dfc7584061fd94353ad' && github.event.head_commit.message == 'M2 prepare isolated position model setting'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Confirm exact scope and main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git rev-parse HEAD^)" = "eb24645308cb7d5cd0669dfc7584061fd94353ad"
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/m2-private-threshold-once.yml"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: Load pinned testsite dependencies
+        run: python3 -m pip install --disable-pip-version-check -q -r scripts/requirements-deploy.txt
+      - name: M2 testsite private setting
+        env:
+          PYTHONPATH: scripts
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+        run: |
+          python3 - <<'PY'
+          import json, os, paramiko, re, subprocess, time
+          import market_release_check as r
+          from pathlib import Path
+          php=r"""
+          $root='/var/www/vhosts/web213.server10.configcenter.info';
+          $dir=$root.'/mosa2-position-private';
+          $key=$dir.'/.init-eb24645308cb7d5c';
+          $cfg=$dir.'/loss-budget.json';
+          umask(0077);
+          function checkM2($condition,$name){if(!$condition)throw new LogicException($name);}
+          try{
+              if(!is_dir($dir))checkM2(mkdir($dir,0700),'create');
+              checkM2(realpath($dir)===$dir && (fileperms($dir)&0077)===0,'scope');
+              checkM2(!is_link($cfg) && !is_link($key),'type');
+              checkM2(!file_exists($cfg),'setting_exists');
+              if(!file_exists($key)){
+                  $h=fopen($key,'xb');
+                  checkM2($h && fwrite($h,sodium_crypto_box_keypair())===SODIUM_CRYPTO_BOX_KEYPAIRBYTES,'write');
+                  fclose($h);
+              }
+              $kp=file_get_contents($key);
+              checkM2(strlen($kp)===SODIUM_CRYPTO_BOX_KEYPAIRBYTES,'size');
+              $pub=base64_encode(sodium_crypto_box_publickey($kp));
+              sodium_memzero($kp);
+              echo json_encode(['publicKey'=>$pub]);
+          }catch(Throwable $e){echo json_encode(['error'=>$e instanceof LogicException?$e->getMessage():'prepare']);}
+          """
+          subprocess.run(["php","-l"],input=("<?php\n"+php).encode(),check=True)
+          values={}
+          def execute():
+              with r.ssh.ssh_client(r.testsite.configuration(),{},paramiko) as session:
+                  binary,_=r.remote.capability(session)
+                  return r.php(session,binary,php,**values)
+          for attempt in range(3):
+              try:
+                  result=execute()
+                  break
+              except (TimeoutError, EOFError, paramiko.SSHException):
+                  if attempt==2: raise
+                  time.sleep(4)
+          if "error" in result:
+              print("M2FAIL",result["error"],flush=True)
+              raise SystemExit(1)
+          print("M2CHECK",json.dumps(result,separators=(",",":")),flush=True)
+          PY
