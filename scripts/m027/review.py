@@ -15,6 +15,7 @@ import time
 import zlib
 
 from collector_watch import probe_web
+from m027.consistency import crosscheck, diagnostics, snapshot
 
 BERLIN = ZoneInfo("Europe/Berlin")
 NEW_YORK = ZoneInfo("America/New_York")
@@ -43,7 +44,7 @@ def midnight(day):
     return int(datetime.combine(day, datetime.min.time(), BERLIN).timestamp())
 
 
-def summarize(day, samples, now):
+def summarize(day, samples, now, observed=None):
     start, stop = midnight(day), midnight(day + timedelta(days=1))
     # Exclude the open minute. Absence and failures must never improve coverage.
     ceiling = min(stop, now // 60 * 60)
@@ -113,7 +114,7 @@ def summarize(day, samples, now):
     starts = sorted(ticks)
     gaps = [b-a for a,b in zip(starts, starts[1:])]
     valid = len(rows)==expected and audit_errors==0 and bool(ticks) and bool(readers)
-    return dict(day=day.isoformat(), minutes=len(rows), expected=expected, gaps=expected-len(rows),
+    report = dict(day=day.isoformat(), minutes=len(rows), expected=expected, gaps=expected-len(rows),
                 ticks=len(ticks), reports=len(reports), tick_gap_p95_s=percentile(gaps,95),
                 tick_gap_max_s=max(gaps,default=None), audit_errors=audit_errors,
                 heartbeat_age_max_s=max((r['heartbeat']['age_s'] for r in rows if r.get('heartbeat')),default=None),
@@ -123,11 +124,15 @@ def summarize(day, samples, now):
                 reads=len(readers), reader_p95_ms=percentile(readers,95), reader_max_ms=max(readers,default=None),
                 reads_over_2s=sum(v>2000 for v in readers), age_today_p95_s=percentile(ages,95),
                 age_all_p95_s=percentile(all_ages,95), feed_lag_today_p95_s=percentile(feed_lags,95),
-                de_window_reader_p95_ms=percentile(opening,95),
+                de_window_reader_p95_ms=percentile(opening,95), de_reads=len(opening), us_reads=len(busy),
                 matched_today_at=datetime.fromtimestamp(first,BERLIN).strftime('%H:%M:%S') if first else None,
                 us_session=us, us_reader_p95_ms=percentile(busy,95), us_venue_pairs=len(venues),
                 us_volume_lag_p95_s=percentile(volume_lags,95), coverage=dict(coverage), issues=dict(issues),
                 complete=bool(valid and stop<=ceiling and rows and not any(issues.values())))
+    report.update(diagnostics(rows))
+    if observed is not None:
+        crosscheck(report,rows,start,observed)
+    return report
 
 
 def read_file(fs, path, limit=2097152):
@@ -146,7 +151,7 @@ def unzip(raw):
     return json.loads(out)
 
 
-def review(fs, folder, now):
+def review(fs, folder, now, health=None):
     today=datetime.fromtimestamp(now,BERLIN).date()
     if today<START:
         probe=json.loads(read_file(fs,folder+"/standby.json"))
@@ -155,7 +160,7 @@ def review(fs, folder, now):
         print("M027_STANDBY",probe['runs'],probe['titles'],probe['matched'],probe['reader_ms'])
         return []
     last=json.loads(read_file(fs,folder+"/last.json"))
-    require(-5<=now-last["time"]<155, "minute journal stale")
+    require(-5<=(int(time.time()) if health is not None else now)-last["time"]<155, "minute journal stale")
     # Freeze the cut before transfer. The host can replace an hourly file while
     # the previous day is being read, especially when the runner is far away.
     keys=sorted(fs.listdir(folder), reverse=True)
@@ -174,7 +179,8 @@ def review(fs, folder, now):
                             "archive time mismatch")
                     if row["time"]//60<now//60:
                         samples.append(row)
-        result.append(summarize(day,samples,now))
+        observed=health.get(day.isoformat(),{}) if health is not None else None
+        result.append(summarize(day,samples,now,observed))
     print("M027_LAST",now-last["time"],"seconds",json.dumps(last["problems"]))
     return result[::-1]
 
@@ -250,6 +256,18 @@ def publish(rows):
             print('|',r["day"],'|',unit(r["de_window_reader_p95_ms"],"ms"),'|',unit(r["us_reader_p95_ms"],"ms"),'|',
                   r["reads_over_2s"],'|',str(r["failed"])+'/'+str(r["attempts"]),'|',
                   r["issues"].get("event_warning",0),'|',r["issues"].get("event_recovery",0),'|',file=f)
+        print('\n### Abgleich mit dem Gesundheitsmonitor\n',file=f)
+        for r in rows:
+            if "health_differences" not in r:
+                continue
+            status="Abweichung bei "+", ".join(r["health_differences"]) if r["health_differences"] else "stimmt überein"
+            print(f'- {r["day"]} · Minutenverlauf {status} · {r["flagged_minutes"]} auffällige Minuten · '
+                  f'{r["http_failed"]} von {r["http"]} HTTP-Anfragen fehlerhaft · '
+                  f'{r["de_reads"]} Abrufe im DE-Fenster · {r["us_reads"]} im US-Fenster',file=f)
+            first=r.get("first_trace")
+            if first:
+                print(f'  - Erster bestätigter Tageskurs · Markt {first["market"]} · erfasst {first["received"]} · '
+                      f'gespeichert {first["saved"]} · Anzeige geprüft {first["checked"]} (Berlin)',file=f)
         print('\nP95 bezeichnet den Wert, den 95 % der Messungen höchstens erreichen. Der Bericht misst den serverseitigen Abruf. Browser und HTTPS werden separat geprüft.',file=f)
 
 
@@ -262,44 +280,56 @@ def main():
     if summary:
         with open(summary,"a",encoding="utf-8") as f:
             print(f'HTTPS · {code} · {elapsed} ms. Eine Anmeldeaufforderung belegt nur die Erreichbarkeit.\n',file=f)
+    rows = None
     for attempt in range(2):
+        stage="ssh"
         try:
             with r.ssh.ssh_client(r.testsite.configuration(),{},r.paramiko) as transport:
+                stage="schedule"
                 cron=r.run(transport,CRON)
                 observers=active(cron,LABEL)
                 require(len(active(cron,MARKET))==1 and len(observers)==1 and observers[0].split()[:5]==[b'*']*5,
                         "unexpected schedule")
                 script,=re.findall(re.escape(ROOT)+r"/[0-9a-f]{40}/monitor\.php",observers[0].decode())
+                stage="php"
+                binary,_=r.remote.capability(transport)
+                stage="observer"
                 with r.paramiko.SFTPClient.from_transport(transport) as fs:
                     require(read_file(fs,script)==(TOP/'scripts/m027/monitor.php').read_bytes(),"observer revision mismatch")
-                    rows=review(fs,ROOT+"/data",int(time.time()))
-                binary,_=r.remote.capability(transport)
+                    if rows is None:
+                        stage="health"
+                        h=snapshot(r,transport,binary,ROOT+"/data")
+                        require(abs(int(time.time())-h["now"])<=30, "health clock")
+                        stage="archive"
+                        rows=review(fs,ROOT+"/data",h["now"],h["days"])
+                        publish(rows)
+                        stage="consistency"
+                        require(not any(row["health_differences"] for row in rows),"different minute reports")
+                stage="reader"
                 probe=json.loads(r.run(transport,binary+" "+script+" --probe"))
                 print("M027_READER",probe)
-                try:
-                    raw=r.run(transport,binary+" "+script+" --render")
-                except (RuntimeError, OSError, r.paramiko.SSHException, r.remote.ProbeError):
-                    if attempt==0:
-                        time.sleep(8)
-                        continue
-                    # Preserve the minute report even when a separate browser
-                    # input exceeds the bounded SSH response or times out.
-                    publish(rows)
-                    print("M027_RENDER_INPUT_FAILED")
-                    raise
+                stage="render_input"
+                raw=r.run(transport,binary+" "+script+" --render")
             break
-        except (OSError,r.paramiko.SSHException,r.remote.ProbeError):
-            if attempt:
+        except Exception as exc:
+            # Do not expose user data, server paths, remote output or arbitrary error text.
+            reason=type(exc).__name__
+            if isinstance(exc,r.remote.ProbeError) and str(exc) in {"SSH_COMMAND_TIMEOUT","SSH_OUTPUT_LIMIT",
+                    "SSH_SESSION_CHANNEL_REJECTED","SSH_EXEC_REQUEST_REJECTED","SSH_STDERR_LIMIT"}:
+                reason=str(exc)
+            print("M027_STAGE_FAILED",stage,reason,attempt+1)
+            transient=isinstance(exc,(OSError,r.paramiko.SSHException,r.remote.ProbeError)) or (
+                type(exc) is RuntimeError and str(exc)=="market release command failed")
+            if attempt or not transient or reason in {"SSH_OUTPUT_LIMIT","SSH_STDERR_LIMIT"}:
                 raise
             time.sleep(8)
-    publish(rows)
     render=benchmark(raw)
     print("M027_ISOLATED_CHROME",render)
     if summary:
         with open(summary,'a',encoding='utf-8') as f:
             print(f"\nChrome im Prüfsystem · {render['synthetic_ms']} ms mit {render['reader_ms']} ms Serverzeit. "
                   "Lokale Seitenkopie mit aktuellen Marktdaten, ohne Webübertragung und Zusatzindizes.",file=f)
-    if any(row['gaps'] or row['issues'] or row['failed'] or row['audit_errors'] or row['reads_over_2s'] for row in rows):
+    if any(row['gaps'] or row.get('flagged_minutes') or row['issues'] or row['failed'] or row['audit_errors'] or row['reads_over_2s'] for row in rows):
         print('M027_REVIEW Zeitreihe mit Auffälligkeiten. Einzelheiten im Tagesprotokoll.')
     require(web in ("protected_http_reachable","market_html_reachable"), "HTTPS check")
     require(not probe['problems'] and probe['titles'] and probe['matched']+probe['advanced']==probe['titles'],

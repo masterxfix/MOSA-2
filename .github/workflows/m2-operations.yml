@@ -9,6 +9,7 @@ on:
     paths:
       - .github/workflows/m2-operations.yml
       - scripts/m027/review.py
+      - scripts/m027/consistency.py
       - tests/test_m027.py
       - tests/test_m027.php
 permissions: {contents: read}
@@ -26,6 +27,7 @@ jobs:
       - name: Validate ingestion, calendar and summaries
         run: |
           php tests/test_m027.php
+          php tests/test_health.php
           PYTHONPATH=scripts python3 -B -m unittest discover -s tests -p test_m027.py -v
           node tests/market_ready_check.cjs
           command -v google-chrome

@@ -85,3 +85,67 @@ class OperationsTest(unittest.TestCase):
         self.assertTrue(r['complete'])
         del series[906]
         self.assertFalse(summarize(day,series,start+86410)['complete'])
+
+    def test_compare_minute_positions_content_and_open_minute(self):
+        import hashlib
+        day=date(2026,12,21)
+        ts=midnight(day)
+        a,b,c=[self.row(ts+x) for x in (25,145,205)]
+        a['ticks'][0]['http_failed']=0
+        a['db']['quotes']['A']=[1,'source',ts+1,ts+3,ts+5]
+        a['view']={'matched':2,'advanced':0,'first':{'id':1,'saved':ts+5}}
+        a['confirmed']={'id':1,'saved':ts+5,'checked':ts+25}
+        observed=dict(expected=3,seen=2,ok=1,reads=2,p95=110,first=ts+25,broken=0,
+                      marks=hashlib.sha256(b'+-!').hexdigest())
+        r=summarize(day,[b,a,c],ts+210,observed)
+        self.assertEqual((r["health_differences"],r["flagged_minutes"],r["gaps"]),([],1,1))
+        self.assertEqual(r["first_trace"],dict(market="00:00:01",received="00:00:03",saved="00:00:05",
+                         checked="00:00:25",titles=2,matched=2,advanced=0))
+        self.assertEqual([x["http"] for x in r["exceptions"]],[1])
+        self.assertNotIn("source",json.dumps(r))
+        observed["marks"]=hashlib.sha256(b'-+!').hexdigest()
+        self.assertEqual(summarize(day,[a,b],ts+210,observed)["health_differences"],["marks"])
+        observed.update(first=None,broken=1,p95=111)
+        self.assertEqual(set(summarize(day,[a,b],ts+210,observed)["health_differences"]),
+                         {"first","broken","marks","p95"})
+
+    def test_missing_quote_is_not_a_gap_or_an_http_error(self):
+        day=date(2026,12,21)
+        start=midnight(day)
+        row=self.row(start+25)
+        row['ticks'][0]['http_failed']=0
+        row['problems']=['missing','projection']
+        row['db'].update(missing=1,count=3)
+        row['view']={'mismatch':1}
+        r=summarize(day,[row],start+60,{})
+        self.assertEqual((r["flagged_minutes"],r["gaps"],r["http_failed"]),(1,0,0))
+        self.assertEqual(r["exceptions"][0]["absent"],1)
+        self.assertEqual(r["exceptions"][0]["mismatch"],1)
+        self.assertTrue(r["health_differences"])
+
+    def test_crosscheck_against_real_php_reader(self):
+        from m027.consistency import HEALTH, snapshot
+        import subprocess, shutil, tempfile
+        from pathlib import Path
+        if not shutil.which("php"):
+            self.skipTest("PHP CLI required, covered by the operations workflow")
+        day=date(2026,12,21)
+        start=midnight(day)
+        now=start+175
+        class Local:
+            class web:
+                TEST_ROOT=str(Path(__file__).resolve().parents[1])
+            @staticmethod
+            def php(_transport,binary,code,**kw):
+                assert code==HEALTH
+                script='$mosa_input=json_decode(stream_get_contents(STDIN),true);'+code.replace('$now=time();',f'$now={now};')
+                return json.loads(subprocess.check_output([binary,'-r',script],input=json.dumps(kw).encode()))
+        with tempfile.TemporaryDirectory() as folder:
+            rows=[self.row(start+25),self.row(start+145)]
+            samples={r['time']//60:r for r in rows}
+            file=Path(folder)/"2026-12-21-00-+0100.json.gz"
+            file.write_bytes(gzip.compress(json.dumps(samples).encode()))
+            h=snapshot(Local,None,'php',folder)
+            self.assertEqual(h['now'],now)
+            r=summarize(day,rows,now,h['days'][day.isoformat()])
+            self.assertEqual((r['expected'],r['minutes'],r['health_differences']),(2,1,[]))
