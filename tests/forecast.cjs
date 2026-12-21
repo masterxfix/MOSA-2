@@ -128,3 +128,36 @@ test("A partner checkpoint is refreshed even when the displayed quote is unchang
   reader.select(nvda,quote,true,(start+day+30)*1000);
   assert.equal(count,2);
 });
+
+test("Directional replay is separate, labelled, and never obscures actual prices",()=>{
+  const {directionLabels}=require("../assets/js/isin/chartForecast");
+  const direction={model:"eur-clock-replay-60-v1",status:"fixed",isin,start,fanIssued:data.issued,
+    middle:data.price,issued:start+3600,quote:[start+3590,4.4],
+    rows:data.targets.map((t,i)=>({time:t.time,above:3+i,below:5-i,equal:1,percentAbove:i?50:40}))};
+  const source={...data,direction};
+  const draw=(s,end=start+3600)=>{
+    const plot=new E();
+    directionLabels(plot,(...args)=>Object.assign(node(...args),{style:{}}),s,monday,()=>51,end);
+    return plot;
+  };
+  const labels=draw(source);
+  assert.deepEqual(labels.children.map(x=>x.textContent),["↑ 40 %","↓ 60 %","↑ 50 %","↓ 50 %"]);
+  assert.equal(labels.children[0].style.left,"30%");
+  assert.equal(labels.children[3].style.left,"50%");
+  assert.equal(draw(source,start+day-60).children.length,2);
+  assert.equal(draw({...source,isin:nvda}).children.length,0);
+  assert.equal(draw({...source,direction:{...direction,middle:4}}).children.length,0);
+  assert.equal(draw({...source,direction:{...direction,rows:[{...direction.rows[0],percentAbove:99},direction.rows[1]]}}).children.length,0);
+  const panel=new E();
+  const actual={...source,targets:source.targets.map(t=>({...t,actual:[t.time,data.price]}))};
+  forecastPanel(panel,node,actual,actual);
+  assert.match(panel.textContent,/Richtung · Test/);
+  assert.match(panel.textContent,/40 % darüber↓ 60 % darunter8 Fälle/);
+  assert.match(panel.textContent,/Ist · auf der Mitte/);
+  assert.equal(draw(actual).children.length,0);
+  const waiting={...data,direction:{status:"history"}};
+  const empty=new E();
+  forecastPanel(empty,node,waiting,waiting);
+  assert.match(empty.textContent,/Weniger als fünf/);
+  assert.doesNotMatch(empty.textContent,/↑|↓/);
+});

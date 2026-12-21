@@ -9,6 +9,9 @@ require_once __DIR__.'/market_clock.php';
 
 const PILOTS=['DE000A0JBPG2','US67066G1040'];
 const MODEL='eur-log-rms-10-v1';
+const SIDE_MODEL='eur-clock-replay-60-v1';
+const SIDE_SESSIONS=60;
+const SIDE_MIN=5;
 
 function enabled(string $isin,array $server):bool {
     return in_array($isin,PILOTS,true) && ($server['HTTP_X_M2_FORECAST']??'')==='week'
@@ -138,6 +141,29 @@ function valid(array $data,string $monday,string $isin):bool {
     return true;
 }
 
+// Both experiments publish independently. Never replace a winner of a concurrent race.
+function publishOnce(string $file,array $result):void {
+    $json=json_encode($result,JSON_THROW_ON_ERROR);
+    $tmp=$file.'.'.bin2hex(random_bytes(12));
+    $stream=@fopen($tmp,'xb');
+    if(!$stream)throw new RuntimeException('temp');
+    try{
+        if(!chmod($tmp,0600)||fwrite($stream,$json)!==strlen($json)||!fflush($stream))
+            throw new RuntimeException('write');
+        if(!@link($tmp,$file)&&!is_file($file))throw new RuntimeException('publish');
+    }finally{
+        fclose($stream);
+        @unlink($tmp);
+    }
+}
+
+function privateRecord(string $file):array {
+    clearstatcache(true,$file);
+    if(is_link($file)||!is_file($file)||(fileperms($file)&0077)!==0||filesize($file)>4096)
+        throw new RuntimeException('file');
+    return json_decode(file_get_contents($file),true,12,JSON_THROW_ON_ERROR);
+}
+
 // Private, write-once weekly snapshot. A concurrent reader sees a complete file or no file.
 function snapshot(string $isin,string $dir,Date $now,array $days):array {
     if(!in_array($isin,PILOTS,true))throw new RuntimeException('instrument');
@@ -149,28 +175,26 @@ function snapshot(string $isin,string $dir,Date $now,array $days):array {
         $result=project($isin,$days,$now);
         if($result['status']!=='fixed')return $result;
         if(!valid($result,$week,$isin))throw new RuntimeException('invalid');
-        $json=json_encode($result,JSON_THROW_ON_ERROR);
-        $tmp=$file.'.'.bin2hex(random_bytes(12));
-        $stream=@fopen($tmp,'xb');
-        if(!$stream)throw new RuntimeException('temp');
-        try{
-            if(!chmod($tmp,0600)||fwrite($stream,$json)!==strlen($json)||!fflush($stream))
-                throw new RuntimeException('write');
-            if(!@link($tmp,$file)&&!is_file($file))throw new RuntimeException('publish');
-        }finally{
-            fclose($stream);
-            @unlink($tmp);
-        }
+        publishOnce($file,$result);
     }
     return stored($file,$week,$isin,$now->getTimestamp());
 }
 
 function stored(string $file,string $week,string $isin,int $now):array {
-    if(is_link($file)||!is_file($file)||(fileperms($file)&0077)!==0||filesize($file)>4096)
-        throw new RuntimeException('file');
-    $data=json_decode(file_get_contents($file),true,12,JSON_THROW_ON_ERROR);
+    $data=privateRecord($file);
     if(!valid($data,$week,$isin)||$data['issued']>$now)throw new RuntimeException('invalid');
     return $data;
+}
+
+// Never look ahead to a later quote, even when it is closer to the checkpoint.
+function atOrBefore(array $points,int $time):?array {
+    for($i=count($points)-1;$i>=0;$i--){
+        [$stamp,$value]=$points[$i];
+        if($stamp>$time)continue;
+        if($stamp<$time-900 || !is_finite($value) || $value<=0)return null;
+        return $points[$i];
+    }
+    return null;
 }
 
 function compare(array $data,array $days,int $now):array {
@@ -178,11 +202,7 @@ function compare(array $data,array $days,int $now):array {
     foreach($data['targets'] as &$target){
         $time=$target['time'];
         if($time>$now)continue;
-        $target['actual']=null;
-        foreach($days[berlin($time)->format('Y-m-d')]??[] as $point){
-            if($point[0]>$time)break;
-            if($point[0]>=$time-900)$target['actual']=$point;
-        }
+        $target['actual']=atOrBefore($days[berlin($time)->format('Y-m-d')]??[],$time);
     }
     return $data;
 }
@@ -265,12 +285,102 @@ function statistics(array $current,array $series,int $now,string $dir):array {
         'partial'=>$partial,'next'=>$next];
 }
 
+// Replay complete clock-to-clock returns on the new quote. The original price
+// remains the threshold, including when this second experiment starts later.
+function scenarios(array $days,array $fan,array $quote):array {
+    $targetClock=berlin($fan['start']);
+    $sourceClock=berlin($quote[0]);
+    $date=$targetClock->modify('monday this week');
+    $starts=$ends=[];
+    while(count($starts)<SIDE_SESSIONS){
+        $date=$date->modify('-1 day');
+        $key=$date->format('Y-m-d');
+        $open=germanSession($key);
+        if($open===null)break;
+        if(!$open)continue;
+        // Keep missing sessions in the sequence. A gap cannot shorten the horizon.
+        foreach([$sourceClock,$targetClock] as $i=>$clock){
+            $at=$date->setTime((int)$clock->format('H'),(int)$clock->format('i'),(int)$clock->format('s'));
+            $point=atOrBefore($days[$key]??[],$at->getTimestamp());
+            if($i===0)$starts[]=$point[1]??null;
+            else $ends[]=$point[1]??null;
+        }
+    }
+    $results=[];
+    foreach($fan['targets'] as $index=>$target){
+        $above=$below=$equal=0;
+        $horizon=$index+1;
+        // Sessions are most recent first, so the earlier price is i+horizon.
+        for($i=0;$i+$horizon<count($starts);$i++){
+            $from=$starts[$i+$horizon];
+            $to=$ends[$i];
+            if($from===null||$to===null)continue;
+            $difference=$quote[1]*($to/$from)-$fan['price'];
+            if(abs($difference)<1e-10)$equal++;
+            elseif($difference>0)$above++;
+            else $below++;
+        }
+        $results[]=['time'=>$target['time'],'above'=>$above,'below'=>$below,'equal'=>$equal];
+    }
+    return $results;
+}
+
+function direction(array $fan,array $days,int $now,string $dir):array {
+    $day=berlin($fan['start']);
+    $key=$day->format('Y-m-d');
+    $file=$dir.'/'.$fan['isin'].'-'.$day->modify('monday this week')->format('Y-m-d').'-direction.json';
+    $id=['model'=>SIDE_MODEL,'isin'=>$fan['isin'],'fanIssued'=>$fan['issued'],'start'=>$fan['start'],
+        'middle'=>$fan['price']];
+    if(!file_exists($file)&&!is_link($file)){
+        if(berlin($now)->format('Y-m-d')!==$key || $now>=$fan['targets'][0]['time'])
+            return ['status'=>'expired'];
+        $quote=atOrBefore($days[$key]??[],$now);
+        if(!$quote || $quote[0]<$fan['start'] || berlin($quote[0])->format('H')>='23')
+            return ['status'=>'quote'];
+        $rows=scenarios($days,$fan,$quote);
+        $best=max(array_map(static fn($v)=>$v['above']+$v['below'],$rows));
+        if($best<SIDE_MIN)return ['status'=>'history','available'=>$best];
+        publishOnce($file,$id+['issued'=>$now,'quote'=>$quote,'rows'=>$rows]);
+    }
+    $record=privateRecord($file);
+    foreach($id as $field=>$value)if(($record[$field]??null)!==$value)throw new RuntimeException('identity');
+    $issued=$record['issued']??null;
+    $quote=$record['quote']??null;
+    $rows=$record['rows']??null;
+    if(!is_int($issued)||$issued<$fan['issued']||$issued>$now||$issued>=$fan['targets'][0]['time']
+        ||berlin($issued)->format('Y-m-d')!==$key||!is_array($quote)||count($quote)!==2
+        ||!is_int($quote[0]??null)||$quote[0]<$fan['start']||$quote[0]>$issued||$quote[0]<$issued-900
+        ||(!is_int($quote[1]??null)&&!is_float($quote[1]??null))||!is_finite($quote[1])||$quote[1]<=0
+        ||!is_array($rows)||!array_is_list($rows)||count($rows)!==count($fan['targets']))
+        throw new RuntimeException('direction');
+    $verified=[];
+    foreach($rows as $i=>$row){
+        if(($row['time']??null)!==$fan['targets'][$i]['time'])throw new RuntimeException('checkpoint');
+        foreach(['above','below','equal'] as $field)
+            if(!is_int($row[$field]??null)||$row[$field]<0)throw new RuntimeException('count');
+        $n=$row['above']+$row['below'];
+        if($n+$row['equal']>SIDE_SESSIONS-$i-1)throw new RuntimeException('history');
+        // Add one neutral pair to avoid a 0 or 100 percent claim from a small sample.
+        $above=$n>=SIDE_MIN?(int)round(100*($row['above']+1)/($n+2)):null;
+        $verified[]=['time'=>$row['time'],'above'=>$row['above'],'below'=>$row['below'],
+            'equal'=>$row['equal'],'percentAbove'=>$above];
+    }
+    return ['status'=>'fixed','issued'=>$issued,'quote'=>$quote,'rows'=>$verified]+$id;
+}
+
 // Opening either pilot's week evaluates both independently, without a new provider call.
 function experiment(string $isin,array $series,int $now,string $dir):array {
     if(!in_array($isin,PILOTS,true))return ['status'=>'unavailable'];
     $current=[];
     foreach(PILOTS as $id)$current[$id]=read($series[$id]??[],$now,$dir,$id);
     $result=$current[$isin]+['isin'=>$isin];
+    if($isin===PILOTS[0]&&$result['status']==='fixed'){
+        try{
+            $result['direction']=direction($result,$series[$isin]??[],$now,$dir);
+        }catch(\Throwable){
+            $result['direction']=['status'=>'unavailable'];
+        }
+    }
     try{
         $result['stats']=statistics($current,$series,$now,$dir);
     }catch(\Throwable){

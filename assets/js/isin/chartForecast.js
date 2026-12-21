@@ -78,6 +78,83 @@ function comparison(target){
   return fmtPrice(value)+" € · "+clock.format(stamp*1000)+" · "+result;
 }
 
+// This later snapshot is independent of the width and centre of the original fan.
+function directionFor(data){
+  const d=data?.direction;
+  if(!d||d.status!=="fixed"||d.model!=="eur-clock-replay-60-v1"||data.isin!=="DE000A0JBPG2"||
+    d.isin!==data.isin||d.start!==data.start||d.middle!==data.price||d.fanIssued!==data.issued||
+    !Number.isInteger(d.issued)||d.issued<data.issued||d.issued>=data.targets[0].time||
+    !Array.isArray(d.quote)||!positive(d.quote[1])||!Number.isInteger(d.quote[0])||
+    d.quote[0]<data.start||d.quote[0]>d.issued||d.quote[0]<d.issued-900||
+    !Array.isArray(d.rows)||d.rows.length!==data.targets.length)return null;
+  for(const [i,r] of d.rows.entries()){
+    if(!r||r.time!==data.targets[i].time||![r.above,r.below,r.equal].every(n=>Number.isInteger(n)&&n>=0))return null;
+    const n=r.above+r.below;
+    if(n+r.equal>59-i||r.percentAbove!==(n<5?null:Math.round(100*(r.above+1)/(n+2))))return null;
+  }
+  return d;
+}
+
+function directionLabels(plot,node,data,monday,y,last){
+  const d=directionFor(data);
+  if(!d)return;
+  const middle=y(data.price);
+  if(middle<22||middle>78)return;
+  for(const [i,row] of d.rows.entries()){
+    // Keep quotes, cursor, and measured outcomes clear of the experiment.
+    if(row.percentAbove===null||data.targets[i].actual!==undefined||row.time-last<.45*day)continue;
+    for(const upper of [true,false]){
+      const label=node("span","fan-side "+(upper?"fan-above":"fan-below"),
+        (upper?"↑ "+row.percentAbove:"↓ "+(100-row.percentAbove))+" %");
+      label.setAttribute("aria-hidden","true");
+      label.style.left=((row.time-monday)/(5*day)*100)+"%";
+      label.style.top=middle+"%";
+      plot.append(label);
+    }
+  }
+}
+
+function directionPanel(panel,node,data){
+  if(!data.direction||data.isin!=="DE000A0JBPG2")return;
+  const d=directionFor(data);
+  if(!d){
+    const reason={quote:"Wartet auf einen höchstens 15 Minuten alten Kurs.",
+      history:"Weniger als fünf zeitlich passende Vergleiche.",
+      expired:"Am Starttag wurde keine Schätzung festgehalten."};
+    panel.append(node("div","fan-direction","Richtung · Test · "+(reason[data.direction.status]||"Schätzung nicht verfügbar.")));
+    return;
+  }
+  const details=node("details","fan-direction"),summary=node("summary","");
+  summary.append(node("strong","","Richtung · Test"),node("span","","Fixiert "+chartDate.format(d.issued*1000)+
+    " · "+clock.format(d.issued*1000)),node("span","","Basis "+fmtPrice(d.quote[1])+" €"));
+  const threshold=fmtPrice(data.price)+" €";
+  details.append(summary,node("p","","Je Prüftag um "+clock.format(data.start*1000)+" Uhr · ↑ über und ↓ unter "+threshold+
+    ". M2 überträgt frühere Kursänderungen von "+clock.format(d.quote[0]*1000)+
+    " Uhr bis zur Prüfzeit auf den Basiskurs. Verglichen werden bis zu 60 Handelstage vor dieser Woche. Beide Kurse dürfen höchstens 15 Minuten alt sein."));
+  for(const r of d.rows)details.append(node("div","",date.format(r.time*1000)+" · "+r.above+" darüber · "+r.below+
+    " darunter · "+r.equal+" auf der Mitte"));
+  details.append(node("p","","Ab fünf eindeutigen Fällen zählt M2 rechnerisch je einen Fall pro Seite hinzu. Gleichstände bleiben separat. Die Zeiträume können sich überschneiden. Experimentelle Schätzung ohne bestätigte Trefferquote."));
+  panel.append(details);
+  const rows=node("div","fan-list");
+  for(const [i,r] of d.rows.entries()){
+    const row=node("div","fan-call"),n=r.above+r.below;
+    row.append(node("strong","",date.format(r.time*1000)));
+    if(r.percentAbove===null){
+      row.append(node("span","fan-few",n+" von 5 nötigen Vergleichen"));
+    }else{
+      row.append(node("span","fan-above","↑ "+r.percentAbove+" % darüber"),
+        node("span","fan-below","↓ "+(100-r.percentAbove)+" % darunter"),node("span","fan-count",n+" Fälle"));
+      const actual=data.targets[i].actual;
+      if(actual!==undefined){
+        const side=!actual?"kein zeitnaher Kurs":actual[1]===data.price?"auf der Mitte":actual[1]>data.price?"darüber":"darunter";
+        row.append(node("span","fan-actual","Ist · "+side));
+      }
+    }
+    rows.append(row);
+  }
+  panel.append(rows);
+}
+
 const calendarDate=s=>typeof s==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s))?
   chartDate.format(Date.parse(s+"T12:00:00Z")):"";
 
@@ -152,6 +229,7 @@ function forecastPanel(body,node,data,source){
   if(panel.dataset.key===key&&panel.firstElementChild)return;
   const same=panel.dataset.isin===source.isin;
   const methodOpen=same&&panel.querySelector(".fan-method")?.open;
+  const directionOpen=same&&panel.querySelector("details.fan-direction")?.open;
   const statsOpen=same&&panel.querySelector(".fan-stats")?.open;
   panel.dataset.key=key;
   panel.dataset.isin=source.isin;
@@ -159,6 +237,8 @@ function forecastPanel(body,node,data,source){
   else preparing(panel,node,source);
   const method=panel.querySelector(".fan-method");
   if(method&&methodOpen)method.open=true;
+  const direction=panel.querySelector("details.fan-direction");
+  if(direction&&directionOpen)direction.open=true;
   const stats=statsPanel(node,source.stats);
   if(stats){
     if(statsOpen)stats.open=true;
@@ -187,6 +267,7 @@ function fixedPanel(panel,node,data){
     "Dunkel und hell zeigen die einfache und doppelte Schwankung, jeweils mit der Wurzel der Handelstage skaliert. Keine Trefferwahrscheinlichkeit.");
   details.replaceChildren(summary,note);
   panel.replaceChildren(details,rows);
+  directionPanel(panel,node,data);
 }
 
-module.exports={weeklyPilot,forecast,paintFan,comparison,forecastPanel};
+module.exports={weeklyPilot,forecast,paintFan,comparison,forecastPanel,directionLabels};

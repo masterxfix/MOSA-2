@@ -1244,6 +1244,32 @@ m2-timeline { display: block; container-type: inline-size; }
 .course-forecast p { margin:.48rem 0; max-width:76ch; }
 .fan-progress { color:var(--text); font-weight:500; }
 .fan-stats { margin-top:.4rem; }
+.fan-direction { margin-top:.46rem; }
+.fan-call { display:grid; grid-template-columns:4.7rem 9rem 9rem max-content 1fr; align-items:baseline; gap:.1rem .7rem; }
+.fan-call strong { color:var(--text); font-weight:500; }
+.fan-call :is(strong,.fan-count,.fan-above,.fan-below) { white-space:nowrap; }
+.fan-few { grid-column:2/-1; }
+.fan-above { color:var(--gain); }
+.fan-below { color:var(--loss); }
+.fan-side { position:absolute; pointer-events:none; transform:translate(-80%,.34rem);
+  padding:.09rem .27rem; border-radius:.22rem; background:var(--bg); white-space:nowrap;
+  line-height:1.35; font-size:.72rem; font-weight:600; font-variant-numeric:tabular-nums; }
+.fan-side.fan-above { transform:translate(-80%,calc(-100% - .34rem)); }
+@container (max-width:640px) {
+  .fan-call { grid-template-columns:4.3rem max-content max-content 1fr; column-gap:.5rem; }
+  .fan-actual { grid-column:2/-1; }
+}
+@container (max-width:430px) {
+  .fan-call { grid-template-columns:4rem 1fr 1fr; column-gap:.35rem; }
+  .fan-count { grid-column:2; }
+  .fan-actual { grid-column:3; }
+  .fan-side { font-size:.65rem; padding:.04rem .11rem; }
+}
+@container (max-width:340px) {
+  .fan-call { grid-template-columns:4rem 1fr; }
+  .fan-call :is(.fan-below,.fan-actual) { grid-column:2; }
+  .fan-side { display:none; }
+}
 .fan-stats summary strong { color:var(--muted); font-weight:500; }
 .fan-table { width:min(100%,32rem); margin-block:.55rem; border-collapse:collapse; font:inherit; }
 .fan-table caption { color:var(--text); text-align:left; font-weight:600; padding-bottom:.25rem; }

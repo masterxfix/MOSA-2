@@ -10,7 +10,7 @@ const { createChartReader } = require("./chartData");
 const { logoUrls, typeLabel, paintInstrument, instrumentCountryFlag } = require("./instruments");
 const { paintNumericText, daySegments } = require("./cells");
 const { courseScale, openingMarkers } = require("./chartScale");
-const { weeklyPilot, forecast, paintFan, forecastPanel } = require("./chartForecast");
+const { weeklyPilot, forecast, paintFan, forecastPanel, directionLabels } = require("./chartForecast");
 const { instrumentPlot } = require("./chartInspect");
 const { focusPercent, priceFormat, displayUnit, fmtPrice } = require("./format");
 
@@ -249,6 +249,7 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
         const markers=period==="day"?openingMarkers(range?.chart_open??quote?.chart_open,start,end,window.MosaIndicators):[];
         graph=chart.querySelector(".course-plot") || node("div","course-plot");
         instrumentPlot(graph,svg,node,points,xs,ys,markers,period,compact,unit,Boolean(fan));
+        if(fan)directionLabels(graph,node,fan,monday,y,end);
         chart.dataset.scale=compact?"points":period;
         priceAxis.dataset.extremes=String(!fan&&high>low);
         if(compact)axis.title="Berliner Datum · gleicher Abstand je Kurspunkt · Pausen verkürzt";

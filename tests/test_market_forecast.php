@@ -135,3 +135,59 @@ try{
     if(is_dir($dir))rmdir($dir);
 }
 echo "PASS paired forecasts: PNE preserved, Nvidia waits for 10 closes, no mixed prices or false matches\n";
+
+$dir=sys_get_temp_dir().'/m2-sides-'.bin2hex(random_bytes(6));
+try{
+    $series=[];
+    // The start and end clocks differ. Sunday and the quote just after noon must not enter.
+    foreach([7=>80,8=>99,9=>104,10=>101,11=>103,14=>100,15=>102,16=>100,17=>99,18=>101] as $n=>$value){
+        $day=sprintf('2026-12-%02d',$n);
+        $series[$day]=[[when($day.' 12:05:12')-900,$value],[when($day.' 12:05:13'),800],
+            [when($day.' 20:00'),100],[when($day.' 22:00'),100+$n]];
+    }
+    $series['2026-12-20']=[[when('2026-12-20 20:00'),1]];
+    $series['2026-12-21']=[[$stamp-10,98],[$stamp,100]];
+    $fan=read($series,$stamp+15,$dir,PNE);
+    $name=$dir.'/'.PNE.'-2026-12-21';
+    $raw=file_get_contents($name.'.json');
+    $evening=when('2026-12-21 20:00');
+    $series['2026-12-21'][]=[$evening,100];
+    $series['2026-12-21'][]=[$evening+40,800];
+    $result=experiment(PNE,[PNE=>$series],$evening+30,$dir);
+    $d=$result['direction'];
+    checkFan($d['status']==='fixed'&&$d['quote']===[$evening,100]&&$d['issued']===$evening+30,'Separate timestamp');
+    checkFan($d['rows']=== [
+        ['time'=>$stamp+86400,'above'=>5,'below'=>2,'equal'=>2,'percentAbove'=>67],
+        ['time'=>$stamp+2*86400,'above'=>5,'below'=>1,'equal'=>2,'percentAbove'=>75]
+    ],'Correct direction, weekend, horizon, smoothing and ties');
+    checkFan($fan['targets']===$result['targets']&&$result['price']===100,'Original fan unchanged');
+    $path=$name.'-direction.json';
+    $side=file_get_contents($path);
+    checkFan(($side!==false)&&(fileperms($path)&0077)===0,'Private independent record');
+    $gap=$series;
+    unset($gap['2026-12-09']);
+    $rows=\Mosa2\MarketForecast\scenarios($gap,$fan,[$evening,100]);
+    checkFan($rows[0]['above']===3&&$rows[0]['below']===2&&$rows[0]['equal']===2,'No bridging a missing session');
+    $h=\Mosa2\MarketForecast\scenarios($series,$fan,[$evening,90]);
+    checkFan($h[0]['below']===9&&$h[1]['below']===8,'Apply each historical return to the new quote');
+    $series['2026-12-22']=[[$stamp+86400,100],[$stamp+86401,99]];
+    $series['2026-12-09'][0][1]=1;
+    $again=experiment(PNE,[PNE=>$series],$stamp+86401,$dir);
+    checkFan($again['direction']===$d&&$again['targets'][0]['actual'][1]===100&&
+        file_get_contents($name.'.json')===$raw&&file_get_contents($path)===$side,'No refit or changes to original');
+    file_put_contents($path,str_replace('"above":5','"above":600',$side));
+    $bad=experiment(PNE,[PNE=>$series],$stamp+86401,$dir);
+    checkFan($bad['direction']['status']==='unavailable'&&$bad['status']==='fixed','Bad direction leaves fan intact');
+    unlink($path);
+    checkFan(experiment(PNE,[PNE=>$series],$stamp+86401,$dir)['direction']['status']==='expired','Never backdate');
+    checkFan(experiment(PNE,[PNE=>$series],$evening+941,$dir)['direction']['status']==='quote','No stale anchor');
+    $few=array_slice($series,-6,null,true);
+    checkFan(experiment(PNE,[PNE=>$few],$evening+30,$dir)['direction']['status']==='history'&&!file_exists($path),
+        'No percentages from a handful of quotes');
+    $other=experiment(NVDA,[NVDA=>$series,PNE=>$series],$evening+30,$dir);
+    checkFan(!isset($other['direction'])&&!file_exists($path),'PNE only on explicit week request');
+}finally{
+    foreach(glob($dir.'/*') as $file)unlink($file);
+    if(is_dir($dir))rmdir($dir);
+}
+echo "PASS direction: vintage, calendar, replay, independent immutable result and missing data\n";
