@@ -9,7 +9,7 @@ const asset=(isin,name,price)=>({isin,name,price,source:'Tradegate',venue:'Trade
   observed_at:'2026-11-08 11:59:10.000000Z',status:'stored'});
 const stored=[asset(a,'Alpha','10.00'),asset(b,'Beta','20.00')];
 const flush=()=>new Promise(setImmediate);
-function harness({withClock=false,portfolio_day,reducedMotion=false,market=true,entries=initial,lifecycle=false,actions=false,volume=false,dbRegistry=false,registered=[],initialItems=stored,clock=base,registerBusy=0,registerConflict=null}={}){
+function harness({withClock=false,portfolio_day,reducedMotion=false,market=true,entries=initial,lifecycle=false,actions=false,completeGroup=false,volume=false,dbRegistry=false,registered=[],initialItems=stored,clock=base,registerBusy=0,registerConflict=null}={}){
   let ms=0,timerId=0,http=200,items=initialItems,hold=false,release,active=0,maxActive=0,writes=0,focused=true,registryAttempts=0;
   const timers=new Map(),calls=[],events={},windowEvents={};
   const storage=new Map([[key,JSON.stringify(entries)],['mosa2-isin-automation-v1','{"enabled":false}']]);
@@ -79,6 +79,7 @@ function harness({withClock=false,portfolio_day,reducedMotion=false,market=true,
         assert.equal(opts.cache,'no-store');
         if(hold)await new Promise(resolve=>{release=resolve;});
         const ratings={status:"ok",errors:0,items:{[a]:{rating:{level:'normal',percent:100,days:4,until:'12:00',venues:['test']}}}};
+        if(completeGroup)ratings.group={levels:{},total:0};
         return {ok:http===200,status:http,json:async()=>({status:'ok',as_of:new TestDate().toISOString().replace('Z',String(calls.length).padStart(3,'0')+'Z'),items,registered,portfolio_day,volume:ratings})};
       }
       assert.equal(url,'api/isin_quote.php');
@@ -101,7 +102,8 @@ function harness({withClock=false,portfolio_day,reducedMotion=false,market=true,
   root.querySelector=document.querySelector;
   root.querySelectorAll=document.querySelectorAll;
   return {clockHeader,table,input,form,refresh,root,summary,countdown,observationCount,calls,error,storage,advance,
-    mount(){return sandbox.MosaIsinLookup.mount(root);},
+    prepare(signal){return sandbox.MosaIsinLookup.prepare(signal);},
+    mount(first){return sandbox.MosaIsinLookup.mount(root,first);},
     get writes(){return writes;},get maxActive(){return maxActive;},get registryAttempts(){return registryAttempts;},
     hide(value){document.hidden=value;events.visibilitychange();},
     focus(value){focused=value;windowEvents[value?"focus":"blur"]?.();},
@@ -110,6 +112,33 @@ function harness({withClock=false,portfolio_day,reducedMotion=false,market=true,
 }
 
 (async()=>{
+  {
+    const parallel=harness({lifecycle:true,volume:true,completeGroup:true});
+    const menu=new AbortController();
+    parallel.hold();
+    const first=parallel.prepare(menu.signal);
+    assert.equal(parallel.calls.length,1,"Begin registered read with fragment request");
+    await parallel.advance(750);
+    const started=parallel.mount(first);
+    let ready=false;
+    started.ready.then(()=>{ready=true;});
+    await flush();
+    assert.equal(ready,false,"Wait for the prepared data even if the shell is ready");
+    assert.equal(parallel.calls.length,1,"Do not request the same data twice");
+    parallel.release();
+    await started.ready;
+    assert.equal(parallel.root.dataset.dataSuccess,"true");
+    assert.equal(parallel.root.dataset.isinReadDurationMs,"750");
+    await parallel.advance(29250);
+    assert.equal(parallel.calls.length,2,"Next read follows the original 30 s clock");
+    started.dispose();
+    const abandoned=harness({lifecycle:true});
+    const leaving=new AbortController();
+    const unused=abandoned.prepare(leaving.signal);
+    leaving.abort();
+    assert.equal(unused.controller.signal.aborted,true);
+    assert.equal(abandoned.prepare(leaving.signal),null);
+  }
   const plan={start:base/1000-30,expected:base/1000+3,end:base/1000+3600};
   const timed=harness({withClock:true,dbRegistry:true,entries:[],lifecycle:true,
     initialItems:[{...stored[0],market_at:"2026-11-07T12:00:00Z"},stored[1]],registered:[

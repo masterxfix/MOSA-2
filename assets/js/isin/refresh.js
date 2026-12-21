@@ -3,6 +3,24 @@
 const { applySnapshot } = require("./store");
 const { readNotice } = require("./readState");
 
+const REGISTERED="api/market.php?view=registered";
+function request(url,signal){
+  return fetch(url,{credentials:"same-origin",cache:"no-store",signal,headers:{Accept:"application/json"}});
+}
+
+// Only after a real menu selection. The destination consumes this read once, with
+// its original start time and deadline, even when the fragment arrives later.
+function prepareRegistered(signal){
+  if(document.hidden||signal.aborted)return null;
+  const controller=new AbortController();
+  const started=performance.now(),timer=setTimeout(()=>controller.abort(),8000);
+  const cancel=()=>{clearTimeout(timer);controller.abort();};
+  signal.addEventListener("abort",cancel,{once:true});
+  const response=request(REGISTERED,controller.signal);
+  response.catch(()=>{}); // Mount handles the original rejection, unless navigation was cancelled.
+  return {started,controller,timer,response,cancel};
+}
+
 function createRefresh({ store, root, scope, marketView, paint, applyRatings, portfolioRequestMode }) {
   const withVolume=Boolean(marketView && root.querySelector("[data-volume-rating]"));
   const storedRoot=root===document ? document.querySelector("[data-isin-stored-quotes]") : root;
@@ -12,7 +30,7 @@ function createRefresh({ store, root, scope, marketView, paint, applyRatings, po
   const readInfo=marketView && root.querySelector("[data-observation-count]");
   const localClock=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",timeStyle:"medium"});
   const READ_INTERVAL=30000;
-  const STORED_URL=marketView?"api/market.php?view=registered":"api/market.php?view=best";
+  const STORED_URL=marketView?REGISTERED:"api/market.php?view=best";
   // Server as_of is also the time passed to registeredRatings. Do not send a
   // previous quarter's stamp when the next request crosses a Berlin quarter.
   let stampDeadline=Infinity;
@@ -57,15 +75,16 @@ function createRefresh({ store, root, scope, marketView, paint, applyRatings, po
       loadStoredQuotes();
     },store.nextStoredAt===null?0:Math.max(0,store.nextStoredAt-performance.now()));
   }
-  function loadStoredQuotes() {
+  function loadStoredQuotes(initial=null) {
     if (store.storedRead) return store.storedRead;
     if(scope.signal.aborted || !storedRoot || storedStopped || store.busy
-      || (marketView && !tabVisible()))return;
+      || (marketView && !tabVisible())){initial?.cancel();return;}
     const firstRead=store.nextStoredAt===null;
-    store.nextStoredAt=performance.now()+READ_INTERVAL;
+    const started=initial?.started??performance.now();
+    store.nextStoredAt=started+READ_INTERVAL;
     // MOSA's chart pattern: one same-origin read at a time, separate from provider lookups.
-    const started=performance.now();
-    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+    const controller=initial?.controller??new AbortController();
+    const timer=initial?.timer??setTimeout(()=>controller.abort(),8000);
     cancelRead=()=>{clearTimeout(timer);controller.abort();};
     store.storedRead=Promise.resolve().then(async()=>{
       let reused=false,asOf=NaN,problem="";
@@ -74,8 +93,9 @@ function createRefresh({ store, root, scope, marketView, paint, applyRatings, po
       try {
         const url=STORED_URL+(mode?"&portfolio_chart="+mode:"")
           +(withVolume && store.volumeStamp && started<stampDeadline?"&volume_seen="+store.volumeStamp:"");
-        const response=await fetch(url,{credentials:"same-origin",cache:"no-store",
-          signal:controller.signal,headers:{Accept:"application/json"}});
+        const prepared=initial && url===REGISTERED;
+        if(initial&&!prepared)throw Error("UNEXPECTED_INITIAL_VIEW");
+        const response=await (prepared?initial.response:request(url,controller.signal));
         httpStatus=response.status;
         if(httpStatus===401 || httpStatus===403)storedStopped=true;
         if(!response.ok)throw Error("MARKET_READ");
@@ -155,4 +175,4 @@ function createRefresh({ store, root, scope, marketView, paint, applyRatings, po
   return { loadStoredQuotes, scheduleStoredRead, reloadDatabase, dispose };
 }
 
-module.exports = { createRefresh };
+module.exports = { createRefresh, prepareRegistered };

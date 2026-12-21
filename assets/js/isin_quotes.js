@@ -4,7 +4,7 @@ const { loadInstrumentLogos } = require("./isin/instruments");
 const { valid } = require("./isin/quotes");
 const { KEY, restore } = require("./isin/storage");
 const { createStore } = require("./isin/store");
-const { createRefresh } = require("./isin/refresh");
+const { createRefresh, prepareRegistered } = require("./isin/refresh");
 const { createVolume } = require("./isin/volume");
 const { createFilters } = require("./isin/filters");
 const { createContributions } = require("./isin/contributions");
@@ -21,9 +21,13 @@ const { createRequests } = require("./isin/requests");
 // A manual request can finish after the user has left and re-entered the page.
 const lifecycle = { manualOwner: null, currentView: null };
 
-function mount(root) {
+function prepare(signal){
+  return lifecycle.manualOwner?null:prepareRegistered(signal);
+}
+
+function mount(root,initial=null) {
   const forms = [...root.querySelectorAll("[data-isin-form]")];
-  if (!forms.length) return {dispose() {}};
+  if (!forms.length){initial?.cancel();return {dispose() {}};}
   const scope = new AbortController();
   const listeners = {signal:scope.signal};
   const marketView=root.querySelector("[data-isin-market-view]");
@@ -96,7 +100,7 @@ function mount(root) {
   lifecycle.currentView=view;
   if(store.busy)setBusy(true);
   paint();
-  const ready=loadStoredQuotes();
+  const ready=refresh.loadStoredQuotes(initial);
   return {ready,dispose(){
     scope.abort();
     rowsView.cancelRankAnimations();
@@ -107,5 +111,5 @@ function mount(root) {
 }
 
 globalThis.MosaWeek=Object.freeze(require("./isin/weekly"));
-globalThis.MosaIsinLookup=Object.freeze({valid,mount});
+globalThis.MosaIsinLookup=Object.freeze({valid,mount,prepare});
 if (!document.querySelector("[data-site-shell]")) mount(document);

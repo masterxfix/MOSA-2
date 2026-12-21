@@ -49,7 +49,7 @@
     }));
   }
 
-  function mount(started) {
+  function mount(started,initial=null) {
     const id = ++view;
     timing.textContent = "— ms";
     timing.setAttribute("aria-label", "Seitenladezeit wird gemessen");
@@ -57,7 +57,8 @@
     const modules = current.dataset.page === "market" ? [window.MosaIsinLookup, window.MosaMarket, window.MosaMarketSentiment] :
       current.dataset.page === "week" ? [window.MosaWeek] :
       current.dataset.page === "health" ? [window.MosaHealth] : [];
-    const sessions = modules.filter(module => module?.mount).map(module => module.mount(main));
+    const sessions = modules.filter(module => module?.mount).map(module =>
+      module===window.MosaIsinLookup?module.mount(main,initial):module.mount(main));
     dispose = () => sessions.forEach(session => session.dispose());
     Promise.allSettled([documentReady, ...sessions.map(session => session.ready)]).then(async () => {
       if (id !== view) return;
@@ -112,6 +113,8 @@
     try {
       const version = "week-1";
       const asset = new URL("assets/main-" + next.dataset.page + ".html?v=" + version, home.href);
+      // Start the existing registered read alongside the shell, never on hover or page load.
+      const initial=next.dataset.page==="market"?window.MosaIsinLookup?.prepare?.(controller.signal):null;
       const response = await fetch(asset, {credentials: "same-origin", cache: "no-cache", signal: controller.signal});
       if (!response.ok || response.redirected) throw Error("Main unavailable");
       const template = document.createElement("template");
@@ -135,9 +138,10 @@
       timingLabel.textContent = "Seitenladezeit · ";
       main.replaceWith(replacement);
       main = replacement;
-      mount(started);
+      mount(started,initial);
       position(url);
     } catch {
+      controller.abort();
       if (pending !== controller) return;
       if (url.href === location.href) location.reload();
       else location.assign(url);
