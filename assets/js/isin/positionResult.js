@@ -9,23 +9,53 @@ function decimal(value){
   const digits=BigInt(m[1]+(m[2]||""));
   return digits>0n?{digits,scale:10n**BigInt(m[2]?.length||0)}:null;
 }
-function positionCents(quantity,quote,invested){
-  if(quote?.currency!=="EUR"||invested?.currency!=="EUR"||
-     (quote.unit!=null&&quote.unit!=="EUR"))return null;
-  const q=decimal(quantity?.value),p=decimal(quote.price),cost=decimal(invested.value);
-  if(!q||!p||!cost)return null;
-  const factor=q.scale*p.scale;
-  const total=(q.digits*p.digits*cost.scale-cost.digits*factor)*100n;
-  const denom=factor*cost.scale;
-  const cents=((total<0n?-total:total)+denom/2n)/denom;
-  return total<0n?-cents:cents;
+function roundRatio(n,d){
+  return n<0n?-roundRatio(-n,d):(n+d/2n)/d;
 }
 const integer=new Intl.NumberFormat("de-DE",{maximumFractionDigits:0});
+function fixed(value,places=2){
+  const scale=10n**BigInt(places);
+  const digits=String(value%scale).padStart(places,"0");
+  return integer.format(value/scale)+","+digits.slice(0,2)+digits.slice(2).replace(/0+$/,"");
+}
+function sensitivity(cents){
+  return cents===0n?"< 0,01 €":"±"+fixed(cents)+" €";
+}
+
+// Each field requires only its own inputs. A missing quote does not invalidate the cost per unit.
+function positionMetrics(quantity,quote,invested){
+  const q=decimal(quantity?.value);
+  const p=quote?.currency==="EUR" && (quote.unit==null||quote.unit==="EUR")?decimal(quote.price):null;
+  const cost=invested?.currency==="EUR"?decimal(invested.value):null;
+  const result={cents:null,threshold:null,distance:null,buffer:false,onePercent:null,oneCent:null};
+  if(!q)return result;
+  result.oneCent=sensitivity(roundRatio(q.digits,q.scale));
+  if(cost){
+    const price=roundRatio(cost.digits*q.scale*1000000n,cost.scale*q.digits);
+    result.threshold=price===0n?"< 0,000001 €":fixed(price,6)+" €";
+  }
+  if(!p)return result;
+  const value=q.digits*p.digits,scale=q.scale*p.scale;
+  // 1% of the EUR value in cents equals the unscaled EUR value.
+  result.onePercent=sensitivity(roundRatio(value,scale));
+  if(!cost)return result;
+  const market=value*cost.scale;
+  const delta=market-cost.digits*scale;
+  result.cents=roundRatio(delta*100n,scale*cost.scale);
+  // Relative move from today's price to break-even, independent of display rounding.
+  const gap=roundRatio((delta<0n?-delta:delta)*10000n,market);
+  result.buffer=delta>0n;
+  result.distance=delta===0n?"Erreicht":gap===0n?"< 0,01 %":(result.buffer?"":"+")+fixed(gap)+" %";
+  return result;
+}
+function positionCents(quantity,quote,invested){
+  return positionMetrics(quantity,quote,invested).cents;
+}
 function positionLabel(cents){
   if(cents==null)return null;
   if(cents===0n)return "Unverändert 0,00 € →";
   const abs=cents<0n?-cents:cents;
-  const euros=integer.format(abs/100n)+","+String(abs%100n).padStart(2,"0")+" €";
+  const euros=fixed(abs)+" €";
   return cents>0n?"Gewinn +"+euros+" ↑":"Verlust −"+euros+" ↓";
 }
-module.exports={positionCents,positionLabel};
+module.exports={positionCents,positionLabel,positionMetrics};

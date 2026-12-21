@@ -181,6 +181,65 @@ test("Depot equalizer uses live portfolio data without modifying the value or re
   }finally{scope.abort();global.document=savedDocument;global.window=savedWindow;}
 });
 
+test("Euro first, stable preference, live amounts, no unit switch for watched instruments",t=>{
+  const savedDocument=global.document,savedWindow=global.window;
+  t.after(()=>{global.document=savedDocument;global.window=savedWindow;});
+  const prefs=new Map();
+  global.window={localStorage:{getItem:k=>prefs.get(k),setItem:(k,v)=>prefs.set(k,v)},matchMedia:()=>({matches:false})};
+  class Element extends E{
+    append(...args){super.append(...args.map(x=>typeof x==="string"?Object.assign(new E(),{text:x}):x));}
+  }
+  global.document={createElement(tag){
+    const node=new Element(tag);
+    node.map={small:new E(),b:new E()};
+    node.style={setProperty(k,v){this[k]=v;}};
+    return node;
+  }};
+  const store=createStore(),panel=new E(),root=new E(),plot=new E(),chooser=new E(),unit=new E();
+  const controls=["eur","points"].map(u=>{const el=new E();el.dataset.contributionUnit=u;return el;});
+  chooser.querySelectorAll=()=>controls;
+  root.map={"[data-depot-contributions]":panel};
+  panel.map={".contributions-plot":plot,".contributions-detail":new E(),"h2":new E(),
+    ".contributions-heading span":unit,".contributions-switch":chooser};
+  store.storedStatus="ok";
+  store.registeredAssets.set("W",{isin:"W",tracking:"watch",name:"Watched"});
+  const a={daily_return:.03,weight:1,contribution:.03,daily_eur:1234.56};
+  store.portfolioDay={euro_available:true,total:3,covered:2,positions:{A:a,B:{contribution:null},C:{contribution:0,daily_eur:0}},watch_returns:{W:.01}};
+  const mount=()=>createContributions({store,root,scope:new AbortController()});
+  let view=mount();
+  const render=()=>view.paintContributions(store.displayNames);
+  const amount=(index=0)=>plot.children[index].querySelector("small").textContent;
+  render();
+  assert.equal(unit.textContent,"2/3 bewertet");
+  assert.equal(controls[0].getAttribute("aria-pressed"),"true");
+  assert.equal(amount(),"+1.234,56 €");
+  assert.equal(amount(1),"—");
+  assert.equal(amount(2),"0,00 €");
+  assert.match(plot.children[0].title,/3,000 Pp/);
+  const share=plot.children[0].style["--contribution-share"];
+  controls[1].events.click();
+  assert.equal(amount(),"+3,000");
+  assert.equal(plot.children[0].style["--contribution-share"],share);
+  assert.match(plot.children[0].title,/1.234,56 €/);
+  view=mount();render();
+  assert.equal(controls[1].getAttribute("aria-pressed"),"true");
+  assert.equal(amount(),"+3,000");
+  controls[0].events.click();
+  window.MosaRollingNumber={number(el,value,old){assert.equal(old,"+1.234,56");assert.equal(value,"+1.234,57");el.textContent=value;}};
+  a.daily_eur=1234.57;render();
+  assert.equal(amount(),"+1.234,57 €");
+  a.daily_eur=-3;a.estimated=true;a.contribution=-.02;render();
+  assert.equal(amount(),"≈ -3,00 €");
+  assert.equal(plot.children[0].dataset.direction,"down");
+  assert.match(plot.children[0].title,/geschätzt/);
+  store.watchFilter="watch";render();
+  assert.equal(chooser.hidden,true);assert.match(amount(),/%/);assert.doesNotMatch(amount(),/€/);
+  store.watchFilter="depot";render();
+  assert.equal(chooser.hidden,false);assert.equal(amount(),"≈ -3,00 €");
+  store.portfolioDay.euro_available=false;delete a.daily_eur;render();
+  assert.equal(chooser.hidden,true);assert.equal(amount(),"-2,000");
+});
+
 test("Contribution scaling follows the displayed set and skips identical writes", t => {
   const store = createStore(), plot = new E(), root = new E(), panel = new E();
   store.storedStatus = "ok";

@@ -53,7 +53,11 @@
       <section class="depot-contributions" data-depot-contributions aria-labelledby="depot-contributions-title">
         <div class="contributions-heading">
           <h2 class="eyebrow" id="depot-contributions-title">Depotbeiträge heute</h2>
-          <span>in Prozentpunkten</span>
+          <span hidden></span>
+          <div class="contributions-switch" role="group" aria-label="Einheit der Depotbeiträge" hidden>
+            <button type="button" data-contribution-unit="eur" aria-pressed="true" title="Kursänderung seit dem letzten Kurs vor heute × Bestand">€ Euro</button>
+            <button type="button" data-contribution-unit="points" aria-pressed="false" title="Anteil an der Tagesrendite des Depots">Prozentpunkte</button>
+          </div>
         </div>
         <div class="contributions-plot" role="group" aria-label="Gewichteter Tagesbeitrag je Depotposition"></div>
         <p class="contributions-detail" aria-live="polite">Positionen werden geladen …</p>

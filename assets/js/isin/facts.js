@@ -2,7 +2,7 @@
 
 const { focusPercent } = require("./format");
 const { typeLabel } = require("./instruments");
-const { positionCents, positionLabel } = require("./positionResult");
+const { positionMetrics, positionLabel } = require("./positionResult");
 
 function createFacts({ store, root, trendBalance }) {
   const { registeredAssets } = store;
@@ -30,7 +30,7 @@ function createFacts({ store, root, trendBalance }) {
     const money=(n,c)=>fmt(n,4)+" "+(c==="EUR"?"€":c);
     const cap=(n,c)=>fmt(n/1e6)+" Mio. "+(c==="EUR"?"€":c);
     const shortDate=d=>d.slice(0,10).split("-").reverse().join(".");
-    function tile(label,value,fact,extra="",change=null,result=null){
+    function tile(label,value,fact,extra="",change=null,result=null,metric=false){
       let tile=factTiles.get(label);
       if(!tile){
         const box=document.createElement("div"),term=document.createElement("dt"),val=document.createElement("dd");
@@ -48,6 +48,10 @@ function createFacts({ store, root, trendBalance }) {
       if(tile.signature===signature)return;
       tile.signature=signature;
       val.textContent=value??"—";
+      if(metric){
+        box.className="focus-position-metric";
+        box.title=extra;
+      }
       delete val.dataset.direction;
       if(label==="Positionseinsatz"){
         val.className="focus-position-result";
@@ -100,8 +104,9 @@ function createFacts({ store, root, trendBalance }) {
     tile("Bestand",quantity?fmt(quantity.value,6)+" Stück":null,quantity);
     const invested = facts.position_total_invested;
     const inDepot=registeredAssets.has(detail.isin)&&registeredAssets.get(detail.isin).tracking!=="watch";
-    if(inDepot){
-      const cents=positionCents(quantity,quote,invested);
+    const metrics=inDepot?positionMetrics(quantity,quote,invested):null;
+    if(metrics){
+      const {cents}=metrics;
       const hint=cents==null?"Bestand, EUR-Kurs oder Gesamteinsatz fehlt":
         "Offenes Ergebnis · "+fmt(quantity.value,6)+" Stück × "+fmt(quote.price,10)+" € − "+
         fmt(invested.value,2)+" € Gesamteinsatz";
@@ -114,9 +119,18 @@ function createFacts({ store, root, trendBalance }) {
       Number.isFinite(purchasePrice) && purchasePrice>0 && Number.isFinite(currentPrice) && currentPrice>0
       ? (currentPrice-purchasePrice)/purchasePrice : null;
     tile("Ø Kaufpreis",purchase?money(purchase.value,purchase.currency):null,purchase,"",purchaseChange);
-    if (invested) {
-      const total = Number(invested.value).toLocaleString("de-DE", {style:"currency", currency:invested.currency});
+    if (invested || inDepot) {
+      const total = invested?Number(invested.value).toLocaleString("de-DE", {style:"currency", currency:invested.currency}):null;
       tile("Gesamteinsatz",total,invested);
+    }
+    if(metrics){
+      const metric=(label,value,hint)=>tile(label,value,null,hint,null,null,true);
+      metric("Gewinnschwelle",metrics.threshold,"Gesamteinsatz je Stück · ohne künftige Verkaufskosten und Steuern");
+      metric(metrics.buffer?"Puffer bis zur Schwelle":"Bis zur Gewinnschwelle",metrics.distance,
+        metrics.buffer?"Um so viel kann der aktuelle Kurs bis zur Gewinnschwelle fallen.":
+          "Erforderlicher Anstieg ab dem aktuellen Kurs bis zur Gewinnschwelle.");
+      metric("Kurs ±1 %",metrics.onePercent,"Änderung des Positionswerts bei 1 % Kursbewegung · Bestand × EUR-Kurs × 0,01");
+      metric("Kurs ±1 Cent",metrics.oneCent,"Änderung des Positionswerts bei 1 Cent Kursbewegung · Bestand × 0,01 €");
     }
     while(factsGrid.children.length>position)factsGrid.lastElementChild.remove();
   }

@@ -4,6 +4,10 @@ const { displayable } = require("./readState");
 
 const { focusPercent } = require("./format");
 
+const preference="m2.depot.contributions.unit";
+const euroFormat=new Intl.NumberFormat("de-DE",{minimumFractionDigits:2,maximumFractionDigits:2,signDisplay:"exceptZero"});
+const euroSuffix=" €";
+
 function createContributions({ store, root, scope, listeners }) {
   const { registeredAssets } = store;
   const contributions=root.querySelector("[data-depot-contributions]");
@@ -11,6 +15,19 @@ function createContributions({ store, root, scope, listeners }) {
   const contributionDetail=contributions?.querySelector(".contributions-detail");
   const contributionHeading=contributions?.querySelector("h2");
   const contributionUnit=contributions?.querySelector(".contributions-heading span");
+  const chooser=contributions?.querySelector(".contributions-switch");
+  const controls=Array.from(chooser?.querySelectorAll("[data-contribution-unit]")??[]);
+  let preferred="eur";
+  try{if(window.localStorage.getItem(preference)==="points")preferred="points";}catch{}
+  for(const control of controls){
+    control.addEventListener("click",()=>{
+      const unit=control.dataset.contributionUnit;
+      if(unit===preferred)return;
+      preferred=unit;
+      try{window.localStorage.setItem(preference,unit);}catch{}
+      paintContributions(store.displayNames);
+    },listeners);
+  }
   const weightFormat=new Intl.NumberFormat("de-DE",{style:"percent",maximumFractionDigits:2});
   const pointFormat=new Intl.NumberFormat("de-DE",{minimumFractionDigits:3,maximumFractionDigits:3,signDisplay:"exceptZero"});
   const contributionButtons=new Map();
@@ -91,25 +108,37 @@ function createContributions({ store, root, scope, listeners }) {
     renderContributions(names,watched);
   }
 
-  let lastContributions;
+  let lastContributions,lastUnit;
   function renderContributions(names,watched){
     const day=displayable(store)?store.portfolioDay:null;
+    const selectable=!watched && day?.euro_available===true && !!chooser;
+    const euro=selectable && preferred==="eur";
+    const mode=watched?"watch":euro?"eur":"points";
     const entries=watched
       ?[...registeredAssets.values()].filter(asset=>asset.tracking==="watch")
         .map(({isin})=>[isin,{contribution:day?.watch_returns?.[isin]}])
       :Object.entries(day?.positions??{});
     // A poll can change the age of a quote without changing any contribution.
-    const signature = JSON.stringify([watched, day?.total, day?.covered, entries.map(([isin, position]) =>
-      [isin, names.get(isin), registeredAssets.get(isin)?.name, position.contribution, position.daily_return, position.weight])]);
+    const signature = JSON.stringify([mode,selectable,day?.total, day?.covered, entries.map(([isin, position]) =>
+      [isin, names.get(isin), registeredAssets.get(isin)?.name, position.contribution, position.daily_return,
+        position.weight,position.daily_eur,position.estimated])]);
     if (signature === lastContributions) return;
+    const sameUnit=lastUnit===mode;
+    lastUnit=mode;
+    if(chooser)chooser.hidden=!selectable;
+    for(const control of controls)control.setAttribute("aria-pressed",String(control.dataset.contributionUnit===preferred));
+    plot.dataset.unit=mode;
     const shown=new Set(entries.map(([isin])=>isin));
     const title=watched?"Beobachtet heute":"Depotbeiträge heute";
     const partial=!watched && Number.isInteger(day?.covered) && day.covered<day.total;
-    const unit=watched?"in Prozent":(partial?day.covered+"/"+day.total+" bewertet · ":"")+"in Prozentpunkten";
+    const coverage=partial?day.covered+"/"+day.total+" bewertet":"";
+    const unit=watched?"in Prozent":selectable?coverage:(coverage?coverage+" · ":"")+"in Prozentpunkten";
     if(contributionHeading.textContent!==title)contributionHeading.textContent=title;
     if(contributionUnit.textContent!==unit)contributionUnit.textContent=unit;
+    contributionUnit.hidden=!unit;
     contributionUnit.title=partial?"Nur bewertbare Positionen teilen sich 100 % Gewicht.":"";
     plot.setAttribute("aria-label",watched?"Tagesänderung je beobachtetem Wertpapier":
+      euro?"Tagesbeitrag je Depotposition in Euro"+(partial?" · "+coverage:""):
       partial?"Tagesbeiträge der "+day.covered+" von "+day.total+" bewertbaren Positionen, zusammen 100 % Gewicht":"Gewichteter Tagesbeitrag je Depotposition");
     for(const [isin,button] of contributionButtons){
       if(shown.has(isin))continue;
@@ -123,7 +152,7 @@ function createContributions({ store, root, scope, listeners }) {
       return;
     }
     const magnitude=Math.max(...entries.map(([,p])=>Math.abs(p.contribution??0)));
-    // A shared symmetric scale in percentage points, stable between power-of-two bounds.
+    // Both units have the same denominator across holdings. Keep relative arrow lengths on a unit change.
     const scale=2**Math.ceil(Math.log2(Math.max(0.125,magnitude*100)));
     let previous=null;
     for(const [isin,position] of entries){
@@ -143,11 +172,15 @@ function createContributions({ store, root, scope, listeners }) {
       const name=names.get(isin)||isin;
       const fullName=registeredAssets.get(isin)?.name||name;
       const points=Number.isFinite(position.contribution)?position.contribution*100:null;
-      const amount=points===null?"—":watched?focusPercent.format(position.contribution):pointFormat.format(points);
+      const euros=Number.isFinite(position.daily_eur)?position.daily_eur:null;
+      const value=euro?euros:points;
+      const amount=value===null?"—":watched?focusPercent.format(position.contribution):
+        euro?(position.estimated?"≈ ":"")+euroFormat.format(euros)+euroSuffix:pointFormat.format(points);
       const numeric=button.querySelector("small");
       if(numeric.dataset.value!==amount){
         const old=numeric.dataset.value;
-        const roll=window.MosaRollingNumber && amount!=="—" && old && old!=="—"
+        const roll=sameUnit && window.MosaRollingNumber && amount!=="—" && old && old!=="—"
+          && !(euro && (position.estimated || old.startsWith("≈")))
           && !document.hidden && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
         if (roll && !watched && !switchingContributions) {
           // Scale inside the moving label so the arrow and its signed offset stay intact.
@@ -156,7 +189,11 @@ function createContributions({ store, root, scope, listeners }) {
           lens.addEventListener("animationend",event=>{
             if(event.target===lens && event.animationName==="market-lens-close") delete lens.dataset.pointLens;
           });
-          window.MosaRollingNumber.number(lens,amount,old);
+          if(euro){
+            // The roller parses signed German numbers. Keep the currency out of the digit animation.
+            window.MosaRollingNumber.number(lens,amount.slice(0,-euroSuffix.length),old.slice(0,-euroSuffix.length));
+            lens.append(euroSuffix);
+          }else window.MosaRollingNumber.number(lens,amount,old);
           numeric.replaceChildren(lens);
         } else if (roll) {
           numeric.replaceChildren();
@@ -165,14 +202,16 @@ function createContributions({ store, root, scope, listeners }) {
         numeric.dataset.value=amount;
       }
       button.querySelector("b").textContent=name;
-      button.dataset.direction=points===null?"missing":points>0?"up":points<0?"down":"flat";
-      button.style.setProperty("--contribution-share",String((points??0)/scale));
+      button.dataset.direction=value===null?"missing":value>0?"up":value<0?"down":"flat";
+      button.style.setProperty("--contribution-share",String(value?(points??0)/scale:0));
       const weight=Number.isFinite(position.weight)?" · Gewicht "+weightFormat.format(position.weight):"";
       const daily=Number.isFinite(position.daily_return)?"Kurs "+focusPercent.format(position.daily_return)+weight:"Tageskursänderung fehlt";
-      const impact=points===null?"Depotbeitrag offen":amount+" Pp.";
+      const impact=value===null?"Depotbeitrag offen":euro?amount:amount+" Pp.";
       const label=watched?(points===null?"Tageskursänderung fehlt":amount)
-        :(points===null?impact:amount+" Prozentpunkte")+" · "+daily;
-      button.title=fullName+" · "+(watched?label:impact+" · "+daily);
+        :(value===null||euro?impact:amount+" Prozentpunkte")+" · "+daily;
+      const other=euro && points!==null?" · "+pointFormat.format(points)+" Pp.":
+        !euro && euros!==null?" · "+euroFormat.format(euros)+euroSuffix:"";
+      button.title=fullName+" · "+(watched?label:impact+other+" · "+daily+(position.estimated?" · Bestand geschätzt":""));
       button.setAttribute("aria-label",name+" · "+label);
       button.setAttribute("aria-pressed",String(isin===selectedContribution));
     }

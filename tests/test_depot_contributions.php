@@ -54,6 +54,13 @@ $items['B']['unit']=$items['B']['currency']='HKD';
 $p=$read($items,1);
 expectValue($p['A']['weight'],1,'first weight');
 expectValue($p['A']['contribution'],.10,'first contribution');
+if(isset($p['A']['daily_eur']))throw new RuntimeException('Amount visible without login');
+$_SERVER['HTTPS']='on';
+if(isset($read($items,1)['A']['daily_eur']))throw new RuntimeException('HTTPS alone cannot show amounts');
+$_SERVER['REMOTE_USER']='fixture';
+$p=$read($items,1);
+expectValue($p['A']['daily_eur'],10,'first euro contribution');
+if(!$p['A']['estimated'] || isset($p['B']['daily_eur']))throw new RuntimeException('Estimate or FX boundary');
 expectValue($p['B']['weight'],null,'foreign weight');
 expectValue($p['B']['contribution'],null,'foreign contribution');
 $items['B']['unit']=$items['B']['currency']='EUR';
@@ -62,10 +69,13 @@ $p=$read($items,2);
 expectValue($p['A']['weight'],.25,'reweighted A');
 expectValue($p['A']['contribution'],.025,'reweighted contribution');
 expectValue($p['B']['contribution'],-.015,'loss');
+expectValue($p['A']['daily_eur'],10,'euro contribution unchanged after reweighting');
+expectValue($p['B']['daily_eur'],-6,'loss in euro');
 expectValue($p['C']['contribution'],null,'outstanding');
 $items['C']['market_at']=$now.'Z';
 $p=$read($items,3);
 expectValue($p['C']['contribution'],0,'unchanged quote');
+expectValue($p['C']['daily_eur'],0,'flat in euro');
 expectValue($p['C']['weight'],.2,'unchanged weight');
 expectValue(array_sum(array_column($p,'contribution')),.008,'full contributions');
 $db->exec('DELETE FROM m2_market_observations WHERE asset_id IN (1,2)');
@@ -114,3 +124,16 @@ foreach([1,2,3] as $n){
     expectValue($model['contribution'],$day['positions']->A['contribution'],'Monday US contribution');
 }
 echo "PASS Monday parity: Sunday close, watch route, Berlin cutoff, 1/3 through 3/3\n";
+
+$db->prepare('INSERT INTO m2_events VALUES(NULL,?,?,?,?)')->execute([1,'position_quantity',$prior,
+    json_encode(['unit'=>'pieces','value'=>'2.5'])]);
+foreach(['10.002'=>.01,'9.998'=>-.01,'10.001'=>0,'11.1234'=>2.81] as $price=>$amount){
+    $items['A']['price']=$price;
+    $day=portfolioDay($db,$registered,$published,$items,$now);
+    if(!$day['euro_available'] || $day['positions']->A['estimated'])throw new RuntimeException('Recorded holding');
+    expectValue($day['positions']->A['daily_eur'],$amount,'fractional units, round signed half cents');
+}
+unset($_SERVER['HTTPS']);
+$day=portfolioDay($db,$registered,$published,$items,$now);
+if($day['euro_available'] || isset($day['positions']->A['daily_eur']))throw new RuntimeException('No HTTPS');
+echo "PASS authenticated daily amounts, price precision, fractional holdings and coverage\n";

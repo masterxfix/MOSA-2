@@ -149,6 +149,7 @@ function portfolioDay(PDO $db,array $registered,array $published,array $items,st
     $invested=array_filter($registered,static fn($asset)=>$asset['tracking']!=='watch');
     $investedRoutes=array_intersect_key($routes,array_flip(array_column($invested,'isin')));
     $positions=\Mosa2\MarketFocus\positionSnapshots($db,array_column($investedRoutes,'asset_id'),$now);
+    $showEuro=\Mosa2\MarketFocus\canShowHoldings();
     $total=0;$covered=0;$base=0.0;$gain=0.0;
     foreach($invested as $asset){
         $total++;
@@ -187,6 +188,11 @@ function portfolioDay(PDO $db,array $registered,array $published,array $items,st
         $positionGain=$quantity*$priceChange;
         $gain+=$positionGain;
         $changes[$isin]=['daily_return'=>$priceChange/$close,'contribution'=>$positionGain,'weight'=>$positionBase];
+        if($showEuro){
+            // Restore the DECIMAL(28,10) quote precision after subtraction, then round the whole holding once.
+            $changes[$isin]['daily_eur']=round($quantity*round($priceChange,10),2,PHP_ROUND_HALF_UP);
+            $changes[$isin]['estimated']=!isset($positions[$route['asset_id']]['position_quantity']);
+        }
         $covered++;
         if($intraday){
             $intraday->execute([$route['asset_id'],$route['source_id'],$route['route_id'],$cutoff,$marketAt,$q['unit'],$q['unit_version']]);
@@ -194,7 +200,7 @@ function portfolioDay(PDO $db,array $registered,array $published,array $items,st
             $last=max($last,timestamp($marketAt)->getTimestamp());
         }
     }
-    $result=['total'=>$total,'covered'=>$covered,'date'=>$today->format('Y-m-d'),
+    $result=['total'=>$total,'covered'=>$covered,'euro_available'=>$showEuro,'date'=>$today->format('Y-m-d'),
         'history_key'=>hash('sha256',json_encode([$today->format('Y-m-d'),$total,$composition],JSON_THROW_ON_ERROR)),
         'return'=>$covered===$total && $base>0?$gain/$base:null];
     // Contributions share the covered EUR base. Only the portfolio return needs full coverage.

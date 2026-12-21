@@ -1008,6 +1008,9 @@ module.exports = { createCharts };
 "use strict";
 const { displayable } = require("./readState");
 const { focusPercent } = require("./format");
+const preference="m2.depot.contributions.unit";
+const euroFormat=new Intl.NumberFormat("de-DE",{minimumFractionDigits:2,maximumFractionDigits:2,signDisplay:"exceptZero"});
+const euroSuffix=" €";
 function createContributions({ store, root, scope, listeners }) {
 const { registeredAssets } = store;
 const contributions=root.querySelector("[data-depot-contributions]");
@@ -1015,6 +1018,19 @@ const plot=contributions?.querySelector(".contributions-plot");
 const contributionDetail=contributions?.querySelector(".contributions-detail");
 const contributionHeading=contributions?.querySelector("h2");
 const contributionUnit=contributions?.querySelector(".contributions-heading span");
+const chooser=contributions?.querySelector(".contributions-switch");
+const controls=Array.from(chooser?.querySelectorAll("[data-contribution-unit]")??[]);
+let preferred="eur";
+try{if(window.localStorage.getItem(preference)==="points")preferred="points";}catch{}
+for(const control of controls){
+control.addEventListener("click",()=>{
+const unit=control.dataset.contributionUnit;
+if(unit===preferred)return;
+preferred=unit;
+try{window.localStorage.setItem(preference,unit);}catch{}
+paintContributions(store.displayNames);
+},listeners);
+}
 const weightFormat=new Intl.NumberFormat("de-DE",{style:"percent",maximumFractionDigits:2});
 const pointFormat=new Intl.NumberFormat("de-DE",{minimumFractionDigits:3,maximumFractionDigits:3,signDisplay:"exceptZero"});
 const contributionButtons=new Map();
@@ -1089,25 +1105,37 @@ return;
 displayedContributionMode=watched;
 renderContributions(names,watched);
 }
-let lastContributions;
+let lastContributions,lastUnit;
 function renderContributions(names,watched){
 const day=displayable(store)?store.portfolioDay:null;
+const selectable=!watched && day?.euro_available===true && !!chooser;
+const euro=selectable && preferred==="eur";
+const mode=watched?"watch":euro?"eur":"points";
 const entries=watched
 ?[...registeredAssets.values()].filter(asset=>asset.tracking==="watch")
 .map(({isin})=>[isin,{contribution:day?.watch_returns?.[isin]}])
 :Object.entries(day?.positions??{});
 // A poll can change the age of a quote without changing any contribution.
-const signature = JSON.stringify([watched, day?.total, day?.covered, entries.map(([isin, position]) =>
-[isin, names.get(isin), registeredAssets.get(isin)?.name, position.contribution, position.daily_return, position.weight])]);
+const signature = JSON.stringify([mode,selectable,day?.total, day?.covered, entries.map(([isin, position]) =>
+[isin, names.get(isin), registeredAssets.get(isin)?.name, position.contribution, position.daily_return,
+position.weight,position.daily_eur,position.estimated])]);
 if (signature === lastContributions) return;
+const sameUnit=lastUnit===mode;
+lastUnit=mode;
+if(chooser)chooser.hidden=!selectable;
+for(const control of controls)control.setAttribute("aria-pressed",String(control.dataset.contributionUnit===preferred));
+plot.dataset.unit=mode;
 const shown=new Set(entries.map(([isin])=>isin));
 const title=watched?"Beobachtet heute":"Depotbeiträge heute";
 const partial=!watched && Number.isInteger(day?.covered) && day.covered<day.total;
-const unit=watched?"in Prozent":(partial?day.covered+"/"+day.total+" bewertet · ":"")+"in Prozentpunkten";
+const coverage=partial?day.covered+"/"+day.total+" bewertet":"";
+const unit=watched?"in Prozent":selectable?coverage:(coverage?coverage+" · ":"")+"in Prozentpunkten";
 if(contributionHeading.textContent!==title)contributionHeading.textContent=title;
 if(contributionUnit.textContent!==unit)contributionUnit.textContent=unit;
+contributionUnit.hidden=!unit;
 contributionUnit.title=partial?"Nur bewertbare Positionen teilen sich 100 % Gewicht.":"";
 plot.setAttribute("aria-label",watched?"Tagesänderung je beobachtetem Wertpapier":
+euro?"Tagesbeitrag je Depotposition in Euro"+(partial?" · "+coverage:""):
 partial?"Tagesbeiträge der "+day.covered+" von "+day.total+" bewertbaren Positionen, zusammen 100 % Gewicht":"Gewichteter Tagesbeitrag je Depotposition");
 for(const [isin,button] of contributionButtons){
 if(shown.has(isin))continue;
@@ -1121,7 +1149,7 @@ contributionDetail.textContent=watched?"Keine beobachteten Wertpapiere.":day?.to
 return;
 }
 const magnitude=Math.max(...entries.map(([,p])=>Math.abs(p.contribution??0)));
-// A shared symmetric scale in percentage points, stable between power-of-two bounds.
+// Both units have the same denominator across holdings. Keep relative arrow lengths on a unit change.
 const scale=2**Math.ceil(Math.log2(Math.max(0.125,magnitude*100)));
 let previous=null;
 for(const [isin,position] of entries){
@@ -1141,11 +1169,15 @@ previous=button;
 const name=names.get(isin)||isin;
 const fullName=registeredAssets.get(isin)?.name||name;
 const points=Number.isFinite(position.contribution)?position.contribution*100:null;
-const amount=points===null?"—":watched?focusPercent.format(position.contribution):pointFormat.format(points);
+const euros=Number.isFinite(position.daily_eur)?position.daily_eur:null;
+const value=euro?euros:points;
+const amount=value===null?"—":watched?focusPercent.format(position.contribution):
+euro?(position.estimated?"≈ ":"")+euroFormat.format(euros)+euroSuffix:pointFormat.format(points);
 const numeric=button.querySelector("small");
 if(numeric.dataset.value!==amount){
 const old=numeric.dataset.value;
-const roll=window.MosaRollingNumber && amount!=="—" && old && old!=="—"
+const roll=sameUnit && window.MosaRollingNumber && amount!=="—" && old && old!=="—"
+&& !(euro && (position.estimated || old.startsWith("≈")))
 && !document.hidden && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 if (roll && !watched && !switchingContributions) {
 // Scale inside the moving label so the arrow and its signed offset stay intact.
@@ -1154,7 +1186,11 @@ lens.dataset.pointLens="";
 lens.addEventListener("animationend",event=>{
 if(event.target===lens && event.animationName==="market-lens-close") delete lens.dataset.pointLens;
 });
-window.MosaRollingNumber.number(lens,amount,old);
+if(euro){
+// The roller parses signed German numbers. Keep the currency out of the digit animation.
+window.MosaRollingNumber.number(lens,amount.slice(0,-euroSuffix.length),old.slice(0,-euroSuffix.length));
+lens.append(euroSuffix);
+}else window.MosaRollingNumber.number(lens,amount,old);
 numeric.replaceChildren(lens);
 } else if (roll) {
 numeric.replaceChildren();
@@ -1163,14 +1199,16 @@ window.MosaRollingNumber.number(numeric,amount,old);
 numeric.dataset.value=amount;
 }
 button.querySelector("b").textContent=name;
-button.dataset.direction=points===null?"missing":points>0?"up":points<0?"down":"flat";
-button.style.setProperty("--contribution-share",String((points??0)/scale));
+button.dataset.direction=value===null?"missing":value>0?"up":value<0?"down":"flat";
+button.style.setProperty("--contribution-share",String(value?(points??0)/scale:0));
 const weight=Number.isFinite(position.weight)?" · Gewicht "+weightFormat.format(position.weight):"";
 const daily=Number.isFinite(position.daily_return)?"Kurs "+focusPercent.format(position.daily_return)+weight:"Tageskursänderung fehlt";
-const impact=points===null?"Depotbeitrag offen":amount+" Pp.";
+const impact=value===null?"Depotbeitrag offen":euro?amount:amount+" Pp.";
 const label=watched?(points===null?"Tageskursänderung fehlt":amount)
-:(points===null?impact:amount+" Prozentpunkte")+" · "+daily;
-button.title=fullName+" · "+(watched?label:impact+" · "+daily);
+:(value===null||euro?impact:amount+" Prozentpunkte")+" · "+daily;
+const other=euro && points!==null?" · "+pointFormat.format(points)+" Pp.":
+!euro && euros!==null?" · "+euroFormat.format(euros)+euroSuffix:"";
+button.title=fullName+" · "+(watched?label:impact+other+" · "+daily+(position.estimated?" · Bestand geschätzt":""));
 button.setAttribute("aria-label",name+" · "+label);
 button.setAttribute("aria-pressed",String(isin===selectedContribution));
 }
@@ -1382,7 +1420,7 @@ module.exports = { createDetails };
 "use strict";
 const { focusPercent } = require("./format");
 const { typeLabel } = require("./instruments");
-const { positionCents, positionLabel } = require("./positionResult");
+const { positionMetrics, positionLabel } = require("./positionResult");
 function createFacts({ store, root, trendBalance }) {
 const { registeredAssets } = store;
 const factsPanel=root.querySelector("[data-focus-facts]");
@@ -1409,7 +1447,7 @@ const fmt=(n,d=2)=>Number(n).toLocaleString("de-DE",{maximumFractionDigits:d});
 const money=(n,c)=>fmt(n,4)+" "+(c==="EUR"?"€":c);
 const cap=(n,c)=>fmt(n/1e6)+" Mio. "+(c==="EUR"?"€":c);
 const shortDate=d=>d.slice(0,10).split("-").reverse().join(".");
-function tile(label,value,fact,extra="",change=null,result=null){
+function tile(label,value,fact,extra="",change=null,result=null,metric=false){
 let tile=factTiles.get(label);
 if(!tile){
 const box=document.createElement("div"),term=document.createElement("dt"),val=document.createElement("dd");
@@ -1427,6 +1465,10 @@ const signature=JSON.stringify([value,formatted,fact?.date,fact?.source,fact?.ur
 if(tile.signature===signature)return;
 tile.signature=signature;
 val.textContent=value??"—";
+if(metric){
+box.className="focus-position-metric";
+box.title=extra;
+}
 delete val.dataset.direction;
 if(label==="Positionseinsatz"){
 val.className="focus-position-result";
@@ -1479,8 +1521,9 @@ const quantity=facts.position_quantity;
 tile("Bestand",quantity?fmt(quantity.value,6)+" Stück":null,quantity);
 const invested = facts.position_total_invested;
 const inDepot=registeredAssets.has(detail.isin)&&registeredAssets.get(detail.isin).tracking!=="watch";
-if(inDepot){
-const cents=positionCents(quantity,quote,invested);
+const metrics=inDepot?positionMetrics(quantity,quote,invested):null;
+if(metrics){
+const {cents}=metrics;
 const hint=cents==null?"Bestand, EUR-Kurs oder Gesamteinsatz fehlt":
 "Offenes Ergebnis · "+fmt(quantity.value,6)+" Stück × "+fmt(quote.price,10)+" € − "+
 fmt(invested.value,2)+" € Gesamteinsatz";
@@ -1493,9 +1536,18 @@ const purchaseChange=purchase?.currency && purchase.currency===quote?.currency &
 Number.isFinite(purchasePrice) && purchasePrice>0 && Number.isFinite(currentPrice) && currentPrice>0
 ? (currentPrice-purchasePrice)/purchasePrice : null;
 tile("Ø Kaufpreis",purchase?money(purchase.value,purchase.currency):null,purchase,"",purchaseChange);
-if (invested) {
-const total = Number(invested.value).toLocaleString("de-DE", {style:"currency", currency:invested.currency});
+if (invested || inDepot) {
+const total = invested?Number(invested.value).toLocaleString("de-DE", {style:"currency", currency:invested.currency}):null;
 tile("Gesamteinsatz",total,invested);
+}
+if(metrics){
+const metric=(label,value,hint)=>tile(label,value,null,hint,null,null,true);
+metric("Gewinnschwelle",metrics.threshold,"Gesamteinsatz je Stück · ohne künftige Verkaufskosten und Steuern");
+metric(metrics.buffer?"Puffer bis zur Schwelle":"Bis zur Gewinnschwelle",metrics.distance,
+metrics.buffer?"Um so viel kann der aktuelle Kurs bis zur Gewinnschwelle fallen.":
+"Erforderlicher Anstieg ab dem aktuellen Kurs bis zur Gewinnschwelle.");
+metric("Kurs ±1 %",metrics.onePercent,"Änderung des Positionswerts bei 1 % Kursbewegung · Bestand × EUR-Kurs × 0,01");
+metric("Kurs ±1 Cent",metrics.oneCent,"Änderung des Positionswerts bei 1 Cent Kursbewegung · Bestand × 0,01 €");
 }
 while(factsGrid.children.length>position)factsGrid.lastElementChild.remove();
 }
@@ -2355,26 +2407,55 @@ if(!m)return null;
 const digits=BigInt(m[1]+(m[2]||""));
 return digits>0n?{digits,scale:10n**BigInt(m[2]?.length||0)}:null;
 }
-function positionCents(quantity,quote,invested){
-if(quote?.currency!=="EUR"||invested?.currency!=="EUR"||
-(quote.unit!=null&&quote.unit!=="EUR"))return null;
-const q=decimal(quantity?.value),p=decimal(quote.price),cost=decimal(invested.value);
-if(!q||!p||!cost)return null;
-const factor=q.scale*p.scale;
-const total=(q.digits*p.digits*cost.scale-cost.digits*factor)*100n;
-const denom=factor*cost.scale;
-const cents=((total<0n?-total:total)+denom/2n)/denom;
-return total<0n?-cents:cents;
+function roundRatio(n,d){
+return n<0n?-roundRatio(-n,d):(n+d/2n)/d;
 }
 const integer=new Intl.NumberFormat("de-DE",{maximumFractionDigits:0});
+function fixed(value,places=2){
+const scale=10n**BigInt(places);
+const digits=String(value%scale).padStart(places,"0");
+return integer.format(value/scale)+","+digits.slice(0,2)+digits.slice(2).replace(/0+$/,"");
+}
+function sensitivity(cents){
+return cents===0n?"< 0,01 €":"±"+fixed(cents)+" €";
+}
+// Each field requires only its own inputs. A missing quote does not invalidate the cost per unit.
+function positionMetrics(quantity,quote,invested){
+const q=decimal(quantity?.value);
+const p=quote?.currency==="EUR" && (quote.unit==null||quote.unit==="EUR")?decimal(quote.price):null;
+const cost=invested?.currency==="EUR"?decimal(invested.value):null;
+const result={cents:null,threshold:null,distance:null,buffer:false,onePercent:null,oneCent:null};
+if(!q)return result;
+result.oneCent=sensitivity(roundRatio(q.digits,q.scale));
+if(cost){
+const price=roundRatio(cost.digits*q.scale*1000000n,cost.scale*q.digits);
+result.threshold=price===0n?"< 0,000001 €":fixed(price,6)+" €";
+}
+if(!p)return result;
+const value=q.digits*p.digits,scale=q.scale*p.scale;
+// 1% of the EUR value in cents equals the unscaled EUR value.
+result.onePercent=sensitivity(roundRatio(value,scale));
+if(!cost)return result;
+const market=value*cost.scale;
+const delta=market-cost.digits*scale;
+result.cents=roundRatio(delta*100n,scale*cost.scale);
+// Relative move from today's price to break-even, independent of display rounding.
+const gap=roundRatio((delta<0n?-delta:delta)*10000n,market);
+result.buffer=delta>0n;
+result.distance=delta===0n?"Erreicht":gap===0n?"< 0,01 %":(result.buffer?"":"+")+fixed(gap)+" %";
+return result;
+}
+function positionCents(quantity,quote,invested){
+return positionMetrics(quantity,quote,invested).cents;
+}
 function positionLabel(cents){
 if(cents==null)return null;
 if(cents===0n)return "Unverändert 0,00 € →";
 const abs=cents<0n?-cents:cents;
-const euros=integer.format(abs/100n)+","+String(abs%100n).padStart(2,"0")+" €";
+const euros=fixed(abs)+" €";
 return cents>0n?"Gewinn +"+euros+" ↑":"Verlust −"+euros+" ↓";
 }
-module.exports={positionCents,positionLabel};
+module.exports={positionCents,positionLabel,positionMetrics};
     },
     "./quoteCountdown": function (module, require) {
 "use strict";

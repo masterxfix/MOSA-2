@@ -44,6 +44,11 @@ function heldUnits(array $snapshot): ?float {
     return is_finite($units)&&$units>0?$units:null;
 }
 
+/** Absolute portfolio amounts can reveal the size of a holding. */
+function canShowHoldings():bool {
+    return ($_SERVER['HTTPS']??'')==='on' && is_string($_SERVER['REMOTE_USER']??null) && $_SERVER['REMOTE_USER']!=='';
+}
+
 function facts(PDO $db,string $assetId): array {
     $q=$db->prepare("SELECT c.metric_key,c.value_decimal,c.as_of_at,u.monetary_currency_code AS currency,
             o.field_path,s.display_name FROM m2_fundamental_current c
@@ -74,7 +79,7 @@ function facts(PDO $db,string $assetId): array {
     foreach (positionSnapshots($db,[$assetId])[$assetId]??[] as $type=>$row) {
         $snapshot=json_decode($row['metadata_json'],true,16,JSON_THROW_ON_ERROR);
         if ($type==='position_quantity') {
-            if (($_SERVER['HTTPS']??'')==='on' && is_string($_SERVER['REMOTE_USER']??null) && $_SERVER['REMOTE_USER']!==''
+            if (canShowHoldings()
                 && ($snapshot['unit']??null)==='pieces' && is_numeric($snapshot['value']??null)) {
                 $facts[$type]=['value'=>$snapshot['value'],'date'=>substr($row['occurred_at'],0,10),
                     'source'=>'Gespeicherter Depotbestand'];
