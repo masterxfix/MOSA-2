@@ -111,7 +111,10 @@ function priorEuroSql(bool $batch=false,bool $sameRoute=false):string {
     $asset=$batch?'i.asset_id':'?';
     $route=$sameRoute?' AND o.source_id=c.source_id AND o.route_id=c.route_id':'';
     // An inactive historical route still identifies its own immutable EUR observations.
-    return "SELECT /*+ MAX_EXECUTION_TIME(1000) */ {$columns}
+    // A standalone lookup can seek to the prior day on the existing asset/time index.
+    // Keep the correlated weekly lookup free to choose its own join order.
+    $seek=$batch?'':' JOIN_PREFIX(o) INDEX(o ix_market_observations_asset_time)';
+    return "SELECT /*+ MAX_EXECUTION_TIME(1000){$seek} */ {$columns}
         FROM m2_market_observations o
         JOIN m2_asset_source_routes r ON r.id=o.route_id AND r.asset_id=o.asset_id AND r.source_id=o.source_id
             AND r.route_type='quote' AND r.quote_unit_key=o.quote_unit_key AND r.quote_unit_version=o.quote_unit_version
@@ -259,7 +262,8 @@ function read(PDO $p,array $config,string $now,bool $preferCurrent=false,bool $i
         }
         $result=['items'=>$items];
         if($includeRegistry){
-            dailyCourses($p,$items,$now,$newer);
+            $assets=array_column(array_column($published,'route'),'asset_id','isin');
+            dailyCourses($p,$items,$now,$newer,$assets);
             $result['items']=$items;
             $result['registered']=registeredAssets($p);
             $result['portfolio_day']=portfolioDay($p,$result['registered'],$published,$items,$now,$withChart,$withDays);
@@ -291,7 +295,7 @@ function chartSeries(array $points,array $keep=[]): array {
 }
 
 /** Reuse the collector's stored selections. Never mix trades, quotes, currencies or denominations. */
-function courseRows(PDO $db,array $isins,string $now,?string $from=null,array $newer=[]): \Generator {
+function courseRows(PDO $db,array $isins,string $now,?string $from=null,array $newer=[],array $assetIds=[]): \Generator {
     if (!$isins) return;
     $params=array_values($isins);
     $marks=implode(',',array_fill(0,count($params),'?'));
@@ -306,7 +310,15 @@ function courseRows(PDO $db,array $isins,string $now,?string $from=null,array $n
         $lower=' AND o.market_at>=?';
         $params[]=$from;
     }
-    $sql="SELECT /*+ MAX_EXECUTION_TIME(1500) */ i.normalized_value isin,o.market_at,o.price,
+    // The registered reader has already resolved these bindings in the same transaction.
+    // Supplying the asset IDs as constants lets MySQL seek to today's rows per instrument.
+    $seek='';
+    if($from!==null && count($assetIds)===count($isins)){
+        $lower.=" AND o.asset_id IN ($marks)";
+        array_push($params,...array_values($assetIds));
+        $seek=' JOIN_PREFIX(o) INDEX(o ix_market_observations_asset_time)';
+    }
+    $sql="SELECT /*+ MAX_EXECUTION_TIME(1500){$seek} */ i.normalized_value isin,o.market_at,o.price,
             s.source_key origin,cs.source_key selected
         FROM m2_asset_identifiers i
         JOIN m2_market_current c ON c.asset_id=i.asset_id
@@ -345,7 +357,7 @@ function courseRows(PDO $db,array $isins,string $now,?string $from=null,array $n
 }
 
 /** One bounded read for all visible instruments, including the last trading day after midnight. */
-function dailyCourses(PDO $db,array &$items,string $now,array $newer=[]): void {
+function dailyCourses(PDO $db,array &$items,string $now,array $newer=[],array $assets=[]): void {
     $berlin=new \DateTimeZone('Europe/Berlin');
     $utc=new \DateTimeZone('UTC');
     $starts=[];
@@ -356,7 +368,8 @@ function dailyCourses(PDO $db,array &$items,string $now,array $newer=[]): void {
     }
     if (!$starts) return;
     $series=[];
-    foreach (courseRows($db,array_keys($starts),$now,min($starts),$newer) as $row) {
+    $ids=array_intersect_key($assets,$starts);
+    foreach (courseRows($db,array_keys($starts),$now,min($starts),$newer,$ids) as $row) {
         $key=$row['isin'];
         if ($row['market_at']>=$starts[$key])
             $series[$key][]=[timestamp($row['market_at'])->getTimestamp(),(float)$row['price']];

@@ -1,4 +1,4 @@
-name: M2 weekly chart read timings
+name: M2 daily prices testsite release
 on:
   push:
     branches: [main]
@@ -12,14 +12,110 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  inspect:
-    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && startsWith(github.event.head_commit.message, 'M2 check identical indexed daily curves and previous prices') && github.event.before == '4405143a73d4494621853270648751533fdb08b2'
+  release:
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && startsWith(github.event.head_commit.message, 'M2 speed up daily prices for opening the weekly charts') && github.event.before == 'fecd63357458fc609dddc44a5f812d38819eb2a1'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with: {persist-credentials: false}
-      - run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check exact release and navigation
+        env:
+          BASE: ${{ github.event.before }}
+        run: |
+          python3 - <<'PY'
+          import os, subprocess
+          paths = set(subprocess.check_output(['git','diff','--name-only','HEAD^','HEAD'],text=True).splitlines())
+          assert subprocess.check_output(['git','rev-parse','HEAD^'],text=True).strip() == os.environ['BASE']
+          assert paths == set(["api/observations_read.php","tests/test_market_tracking_mysql.php",".github/workflows/m2-nvidia-week-once.yml"]), paths
+          PY
+          python3 -B scripts/build_pages.py
+          git diff --exit-code --stat
+          python3 -B scripts/build_pages.py --check
+          python3 -B scripts/check_doku.py "$BASE"
+          php -l api/observations_read.php
+          php -l api/market_clock.php
+          php tests/test_chart_ranges.php
+          php -l api/market_forecast.php
+          php tests/test_market_forecast.php
+          node --test tests/forecast.cjs
+          php -l api/market_week.php
+          php -l api/market_week_us.php
+          php tests/test_depot_contributions.php
+          php tests/test_market_euro_scope.php
+          php tests/test_market_week.php
+          php tests/test_market_week_us.php
+          php tests/test_market_clock.php
+          node --test tests/week.cjs tests/week_live.cjs tests/week_signals.cjs tests/week_podium.cjs tests/market_clock.cjs tests/quote_source.cjs tests/isin_modules.cjs
+          for script in tests/isin*_browser_check.cjs; do node "$script"; done
+          node tests/market_ready_check.cjs
+      - name: Check tracking and preserved history in isolated MySQL
+        env:
+          MYSQL_PWD: root
+        run: |
+          sudo systemctl start mysql
+          mysql -h127.0.0.1 -uroot -e 'CREATE DATABASE m2_tracking_test'
+          for migration in docs/database/migrations/000{1,2,3}_*.sql; do
+            mysql -h127.0.0.1 -uroot m2_tracking_test < "$migration"
+          done
+          php tests/test_market_tracking_mysql.php
+      - name: Test upload isolation
+        run: python3 -m unittest discover -s tests -p 'test_deploy*.py' -v
+      - name: Install pinned SFTP client
+        run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
+      - name: Require current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: Backup explicit web files before deployment
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+          MOSA_TEST_SFTP_FILES: '["api/read_model.php","api/current_read.php","api/observations_read.php","api/qualified_scope.php","api/market_core/selection.php","api/market_core/values.php","api/market_core/primitives.php","api/market_core/units.json","api/market_focus_facts.php","api/market_core/native_currency_units.json"]'
+          TEST_OPERATION: deploy
+        run: |
+          for attempt in 1 2 3; do
+            if python3 scripts/deploy_test_sftp.py backup 2> "$RUNNER_TEMP/backup-err"; then exit 0; fi
+            cat "$RUNNER_TEMP/backup-err" >&2
+            grep -q 'TimeoutError' "$RUNNER_TEMP/backup-err" || exit 1
+            sleep 3
+          done
+          exit 1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: encrypted-testsite-web-backup
+          path: ${{ runner.temp }}/mosa2-web-backup.sealed.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Require current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: SFTP testsite only
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+          MOSA_TEST_SFTP_FILES: '["api/read_model.php","api/current_read.php","api/observations_read.php","api/qualified_scope.php","api/market_core/selection.php","api/market_core/values.php","api/market_core/primitives.php","api/market_core/units.json","api/market_focus_facts.php","api/market_core/native_currency_units.json"]'
+          TEST_OPERATION: deploy
+        run: |
+          set -euo pipefail
+          python3 scripts/deploy_test_sftp.py check-config
+          case "$TEST_OPERATION" in
+            probe|deploy) python3 scripts/deploy_test_sftp.py "$TEST_OPERATION" ;;
+            *) echo 'Unsupported operation'; exit 1 ;;
+          esac
+          printf 'MOSA-2 testsite SFTP: PASS\nCommit: %s\nOperation: %s\n' "$GITHUB_SHA" "$TEST_OPERATION" >> "$GITHUB_STEP_SUMMARY"
       - name: Measure the deployed registered market reader with the private read-only account
         env:
           MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
@@ -52,74 +148,45 @@ jobs:
           $db->rollBack();
           $web='/var/www/vhosts/web213.server10.configcenter.info/mosa2-test.scharwerk.de';
           require_once $web.'/api/observations_read.php';
-          require_once $web.'/api/current_read.php';
+          require_once $web.'/api/market_volume_batch.php';
+          require_once $web.'/api/market_forecast.php';
+          require_once $web.'/api/market_source_engine.php';
+          require_once $web.'/api/market_listing_hints.php';
+          require_once $web.'/api/market_archive_price.php';
+          $venues=require $web.'/api/market_reference_venues.php';
+          $folder=dirname($web).'/private/mosa2-collector/periodic/state/market-evidence';
           $times=[];
           for($i=0;$i<3;$i++) {
               $utc=new DateTimeImmutable('now',new DateTimeZone('UTC'));
               $now=$utc->format('Y-m-d H:i:s.u');
-              $start=$utc->setTimezone(new DateTimeZone('Europe/Berlin'))->setTime(0,0)->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u');
-              $times[]=\Mosa2\ObservationRead\readTransaction($db,static function()use($db,$now,$start,$i){
-                  $published=\Mosa2\CurrentRead\published($db,$now,300);
-                  $routes=array_column($published,'route');
-                  $ids=array_column($routes,'asset_id');
-                  $isins=array_column($routes,'isin');
-                  $marks=implode(',',array_fill(0,count($ids),'?'));
-                  $ceiling='o.market_at<=c.market_at';
-                  $lower=' AND o.market_at>=?';
-                  $sql="SELECT /*+ MAX_EXECUTION_TIME(1500) */ i.normalized_value isin,o.market_at,o.price,
-                              s.source_key origin,cs.source_key selected
-                          FROM m2_asset_identifiers i
-                          JOIN m2_market_current c ON c.asset_id=i.asset_id
-                          JOIN m2_sources cs ON cs.id=c.source_id
-                          JOIN m2_market_observations o ON o.asset_id=c.asset_id
-                              AND o.quote_unit_key=c.quote_unit_key AND o.quote_unit_version=c.quote_unit_version
-                              AND o.currency=c.currency AND o.unit_contract_version=c.unit_contract_version
-                              AND o.quantity_basis_unit_key<=>c.quantity_basis_unit_key
-                              AND o.quantity_basis_unit_version<=>c.quantity_basis_unit_version
-                              AND o.quantity_basis_amount<=>c.quantity_basis_amount
-                          JOIN m2_asset_source_routes r ON r.id=o.route_id AND r.asset_id=o.asset_id AND r.source_id=o.source_id
-                          JOIN m2_sources s ON s.id=o.source_id AND s.source_type='market_data'
-                          WHERE i.identifier_type='isin' AND i.normalized_value IN ($marks) AND i.scope_key=''
-                              AND i.is_primary=1 AND i.valid_to IS NULL AND o.observation_format_version=2
-                              AND c.currency='EUR' AND c.quote_unit_key='EUR'
-                              AND o.price>0 AND o.market_at<=? AND $ceiling $lower
-                          ORDER BY i.normalized_value,o.market_at,(o.id=c.observation_id) DESC,
-                              r.priority ASC,o.observed_at DESC,o.id DESC";
-                  $watch="SELECT /*+ MAX_EXECUTION_TIME(1000) */ price,market_at FROM m2_market_observations
-                          WHERE asset_id=? AND source_id=? AND route_id=? AND market_at<?
-                            AND observation_format_version=2 AND quote_unit_key=? AND quote_unit_version=?
-                            AND currency=? AND price>0
-                          ORDER BY market_at DESC,id DESC LIMIT 1";
-                  $prev=\Mosa2\ObservationRead\priorEuroSql();
-                  $range=str_replace(['MAX_EXECUTION_TIME(1500)','m2_market_observations o ON','o.market_at>=?'],
-                      ['MAX_EXECUTION_TIME(1500) JOIN_PREFIX(o)','m2_market_observations o FORCE INDEX (ix_market_observations_asset_time) ON',
-                       "o.market_at>=? AND o.asset_id IN ($marks)"],$sql);
-                  $prev2=str_replace(['MAX_EXECUTION_TIME(1000)','FROM m2_market_observations o'],
-                     ['MAX_EXECUTION_TIME(1000) JOIN_PREFIX(o)','FROM m2_market_observations o FORCE INDEX (ix_market_observations_asset_time)'],$prev);
-                  $watch2=str_replace('FROM m2_market_observations','FROM m2_market_observations FORCE INDEX (ix_market_observations_asset_source)',$watch);
-                  $times=[];$values=[];
-                  foreach(($i===1?[1,0]:[0,1]) as $k){
-                      $t=hrtime(true);
-                      $q=$db->prepare($k?$range:$sql);
-                      $q->execute([...$isins,$now,$start,...($k?$ids:[])]);
-                      $values[$k]=[$q->fetchAll(PDO::FETCH_ASSOC)];
-                      $t1=hrtime(true);
-                      $a=$db->prepare($k?$prev2:$prev);
-                      foreach($ids as $id){$a->execute([$id,$start,$now]);$values[$k][]=$a->fetch(PDO::FETCH_ASSOC);}
-                      $t2=hrtime(true);
-                      $b=$db->prepare($k?$watch2:$watch);
-                      foreach($routes as $r){
-                          $b->execute([$r['asset_id'],$r['source_id'],$r['route_id'],$start,'EUR',1,'EUR']);
-                          $values[$k][]=$b->fetch(PDO::FETCH_ASSOC);
-                      }
-                      $t3=hrtime(true);
-                      $times[$k?'indexed':'base']=['daily'=>round(($t1-$t)/1e6,1),'prev'=>round(($t2-$t1)/1e6,1),'same_route'=>round(($t3-$t2)/1e6,1)];
-                  }
-                  if($values[0]!==$values[1])throw new RuntimeException('PRICE_MISMATCH');
-                  $times['identical_points']=count($values[0][0]);
-                  return $times;
-              });
-              if($i<2)usleep(600000);
+              $t=hrtime(true);
+              $result=\Mosa2\ObservationRead\read($db,['stale_seconds'=>300],$now,true,true);
+              $t1=hrtime(true);
+              $result['volume']=\Mosa2\DayVolume\registeredRatings($db,$folder,$utc,$result['registered'],'',true);
+              $t2=hrtime(true);
+              $unreviewed=[];
+              foreach($result['registered'] as $row)if($row['asset_class']==='equity'&&!isset($venues[$row['isin']]))$unreviewed[]=$row['isin'];
+              $result['listing_hints']=\Mosa2\ListingHints\lookup($db,$folder,$unreviewed);
+              $t3=hrtime(true);
+              \Mosa2\ArchivePrice\attach($db,$folder,$utc,$result);
+              $t4=hrtime(true);
+              $bytes=strlen(json_encode($result,JSON_THROW_ON_ERROR));
+              $series=[];$berlin=new DateTimeZone('Europe/Berlin');
+              $t5=hrtime(true);
+              foreach(\Mosa2\ObservationRead\courseRows($db,\Mosa2\MarketForecast\PILOTS,$now) as $row){
+                  $last=\Mosa2\MarketRead\timestamp($row['market_at'])->setTimezone($berlin);
+                  $series[$row['isin']][$last->format('Y-m-d')][]=[$last->getTimestamp(),(float)$row['price']];
+              }
+              $t6=hrtime(true);
+              foreach(\Mosa2\MarketForecast\PILOTS as $isin){
+                  $ranges=\Mosa2\ObservationRead\chartRanges($series[$isin]??[]);
+                  $model=\Mosa2\MarketForecast\project($isin,$series[$isin]??[],$utc->setTimezone($berlin));
+              }
+              $t7=hrtime(true);
+              $ms=static fn($time)=>round($time/1e6,1);
+              $times[]=['registered'=>$ms($t1-$t),'volume'=>$ms($t2-$t1),'listing'=>$ms($t3-$t2),'archive'=>$ms($t4-$t3),
+                  'total_ms'=>$ms($t5-$t),'bytes'=>$bytes,'series_ms'=>$ms($t6-$t5),'two_models_ms'=>$ms($t7-$t6)];
+              if($i<2)usleep(750000);
           }
           echo json_encode($times,JSON_THROW_ON_ERROR);
           """

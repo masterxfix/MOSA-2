@@ -58,7 +58,7 @@ foreach (['tradegate_bsx','boerse_frankfurt_api'] as $name) {
 $fields="asset_id INT, source_id INT, route_id INT, market_at DATETIME(6), currency CHAR(3), quote_unit_key VARCHAR(16) DEFAULT 'EUR',
  quote_unit_version INT DEFAULT 1, unit_contract_version INT DEFAULT 1, quantity_basis_unit_key INT, quantity_basis_unit_version INT, quantity_basis_amount INT DEFAULT 1";
 $db->exec("CREATE TEMPORARY TABLE m2_market_observations ($fields, id INT PRIMARY KEY AUTO_INCREMENT,
- observed_at DATETIME(6), price DECIMAL(20,10), observation_format_version INT DEFAULT 2)");
+ observed_at DATETIME(6), price DECIMAL(20,10), observation_format_version INT DEFAULT 2, KEY ix_market_observations_asset_time(asset_id,market_at,id))");
 $db->exec("CREATE TEMPORARY TABLE m2_market_current ($fields, observation_id INT)");
 $db->exec("INSERT INTO m2_market_current(asset_id,source_id,route_id,market_at,currency,observation_id)
     VALUES($id,$source,$route,'2026-12-14 21:00:00','EUR',6)");
@@ -78,3 +78,22 @@ $batch=[['isin'=>$code,'market_at'=>'2026-12-14 21:00:00.000000Z']];
 Read\dailyCourses($db,$batch,$now);
 expect($batch[0]['history']===$day);
 echo "PASS chart and daily history across two providers, revision, trade and currency filters\n";
+
+$indexed=[['isin'=>$code,'market_at'=>'2026-12-14 21:00:00.000000Z']];
+Read\dailyCourses($db,$indexed,$now,[],[$code=>$id]);
+expect($indexed===$batch);
+$add->execute([...$ls,'2026-12-14 21:30:00','2026-12-14 21:30:00','EUR',13]);
+$winner=$db->lastInsertId();
+$after='2026-12-14 22:30:00.000000';
+$regular=$fast=[['isin'=>$code,'market_at'=>$after.'Z']];
+Read\dailyCourses($db,$regular,$after,[$winner]);
+Read\dailyCourses($db,$fast,$after,[$winner],[$code=>$id]);
+expect($regular===$fast && array_column($fast[0]['history'],1)===[10.0,9.0,12.0,13.0]);
+// The original tracking fixture has a legacy route without unit metadata.
+$db->exec("CREATE TEMPORARY TABLE m2_asset_source_routes(id INT PRIMARY KEY,asset_id INT,source_id INT,
+    route_type VARCHAR(16),quote_unit_key VARCHAR(16),quote_unit_version INT)");
+$db->exec("INSERT INTO m2_asset_source_routes VALUES($route,$id,$source,'quote','EUR',1)");
+$prior=$db->prepare(Read\priorEuroSql());
+$prior->execute([$id,'2026-12-14 21:30:00.000000',$after]);
+expect((float)$prior->fetchColumn()===12.0);
+echo "PASS indexed daily series, exact newer winner and prior price cutoff\n";
