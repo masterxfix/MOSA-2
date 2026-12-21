@@ -68,7 +68,7 @@ def diagnostics(rows):
         v = row.get("view") or {}
         confirmed = row.get("confirmed")
         if confirmed and confirmed["checked"] == row["time"] and first is None:
-            for quote in db.get("quotes", {}).values():
+            for quote in (db.get("quotes") or {}).values():
                 if (len(quote) == 5 and quote[0] == confirmed.get("id")
                         and quote[4] == confirmed.get("saved") and (v.get("first") or {}).get("id") == quote[0]):
                     first = dict(market=berlin(quote[2]), received=berlin(quote[3]),

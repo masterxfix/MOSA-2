@@ -82,9 +82,69 @@ class OperationsTest(unittest.TestCase):
         self.assertEqual((r['expected'],r['minutes'],r['ticks'],r['gaps']),(1440,1440,1440,0))
         self.assertEqual((r['de_window_reader_p95_ms'],r['us_reader_p95_ms']),(900,1600))
         self.assertEqual((r['us_venue_pairs'],r['us_volume_lag_p95_s']),(1,13))
+        window = r["us_window"]
+        self.assertEqual((window["minutes"], window["expected"], window["reads"]), (121,121,121))
+        self.assertTrue(window["closed"])
+        self.assertEqual(window["venues"]["XFRA"]["updates"],121)
         self.assertTrue(r['complete'])
         del series[906]
         self.assertFalse(summarize(day,series,start+86410)['complete'])
+
+    def test_us_window_boundaries_late_tick_and_volume_health(self):
+        day = date(2026,12,21)
+        start = midnight(day) + 870*60
+        before, first, last, after = [self.row(start+60*i+25) for i in (-1,0,120,121)]
+        first["heartbeat"].update(storage_errors=2, rating_errors=0)
+        last["heartbeat"].update(storage_errors=0, rating_errors=1)
+        after["heartbeat"] = last["heartbeat"].copy()
+        last["reader_ms"] = 2100
+        # A late audit entry belongs to the minute the collector started.
+        after["ticks"].extend(last.pop("ticks"))
+        last["ticks"] = []
+        after["ticks"][-1].update(http_faults={"feed/request:503":1})
+        rows = [after,first,before,last]
+        r = summarize(day,rows,start+122*60)
+        w = r["us_window"]
+        self.assertEqual((w["minutes"],w["gaps"],w["ticks"],w["reads_over_2s"]), (2,119,2,1))
+        self.assertEqual((w["http"],w["http_failed"],w["http_without_detail"]),(8,2,1))
+        self.assertEqual(w["http_faults"],{"feed/request:503":1})
+        self.assertEqual(r["slow_reads"],["16:30"])
+        self.assertEqual(w["storage_errors"]["titles"],2)
+        self.assertEqual(r["volume_health"]["rating_errors"]["runs"],1)
+        self.assertEqual(w["rating_errors"]["first"],"16:30")
+
+    def test_us_venue_times_and_private_keys(self):
+        from m027.review import publish_window
+        from io import StringIO
+        day = date(2026,12,21)
+        start = midnight(day) + 870*60
+        a,b,c = [self.row(start+60*i+25) for i in range(3)]
+        for r in (a,b):
+            r["db"]["volumes"] = {"private-title":{
+                "XFRA":["partial",start-1790,start+10,100],
+                "XETR":["partial",start-50,start-10,200],
+                "private-feed":["partial",None,False,300]}}
+        c["db"]["volumes"] = []
+        b["db"]["quotes"] = []
+        w = summarize(day,[a,b,c],start+145)["us_window"]
+        self.assertEqual((w["expected"],w["minutes"],w["closed"],w["quotes"]), (2,2,False,2))
+        v = w["venues"]["XFRA"]
+        self.assertEqual((v["updates"],v["samples"],v["lag_p95_s"],v["lag_ge_30m"]), (1,2,1800,1))
+        self.assertEqual(v["age_p95_s"],1875)
+        self.assertIsNone(w["venues"]["XETR"]["lag_p95_s"])
+        self.assertEqual(w["venues"]["other"]["invalid"],2)
+        out = StringIO()
+        publish_window(out,day,w)
+        self.assertIn("Zwischenstand",out.getvalue())
+        self.assertNotIn("private-",json.dumps(w)+out.getvalue())
+
+    def test_us_session_calendar_and_transatlantic_dst(self):
+        day = date(2027,3,16)
+        r = summarize(day,[],midnight(day)+13*3600+30*60+59)
+        self.assertEqual((r["us_window"]["start"],r["us_window"]["through"]),("13:30","15:30"))
+        self.assertEqual(r["us_window"]["expected"],0)
+        holiday = date(2026,12,25)
+        self.assertIsNone(summarize(holiday,[],midnight(holiday)+80000)["us_window"])
 
     def test_compare_minute_positions_content_and_open_minute(self):
         import hashlib

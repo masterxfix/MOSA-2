@@ -66,6 +66,85 @@ def fault_counts(ticks):
     return dict(http_faults=dict(groups), http_without_detail=legacy, detailed_ticks=detailed)
 
 
+def volume_health(beats):
+    """Count each observed collector completion once, even if two probes see it."""
+    out = {}
+    for key in ("storage_errors", "rating_errors"):
+        known = [b for b in beats if key in b]
+        failed = sorted(b["start"] for b in known if b[key])
+        out[key] = dict(checked=len(known), runs=len(failed), titles=sum(b[key] for b in known),
+                        first=datetime.fromtimestamp(failed[0], BERLIN).strftime("%H:%M") if failed else None,
+                        last=datetime.fromtimestamp(failed[-1], BERLIN).strftime("%H:%M") if failed else None)
+    return out
+
+
+def volume_by_venue(rows, start, stop):
+    # Journal keys are private. Only known exchange codes can leave this function.
+    known = {"XFRA", "XETR", "XETA", "XGAT", "TGAT", "XGRM", "XOSL", "XPAR", "XAMS", "XBRU", "XMIL"}
+    venues = {}
+    for row in rows:
+        db = row.get("db") or {}
+        for isin, book in (db.get("volumes") or {}).items():
+            for mic, (_, market, received, _) in book.items():
+                stats = venues.setdefault(mic if mic in known else "other", dict(
+                    pairs=set(), minutes=set(), ages=[], updates={}, invalid=0))
+                stats["pairs"].add((isin, mic))
+                stats["minutes"].add(row["time"])
+                if not (market and received and 0 < market <= received <= row["time"]):
+                    stats["invalid"] += 1
+                    continue
+                # The age of the same snapshot changes every minute. Its lag does not.
+                stats["ages"].append(row["time"] - market)
+                if start <= received < stop:
+                    stats["updates"][(isin, mic, market, received)] = received - market
+    result = {}
+    for mic, stats in sorted(venues.items()):
+        lags = list(stats["updates"].values())
+        result[mic] = dict(pairs=len(stats["pairs"]), minutes=len(stats["minutes"]),
+                           samples=len(stats["ages"]), age_p95_s=percentile(stats["ages"], 95),
+                           invalid=stats["invalid"], updates=len(lags), lag_p95_s=percentile(lags, 95),
+                           lag_ge_30m=sum(v >= 1800 for v in lags))
+    return result
+
+
+def us_window(day, rows, ticks, ceiling):
+    start = int(datetime(day.year, day.month, day.day, 8, 30, tzinfo=NEW_YORK).timestamp())
+    end = start + 121 * 60  # Include the 10:30 minute in New York.
+    stop = min(ceiling, end)
+    expected = max(0, (stop - start) // 60)
+    samples = [r for r in rows if start <= r["time"] < stop]
+    reads = [r["reader_ms"] for r in samples if "reader_ms" in r]
+    runs = [ticks[t] for t in sorted(ticks) if start <= t < stop]
+    gaps = [b["start"] - a["start"] for a, b in zip(runs, runs[1:])]
+    beats = {r["heartbeat"]["start"]: r["heartbeat"] for r in samples if r.get("heartbeat")}
+    problems = Counter(p for r in samples for p in r["problems"])
+    quotes, legacy_lags, pairs = [], [], set()
+    today = midnight(day)
+    for r in samples:
+        db = r.get("db") or {}
+        quotes.extend(r["time"] - q[2] for q in (db.get("quotes") or {}).values()
+                      if today <= q[2] <= r["time"])
+        # Retain the original snapshot-weighted series for historical comparisons.
+        for isin, book in (db.get("volumes") or {}).items():
+            for mic, (_, market, received, _) in book.items():
+                pairs.add((isin, mic))
+                if market and received and received >= market:
+                    legacy_lags.append(received - market)
+    return dict(start=datetime.fromtimestamp(start, BERLIN).strftime("%H:%M"),
+                through=datetime.fromtimestamp(end - 60, BERLIN).strftime("%H:%M"),
+                closed=ceiling >= end, expected=expected, minutes=len(samples), gaps=expected-len(samples),
+                reads=len(reads), reader_p95_ms=percentile(reads, 95), reader_max_ms=max(reads, default=None),
+                reads_over_2s=sum(v > 2000 for v in reads), issues=dict(problems),
+                positions=sum((r.get("db") or {}).get("count", 0) for r in samples),
+                quotes=len(quotes), age_today_p95_s=percentile(quotes, 95),
+                ticks=len(runs), tick_gap_max_s=max(gaps, default=None),
+                http=sum(t["http"] for t in runs), http_failed=sum(t["http_failed"] for t in runs),
+                failed=sum(t["failed"] for t in runs), unavailable=sum(t["unavailable"] for t in runs),
+                **fault_counts(runs), **volume_health(beats.values()),
+                venue_pairs=len(pairs), snapshot_lag_p95_s=percentile(legacy_lags, 95),
+                venues=volume_by_venue(samples, start, stop))
+
+
 def summarize(day, samples, now, observed=None):
     start, stop = midnight(day), midnight(day + timedelta(days=1))
     # Exclude the open minute. Absence and failures must never improve coverage.
@@ -81,10 +160,10 @@ def summarize(day, samples, now, observed=None):
     expected = max(0, (ceiling-start)//60)
     rows = [minutes[k] for k in sorted(minutes)]
     reports, ticks, issues = {}, {}, Counter()
-    readers, ages, busy, volume_lags = [], [], [], []
+    readers, ages = [], []
     opening, all_ages, feed_lags = [], [], []
     us = us_day(day.isoformat())
-    coverage, venues = Counter(), set()
+    coverage = Counter()
     first = None
     audit_errors = 0
     for row in rows:
@@ -104,10 +183,6 @@ def summarize(day, samples, now, observed=None):
         if 'reader_ms' in row:
             readers.append(row['reader_ms'])
         local = datetime.fromtimestamp(row['time'], BERLIN)
-        ny = local.astimezone(NEW_YORK).strftime("%H%M")
-        in_window = us and '0830' <= ny <= '1030'
-        if in_window and 'reader_ms' in row:
-            busy.append(row['reader_ms'])
         if day.weekday()<5 and '0845'<=local.strftime('%H%M')<'0930' and 'reader_ms' in row:
             opening.append(row['reader_ms'])
         db = row.get("db")
@@ -115,20 +190,15 @@ def summarize(day, samples, now, observed=None):
             coverage["positions"] += db['count']
             coverage["missing"] += db['missing']
             coverage["invalid"] += db['invalid']
-            for quote in db["quotes"].values():
+            for quote in (db["quotes"] or {}).values():
                 # Age of the current quote and delay of the original feed are separate.
                 all_ages.append(max(0,row['time']-quote[2]))
                 if quote[2] >= start:
                     ages.append(max(0,row['time']-quote[2]))
                     feed_lags.append(quote[3]-quote[2])
-                    if in_window:
-                        coverage['us_quotes'] += 1
-            if in_window:
-                for isin, book in db["volumes"].items():
-                    for venue, v in book.items():
-                        venues.add((isin, venue))
-                        if v[1] and v[2] and v[2]>=v[1]:
-                            volume_lags.append(v[2]-v[1])
+    window = us_window(day, rows, ticks, ceiling) if us else {}
+    if window.get("quotes"):
+        coverage["us_quotes"] = window["quotes"]
     counts = Counter()
     for tick in ticks.values():
         for key in ("http", "http_failed", "titles", "failed", "unavailable"):
@@ -146,10 +216,13 @@ def summarize(day, samples, now, observed=None):
                 reads=len(readers), reader_p95_ms=percentile(readers,95), reader_max_ms=max(readers,default=None),
                 reads_over_2s=sum(v>2000 for v in readers), age_today_p95_s=percentile(ages,95),
                 age_all_p95_s=percentile(all_ages,95), feed_lag_today_p95_s=percentile(feed_lags,95),
-                de_window_reader_p95_ms=percentile(opening,95), de_reads=len(opening), us_reads=len(busy),
+                de_window_reader_p95_ms=percentile(opening,95), de_reads=len(opening), us_reads=window.get("reads", 0),
+                volume_health=volume_health(reports.values()), us_window=window or None,
+                slow_reads=[datetime.fromtimestamp(r['time'],BERLIN).strftime("%H:%M")
+                            for r in rows if r.get('reader_ms',0)>2000][:10],
                 matched_today_at=datetime.fromtimestamp(first,BERLIN).strftime('%H:%M:%S') if first else None,
-                us_session=us, us_reader_p95_ms=percentile(busy,95), us_venue_pairs=len(venues),
-                us_volume_lag_p95_s=percentile(volume_lags,95), coverage=dict(coverage), issues=dict(issues),
+                us_session=us, us_reader_p95_ms=window.get("reader_p95_ms"), us_venue_pairs=window.get("venue_pairs",0),
+                us_volume_lag_p95_s=window.get("snapshot_lag_p95_s"), coverage=dict(coverage), issues=dict(issues),
                 complete=bool(valid and stop<=ceiling and rows and not any(issues.values())))
     report.update(diagnostics(rows))
     report.update(fault_counts(ticks.values()))
@@ -253,9 +326,41 @@ def benchmark(raw):
     return dict(reader_ms=ms,synthetic_ms=round(float(value.replace(',','.'))*(1000 if unit=='s' else 1)),rows=count)
 
 
+def publish_window(f, day, window):
+    if not window:
+        return
+    w = window
+    print(f'\n### US-Start am {day} · {w["start"]}–{w["through"]} Uhr Berlin\n', file=f)
+    if not w["expected"]:
+        print("Noch keine volle Minute im Zeitfenster.", file=f)
+        return
+    def value(v, unit):
+        return "–" if v is None else f"{v} {unit}"
+    state = "Fenster beendet" if w["closed"] else "Zwischenstand"
+    print(f'{state} · {w["minutes"]}/{w["expected"]} Minuten · {w["reads"]} Serverabrufe · '
+          f'{w["reads_over_2s"]} über 2 s · Maximum {value(w["reader_max_ms"], "ms")} · '
+          f'{w["quotes"]}/{w["positions"]} Tageskurse · Kursalter P95 {value(w["age_today_p95_s"], "s")}\n', file=f)
+    print(f'{w["ticks"]} Sammlerläufe · {w["http_failed"]}/{w["http"]} HTTP-Fehler · '
+          f'{w["failed"]} fehlgeschlagene Titelabrufe · {w["issues"].get("volume",0)} Minuten mit Volumenwarnung · '
+          f'{w["storage_errors"]["runs"]} Abschlüsse mit Speicherfehlern · '
+          f'{w["rating_errors"]["runs"]} mit Bewertungsfehlern\n', file=f)
+    if not w["venues"]:
+        print("Keine Volumenstände erfasst.", file=f)
+        return
+    print("| Platz | Titel/Platz-Paare | Minuten mit Stand | Alter P95 | Neue Stände | Verzögerung P95 | Ab 30 min | Ungültige Zeitpaare |", file=f)
+    print("|---|---:|---:|---:|---:|---:|---:|---:|", file=f)
+    for mic, v in w["venues"].items():
+        print(f'| {mic} | {v["pairs"]} | {v["minutes"]} | {value(v["age_p95_s"],"s")} | '
+              f'{v["updates"]} | {value(v["lag_p95_s"],"s")} | {v["lag_ge_30m"]} | {v["invalid"]} |', file=f)
+    print("\nAlter ab Marktzeit je Messung. Verzögerung bis zur Erfassung je neuem Stand im Fenster. "
+          "Bei ruhigem Handel können beide Werte auch ohne Störung steigen.", file=f)
+
+
 def publish(rows):
     for row in rows:
-        print("M027_DAY",json.dumps(row,sort_keys=True))
+        print("M027_DAY",json.dumps({k:v for k,v in row.items() if k != "us_window"},sort_keys=True))
+        if row["us_window"]:
+            print("M027_US",json.dumps(dict(day=row["day"], **row["us_window"]),sort_keys=True))
     summary=os.environ.get('GITHUB_STEP_SUMMARY')
     if not summary:
         return
@@ -298,6 +403,15 @@ def publish(rows):
             if first:
                 print(f'  - Erster bestätigter Tageskurs · Markt {first["market"]} · erfasst {first["received"]} · '
                       f'gespeichert {first["saved"]} · Anzeige geprüft {first["checked"]} (Berlin)',file=f)
+        for r in rows:
+            print(f'\n### Volumen am {r["day"]} · beobachtete Abschlussmeldungen\n', file=f)
+            for key, label in (("storage_errors","Speicherung"), ("rating_errors","Bewertung")):
+                v = r["volume_health"][key]
+                span = f' · erster und letzter betroffener Lauf {v["first"]}–{v["last"]} Uhr' if v["runs"] else ""
+                print(f'- {label} · {v["runs"]}/{v["checked"]} Läufe mit Fehler · {v["titles"]} Titelfehler{span}', file=f)
+            if r["slow_reads"]:
+                print('- Abrufe über 2 s, erste zehn Uhrzeiten · '+', '.join(r["slow_reads"]), file=f)
+            publish_window(f, r["day"], r["us_window"])
         print('\nP95 bezeichnet den Wert, den 95 % der Messungen höchstens erreichen. Der Bericht misst den serverseitigen Abruf. Browser und HTTPS werden separat geprüft.',file=f)
 
 
