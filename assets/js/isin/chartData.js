@@ -8,7 +8,7 @@ function createChartReader(signal, onChange) {
   async function load(request, isin) {
     try {
       const response = await fetch("api/market.php?view=chart&isin=" + encodeURIComponent(isin), {
-        cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(8000)])
+        cache: "no-store", headers: request.weekly ? {"X-M2-Forecast":"week"} : {}, signal: AbortSignal.any([signal, AbortSignal.timeout(8000)])
       });
       if (!response.ok) throw Error("CHART_READ");
       const data = await response.json();
@@ -20,17 +20,20 @@ function createChartReader(signal, onChange) {
     if (current === request && !signal.aborted) onChange();
   }
 
-  function select(isin, quote) {
+  function select(isin, quote, weekly=false, asOf=0) {
     if (!isin || !quote) {
       current = null;
       return null;
     }
     const key = JSON.stringify([isin, quote.market_at, quote.source, quote.unit, quote.currency, quote.price]);
-    if (current?.key === key) return current;
-    if (recent?.quote === quote && recent.request.key === key && !recent.request.error) {
+    // A checkpoint can fall between quotes. Recheck it once on a later server snapshot.
+    const due=weekly && recent?.request.ranges?.week?.forecast?.targets?.some(t=>
+      t.actual===undefined && t.time*1000<=asOf && recent.request.asOf<t.time*1000);
+    if (!due && current?.key === key && (!weekly || current.weekly)) return current;
+    if (!due && recent?.quote === quote && recent.request.key === key && !recent.request.error && (!weekly || recent.request.weekly)) {
       current = recent.request;
     } else {
-      current = {key, ranges:null, error:false};
+      current = {key, weekly, asOf, ranges:null, error:false};
       recent = {quote, request:current};
       void load(current, isin);
     }

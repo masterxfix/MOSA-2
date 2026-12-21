@@ -1202,6 +1202,29 @@ m2-timeline { display: block; container-type: inline-size; }
 .course-plot { position:relative; min-width:0; cursor:crosshair; touch-action:pan-y pinch-zoom; user-select:none; }
 .course-plot:focus-visible { outline:1px solid var(--accent); outline-offset:3px; }
 .focus-chart .course-plot svg { height:clamp(138px,12vw,190px); }
+.course-plot .fan-outer,.course-plot .fan-inner { fill:var(--watch-eye); fill-opacity:.14; stroke:var(--watch-eye); stroke-opacity:.33; stroke-width:.8; }
+.course-plot .fan-inner { fill-opacity:.24; }
+.course-plot .fan-center { fill:none; stroke:var(--watch-eye); stroke-dasharray:5 4; stroke-width:1.55; }
+.course-forecast { border-top:1px solid var(--line); margin-top:.48rem; padding-top:.45rem; color:var(--muted); font-size:.75rem; line-height:1.5; font-variant-numeric:tabular-nums; }
+.course-forecast summary { cursor:pointer; }
+.course-forecast summary strong { color:var(--watch-eye); font-weight:600; }
+.course-forecast summary span { white-space:nowrap; margin-left:.9rem; display:inline-block; }
+.course-forecast p { margin:.48rem 0; max-width:76ch; }
+.fan-key::before { content:""; display:inline-block; width:1.4rem; margin-right:.35rem; vertical-align:middle; border-top:2px dashed var(--watch-eye); }
+.fan-list { margin-top:.35rem; display:grid; gap:.2rem; }
+.fan-row { display:grid; align-items:baseline; gap:.1rem .7rem; grid-template-columns:4.7rem 9rem 9rem 1fr; }
+.fan-row strong,.fan-range { color:var(--text); font-weight:500; white-space:nowrap; }
+.fan-range::before { content:""; display:inline-block; width:.55rem; height:.55rem; border-radius:2px; margin-right:.35rem; background:var(--watch-eye); opacity:.6; }
+.fan-wide::before { opacity:.24; }
+@container (max-width:530px) {
+  .fan-row { grid-template-columns:4.3rem 1fr 1fr; column-gap:.3rem; }
+  .fan-result { grid-column:2/-1; }
+  .course-forecast summary span:last-child { display:block; margin-left:1rem; }
+}
+@container (max-width:340px) {
+  .fan-row { grid-template-columns:4.3rem 1fr; }
+  .fan-wide { grid-column:2; }
+}
 .course-plot svg line { opacity:.78; }
 .course-plot svg line:first-child,.course-plot svg line:nth-child(5) { stroke-dasharray:3 3; }
 .focus-price-axis[data-extremes="true"] span:first-child,.course-high { color:var(--gain); }

@@ -325,7 +325,7 @@ let recent = null;
 async function load(request, isin) {
 try {
 const response = await fetch("api/market.php?view=chart&isin=" + encodeURIComponent(isin), {
-cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(8000)])
+cache: "no-store", headers: request.weekly ? {"X-M2-Forecast":"week"} : {}, signal: AbortSignal.any([signal, AbortSignal.timeout(8000)])
 });
 if (!response.ok) throw Error("CHART_READ");
 const data = await response.json();
@@ -336,17 +336,20 @@ request.error = true;
 }
 if (current === request && !signal.aborted) onChange();
 }
-function select(isin, quote) {
+function select(isin, quote, weekly=false, asOf=0) {
 if (!isin || !quote) {
 current = null;
 return null;
 }
 const key = JSON.stringify([isin, quote.market_at, quote.source, quote.unit, quote.currency, quote.price]);
-if (current?.key === key) return current;
-if (recent?.quote === quote && recent.request.key === key && !recent.request.error) {
+// A checkpoint can fall between quotes. Recheck it once on a later server snapshot.
+const due=weekly && recent?.request.ranges?.week?.forecast?.targets?.some(t=>
+t.actual===undefined && t.time*1000<=asOf && recent.request.asOf<t.time*1000);
+if (!due && current?.key === key && (!weekly || current.weekly)) return current;
+if (!due && recent?.quote === quote && recent.request.key === key && !recent.request.error && (!weekly || recent.request.weekly)) {
 current = recent.request;
 } else {
-current = {key, ranges:null, error:false};
+current = {key, weekly, asOf, ranges:null, error:false};
 recent = {quote, request:current};
 void load(current, isin);
 }
@@ -359,6 +362,114 @@ return { select, retryFailed };
 }
 module.exports = { createChartReader };
     },
+    "./chartForecast": function (module, require) {
+"use strict";
+const {fmtPrice,chartDate}=require("./format");
+const pilot="DE000A0JBPG2";
+const date=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",weekday:"short",day:"2-digit",month:"2-digit"});
+const clock=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",timeStyle:"medium"});
+const amount=new Intl.NumberFormat("de-DE",{minimumFractionDigits:2,maximumFractionDigits:4});
+const percent=new Intl.NumberFormat("de-DE",{style:"percent",maximumFractionDigits:2});
+const positive=v=>Number.isFinite(v)&&v>0;
+const day=86400;
+const messages={
+history:"Für zehn vollständige Handelstage fehlen noch verwertbare Kurse.",
+quote:"Wartet auf aktuelle PNE-Kurse im regulären Handel.",
+closed:"Kein weiterer Handelstag für einen neuen Wochenvergleich.",
+calendar:"Handelskalender noch offen.",
+unavailable:"Wochenstand derzeit nicht verfügbar."
+};
+function weeklyPilot(isin,period,portfolio){
+return !portfolio&&isin===pilot&&period==="week";
+}
+function forecast(data,monday,end){
+if(data?.status!=="fixed"||data.model!=="eur-log-rms-10-v1"||data.isin!==pilot||
+!positive(data.price)||!positive(data.sigma)||!Number.isInteger(data.start)||data.start<monday||data.start>end||
+!Number.isInteger(data.issued)||data.issued<data.start||data.issued-data.start>1800||
+!Array.isArray(data.targets)||!data.targets.length||data.targets.length>4)return null;
+let previous=data.start;
+for(const t of data.targets){
+if(!Number.isInteger(t?.time)||t.time<=previous||t.time>=monday+5*day||(t.time-previous)%day!==0||
+!Array.isArray(t.bands)||t.bands.length!==4||!t.bands.every(positive))return null;
+const [a,b,c,d]=t.bands;
+if(!(a<b&&b<data.price&&data.price<c&&c<d))return null;
+if(t.actual!=null&&(!Array.isArray(t.actual)||!positive(t.actual[1])||!Number.isInteger(t.actual[0])||
+t.actual[0]>t.time||t.actual[0]<t.time-900))return null;
+previous=t.time;
+}
+return data;
+}
+// Interpolate only the model envelope. Each displayed checkpoint uses the saved limits.
+function paintFan(svg,data,monday,y){
+const x=t=>640*(t-monday)/(5*day);
+const position=(t,p)=>x(t).toFixed(2)+","+y(p).toFixed(2);
+const shape=(type,cls,points)=>{
+const el=document.createElementNS(svg.namespaceURI,type);
+el.setAttribute("class",cls);
+el.setAttribute("points",points.join(" "));
+el.setAttribute("vector-effect","non-scaling-stroke");
+svg.append(el);
+};
+for(const [i,target] of data.targets.entries()){
+const segment=target.time-day;
+const samples=[];
+for(let j=0;j<=20;j++){
+const u=j/20;
+const t=segment+day*u*u;
+const spread=data.sigma*Math.sqrt(i+u*u);
+const levels=j===20?target.bands:j===0&&i?data.targets[i-1].bands:
+[-2,-1,1,2].map(n=>data.price*Math.exp(n*spread));
+samples.push(levels.map(v=>position(t,v)));
+}
+for(const k of [0,1]){
+shape("polygon",k?"fan-inner":"fan-outer",samples.map(s=>s[k]).concat(samples.map(s=>s[3-k]).reverse()));
+}
+shape("polyline","fan-center",[position(segment,data.price),position(target.time,data.price)]);
+}
+svg.setAttribute("aria-label",svg.getAttribute("aria-label")+" · Prognose für PNE bis "+date.format(data.targets.at(-1).time*1000)+" mit zwei Modellbändern");
+}
+function comparison(target){
+if(target.actual===undefined)return "ausstehend";
+if(target.actual===null)return "kein zeitnaher Kurs";
+const [stamp,value]=target.actual,[a,b,c,d]=target.bands;
+const result=value<b||value>c?value<a||value>d?"außerhalb":"im Außenband":"im Innenband";
+return fmtPrice(value)+" € · "+clock.format(stamp*1000)+" · "+result;
+}
+function forecastPanel(body,node,data,status){
+const old=body.querySelector(".course-forecast");
+if(!status){old?.remove();return;}
+const panel=old||node("div","course-forecast");
+if(!old)body.append(panel);
+if(!data){
+panel.textContent="Prognose · "+(messages[status]||messages.unavailable);
+return;
+}
+const key=JSON.stringify(data);
+if(panel.dataset.key===key&&panel.firstElementChild)return;
+panel.dataset.key=key;
+const details=panel.querySelector("details")||node("details","");
+const summary=details.querySelector("summary")||node("summary","");
+const lead=node("strong","","Prognose · Experiment");
+const price=node("span","fan-key","Mitte "+fmtPrice(data.price)+" €");
+summary.replaceChildren(lead,price,node("span","","Fixiert "+chartDate.format(data.issued*1000)+" · "+clock.format(data.issued*1000)));
+const rows=node("div","fan-list");
+for(const t of data.targets){
+const row=node("div","fan-row");
+const [a,b,c,d]=t.bands;
+const pair=(lo,hi)=>amount.format(lo)+"–"+amount.format(hi)+" €";
+row.append(node("strong","",date.format(t.time*1000)),node("span","fan-range",pair(b,c)),
+node("span","fan-range fan-wide",pair(a,d)),node("span","fan-result",comparison(t)));
+rows.append(row);
+}
+const note=node("p","","Vergleich jeweils um "+clock.format(data.start*1000)+" Uhr (Berlin) mit dem letzten Kurs der vorigen 15 Minuten. "+
+"Durchgezogen ist der echte Kurs, gestrichelt der unveränderte Startkurs. "+
+"Zehn Tagesendstände vor Wochenbeginn ergeben "+percent.format(data.sigma)+" tägliche Schwankung. "+
+"Dunkel und hell zeigen die einfache und doppelte Schwankung, jeweils mit der Wurzel der Handelstage skaliert. Keine Trefferwahrscheinlichkeit.");
+details.replaceChildren(summary,note);
+panel.replaceChildren(details,rows);
+}
+module.exports={weeklyPilot,forecast,paintFan,comparison,forecastPanel};
+    },
     "./chartInspect": function (module, require) {
 "use strict";
 const {chartDate,fmtPrice,focusPercent}=require("./format");
@@ -366,7 +477,7 @@ const {nearestPoint}=require("./chartScale");
 const clock=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",timeStyle:"medium"});
 const weekday=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",weekday:"short"});
 // This wrapper survives live redraws. Coordinates, markers and hit testing use the same scale.
-function instrumentPlot(plot,svg,node,points,xs,ys,markers,period,compact,unit){
+function instrumentPlot(plot,svg,node,points,xs,ys,markers,period,compact,unit,fan=false){
 const last=points.length-1;
 const active=plot.dataset.period===period?Number(plot.dataset.selected):NaN;
 plot.dataset.period=period;
@@ -439,7 +550,9 @@ const restore=points.findIndex(([t])=>t===active);
 if(restore>=0)show(restore);else reset();
 function pick(e){
 const rect=plot.getBoundingClientRect();
-show(nearestPoint(xs,(e.clientX-rect.left)/rect.width));
+const x=(e.clientX-rect.left)/rect.width;
+if(fan && x>xs[last]+.01){reset();return;}
+show(nearestPoint(xs,x));
 }
 plot.onpointerdown=e=>{
 if(!e.isPrimary || e.button!==0)return;
@@ -469,7 +582,7 @@ const monday=Math.floor(start/60)*60-(weekDays.indexOf(weekday.format(stamp))*14
 // Monday through Friday occupy one fifth each. Do not stretch Monday over future days.
 const xs=points.map(([time])=>(time-monday)/(5*86400));
 const ticks=weekDays.map((name,i)=>({x:(i+.5)/5,label:i===0||i===4?name:chartDate.format((monday+(i+.5)*86400)*1000)}));
-return {xs,compact:false,ticks};
+return {xs,compact:false,ticks,monday};
 }
 // Use actual dates, not interpolated timestamps on a compressed axis.
 function pointTicks(points,sessions){
@@ -545,6 +658,7 @@ const { createChartReader } = require("./chartData");
 const { logoUrls, typeLabel, paintInstrument, instrumentCountryFlag } = require("./instruments");
 const { paintNumericText, daySegments } = require("./cells");
 const { courseScale, openingMarkers } = require("./chartScale");
+const { weeklyPilot, forecast, paintFan, forecastPanel } = require("./chartForecast");
 const { instrumentPlot } = require("./chartInspect");
 const { focusPercent, priceFormat, displayUnit, fmtPrice } = require("./format");
 function createCharts({ store, root, scope, listeners, portfolio, paintFocusFacts, loadStoredQuotes }) {
@@ -566,7 +680,9 @@ const fullName=asset?.name||quote?.name||isin;
 const name=store.displayNames.get(isin)??fullName;
 const logos=asset?logoUrls(isin,typeLabel(asset),store.logoClientId):[];
 const useDay = chartPeriod==="day" && Array.isArray(quote?.history);
-const chartRequest = useDay ? null : reader.select(isin, quote);
+const pilot=weeklyPilot(isin,chartPeriod,store.portfolioOpen);
+const chartRequest = useDay ? null : reader.select(isin, quote, pilot, store.marketClock?.asOf);
+if(pilot && chartRequest && !chartRequest.error && !chartRequest.ranges && focus.querySelector(".course-forecast"))return;
 const range=chartRequest?.ranges?.[chartPeriod];
 const period=store.portfolioOpen?store.portfolioPeriod:chartPeriod;
 const multipleDays=store.portfolioOpen && period!=="day";
@@ -575,7 +691,7 @@ const now=marketNow(store);
 const side=isin&&!store.portfolioOpen?referenceState(asset,quote,now,store.storedStatus==="ok",
 priorIsin===isin?priorSide:null):null;
 priorSide=side;priorIsin=isin;
-const signature=JSON.stringify([side,asset?.hongKong,asset?.windows?.hk,asset?.archive,store.portfolioOpen,store.portfolioOpen && [store.portfolioDay,readStatus],period,range?.count,chartRequest?.error,isin,name,fullName,logos,country,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,itemForVolume,!isin && !store.portfolioOpen && [store.volumeGroup,readStatus,[...store.displayNames],[...store.ringTrends]],store.openDetail?.fundamentals]);
+const signature=JSON.stringify([side,asset?.hongKong,asset?.windows?.hk,asset?.archive,store.portfolioOpen,store.portfolioOpen && [store.portfolioDay,readStatus],period,range?.count,range?.forecast,chartRequest?.error,isin,name,fullName,logos,country,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,itemForVolume,!isin && !store.portfolioOpen && [store.volumeGroup,readStatus,[...store.displayNames],[...store.ringTrends]],store.openDetail?.fundamentals]);
 if(signature===focusSignature)return;
 focusSignature=signature;
 for (const panel of root.querySelectorAll("[data-hide-with-instrument]")) {
@@ -688,8 +804,13 @@ else metric(side?euroLabel(quote,asset.archive,side.day):"Letzter Kurs",quote?fm
 const points=store.portfolioOpen?(displayable(store) && store.portfolioDay?.points || []):range?.points || (chartPeriod==="day" ? quote?.history || [] : []);
 if(points.length>=2){
 const prices=points.map(point=>Number(point[1]));
-const low=Math.min(...prices),high=Math.max(...prices);
+const actualLow=Math.min(...prices),actualHigh=Math.max(...prices);
 const start=points[0][0],end=points.at(-1)[0];
+const {xs,compact,ticks,monday}=courseScale(points,period,range?.sessions);
+const experiment=pilot && unit==="€";
+const fan=experiment?forecast(range?.forecast,monday,end):null;
+const low=fan?Math.min(actualLow,...fan.targets.map(t=>t.bands[0])):actualLow;
+const high=fan?Math.max(actualHigh,...fan.targets.map(t=>t.bands[3])):actualHigh;
 if(!store.portfolioOpen){
 const change=(prices.at(-1)-prices[0])/prices[0];
 const formattedChange=focusPercent.format(change);
@@ -697,7 +818,7 @@ const performanceMetric=metric("Performance",formattedChange);
 if(formattedChange!==focusPercent.format(0))performanceMetric.dataset.direction=change>0?"up":"down";
 else delete performanceMetric.dataset.direction;
 }
-metric("Tief / Hoch",store.portfolioOpen?focusPercent.format(low/100)+" / "+focusPercent.format(high/100):priceFormat.format(low)+" / "+priceFormat.format(high)+" "+unit);
+metric("Tief / Hoch",store.portfolioOpen?focusPercent.format(actualLow/100)+" / "+focusPercent.format(actualHigh/100):priceFormat.format(actualLow)+" / "+priceFormat.format(actualHigh)+" "+unit);
 const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
 svg.setAttribute("viewBox","0 0 640 100");
 svg.setAttribute("preserveAspectRatio","none");
@@ -736,8 +857,8 @@ marker.style.stroke="var(--accent)";
 svg.append(marker);
 }
 const weekly=!store.portfolioOpen && period==="week";
-const {xs,compact,ticks}=courseScale(points,period,range?.sessions);
-const ys=prices.map(p=>plotY(high>low?(high-p)/(high-low):.5));
+const y=p=>plotY(high>low?(high-p)/(high-low):.5);
+const ys=prices.map(y);
 const coords=xs.map((x,i)=>(640*x).toFixed(2)+" "+ys[i].toFixed(2));
 if(weekly || (compact && period==="five")){
 const boundaries=weekly?ticks.slice(1).map(t=>t.x-.1):ticks.slice(1,-1).map(t=>t.x);
@@ -750,6 +871,7 @@ guide.setAttribute("vector-effect","non-scaling-stroke");
 svg.append(guide);
 }
 }
+if(fan)paintFan(svg,fan,monday,y);
 const paths=!store.portfolioOpen && chartPeriod==="day" ? daySegments(points,coords) : [coords];
 const line=document.createElementNS(svg.namespaceURI,"path");
 line.setAttribute("d",paths.map(path=>"M"+path.join(" L")+(path.length===1?" l0 0":"")).join(" "));
@@ -771,9 +893,9 @@ let graph=svg;
 if(!store.portfolioOpen){
 const markers=period==="day"?openingMarkers(range?.chart_open??quote?.chart_open,start,end,window.MosaIndicators):[];
 graph=chart.querySelector(".course-plot") || node("div","course-plot");
-instrumentPlot(graph,svg,node,points,xs,ys,markers,period,compact,unit);
+instrumentPlot(graph,svg,node,points,xs,ys,markers,period,compact,unit,Boolean(fan));
 chart.dataset.scale=compact?"points":period;
-priceAxis.dataset.extremes=String(high>low);
+priceAxis.dataset.extremes=String(!fan&&high>low);
 if(compact)axis.title="Berliner Datum · gleicher Abstand je Kurspunkt · Pausen verkürzt";
 }
 if(previousChart){
@@ -784,7 +906,9 @@ body.querySelector(".focus-note")?.remove();
 chart.append(graph,priceAxis,axis);
 body.append(chart);
 }
+forecastPanel(body,node,fan,experiment?range?.forecast?.status||"unavailable":null);
 }else{
+body.querySelector(".course-forecast")?.remove();
 body.querySelector(".focus-chart")?.remove();
 const missing=store.portfolioOpen && store.storedStatus==="ok" && !store.portfolioDay?.points?"Depotverlauf wird geladen …":
 chartRequest?.error?"Kursverlauf konnte nicht geladen werden.":chartRequest&&!range?"Kursverlauf wird geladen …":"Für den Verlauf fehlen weitere Kurse.";

@@ -417,5 +417,13 @@ function chart(PDO $p,string $isin,string $now): array {
         $last=timestamp($row['market_at'])->setTimezone($berlin);
         $days[$last->format('Y-m-d')][]=[$last->getTimestamp(),(float)$row['price']];
     }
-    return ['status'=>'ok','isin'=>$isin,'ranges'=>chartRanges($days)];
+    $ranges=chartRanges($days);
+    if(($_SERVER['HTTP_X_M2_FORECAST']??'')==='week'){
+        require_once __DIR__.'/market_forecast.php';
+        if(\Mosa2\MarketForecast\enabled($isin,$_SERVER)){
+            $ranges['week']['forecast']=\Mosa2\MarketForecast\read($days,timestamp($now)->getTimestamp(),
+                dirname(__DIR__,2).'/mosa2-forecast-private');
+        }
+    }
+    return ['status'=>'ok','isin'=>$isin,'ranges'=>$ranges];
 }

@@ -11,7 +11,7 @@ function weekScale(points,start){
   // Monday through Friday occupy one fifth each. Do not stretch Monday over future days.
   const xs=points.map(([time])=>(time-monday)/(5*86400));
   const ticks=weekDays.map((name,i)=>({x:(i+.5)/5,label:i===0||i===4?name:chartDate.format((monday+(i+.5)*86400)*1000)}));
-  return {xs,compact:false,ticks};
+  return {xs,compact:false,ticks,monday};
 }
 
 // Use actual dates, not interpolated timestamps on a compressed axis.

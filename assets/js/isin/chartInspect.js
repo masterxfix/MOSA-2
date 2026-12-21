@@ -6,7 +6,7 @@ const clock=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",timeStyle:
 const weekday=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",weekday:"short"});
 
 // This wrapper survives live redraws. Coordinates, markers and hit testing use the same scale.
-function instrumentPlot(plot,svg,node,points,xs,ys,markers,period,compact,unit){
+function instrumentPlot(plot,svg,node,points,xs,ys,markers,period,compact,unit,fan=false){
   const last=points.length-1;
   const active=plot.dataset.period===period?Number(plot.dataset.selected):NaN;
   plot.dataset.period=period;
@@ -79,7 +79,9 @@ function instrumentPlot(plot,svg,node,points,xs,ys,markers,period,compact,unit){
   if(restore>=0)show(restore);else reset();
   function pick(e){
     const rect=plot.getBoundingClientRect();
-    show(nearestPoint(xs,(e.clientX-rect.left)/rect.width));
+    const x=(e.clientX-rect.left)/rect.width;
+    if(fan && x>xs[last]+.01){reset();return;}
+    show(nearestPoint(xs,x));
   }
   plot.onpointerdown=e=>{
     if(!e.isPrimary || e.button!==0)return;

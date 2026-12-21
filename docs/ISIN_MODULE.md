@@ -15,6 +15,7 @@
 | Kursimpuls aus der Tagesreihe, Zeitfenster und Signalstärke | impulse.js, table.js, rows.js, filters.js, details.js |
 | Ruhephase, Gemeinsamer Countdown und jüngster Anzeigekurs, EUR- und HKD-Reihenfolge | api/market_clock.php, marketClock.js, quoteDisplay.js, quoteCountdown.js, charts.js, rows.js |
 | Kursreihen, Zeitachse und interaktive Anzeige | api/observations_read.php, api/market_clock.php, chartData.js, chartScale.js, chartInspect.js, charts.js |
+| PNE · Wochenprognose und Vergleich | api/market_forecast.php, chartData.js, chartForecast.js, charts.js |
 | Tagesvolumen, Handelsplätze und Bewertung | venueVolume.js, hkVolume.js, volume.js, api/market_volume_batch.php |
 | Depot, Tagesverlauf und Beiträge beider Filter | portfolio.js, balanceMeter.js, contributions.js |
 | Wochenanalyse, Auswertung und Diagramme | weekly.js, weekFeed.js, weekModel.js, weekCharts.js, weekOpenings.js, weekSignals.js, weekPanels.js, weekPodium.js, api/market_week.php, api/market_week_us.php |
@@ -102,3 +103,14 @@ Prüfungen mit `node --test tests/market_clock.cjs tests/quote_source.cjs`, `nod
 `portfolioDay` gewichtet nur Depotpositionen mit ermittelbarer Stückzahl, heutigem EUR-Kurs und letztem gültigen EUR-Kurs vor Berliner Tagesbeginn. Die Basis ist die Summe ihrer vorherigen Positionswerte. Gewicht = vorheriger Positionswert / Basis. Beitrag in Prozentpunkten = 100 × Stückzahl × Kursdifferenz / Basis. Die erste Position erhält 100 % Gewicht. Ein unveränderter Kurs zählt mit, fehlende Werte bleiben offen. Jeder neue Stand berechnet alle Gewichte neu, ohne weitere Abfragen.
 
 `contributions.js` zeigt bei Teilabdeckung die Anzahl bewerteter Positionen und je Titel das Gewicht im Tooltip. Gesamtrendite und Tageskurve bleiben bis zur vollständigen Bewertung offen. Beobachtete Titel bleiben getrennt. Prüfungen mit `php tests/test_depot_contributions.php` und `node --test tests/isin_modules.cjs`.
+
+
+### PNE · Prognoseversuch in „1 Woche“
+
+Nur die PNE-Wochenansicht fordert über den Header X-M2-Forecast im bestehenden Chartabruf das Experiment an. Das Modul arbeitet auf den ungekürzten, vergleichbaren EUR-Kursen der M2-Zeitreihe. Keine neue Quelle, keine zusätzliche SQL-Abfrage, kein NOVA-Aufruf. Die letzte tatsächliche Meldung jedes der zehn regulären Handelstage vor Wochenbeginn muss mindestens von 21 Uhr Berliner Zeit stammen. Es handelt sich um beobachtete Tagesendstände, keine amtlichen Schlusskurse.
+
+Der erste geeignete Abruf pro Berliner Kalenderwoche braucht zwei Tageskurse, einen höchstens 30 Minuten alten letzten Kurs zwischen 7 und 23 Uhr sowie mindestens einen folgenden regulären Handelstag. Der Server speichert Modellversion, Erstellungszeit, Marktzeit, EUR-Startwert, Streuung und Grenzen je Prüfzeit einmalig als private JSON-Datei je ISIN und Wochenmontag außerhalb der Webwurzel. Ein vorhandener ungültiger Stand wird nicht ersetzt. Ohne geeignete Daten oder bei Speicherfehlern bleibt der echte Verlauf sichtbar.
+
+Modell eur-log-rms-10-v1 verwendet die Wurzel des Mittels der neun quadrierten logarithmischen Tagesänderungen. Die Referenz bleibt beim Startkurs. Für den h-ten folgenden Handelstag gelten Startkurs × exp(±k × Streuung × √h), innen k = 1 und außen k = 2. Die Schattierung zwischen Prüfpunkten illustriert die Entwicklung der Breite. Sie liefert keine kalibrierten Wahrscheinlichkeiten. Wochenenden und deutsche Schließtage zählen nicht.
+
+Ab der gleichen Berliner Marktzeit ermittelt M2 den letzten Messwert aus den vorangegangenen 15 Minuten einschließlich des Prüfpunkts aus der ungekürzten Reihe. Spätere Kurse bleiben unberücksichtigt. Fehlende Werte werden nicht gewertet. Der Vergleich wird beim Abruf neu ermittelt und ändert die Prognose nicht. Achse und Bänder teilen sich die Kursskala, während Statistik, Maus und Tastatur ausschließlich den realen Verlauf nutzen. Tests mit php tests/test_market_forecast.php und node --test tests/forecast.cjs.
