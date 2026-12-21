@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   inspect:
-    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && startsWith(github.event.head_commit.message, 'M2 isolate registration and observation read latency') && github.event.before == '96ba78af9a0aa62fcf90b9dada75fa4a520d22f2'
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && startsWith(github.event.head_commit.message, 'M2 check identical indexed daily curves and previous prices') && github.event.before == '4405143a73d4494621853270648751533fdb08b2'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -57,46 +57,67 @@ jobs:
           for($i=0;$i<3;$i++) {
               $utc=new DateTimeImmutable('now',new DateTimeZone('UTC'));
               $now=$utc->format('Y-m-d H:i:s.u');
-              $times[]=\Mosa2\ObservationRead\readTransaction($db,static function()use($db,$now,$i){
-                  $t=hrtime(true);
+              $start=$utc->setTimezone(new DateTimeZone('Europe/Berlin'))->setTime(0,0)->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u');
+              $times[]=\Mosa2\ObservationRead\readTransaction($db,static function()use($db,$now,$start,$i){
                   $published=\Mosa2\CurrentRead\published($db,$now,300);
-                  $t1=hrtime(true);
-                  $sql='SELECT /*+ MAX_EXECUTION_TIME(1500) */ id,'.implode(',',\Mosa2\ObservationRead\FIELDS).',observation_format_version,HEX(dedupe_key) AS dedupe_hex
-                    FROM m2_market_observations WHERE asset_id=? AND source_id=? AND route_id=? ORDER BY market_at DESC,id DESC LIMIT 101';
-                  $facts=$db->prepare($sql);
-                  $individual=[];$items=[];
-                  foreach($published as $entry){
-                      $r=$entry['route'];$facts->execute([$r['asset_id'],$r['source_id'],$r['route_id']]);
-                      $individual[$r['asset_id']]=$facts->fetchAll(PDO::FETCH_ASSOC);
-                  }
-                  $t2=hrtime(true);
-                  $all=[];
-                  foreach(array_chunk($published,12) as $group){
-                      $parts=[];$args=[];
-                      foreach($group as $entry){
-                          $r=$entry['route'];$parts[]='('.$sql.')';array_push($args,$r['asset_id'],$r['source_id'],$r['route_id']);
+                  $routes=array_column($published,'route');
+                  $ids=array_column($routes,'asset_id');
+                  $isins=array_column($routes,'isin');
+                  $marks=implode(',',array_fill(0,count($ids),'?'));
+                  $ceiling='o.market_at<=c.market_at';
+                  $lower=' AND o.market_at>=?';
+                  $sql="SELECT /*+ MAX_EXECUTION_TIME(1500) */ i.normalized_value isin,o.market_at,o.price,
+                              s.source_key origin,cs.source_key selected
+                          FROM m2_asset_identifiers i
+                          JOIN m2_market_current c ON c.asset_id=i.asset_id
+                          JOIN m2_sources cs ON cs.id=c.source_id
+                          JOIN m2_market_observations o ON o.asset_id=c.asset_id
+                              AND o.quote_unit_key=c.quote_unit_key AND o.quote_unit_version=c.quote_unit_version
+                              AND o.currency=c.currency AND o.unit_contract_version=c.unit_contract_version
+                              AND o.quantity_basis_unit_key<=>c.quantity_basis_unit_key
+                              AND o.quantity_basis_unit_version<=>c.quantity_basis_unit_version
+                              AND o.quantity_basis_amount<=>c.quantity_basis_amount
+                          JOIN m2_asset_source_routes r ON r.id=o.route_id AND r.asset_id=o.asset_id AND r.source_id=o.source_id
+                          JOIN m2_sources s ON s.id=o.source_id AND s.source_type='market_data'
+                          WHERE i.identifier_type='isin' AND i.normalized_value IN ($marks) AND i.scope_key=''
+                              AND i.is_primary=1 AND i.valid_to IS NULL AND o.observation_format_version=2
+                              AND c.currency='EUR' AND c.quote_unit_key='EUR'
+                              AND o.price>0 AND o.market_at<=? AND $ceiling $lower
+                          ORDER BY i.normalized_value,o.market_at,(o.id=c.observation_id) DESC,
+                              r.priority ASC,o.observed_at DESC,o.id DESC";
+                  $watch="SELECT /*+ MAX_EXECUTION_TIME(1000) */ price,market_at FROM m2_market_observations
+                          WHERE asset_id=? AND source_id=? AND route_id=? AND market_at<?
+                            AND observation_format_version=2 AND quote_unit_key=? AND quote_unit_version=?
+                            AND currency=? AND price>0
+                          ORDER BY market_at DESC,id DESC LIMIT 1";
+                  $prev=\Mosa2\ObservationRead\priorEuroSql();
+                  $range=str_replace(['MAX_EXECUTION_TIME(1500)','m2_market_observations o ON','o.market_at>=?'],
+                      ['MAX_EXECUTION_TIME(1500) JOIN_PREFIX(o)','m2_market_observations o FORCE INDEX (ix_market_observations_asset_time) ON',
+                       "o.market_at>=? AND o.asset_id IN ($marks)"],$sql);
+                  $prev2=str_replace(['MAX_EXECUTION_TIME(1000)','FROM m2_market_observations o'],
+                     ['MAX_EXECUTION_TIME(1000) JOIN_PREFIX(o)','FROM m2_market_observations o FORCE INDEX (ix_market_observations_asset_time)'],$prev);
+                  $watch2=str_replace('FROM m2_market_observations','FROM m2_market_observations FORCE INDEX (ix_market_observations_asset_source)',$watch);
+                  $times=[];$values=[];
+                  foreach(($i===1?[1,0]:[0,1]) as $k){
+                      $t=hrtime(true);
+                      $q=$db->prepare($k?$range:$sql);
+                      $q->execute([...$isins,$now,$start,...($k?$ids:[])]);
+                      $values[$k]=[$q->fetchAll(PDO::FETCH_ASSOC)];
+                      $t1=hrtime(true);
+                      $a=$db->prepare($k?$prev2:$prev);
+                      foreach($ids as $id){$a->execute([$id,$start,$now]);$values[$k][]=$a->fetch(PDO::FETCH_ASSOC);}
+                      $t2=hrtime(true);
+                      $b=$db->prepare($k?$watch2:$watch);
+                      foreach($routes as $r){
+                          $b->execute([$r['asset_id'],$r['source_id'],$r['route_id'],$start,'EUR',1,'EUR']);
+                          $values[$k][]=$b->fetch(PDO::FETCH_ASSOC);
                       }
-                      $q=$db->prepare(implode(' UNION ALL ',$parts).' ORDER BY asset_id,market_at DESC,id DESC');
-                      $q->execute($args);
-                      while($row=$q->fetch(PDO::FETCH_ASSOC))$all[$row['asset_id']][]=$row;
+                      $t3=hrtime(true);
+                      $times[$k?'indexed':'base']=['daily'=>round(($t1-$t)/1e6,1),'prev'=>round(($t2-$t1)/1e6,1),'same_route'=>round(($t3-$t2)/1e6,1)];
                   }
-                  $t3=hrtime(true);
-                  foreach($published as $entry){
-                      $r=$entry['route'];
-                      $raw=$individual[$r['asset_id']];
-                      if($raw!==($all[$r['asset_id']]??[]))throw new RuntimeException('ORDER');
-                      $items[]=\Mosa2\ObservationRead\latest($raw,$r,$r['isin'],$now,300);
-                  }
-                  $t4=hrtime(true);
-                  \Mosa2\ObservationRead\dailyCourses($db,$items,$now);
-                  $t5=hrtime(true);
-                  $registered=\Mosa2\ObservationRead\registeredAssets($db);
-                  $t6=hrtime(true);
-                  $portfolio=\Mosa2\ObservationRead\portfolioDay($db,$registered,$published,$items,$now);
-                  $t7=hrtime(true);
-                  $ms=static fn($time)=>round($time/1e6,1);
-                  return ['published'=>$ms($t1-$t),'individual'=>$ms($t2-$t1),'union'=>$ms($t3-$t2),'validation'=>$ms($t4-$t3),
-                      'daily'=>$ms($t5-$t4),'registry'=>$ms($t6-$t5),'portfolio'=>$ms($t7-$t6),'identical'=>count($published)];
+                  if($values[0]!==$values[1])throw new RuntimeException('PRICE_MISMATCH');
+                  $times['identical_points']=count($values[0][0]);
+                  return $times;
               });
               if($i<2)usleep(600000);
           }
