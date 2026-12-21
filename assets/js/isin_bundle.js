@@ -4736,6 +4736,26 @@ const sign=n=>n>0?"gain":n<0?"loss":"flat";
 const width=n=>Math.min(100,Math.max(0,100*n))+"%";
 const share=new Intl.NumberFormat("de-DE",{style:"percent",maximumFractionDigits:1});
 const small=new Intl.NumberFormat("de-DE",{notation:"compact",maximumFractionDigits:1});
+const eur=new Intl.NumberFormat("de-DE",{style:"currency",currency:"EUR"});
+const scaled=new Intl.NumberFormat("de-DE",{maximumFractionDigits:2});
+function shortEuro(cents){
+if(cents==null)return "—";
+const n=cents/100;
+for(const [scale,label] of [[1e9,"Mrd."],[1e6,"Mio."],[1e3,"Tsd."]]){
+if(n>=scale)return scaled.format(n/scale)+" "+label+" €";
+}
+return scaled.format(n)+" €";
+}
+function turnoverHint(r){
+if(r.pieces==null)return "Keine Volumendaten";
+if(r.turnover==null)return "Kein vollständiger Euro-Wert für die gemeldeten Stücke";
+if(!r.pieces)return eur.format(0);
+const methods=new Set(r.volumes.map(v=>v?.turnover?.basis));
+const interval=methods.has("mixed")||methods.has("quarter");
+const day=methods.has("mixed")||methods.has("day");
+return "≈ "+eur.format(r.turnover/100)+" · "+amount(r.pieces)+" Stück · Schätzung aus "+
+(interval&&day?"15-Minuten-Kursen und Tagesmitteln":interval?"15-Minuten-Kursen":"Tagesmitteln");
+}
 function node(tag,cls="",label){
 const n=document.createElement(tag);
 if(cls)n.className=cls;
@@ -4847,6 +4867,8 @@ line("Erster Kurs",r.quotes.map(q=>price(q,"first","start")));
 line("Letzter Kurs",r.quotes.map(q=>price(q,"last","end")));
 line("Tief / Hoch",r.quotes.map(q=>q?fmtPrice(q.low)+" / "+fmtPrice(q.high):"—"));
 line("Kursmeldungen",r.quotes.map(q=>amount(q?.count)));
+line("Umsatz €",r.volumes.map(v=>v?.turnover?.cents==null?"—":
+(v.pieces?"≈ ":"")+eur.format(v.turnover.cents/100)+(v.partial?" *":"")));
 if(r.ranks){
 line("Rang seit Montag",r.ranks.map(n=>n??"—"));
 const {market,n}=r.opening;
@@ -4867,7 +4889,7 @@ if(r.volumes.some(v=>v?.partial))note.append(" · * Abschluss noch unbestätigt"
 box.append(note);return box;
 }
 function list(target,m,state){
-const {key,dir,cut,expanded}=state;
+const {key,dir,cut,expanded,unit}=state;
 const header=node("div","wk-grid wk-head");
 const sort=(name,k,cls="",hint=name)=>{
 const active=k===key;
@@ -4879,9 +4901,18 @@ return b;
 header.append(node("span","","#"),sort("Titel","name"),node("span","wk-axis","−    ·    0    ·    +"),
 sort(cut===4?"Woche":"Bis "+words[cut],"rate","wk-right"));
 words.forEach((word,i)=>header.append(sort(word,i,"wk-day",weekDays[i])));
-header.append(sort("Stück","pieces","wk-right"));
+const toggle=node("div","wk-unit");
+toggle.setAttribute("role","group");toggle.setAttribute("aria-label","Handelsvolumen der Rangliste");
+for(const [k,label] of [["pieces","Stück"],["turnover","Umsatz €"]]){
+const selected=k===unit;
+const b=selected?sort(label+(key!==k?" ↕":""),k,"",label):button("",label,label+" anzeigen");
+b.dataset.unit=k;
+b.setAttribute("aria-pressed",String(selected));
+toggle.append(b);
+}
+header.append(toggle);
 const body=document.createDocumentFragment(), sorted=ordered(m.rows,key,dir);
-const max=Math.max(0,...sorted.map(r=>r.pieces??0));
+const max=Math.max(0,...sorted.map(r=>r[unit]??0));
 let rank=0,previous=null;
 for(const [index,r] of sorted.entries()){
 const item=node("div","wk-item");
@@ -4910,10 +4941,14 @@ const n=r.daily[i],cell=node("span","wk-heat "+sign(n),i>cut||cut===0?"":pct(n))
 if(n!=null&&cut>0)cell.style.setProperty("--heat",Math.min(46,8+Math.abs(n)*520)+"%");
 cell.title=weekDays[i]+" · "+(i>cut?"ausstehend":n==null?"Kein Vergleich":pct(n));b.append(cell);
 }
-const v=node("span","wk-qty wk-right",amount(r.pieces));
-if(r.pieces!=null){
-v.style.setProperty("--share",width(max?r.pieces/max:0));
-if(r.incomplete)v.title="Gemeldete Stücke · unvollständige Volumendaten";
+const value=r[unit],money=unit==="turnover";
+const label=money?(value!=null&&r.pieces?"≈ ":"")+shortEuro(value):amount(value);
+const v=node("span","wk-qty wk-right",label);
+v.title=money?turnoverHint(r):value==null?"Keine Volumendaten":amount(value)+" Stück";
+if(value!=null){
+v.style.setProperty("--share",width(max?value/max:0));
+if(max)v.title+=" · "+share.format(value/max)+" des Höchstwerts";
+if(r.incomplete)v.title+=" · Unvollständige Volumendaten";
 }
 b.append(v);item.append(b);
 if(opened){b.setAttribute("aria-controls","weekly-"+r.isin);item.append(details(r));}
@@ -5073,9 +5108,12 @@ const rate=change(close,base);
 const daily=quotes.map((q,i)=>change(q?.last,i===0?base:quotes[i-1]?.last));
 const lows=quotes.filter(Boolean).map(q=>q.low), highs=quotes.filter(Boolean).map(q=>q.high);
 const venues=[...new Set(volumes.flatMap(v=>Object.keys(v?.venues||{})))];
+// Never rank a partial valuation as the value of all the reported pieces.
+const cents=volumes.filter(Boolean).map(v=>v.pieces===0?0:v.turnover?.cents);
+const turnover=cents.every(n=>Number.isSafeInteger(n)&&n>=0)?sum(cents):null;
 return {isin:item.isin, full:item.name, quotes, volumes, base, close, rate, daily, venues,
 low:lows.length?change(Math.min(...lows),base):null, high:highs.length?change(Math.max(...highs),base):null,
-pieces:sum(volumes.map(v=>v?.pieces)), incomplete:volumes.some(v=>!v||v.partial),
+pieces:sum(volumes.map(v=>v?.pieces)), turnover, incomplete:volumes.some(v=>!v||v.partial),
 missing:quotes.some(q=>!q)};
 }
 function summarize(items, scope, cut=4) {
@@ -5504,6 +5542,11 @@ const { signals }=require("./weekSignals");
 const { panels }=require("./weekPanels");
 const { renderPodium }=require("./weekPodium");
 const { date }=require("./format");
+const unitPreference="m2.week.ranking.unit";
+function rankingUnit(){
+try{if(window.localStorage.getItem(unitPreference)==="pieces")return "pieces";}catch{}
+return "turnover";
+}
 function availableDays(data,scope){
 const rows=data.items.filter(i=>scope==="all"||(scope==="watch")===(i.tracking==="watch"));
 const days=[];
@@ -5518,7 +5561,7 @@ const el=key=>root.querySelector("[data-week-"+key+"]");
 const content=el("content"),status=el("status"),play=root.querySelector("[data-play]");
 const phase=el("phase"),shifts=root.querySelectorAll("[data-shift]");
 let data,offset=0,interval=null,days=[],signature,stale=false;
-const state={scope:"depot",key:"rate",dir:-1,cut:0,expanded:null,measure:"mean",market:"de",minutes:null};
+const state={scope:"depot",key:"rate",dir:-1,unit:rankingUnit(),cut:0,expanded:null,measure:"mean",market:"de",minutes:null};
 const replay=el("replay");
 function showPlay(){
 play.textContent=interval?"Ⅱ Pause":"▶ Wochenlauf";
@@ -5576,8 +5619,8 @@ if(detail){
 const next=target.querySelector(".wk-detail");
 if(next?.id===detail.id)next.scrollLeft=detail.scrollLeft;
 }
-if(focused?.expand||focused?.sort){
-const attr=focused.expand?"expand":"sort";
+if(focused?.expand||focused?.unit||focused?.sort){
+const attr=focused.expand?"expand":focused.unit?"unit":"sort";
 target.querySelector('[data-'+attr+'="'+CSS.escape(focused[attr])+'"]')?.focus({preventScroll:true});
 }
 if(interval && !window.matchMedia("(prefers-reduced-motion: reduce)").matches){
@@ -5588,7 +5631,9 @@ if(delta && row.animate)row.animate([{transform:"translateY("+delta+"px)"},{tran
 }
 const gaps=m.rows.length*(state.cut+1)-m.reported;
 const coverage=gaps===0?"":" · Fehlende Volumendaten ("+gaps+"/"+(gaps+m.reported)+")";
+const estimated=state.unit==="turnover"&&m.rows.some(r=>r.pieces>0&&r.turnover!=null);
 el("coverage").textContent=m.covered+" von "+m.rows.length+" Titeln im Kursvergleich"+coverage+
+(estimated?" · ≈ Geschätzter Handelsumsatz":"")+
 (m.partial?" · * Enthält Mengen ohne bestätigten Tagesabschluss":"");
 replay.disabled=play.disabled=days.length<2;
 }
@@ -5679,6 +5724,10 @@ state.scope=d.scope;state.expanded=null;range(follow);
 if(!stale)notice();
 }else if(d.cut!==undefined){
 state.cut=+d.cut;range(false);
+}else if((d.unit==="pieces"||d.unit==="turnover")&&d.unit!==state.unit){
+if(state.key===state.unit)state.key=d.unit;
+state.unit=d.unit;
+try{window.localStorage.setItem(unitPreference,state.unit);}catch{}
 }else if(d.sort!==undefined){
 const k=/^[0-4]$/.test(d.sort)?Number(d.sort):d.sort;
 state.dir=k===state.key?-state.dir:k==="name"?1:-1;state.key=k;

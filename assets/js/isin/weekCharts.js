@@ -10,6 +10,26 @@ const sign=n=>n>0?"gain":n<0?"loss":"flat";
 const width=n=>Math.min(100,Math.max(0,100*n))+"%";
 const share=new Intl.NumberFormat("de-DE",{style:"percent",maximumFractionDigits:1});
 const small=new Intl.NumberFormat("de-DE",{notation:"compact",maximumFractionDigits:1});
+const eur=new Intl.NumberFormat("de-DE",{style:"currency",currency:"EUR"});
+const scaled=new Intl.NumberFormat("de-DE",{maximumFractionDigits:2});
+function shortEuro(cents){
+  if(cents==null)return "—";
+  const n=cents/100;
+  for(const [scale,label] of [[1e9,"Mrd."],[1e6,"Mio."],[1e3,"Tsd."]]){
+    if(n>=scale)return scaled.format(n/scale)+" "+label+" €";
+  }
+  return scaled.format(n)+" €";
+}
+function turnoverHint(r){
+  if(r.pieces==null)return "Keine Volumendaten";
+  if(r.turnover==null)return "Kein vollständiger Euro-Wert für die gemeldeten Stücke";
+  if(!r.pieces)return eur.format(0);
+  const methods=new Set(r.volumes.map(v=>v?.turnover?.basis));
+  const interval=methods.has("mixed")||methods.has("quarter");
+  const day=methods.has("mixed")||methods.has("day");
+  return "≈ "+eur.format(r.turnover/100)+" · "+amount(r.pieces)+" Stück · Schätzung aus "+
+    (interval&&day?"15-Minuten-Kursen und Tagesmitteln":interval?"15-Minuten-Kursen":"Tagesmitteln");
+}
 function node(tag,cls="",label){
   const n=document.createElement(tag);
   if(cls)n.className=cls;
@@ -123,6 +143,8 @@ function details(r){
   line("Letzter Kurs",r.quotes.map(q=>price(q,"last","end")));
   line("Tief / Hoch",r.quotes.map(q=>q?fmtPrice(q.low)+" / "+fmtPrice(q.high):"—"));
   line("Kursmeldungen",r.quotes.map(q=>amount(q?.count)));
+  line("Umsatz €",r.volumes.map(v=>v?.turnover?.cents==null?"—":
+    (v.pieces?"≈ ":"")+eur.format(v.turnover.cents/100)+(v.partial?" *":"")));
   if(r.ranks){
     line("Rang seit Montag",r.ranks.map(n=>n??"—"));
     const {market,n}=r.opening;
@@ -144,7 +166,7 @@ function details(r){
 }
 
 function list(target,m,state){
-  const {key,dir,cut,expanded}=state;
+  const {key,dir,cut,expanded,unit}=state;
   const header=node("div","wk-grid wk-head");
   const sort=(name,k,cls="",hint=name)=>{
     const active=k===key;
@@ -156,9 +178,18 @@ function list(target,m,state){
   header.append(node("span","","#"),sort("Titel","name"),node("span","wk-axis","−    ·    0    ·    +"),
     sort(cut===4?"Woche":"Bis "+words[cut],"rate","wk-right"));
   words.forEach((word,i)=>header.append(sort(word,i,"wk-day",weekDays[i])));
-  header.append(sort("Stück","pieces","wk-right"));
+  const toggle=node("div","wk-unit");
+  toggle.setAttribute("role","group");toggle.setAttribute("aria-label","Handelsvolumen der Rangliste");
+  for(const [k,label] of [["pieces","Stück"],["turnover","Umsatz €"]]){
+    const selected=k===unit;
+    const b=selected?sort(label+(key!==k?" ↕":""),k,"",label):button("",label,label+" anzeigen");
+    b.dataset.unit=k;
+    b.setAttribute("aria-pressed",String(selected));
+    toggle.append(b);
+  }
+  header.append(toggle);
   const body=document.createDocumentFragment(), sorted=ordered(m.rows,key,dir);
-  const max=Math.max(0,...sorted.map(r=>r.pieces??0));
+  const max=Math.max(0,...sorted.map(r=>r[unit]??0));
   let rank=0,previous=null;
   for(const [index,r] of sorted.entries()){
     const item=node("div","wk-item");
@@ -187,10 +218,14 @@ function list(target,m,state){
       if(n!=null&&cut>0)cell.style.setProperty("--heat",Math.min(46,8+Math.abs(n)*520)+"%");
       cell.title=weekDays[i]+" · "+(i>cut?"ausstehend":n==null?"Kein Vergleich":pct(n));b.append(cell);
     }
-    const v=node("span","wk-qty wk-right",amount(r.pieces));
-    if(r.pieces!=null){
-      v.style.setProperty("--share",width(max?r.pieces/max:0));
-      if(r.incomplete)v.title="Gemeldete Stücke · unvollständige Volumendaten";
+    const value=r[unit],money=unit==="turnover";
+    const label=money?(value!=null&&r.pieces?"≈ ":"")+shortEuro(value):amount(value);
+    const v=node("span","wk-qty wk-right",label);
+    v.title=money?turnoverHint(r):value==null?"Keine Volumendaten":amount(value)+" Stück";
+    if(value!=null){
+      v.style.setProperty("--share",width(max?value/max:0));
+      if(max)v.title+=" · "+share.format(value/max)+" des Höchstwerts";
+      if(r.incomplete)v.title+=" · Unvollständige Volumendaten";
     }
     b.append(v);item.append(b);
     if(opened){b.setAttribute("aria-controls","weekly-"+r.isin);item.append(details(r));}

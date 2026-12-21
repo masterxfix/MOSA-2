@@ -6,10 +6,10 @@ use DateTimeImmutable;
 use DateTimeZone;
 use PDO;
 use function Mosa2\ObservationRead\{courseRows,registeredAssets,readTransaction};
-use function Mosa2\DayVolume\totals;
+use function Mosa2\DayVolume\{totals,quarterSlot,preparedBins};
 
 require_once __DIR__.'/observations_read.php';
-require_once __DIR__.'/market_day_volume.php';
+require_once __DIR__.'/market_volume_batch.php';
 require_once __DIR__.'/market_week_us.php';
 
 /** Current Berliner week or a past week. Never read future quotes or weekend sessions. */
@@ -31,10 +31,34 @@ function window(DateTimeImmutable $now,int $back):array {
         'end'=>$end->setTimezone($utc)->format('Y-m-d H:i:s.u')];
 }
 
+/** EUR estimate per ISIN and Berlin session. Only use profiles matching the actual session row.
+ * The reference quotes are not execution prices. Round once after all venues, including penny stocks. */
+function estimateTurnover(array $venues,?array $quotes,?string $folder):array {
+    $euros=0.0;$weighted=0;$fallback=0;
+    foreach($venues as $row){
+        $qty=(int)$row['pieces'];
+        if(!$qty)continue;
+        if(!$quotes)return ['cents'=>null,'basis'=>'missing'];
+        $bins=$folder!==null?preparedBins($folder,$row):null;
+        foreach($bins??[] as $slot=>$pieces){
+            $part=$quotes['slots'][$slot]??null;
+            if(!$part)continue;
+            $euros+=$pieces*($part['sum']/$part['count']);
+            $weighted+=$pieces;
+            $qty-=$pieces;
+        }
+        $fallback+=$qty;
+    }
+    if($fallback)$euros+=$fallback*($quotes['sum']/$quotes['count']);
+    $cents=round($euros*100);
+    if(!is_finite($cents)||$cents>9007199254740991)return ['cents'=>null,'basis'=>'missing'];
+    return ['cents'=>(int)$cents,'basis'=>$weighted?($fallback?'mixed':'quarter'):($fallback?'day':'zero')];
+}
+
 /** The chart reader yields comparable observations in chronological order, without chart sampling. */
-function summarize(array $week,array $assets,iterable $prices,iterable $volumes):array {
+function summarize(array $week,array $assets,iterable $prices,iterable $volumes,?string $folder=null):array {
     $out=[];$days=array_flip(array_slice($week['dates'],0,$week['through']+1));
-    $hours=nyHours($week);$samples=[];
+    $hours=nyHours($week);$samples=[];$references=[];
     $venues=require __DIR__.'/market_reference_venues.php';
     foreach($assets as $asset){
         $asset['quotes']=$asset['volume']=array_fill(0,5,null);
@@ -61,6 +85,14 @@ function summarize(array $week,array $assets,iterable $prices,iterable $volumes)
         $q['low']=min($q['low'],$price);$q['high']=max($q['high'],$price);
         $q['count']++;
         $out[$isin]['quotes'][$day]=$q;
+        $ref=&$references[$isin][$day];
+        $ref['sum']=($ref['sum']??0)+$price;
+        $ref['count']=$q['count'];
+        $slot=quarterSlot($date);
+        $ref['slots'][$slot]??=['sum'=>0.0,'count'=>0];
+        $ref['slots'][$slot]['sum']+=$price;
+        $ref['slots'][$slot]['count']++;
+        unset($ref);
     }
 
     // One session value per security, venue and date. Never sum cumulative snapshots.
@@ -70,11 +102,12 @@ function summarize(array $week,array $assets,iterable $prices,iterable $volumes)
         if(!isset($days[$date],$out[$isin]) || !preg_match('/^[A-Z0-9]{4}$/D',$mic))continue;
         if(!ctype_digit((string)$row['pieces']) || (float)$row['pieces']>9007199254740991)continue;
         $byDate[$date][$isin][$mic]=['mic'=>$mic,'unit'=>'pieces','pieces'=>(int)$row['pieces'],
-            'kind'=>$row['basis'],'coverage'=>$row['coverage'],'session_date'=>$date];
+            'kind'=>$row['basis'],'coverage'=>$row['coverage'],'session_date'=>$date]+$row;
     }
     foreach($byDate as $date=>$group){
         foreach(totals($group,$date) as $isin=>$sum){
             $out[$isin]['volume'][$days[$date]]=['pieces'=>$sum['pieces'],'partial'=>$sum['partial'],
+                'turnover'=>estimateTurnover($group[$isin],$references[$isin][$days[$date]]??null,$folder),
                 'unconfirmed'=>array_keys(array_filter($group[$isin],static fn($v)=>$v['coverage']==='partial')),
                 'venues'=>array_column($group[$isin],'pieces','mic')];
         }
@@ -218,14 +251,15 @@ function read(PDO $db,string $now,int $back):array {
         $ids=array_column($assets,'isin');
         $marks=implode(',',array_fill(0,count($ids),'?'));
         $query=$db->prepare("SELECT /*+ MAX_EXECUTION_TIME(1000) */ i.normalized_value isin,
-            v.session_date,v.venue,v.pieces,v.basis,v.coverage
+            v.session_date,v.venue,v.pieces,v.basis,v.coverage,v.asset_id,v.observed_at,v.source_id
             FROM m2_asset_identifiers i JOIN m2_market_session_volumes v ON v.asset_id=i.asset_id
             WHERE i.identifier_type='isin' AND i.is_primary=1 AND i.scope_key='' AND i.valid_to IS NULL
               AND i.normalized_value IN ($marks) AND v.session_date BETWEEN ? AND ?
             ORDER BY v.session_date,v.venue,v.observed_at,v.source_id");
         $query->execute([...$ids,$week['dates'][0],$week['dates'][$week['through']]]);
         $volumes=$query->fetchAll(PDO::FETCH_ASSOC);
-        $result=summarize($week,$assets,courseRows($db,$ids,$week['end'],$week['start']),$volumes);
+        $folder=dirname(__DIR__,2).'/private/mosa2-collector/periodic/state/market-evidence';
+        $result=summarize($week,$assets,courseRows($db,$ids,$week['end'],$week['start']),$volumes,$folder);
         $result['model']=weekPositions($db,$result['items'],$week);
         try{addMorning($db,$week,$result);}catch(\Throwable){} // Independent of ranking and volumes.
         return $result;

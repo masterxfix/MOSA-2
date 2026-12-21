@@ -22,9 +22,12 @@ function series(item, cut) {
   const daily=quotes.map((q,i)=>change(q?.last,i===0?base:quotes[i-1]?.last));
   const lows=quotes.filter(Boolean).map(q=>q.low), highs=quotes.filter(Boolean).map(q=>q.high);
   const venues=[...new Set(volumes.flatMap(v=>Object.keys(v?.venues||{})))];
+  // Never rank a partial valuation as the value of all the reported pieces.
+  const cents=volumes.filter(Boolean).map(v=>v.pieces===0?0:v.turnover?.cents);
+  const turnover=cents.every(n=>Number.isSafeInteger(n)&&n>=0)?sum(cents):null;
   return {isin:item.isin, full:item.name, quotes, volumes, base, close, rate, daily, venues,
     low:lows.length?change(Math.min(...lows),base):null, high:highs.length?change(Math.max(...highs),base):null,
-    pieces:sum(volumes.map(v=>v?.pieces)), incomplete:volumes.some(v=>!v||v.partial),
+    pieces:sum(volumes.map(v=>v?.pieces)), turnover, incomplete:volumes.some(v=>!v||v.partial),
     missing:quotes.some(q=>!q)};
 }
 

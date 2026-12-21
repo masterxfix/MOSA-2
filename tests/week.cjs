@@ -67,3 +67,18 @@ test("A single Monday print captures the opening gap without becoming a syntheti
   assert.equal(noMonday.rate,.14);assert.deepEqual(noMonday.daily,[null,null]);
   assert.equal(summarize([{...a,prior_close:null}],"depot",0).covered,0);
 });
+
+test("Euro ranking uses daily cents, separates absent and zero, and suppresses unpriced subtotals",()=>{
+  const x={...a,volume:[{...vol(3,10),turnover:{cents:1599}},null,
+    {...vol(0,0),turnover:{cents:0}},{...vol(1,0),turnover:{cents:301}},vol(2,2)]};
+  const y={...b,volume:[vol(0,0),null,null,null,null]};
+  const rows=summarize([x,y,c],"all",3).rows;
+  assert.equal(rows[0].turnover,1900);
+  assert.equal(rows[0].incomplete,true);
+  assert.equal(rows[1].turnover,0);
+  assert.equal(rows[2].turnover,null);
+  assert.equal(ordered(rows,"turnover",1).at(-1).turnover,null);
+  assert.equal(ordered(rows,"turnover",-1).at(-1).turnover,null);
+  assert.equal(summarize([x],"all",0).rows[0].turnover,1599);
+  assert.equal(summarize([x],"all",4).rows[0].turnover,null);
+});

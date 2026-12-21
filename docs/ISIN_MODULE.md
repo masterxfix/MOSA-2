@@ -63,6 +63,10 @@ Die Tagesreihe stammt aus dem registrierten EUR-Bestand. Für weitere Zeiträume
 
 ## Wochenanalyse
 
+Die rechte Ranglistenspalte startet in „Umsatz €“. `m2.week.ranking.unit` speichert die Wahl pro Browser. `weekModel.js` addiert Centbeträge bis zum ausgewählten Tag. Die aktive Einheit bestimmt Betrag, Linienlänge relativ zum Gruppenmaximum und die Sortierung der Volumenspalte. Die übrigen Mengenansichten bleiben in Stück.
+
+`market_week.php` bewertet den letzten Mengenstand je ISIN, Platz und Berliner Handelstag. `preparedBins` akzeptiert nur passende Profilversionen mit vollständiger Stücksumme. M2 multipliziert die Menge je Viertelstunde mit dem Mittel der EUR-Beobachtungen derselben ISIN im Zeitfenster. Ohne passende Zuordnung gilt für die betreffenden Mengen das Tagesmittel. Die Basis steht in `volume[].turnover.basis` (quarter, mixed, day, zero, missing). Gerundet wird nach der Addition aller Plätze je Tag. Positive Mengen ohne Tageskurs lassen den Gesamtbetrag offen. Fehlende Mengen und gemeldete Null bleiben unterscheidbar. ≈ kennzeichnet eine Schätzung, da die Wochenansicht keine Ausführungspreise pro Geschäft enthält. Keine zusätzlichen Anbieterabrufe, Archivdurchläufe oder SQL-Abfragen.
+
 `MosaWeek.mount` liest über `api/market.php?view=week&back=0` die aktuelle Kalenderwoche in einer Lesetransaktion. Der Server grenzt sie in Berliner Zeit ab Montag um 00 Uhr bis zum Abrufzeitpunkt ein, längstens bis zum Ende des Freitags. Am Wochenende bleibt der Abschluss sichtbar. Für frühere Wochen gilt `back=1` bis `52`.
 
 `weekFeed.js` aktualisiert die sichtbare aktuelle Woche montags bis freitags alle 30 Sekunden. Am Wochenende wartet die Seite bis zum nächsten Montag laut Serverzeit. Verborgene Tabs pausieren und holen den Stand beim Einblenden nach. Archivwochen bleiben stehen. Beim Verlassen enden Timer und Leseanfrage. Bei einem Fehler bleibt der letzte Stand gekennzeichnet. Ältere Antworten werden verworfen.

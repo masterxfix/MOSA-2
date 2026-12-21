@@ -20,7 +20,7 @@ function payload(through=0,opts={}){
 }
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 
-async function setup(t,initial){
+async function setup(t,initial,localStorage){
   const create=(tag="span")=>{
     const e=new E(tag);
     e.style={setProperty(k,v){this[k]=v;}};
@@ -33,7 +33,7 @@ async function setup(t,initial){
   const events=new Map(),timers=new Map(),calls=[];
   let id=0;
   const add=(fn,ms,repeat=false)=>{timers.set(++id,{fn,ms,repeat});return id;};
-  const globals={document:doc,window:{MosaIndicators:require("../assets/js/market_indicators"),matchMedia:()=>({matches:true})},
+  const globals={document:doc,window:{localStorage,MosaIndicators:require("../assets/js/market_indicators"),matchMedia:()=>({matches:true})},
     setTimeout:add,clearTimeout:i=>timers.delete(i),setInterval:(fn,ms)=>add(fn,ms,true),clearInterval:i=>timers.delete(i),
     fetch:(url,{signal})=>new Promise(resolve=>calls.push({url,signal,resolve}))};
   const saved={};
@@ -99,7 +99,7 @@ test("A visible weekend moves to a new empty Monday and discards the old report"
 });
 test("Refresh preserves filter, open row, selected day and sort until the latest day is selected",async t=>{
   const w=await setup(t,payload(2));
-  w.click(w.scopes[1]);w.click(w.cuts[0]);w.click({dataset:{sort:"pieces"}});w.click({dataset:{expand:"BB0000000001"}});
+  w.click(w.scopes[1]);w.click(w.cuts[0]);w.click({dataset:{unit:"pieces"}});w.click({dataset:{sort:"pieces"}});w.click({dataset:{expand:"BB0000000001"}});
   w.tick();await w.send(payload(3));
   assert.match(w.rank.textContent,/Montag/);assert.equal(w.phase.textContent,"Rückblick");
   assert.match(w.list.textContent,/Beta/);assert.match(w.list.textContent,/Stück ↓/);
@@ -246,4 +246,36 @@ test("Openings advance without navigation, support pinned windows and show only 
   assert.doesNotMatch(w.hours.textContent,/Depot ·/);
   w.click({dataset:{minutes:"5"}});
   assert.match(w.hours.textContent,/Auto.*Keine gemeinsamen Kurspaare/);
+});
+
+test("Ranking defaults to euros, switches amount, order and bars together and remembers the selection",async t=>{
+  const data=payload(1);
+  const values=[[5526760500,10900],[10000000,3300]];
+  data.items.forEach((row,i)=>row.volume.slice(0,2).forEach((v,j)=>{
+    v.turnover={cents:values[i][j],basis:i?"day":"quarter"};
+  }));
+  const saved=new Map(),storage={getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)};
+  const w=await setup(t,data,storage);
+  const buttons=()=>w.list.children[0].children.at(-1).children;
+  const cell=i=>w.list.children[i].children[0].children.at(-1);
+  assert.equal(buttons()[1].getAttribute("aria-pressed"),"true");
+  assert.equal(cell(1).textContent,"≈ 55,27 Mio. €");
+  assert.match(cell(1).title,/55\.267\.714,00/);
+  w.click(w.scopes[2]);w.click(w.cuts[0]);w.click(buttons()[1]);
+  assert.match(w.list.children[1].textContent,/Alpha/);
+  assert.equal(cell(1).style["--share"],"100%");
+  assert.match(cell(1).title,/55\.267\.605,00.*15-Minuten/);
+  assert.match(cell(2).title,/Tagesmitteln/);
+  assert.ok(parseFloat(cell(2).style["--share"])<1);
+  w.click(buttons()[0]);
+  assert.equal(cell(1).textContent,"11");
+  assert.match(w.list.children[1].textContent,/Beta/);
+  assert.equal(cell(1).style["--share"],"100%");
+  assert.ok(parseFloat(cell(2).style["--share"])>90);
+  w.click(buttons()[0]);
+  assert.match(w.list.children[1].textContent,/Alpha/);
+  assert.equal(w.calls.length,1);
+  w.dispose();
+  const next=await setup(t,data,storage);
+  assert.equal(next.list.children[1].children[0].children.at(-1).textContent,"21");
 });

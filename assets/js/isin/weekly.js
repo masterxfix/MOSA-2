@@ -10,6 +10,12 @@ const { panels }=require("./weekPanels");
 const { renderPodium }=require("./weekPodium");
 const { date }=require("./format");
 
+const unitPreference="m2.week.ranking.unit";
+function rankingUnit(){
+  try{if(window.localStorage.getItem(unitPreference)==="pieces")return "pieces";}catch{}
+  return "turnover";
+}
+
 function availableDays(data,scope){
   const rows=data.items.filter(i=>scope==="all"||(scope==="watch")===(i.tracking==="watch"));
   const days=[];
@@ -25,7 +31,7 @@ function mount(root){
   const content=el("content"),status=el("status"),play=root.querySelector("[data-play]");
   const phase=el("phase"),shifts=root.querySelectorAll("[data-shift]");
   let data,offset=0,interval=null,days=[],signature,stale=false;
-  const state={scope:"depot",key:"rate",dir:-1,cut:0,expanded:null,measure:"mean",market:"de",minutes:null};
+  const state={scope:"depot",key:"rate",dir:-1,unit:rankingUnit(),cut:0,expanded:null,measure:"mean",market:"de",minutes:null};
   const replay=el("replay");
   function showPlay(){
     play.textContent=interval?"Ⅱ Pause":"▶ Wochenlauf";
@@ -83,8 +89,8 @@ function mount(root){
       const next=target.querySelector(".wk-detail");
       if(next?.id===detail.id)next.scrollLeft=detail.scrollLeft;
     }
-    if(focused?.expand||focused?.sort){
-      const attr=focused.expand?"expand":"sort";
+    if(focused?.expand||focused?.unit||focused?.sort){
+      const attr=focused.expand?"expand":focused.unit?"unit":"sort";
       target.querySelector('[data-'+attr+'="'+CSS.escape(focused[attr])+'"]')?.focus({preventScroll:true});
     }
     if(interval && !window.matchMedia("(prefers-reduced-motion: reduce)").matches){
@@ -95,7 +101,9 @@ function mount(root){
     }
     const gaps=m.rows.length*(state.cut+1)-m.reported;
     const coverage=gaps===0?"":" · Fehlende Volumendaten ("+gaps+"/"+(gaps+m.reported)+")";
+    const estimated=state.unit==="turnover"&&m.rows.some(r=>r.pieces>0&&r.turnover!=null);
     el("coverage").textContent=m.covered+" von "+m.rows.length+" Titeln im Kursvergleich"+coverage+
+      (estimated?" · ≈ Geschätzter Handelsumsatz":"")+
       (m.partial?" · * Enthält Mengen ohne bestätigten Tagesabschluss":"");
     replay.disabled=play.disabled=days.length<2;
   }
@@ -186,6 +194,10 @@ function mount(root){
       if(!stale)notice();
     }else if(d.cut!==undefined){
       state.cut=+d.cut;range(false);
+    }else if((d.unit==="pieces"||d.unit==="turnover")&&d.unit!==state.unit){
+      if(state.key===state.unit)state.key=d.unit;
+      state.unit=d.unit;
+      try{window.localStorage.setItem(unitPreference,state.unit);}catch{}
     }else if(d.sort!==undefined){
       const k=/^[0-4]$/.test(d.sort)?Number(d.sort):d.sort;
       state.dir=k===state.key?-state.dir:k==="name"?1:-1;state.key=k;
