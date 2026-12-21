@@ -18,6 +18,21 @@ const HK_OFF=['2026-01-01','2026-02-17','2026-02-18','2026-02-19','2026-04-03','
  '2027-05-13','2027-06-09','2027-07-01','2027-09-16','2027-10-01','2027-10-08','2027-12-27'];
 const HK_HALF=['2026-02-16','2026-12-24','2026-12-31','2027-02-05','2027-12-24','2027-12-31'];
 
+/** Berlin trading date. Null denotes a weekday outside the verified calendar. */
+function germanSession(string $day):?bool {
+    if((int)(new Date($day,new Zone('Europe/Berlin')))->format('N')>5)return false;
+    if($day<'2025-12-01'||$day>='2028-01-01')return null;
+    return !in_array($day,DE_OFF,true)
+        && !in_array($day,['2025-12-24','2025-12-25','2025-12-26','2025-12-31'],true);
+}
+
+/** Shared by the instrument chart and the opening study. US holidays are checked in MosaIndicators. */
+function openingTimes(string $day):array {
+    $berlin=new Zone('Europe/Berlin');
+    return [new Date($day.' 09:00:00',$berlin),
+        (new Date($day.' 09:30:00',new Zone('America/New_York')))->setTimezone($berlin)];
+}
+
 function median(array $values,int $fallback):int {
     if(!$values)return $fallback;
     sort($values,SORT_NUMERIC);

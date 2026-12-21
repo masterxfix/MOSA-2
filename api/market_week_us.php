@@ -23,16 +23,11 @@ function openingWindow(DateTimeImmutable $open,int $until,?bool $session):array 
  *  Xetra regular trading uses the weekday exceptions of the M2 German calendar
  *  for 2026/27, plus the December 2025 archive. No guesses for unknown years. */
 function nyHours(array $week):array {
-    $ny=new DateTimeZone('America/New_York');
-    $berlin=new DateTimeZone('Europe/Berlin');
     $until=(new DateTimeImmutable($week['end'],new DateTimeZone('UTC')))->getTimestamp();
     $hours=[];
     foreach($week['dates'] as $date){
-        $us=(new DateTimeImmutable($date.' 09:30:00',$ny))->setTimezone($berlin);
-        $de=new DateTimeImmutable($date.' 09:00:00',$berlin);
-        $known=$date>='2025-12-01' && $date<'2028-01-01';
-        $session=$known?($de->format('N')<=5 && !in_array($date,\Mosa2\MarketClock\DE_OFF,true)
-            && !in_array($date,['2025-12-24','2025-12-25','2025-12-26','2025-12-31'],true)):null;
+        [$de,$us]=\Mosa2\MarketClock\openingTimes($date);
+        $session=\Mosa2\MarketClock\germanSession($date);
         $hours[]=openingWindow($us,$until,null)+['de'=>openingWindow($de,$until,$session)];
     }
     return $hours;

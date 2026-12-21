@@ -4,7 +4,9 @@ namespace Mosa2\ObservationRead;
 use PDO;
 use RuntimeException;
 use function Mosa2\MarketRead\{present,timestamp};
+use function Mosa2\MarketClock\{germanSession,openingTimes};
 require_once __DIR__.'/read_model.php';
+require_once __DIR__.'/market_clock.php';
 
 require_once __DIR__.'/qualified_scope.php';
 require_once __DIR__.'/market_focus_facts.php';
@@ -269,11 +271,12 @@ function read(PDO $p,array $config,string $now,bool $preferCurrent=false,bool $i
 
 
 /** Reduce the drawing to pixel-scale extrema, preserving endpoints and their order. */
-function chartSeries(array $points): array {
+function chartSeries(array $points,array $keep=[]): array {
     $count=count($points);
     if($count<=800)return ['points'=>$points,'count'=>$count];
     $sample=[0=>$points[0],$count-1=>$points[$count-1]];
-    $width=(int)ceil($count/400);
+    foreach($keep as $index)$sample[$index]=$points[$index];
+    $width=(int)ceil($count/($keep?max(1,intdiv(800-count($sample),2)):400));
     for($start=0;$start<$count;$start+=$width){
         $low=$high=$start;
         for($i=$start+1;$i<min($count,$start+$width);$i++){
@@ -360,8 +363,51 @@ function dailyCourses(PDO $db,array &$items,string $now,array $newer=[]): void {
     }
     foreach ($items as &$item) {
         $key=$item['isin'];
-        if (isset($starts[$key])) $item['history']=chartSeries($series[$key]??[])['points'];
+        if (!isset($starts[$key]))continue;
+        $item['history']=chartSeries($series[$key]??[])['points'];
+        if($item['history'])$item['chart_open']=chartOpen($item['history'][0][0]);
     }
+}
+
+function chartOpen(int $stamp):array {
+    $day=(new \DateTimeImmutable('@'.$stamp))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('Y-m-d');
+    [$de,$us]=openingTimes($day);
+    return ['date'=>$day,'de'=>germanSession($day)?$de->getTimestamp():null,'us'=>$us->getTimestamp()];
+}
+
+/** Find the fifth most recent regular date with prices. Retain every intervening quote. */
+function chartRanges(array $days):array {
+    $regular=[];
+    foreach(array_reverse(array_keys($days)) as $key){
+        if(germanSession($key)!==false)$regular[]=$key;
+        if(count($regular)===5)break;
+    }
+    $five=count($regular)<5?$days:array_slice($days,array_search($regular[4],array_keys($days),true));
+    $week=[];
+    if($days){
+        $last=new \DateTimeImmutable(array_key_last($days),new \DateTimeZone('Europe/Berlin'));
+        $monday=$last->modify('monday this week');
+        $friday=$monday->modify('+4 days')->format('Y-m-d');
+        $week=array_filter($days,static fn($day)=>$day>=$monday->format('Y-m-d')&&$day<=$friday,ARRAY_FILTER_USE_KEY);
+    }
+    // Reserve both ends of recent dates before thinning. Even a lone Sunday quote survives.
+    // Bound the reserve for instruments that have only weekend data over a long period.
+    $keep=[];$offset=0;
+    foreach(array_slice($five,-32) as $rows){
+        $keep[]=$offset;
+        $offset+=count($rows);
+        $keep[]=$offset-1;
+    }
+    $ranges=[];
+    foreach(['day'=>array_slice($days,-1),'five'=>$five,'week'=>$week,'all'=>$days] as $key=>$set){
+        $points=array_merge(...array_values($set));
+        $base=count($points)-$offset;
+        $pin=in_array($key,['five','all'],true)?array_map(static fn($n)=>$base+$n,$keep):[];
+        $ranges[$key]=chartSeries($points,$pin);
+    }
+    $ranges['five']['sessions']=array_reverse($regular);
+    if($days)$ranges['day']['chart_open']=chartOpen($ranges['day']['points'][0][0]);
+    return $ranges;
 }
 
 function chart(PDO $p,string $isin,string $now): array {
@@ -371,15 +417,5 @@ function chart(PDO $p,string $isin,string $now): array {
         $last=timestamp($row['market_at'])->setTimezone($berlin);
         $days[$last->format('Y-m-d')][]=[$last->getTimestamp(),(float)$row['price']];
     }
-    $week=[];
-    if($days){
-        $monday=$last->modify('monday this week');
-        $friday=$monday->modify('+4 days')->format('Y-m-d');
-        $week=array_filter($days,static fn($day)=>$day>=$monday->format('Y-m-d')&&$day<=$friday,ARRAY_FILTER_USE_KEY);
-    }
-    $ranges=[];
-    foreach(['day'=>array_slice($days,-1),'five'=>array_slice($days,-5),'week'=>$week,'all'=>$days] as $key=>$set){
-        $ranges[$key]=chartSeries(array_merge(...array_values($set)));
-    }
-    return ['status'=>'ok','isin'=>$isin,'ranges'=>$ranges];
+    return ['status'=>'ok','isin'=>$isin,'ranges'=>chartRanges($days)];
 }

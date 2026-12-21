@@ -14,7 +14,7 @@
 | Sortierung, Filter, Tabellenmodell, Zeilen und Zellen | filters.js, table.js, rows.js, cells.js |
 | Kursimpuls aus der Tagesreihe, Zeitfenster und Signalstärke | impulse.js, table.js, rows.js, filters.js, details.js |
 | Ruhephase, Gemeinsamer Countdown und jüngster Anzeigekurs, EUR- und HKD-Reihenfolge | api/market_clock.php, marketClock.js, quoteDisplay.js, quoteCountdown.js, charts.js, rows.js |
-| Chart-Abruf und Zeichnung | chartData.js, charts.js |
+| Kursreihen, Zeitachse und interaktive Anzeige | api/observations_read.php, api/market_clock.php, chartData.js, chartScale.js, chartInspect.js, charts.js |
 | Tagesvolumen, Handelsplätze und Bewertung | venueVolume.js, hkVolume.js, volume.js, api/market_volume_batch.php |
 | Depot, Tagesverlauf und Beiträge beider Filter | portfolio.js, balanceMeter.js, contributions.js |
 | Wochenanalyse, Auswertung und Diagramme | weekly.js, weekFeed.js, weekModel.js, weekCharts.js, weekOpenings.js, weekSignals.js, weekPanels.js, weekPodium.js, api/market_week.php, api/market_week_us.php |
@@ -44,6 +44,14 @@ Der letzte bestätigte Stand bleibt in der geöffneten Ansicht im Speicher. Die 
 Vor dem Austausch des Zustands prüft M2 die UTC-Revision auf Mikrosekunden, bei identischer Quelle und Einheit auch den Marktzeitpunkt. Ein zurückgewiesener Abruf kann weder die Marktuhr zurücksetzen noch eine Registeränderung bestätigen. Ein isolierter Volumenfehler erhält die zusammengehörigen alten Bewertungen nur für denselben Berliner Tag und dieselben Titel samt Beobachtungsstatus. Der nächste Abruf fordert die vollständigen Bewertungen an. Die bisherigen Aktualisierungsintervalle und Anbieterabrufe bleiben unverändert.
 
 Die Ausfalltests in `tests/market_recovery.cjs` verwenden den echten Abruf- und Anzeigecode mit einer simulierten Uhr, einer Testoberfläche und kontrollierten Antworten. Echte WAN-Ausfälle und Collector-Neustarts sind gesonderte Prüfungen.
+
+## Kursverlauf der Einzelwerte · 21.12.2026
+
+Die Tagesreihe stammt aus dem registrierten EUR-Bestand. Für weitere Zeiträume lädt `chartData.js` gemeinsam die Reihen der ausgewählten ISIN über `view=chart`. Der Leser gruppiert die bereits ausgewählten, vergleichbaren EUR-Kurse nach Berliner Marktzeit. „5 Tage“ beginnt am fünftletzten regulären Tag mit Daten. Zusätzliche Kurse an Wochenenden und bekannten deutschen Schließtagen bleiben im Zeitraum. Bei kürzerer Historie verwendet M2 die verfügbaren Punkte und zeigt die Anzahl der regulären Tage. Außerhalb des gepflegten Kalenders (Dezember 2025 bis Ende 2027) gelten Wochentage mit Kursen als Näherung. Die Tages- und Wochenfenster bleiben unverändert.
+
+`chartSeries` reduziert lange Reihen in Blöcken auf Hoch und Tief. Für fünf Tage und Gesamt sichert es zusätzlich den ersten und letzten Kurs je Datum des Fünf-Tage-Fensters (maximal 32 Datumsgrenzenpaare). Performance und Extremwerte beziehen sich auf den jeweiligen Zeitraum. `chartScale.js` verteilt die dargestellten Kurse bei fünf Tagen und Gesamt nach Index, bei Tag und Woche nach Zeit. Die Beschriftung der komprimierten Achse nutzt echte Marktzeiten. Die Steigung auf dieser Achse zeigt keine Geschwindigkeit pro Stunde. Im Tageschart bleiben Lücken über 30 Minuten getrennt. Handelsstarts verwenden dieselben Uhrzeiten und Kalender wie die Wochenanalyse. US-Feiertage prüft `MosaIndicators.session`.
+
+`chartInspect.js` markiert Hoch, Tief und den letzten Punkt und liest per Maus, Berührung oder Tastatur den nächsten dargestellten Kurs ab. Der Prozentwert bezieht sich auf den ersten Punkt. Keine Interpolation, zusätzlichen Abfragen oder Zugriffe auf MOSA. Tests in `tests/test_chart_ranges.php` und `tests/isin_modules.cjs`.
 
 ## Wochenanalyse
 

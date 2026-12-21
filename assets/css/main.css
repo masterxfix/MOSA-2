@@ -1197,6 +1197,36 @@ m2-timeline { display: block; container-type: inline-size; }
 .focus-axis span { position:absolute; transform:translateX(-50%); }
 .focus-axis span:first-child { transform:none; }
 .focus-axis span:last-child:not(:only-child) { transform:translateX(-100%); }
+/* Instrument graph. HTML markers stay round at any SVG aspect ratio. */
+.course-scale { display:inline-block; margin-inline-start:.75rem; color:var(--muted); font-size:.72rem; }
+.course-plot { position:relative; min-width:0; cursor:crosshair; touch-action:pan-y pinch-zoom; user-select:none; }
+.course-plot:focus-visible { outline:1px solid var(--accent); outline-offset:3px; }
+.focus-chart .course-plot svg { height:clamp(138px,12vw,190px); }
+.course-plot svg line { opacity:.78; }
+.course-plot svg line:first-child,.course-plot svg line:nth-child(5) { stroke-dasharray:3 3; }
+.focus-price-axis[data-extremes="true"] span:first-child,.course-high { color:var(--gain); }
+.focus-price-axis[data-extremes="true"] span:last-child,.course-low { color:var(--loss); }
+.course-dot,.course-open,.course-cursor,.course-info { position:absolute; pointer-events:none; }
+.course-dot { width:7px; height:7px; border:1px solid var(--bg); background:currentColor; border-radius:50%; transform:translate(-50%,-50%); }
+.course-last { width:9px; height:9px; box-shadow:0 0 0 2px var(--bg); }
+.course-last:not(.course-high):not(.course-low),.course-selected { color:var(--accent); }
+.course-open,.course-cursor { top:0; bottom:0; border-left:1px dashed var(--muted); }
+.course-open { border-color:color-mix(in srgb,var(--muted) 55%,transparent); pointer-events:auto; }
+.course-open span { position:absolute; padding-inline:3px; font-size:.65rem; line-height:1.35; letter-spacing:.04em; background:var(--bg); }
+.course-cursor { border-color:var(--text); }
+.course-selected { width:10px; height:10px; border:2px solid var(--bg); z-index:1; }
+.course-info { z-index:2; max-width:calc(100% - 8px); padding:.3rem .55rem; background:var(--surface); color:var(--text); line-height:1.45; border:1px solid var(--line); border-radius:5px; box-shadow:0 2px 6px #0001; }
+.course-info span:first-child { display:block; font-size:.7rem; color:var(--muted); }
+.course-info strong { font-weight:600; margin-right:.65rem; }
+@container (max-width:510px) {
+  .focus-chart[data-scale] .focus-axis { font-size:.69rem; }
+  .focus-chart[data-scale="points"] .focus-axis span:nth-child(even):not(:last-child) { display:none; }
+}
+@container (max-width:350px) {
+  .focus-chart[data-scale] .focus-axis span:nth-child(even):not(:last-child) { display:none; }
+  .focus-chart[data-scale="points"] .focus-axis span:not(:first-child):not(:last-child) { display:none; }
+}
+
 .portfolio-days { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(4.5rem,1fr); list-style:none; overflow-x:auto; margin:0; padding:0 0 .25rem; }
 .portfolio-day { display:grid; gap:.3rem; text-align:center; font-size:.75rem; --day-color:var(--muted); }
 .portfolio-day[data-direction="up"] { --day-color:var(--gain); }

@@ -1099,3 +1099,67 @@ test("Volume clock remains visible across Berlin day rollover before today's fir
     assert.equal(marker().hidden,false);
   } finally {view?.dispose();global.document=saved;}
 });
+
+const {courseScale,nearestPoint,openingMarkers}=require("../assets/js/isin/chartScale");
+const {instrumentPlot}=require("../assets/js/isin/chartInspect");
+test("Compressed axes place weekend observations next to Friday and Monday and use real dates",()=>{
+  const points=[],sessions=[];
+  for(const d of [15,16,17,18,19,20,21]){
+    const weekend=d===19||d===20;
+    if(!weekend)sessions.push("2026-12-"+d);
+    for(let i=0;i<(weekend?1:120);i++)points.push([Date.UTC(2026,11,d,8,i)/1000,100+i]);
+  }
+  for(const period of ["five","all"]){
+    const {xs,ticks}=courseScale(points,period,period==="five"?sessions:null);
+    assert.equal(xs.at(-1),1);
+    assert.ok(xs[482]-xs[479]<.006);
+    xs.forEach((x,i)=>assert.equal(nearestPoint(xs,x),i));
+    if(period==="five")assert.deepEqual(ticks.map(t=>t.label),["15.12.26","16.12.26","17.12.26","18.12.26","21.12.26"]);
+    assert.ok(ticks.every(t=>xs.includes(t.x)));
+    assert.equal(nearestPoint(xs,-1),0);
+    assert.equal(nearestPoint(xs,1.1),xs.length-1);
+  }
+  const short=[[100,2],[160,3],[700,4]];
+  assert.deepEqual(courseScale(short,"day").xs,[0,.1,1]);
+  assert.deepEqual(courseScale(short,"week").xs,[0,.1,1]);
+  assert.deepEqual(courseScale(short,"five").xs,[0,.5,1]);
+  assert.equal(courseScale([[100,4],[100,4]],"all").ticks.length,1);
+});
+
+test("Trading markers stay inside the day and respect the US calendar",()=>{
+  const calendar=require("../assets/js/market_indicators.js");
+  const open={date:"2026-03-16",de:Date.UTC(2026,2,16,8)/1000,us:Date.UTC(2026,2,16,13,30)/1000};
+  assert.deepEqual(openingMarkers(open,open.de-60,open.us+60,calendar).map(m=>m.label),["DE · 09:00 Uhr","US · 14:30 Uhr"]);
+  assert.deepEqual(openingMarkers(open,open.de+1,open.us-1,calendar),[]);
+  assert.deepEqual(openingMarkers({...open,date:"2026-12-25",de:null},open.de,open.us,calendar),[]);
+  assert.deepEqual(openingMarkers(undefined,0,1,calendar),[]);
+});
+
+test("Inspect real timestamps with touch and keys, retain selection on repaint, clear it on exit",()=>{
+  const node=(tag,cls="",value="")=>Object.assign(new E(tag),{style:{},className:cls,textContent:value});
+  const plot=node("div"),svg=node("svg");
+  const rows=[18,20,21].map((d,i)=>[Date.UTC(2026,11,d,15,30)/1000,100+i]);
+  plot.getBoundingClientRect=()=>({left:60,width:800});
+  plot.setPointerCapture=()=>{};
+  const draw=(ys=[90,50,10],period="five")=>instrumentPlot(plot,svg,node,rows,[0,.5,1],ys,[],period,true,"€");
+  draw();
+  const key=key=>plot.onkeydown({key,preventDefault(){}});
+  assert.equal(plot.getAttribute("aria-valuenow"),"3");
+  plot.onpointerdown({isPrimary:true,button:0,clientX:458});
+  assert.match(plot.getAttribute("aria-valuetext"),/20.12.26 · 16:30:00 · 101,00 € · \+1/);
+  draw();
+  assert.equal(plot.getAttribute("aria-valuenow"),"2");
+  key("ArrowLeft");
+  assert.match(plot.getAttribute("aria-valuetext"),/Tief/);
+  key("End");
+  assert.match(plot.getAttribute("aria-valuetext"),/Hoch/);
+  key("Home");key("ArrowRight");key("Escape");
+  assert.equal(plot.getAttribute("aria-valuenow"),"3");
+  assert.ok(plot.children.at(-1).hidden);
+  draw([50,50,50],"all");
+  assert.equal(plot.children.filter(el=>/course-(high|low)/.test(el.className)).length,0);
+  plot.onpointermove({isPrimary:true,pointerType:"mouse",clientX:60});
+  assert.equal(plot.getAttribute("aria-valuenow"),"1");
+  plot.onpointerleave({pointerType:"mouse"});
+  assert.ok(plot.children.at(-1).hidden);
+});

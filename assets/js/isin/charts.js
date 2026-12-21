@@ -9,7 +9,9 @@ const { paintVolumeGroup, currentRating } = require("./volume");
 const { createChartReader } = require("./chartData");
 const { logoUrls, typeLabel, paintInstrument, instrumentCountryFlag } = require("./instruments");
 const { paintNumericText, daySegments } = require("./cells");
-const { chartDate, axisClock, weekDays, focusPercent, priceFormat, displayUnit, fmtPrice } = require("./format");
+const { courseScale, openingMarkers } = require("./chartScale");
+const { instrumentPlot } = require("./chartInspect");
+const { focusPercent, priceFormat, displayUnit, fmtPrice } = require("./format");
 
 function createCharts({ store, root, scope, listeners, portfolio, paintFocusFacts, loadStoredQuotes }) {
   const { registeredAssets, storedQuotes, ratings } = store;
@@ -18,13 +20,6 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
   let focusSignature="",priorSide,priorIsin;
   let chartPeriod = "day";
   const reader = createChartReader(scope.signal, paintFocus);
-  const berlinWeekday=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",weekday:"long"});
-  function mondayStart(seconds){
-    const stamp=seconds*1000;
-    const dayIndex=weekDays.indexOf(berlinWeekday.format(stamp));
-    const [hour,minute]=axisClock.format(stamp).split(":").map(Number);
-    return Math.floor(seconds/60)*60-(dayIndex*1440+hour*60+minute)*60;
-  }
   function paintFocus(){
     if(!focus)return;
     const isin=store.openDetail?.isin;
@@ -112,7 +107,20 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
       note.after(controls);
     }
     if(!isin && !store.portfolioOpen)controls?.remove();
-    else for(const button of controls.children)button.setAttribute("aria-pressed",String(button.dataset.period===period));
+    else for(const button of controls.children){
+      button.setAttribute("aria-pressed",String(button.dataset.period===period));
+      if(button.dataset.period==="five")button.title=store.portfolioOpen?"Letzte fünf Tage mit Kursen":
+        "Fünf reguläre Tage mit Kursen · Wochenendkurse bleiben enthalten · Pausen verkürzt";
+      if(button.dataset.period==="all")button.title="Gesamter gespeicherter Zeitraum"+(store.portfolioOpen?"":" · Pausen verkürzt");
+    }
+    const scaleNote=focus.querySelector(".course-scale");
+    if(isin && !store.portfolioOpen && ["five","all"].includes(period) && range?.points?.length>1){
+      const label=scaleNote || node("small","course-scale");
+      const n=range.sessions?.length;
+      label.textContent=(period==="five" && n<5?n+" von 5 Handelstagen · ":"")+"Pausen verkürzt";
+      label.title="Gleicher Abstand je dargestelltem Kurs. Datum und Uhrzeit mit Maus, Finger oder Pfeiltasten ablesen.";
+      if(!scaleNote)controls.after(label);
+    }else scaleNote?.remove();
     if(multipleDays){
       paintPortfolioDays(body,note,node,scrollFromEnd);
       return;
@@ -194,13 +202,20 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
         marker.style.stroke="var(--accent)";
         svg.append(marker);
       }
-      const weekly=!store.portfolioOpen && chartPeriod==="week";
-      const monday=weekly?mondayStart(start):0;
-      const coords=points.map(([t],i)=>{
-        const x=end>start?(t-start)/(end-start):i/(points.length-1);
-        const y=high>low?(high-prices[i])/(high-low):0.5;
-        return (640*x).toFixed(2)+" "+plotY(y).toFixed(2);
-      });
+      const weekly=!store.portfolioOpen && period==="week";
+      const {xs,compact,ticks}=courseScale(points,period,range?.sessions);
+      const ys=prices.map(p=>plotY(high>low?(high-p)/(high-low):.5));
+      const coords=xs.map((x,i)=>(640*x).toFixed(2)+" "+ys[i].toFixed(2));
+      if(compact && period==="five"){
+        for(const tick of ticks.slice(1,-1)){
+          const guide=document.createElementNS(svg.namespaceURI,"line");
+          guide.setAttribute("x1",640*tick.x);guide.setAttribute("x2",640*tick.x);
+          guide.setAttribute("y1","0");guide.setAttribute("y2","100");
+          guide.setAttribute("stroke-dasharray","2 4");
+          guide.setAttribute("vector-effect","non-scaling-stroke");
+          svg.append(guide);
+        }
+      }
       const paths=!store.portfolioOpen && chartPeriod==="day" ? daySegments(points,coords) : [coords];
       const line=document.createElementNS(svg.namespaceURI,"path");
       line.setAttribute("d",paths.map(path=>"M"+path.join(" L")+(path.length===1?" l0 0":"")).join(" "));
@@ -212,35 +227,36 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
       if(paths.length>1)svg.setAttribute("aria-label",svg.getAttribute("aria-label")+" · Datenlücken über 30 Minuten");
       svg.append(area,line);
       const axis=node("div","focus-axis");
-      const intervals=Math.min(4,Math.max(1,Math.floor((end-start)/60)));
-      const sameMinute=Math.floor(start/60)===Math.floor(end/60);
-      if(weekly){
-        for(const [index,day] of weekDays.entries()){
-          const label=index===0 || index===weekDays.length-1
-            ?day:chartDate.format((monday+(index+0.5)*86400)*1000);
-          const tick=node("span","",label);
-          tick.style.left=(10+20*index)+"%";
-          tick.style.transform="translateX(-50%)";
-          axis.append(tick);
-        }
-      }else for(let i=0;i<=(sameMinute?0:intervals);i++){
-        const fraction=i/intervals;
-        const tick=node("span","",(chartDate.format(start*1000)===chartDate.format(end*1000)?axisClock:chartDate).format((start+(end-start)*fraction)*1000));
-        tick.style.left=(fraction*100)+"%";
+      for(const {x,label} of ticks){
+        const tick=node("span","",label);
+        tick.style.left=x*100+"%";
+        if(weekly)tick.style.transform="translateX(-50%)";
         axis.append(tick);
       }
+      let graph=svg;
+      if(!store.portfolioOpen){
+        const markers=period==="day"?openingMarkers(range?.chart_open??quote?.chart_open,start,end,window.MosaIndicators):[];
+        graph=chart.querySelector(".course-plot") || node("div","course-plot");
+        instrumentPlot(graph,svg,node,points,xs,ys,markers,period,compact,unit);
+        chart.dataset.scale=compact?"points":period;
+        priceAxis.dataset.extremes=String(high>low);
+        if(compact)axis.title="Berliner Datum · gleicher Abstand je Kurspunkt · Pausen verkürzt";
+      }
       if(previousChart){
-        chart.firstElementChild.replaceWith(svg);
+        if(chart.firstElementChild!==graph)chart.firstElementChild.replaceWith(graph);
         chart.lastElementChild.replaceWith(axis);
       }else{
         body.querySelector(".focus-note")?.remove();
-        chart.append(svg,priceAxis,axis);
+        chart.append(graph,priceAxis,axis);
         body.append(chart);
       }
     }else{
       body.querySelector(".focus-chart")?.remove();
-      const missing=store.portfolioOpen && store.storedStatus==="ok" && !store.portfolioDay?.points?"Depotverlauf wird geladen …":"Für den Verlauf fehlen weitere Kurse.";
-      if(!body.querySelector(".focus-note"))body.append(node("p","focus-note",missing));
+      const missing=store.portfolioOpen && store.storedStatus==="ok" && !store.portfolioDay?.points?"Depotverlauf wird geladen …":
+        chartRequest?.error?"Kursverlauf konnte nicht geladen werden.":chartRequest&&!range?"Kursverlauf wird geladen …":"Für den Verlauf fehlen weitere Kurse.";
+      const message=body.querySelector(".focus-note") || node("p","focus-note");
+      message.textContent=missing;
+      if(!message.parentNode)body.append(message);
     }
     if(rating){
       const partial=rating.venues.length < itemForVolume.markets?.length;

@@ -359,6 +359,175 @@ return { select, retryFailed };
 }
 module.exports = { createChartReader };
     },
+    "./chartInspect": function (module, require) {
+"use strict";
+const {chartDate,fmtPrice,focusPercent}=require("./format");
+const {nearestPoint}=require("./chartScale");
+const clock=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",timeStyle:"medium"});
+const weekday=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",weekday:"short"});
+// This wrapper survives live redraws. Coordinates, markers and hit testing use the same scale.
+function instrumentPlot(plot,svg,node,points,xs,ys,markers,period,compact,unit){
+const last=points.length-1;
+const active=plot.dataset.period===period?Number(plot.dataset.selected):NaN;
+plot.dataset.period=period;
+plot.replaceChildren(svg);
+plot.tabIndex=0;
+plot.setAttribute("role","slider");
+const help=compact?" · Zeitachse nach Kurspunkten, Pausen verkürzt":"";
+const description=svg.getAttribute("aria-label")+help+(markers.length?" · "+markers.map(m=>m.label).join(" · "):"");
+plot.setAttribute("aria-label",description);
+plot.setAttribute("aria-valuemin","1");
+plot.setAttribute("aria-valuemax",points.length);
+svg.setAttribute("aria-hidden","true");
+for(const {name,x,label} of markers){
+const start=node("span","course-open");
+const tag=node("span","",name);
+start.style.left=x*100+"%";
+if(x>.89)tag.style.right="3px";
+start.title=label;
+start.append(tag);
+plot.append(start);
+}
+function dot(kind,index){
+const mark=node("span","course-dot "+kind);
+mark.style.left=xs[index]*100+"%";
+mark.style.top=ys[index]+"%";
+plot.append(mark);
+return mark;
+}
+const hi=ys.indexOf(Math.min(...ys)),lo=ys.indexOf(Math.max(...ys));
+if(hi!==lo){
+if(hi!==last)dot("course-high",hi);
+if(lo!==last)dot("course-low",lo);
+}
+dot("course-last"+(hi===lo?"":hi===last?" course-high":lo===last?" course-low":""),last);
+const cursor=node("span","course-cursor");
+const point=dot("course-selected",last);
+const info=node("span","course-info");
+const stamp=node("span",""),price=node("strong",""),change=node("span","");
+info.append(stamp,price,change);
+plot.append(cursor,info);
+let selected,visible;
+function show(index,inspect=true){
+index=Math.max(0,Math.min(last,index));
+if(index===selected && visible===inspect)return;
+selected=index;
+visible=inspect;
+const [t,value]=points[index];
+const ms=t*1000;
+const when=weekday.format(ms)+" "+chartDate.format(ms)+" · "+clock.format(ms);
+const kind=hi===lo?"":index===hi?"Hoch · ":index===lo?"Tief · ":"";
+const amount=kind+fmtPrice(value)+" "+unit;
+const delta=focusPercent.format((Number(value)-Number(points[0][1]))/Number(points[0][1]));
+plot.setAttribute("aria-valuenow",index+1);
+plot.setAttribute("aria-valuetext",when+" · "+amount+" · "+delta+" seit Beginn");
+cursor.hidden=point.hidden=info.hidden=!inspect;
+if(!inspect){delete plot.dataset.selected;return;}
+plot.dataset.selected=String(t);
+cursor.style.left=point.style.left=xs[index]*100+"%";
+point.style.top=ys[index]+"%";
+info.style.insetInlineStart=xs[index]>.5?"4px":"auto";
+info.style.insetInlineEnd=xs[index]>.5?"auto":"4px";
+info.style.top=ys[index]>50?"4px":"auto";
+info.style.bottom=ys[index]>50?"auto":"4px";
+stamp.textContent=when;
+price.textContent=amount;
+change.textContent=delta;
+}
+const reset=()=>show(last,false);
+const restore=points.findIndex(([t])=>t===active);
+if(restore>=0)show(restore);else reset();
+function pick(e){
+const rect=plot.getBoundingClientRect();
+show(nearestPoint(xs,(e.clientX-rect.left)/rect.width));
+}
+plot.onpointerdown=e=>{
+if(!e.isPrimary || e.button!==0)return;
+plot.setPointerCapture(e.pointerId);
+pick(e);
+};
+plot.onpointermove=e=>{if(e.isPrimary && (e.pointerType==="mouse"||e.buttons))pick(e);};
+plot.onpointerleave=e=>{if(e.pointerType==="mouse")reset();};
+plot.onblur=plot.onpointercancel=reset;
+plot.onfocus=()=>show(selected);
+plot.onkeydown=e=>{
+if(e.key==="Escape"){reset();return;}
+const keys={ArrowLeft:selected-1,ArrowRight:selected+1,ArrowDown:selected-1,ArrowUp:selected+1,Home:0,End:last};
+if(Object.hasOwn(keys,e.key)){e.preventDefault();show(keys[e.key]);}
+};
+}
+module.exports={instrumentPlot};
+    },
+    "./chartScale": function (module, require) {
+"use strict";
+const {todayInBerlin,chartDate,axisClock,weekDays}=require("./format");
+const weekday=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",weekday:"long"});
+function weekTicks(start){
+const stamp=start*1000;
+const [hour,minute]=axisClock.format(stamp).split(":").map(Number);
+const monday=Math.floor(start/60)*60-(weekDays.indexOf(weekday.format(stamp))*1440+hour*60+minute)*60;
+return weekDays.map((name,i)=>({x:(i+.5)/5,label:i===0||i===4?name:chartDate.format((monday+(i+.5)*86400)*1000)}));
+}
+// Use actual dates, not interpolated timestamps on a compressed axis.
+function pointTicks(points,sessions){
+const last=points.length-1, firstDay=todayInBerlin(points[0][0]*1000), lastDay=todayInBerlin(points[last][0]*1000);
+const indices=[0];
+if(sessions?.length && firstDay!==lastDay){
+const wanted=new Set(sessions);
+let previous=firstDay;
+for(let i=1;i<last;i++){
+const day=todayInBerlin(points[i][0]*1000);
+if(day!==previous && day!==lastDay && wanted.has(day))indices.push(i);
+previous=day;
+}
+}else{
+for(let i=1;i<4;i++)indices.push(Math.round(i*last/4));
+}
+indices.push(last);
+const ticks=[];
+const fmt=firstDay===lastDay?axisClock:chartDate;
+const endLabel=fmt.format(points[last][0]*1000);
+for(const index of indices){
+const x=index/last,label=fmt.format(points[index][0]*1000);
+if(index!==0 && index!==last && (x-ticks.at(-1).x<(ticks.length===1 ? .18 : .16) || x>.80 || label===endLabel))continue;
+if(ticks.at(-1)?.label===label)continue;
+ticks.push({x,label});
+}
+return ticks;
+}
+function courseScale(points,period,sessions){
+const start=points[0][0],end=points.at(-1)[0];
+const compact=period==="five"||period==="all";
+const xs=points.map(([t],i)=>compact||end===start?i/(points.length-1):(t-start)/(end-start));
+if(compact)return {xs,compact,ticks:pointTicks(points,sessions)};
+if(period==="week")return {xs,compact,ticks:weekTicks(start)};
+const intervals=Math.min(4,Math.max(1,Math.floor((end-start)/60)));
+const count=Math.floor(start/60)===Math.floor(end/60)?1:intervals+1;
+const fmt=chartDate.format(start*1000)===chartDate.format(end*1000)?axisClock:chartDate;
+const ticks=Array.from({length:count},(_,i)=>({x:i/intervals,label:fmt.format((start+(end-start)*i/intervals)*1000)}));
+return {xs,compact,ticks};
+}
+function nearestPoint(xs,x){
+let a=0,b=xs.length-1;
+while(a<b){
+const i=(a+b)>>1;
+if(x>(xs[i]+xs[i+1])/2)a=i+1;
+else b=i;
+}
+return a;
+}
+function openingMarkers(open,start,end,calendar){
+if(!open || end<=start)return [];
+const result=[];
+for(const [name,time] of [["DE",open.de],["US",open.us]]){
+if(!Number.isFinite(time)||time<start||time>end)continue;
+if(name==="US"&&!calendar?.session(open.date))continue;
+result.push({name,x:(time-start)/(end-start),label:name+" · "+axisClock.format(time*1000)+" Uhr"});
+}
+return result;
+}
+module.exports={courseScale,nearestPoint,openingMarkers};
+    },
     "./charts": function (module, require) {
 "use strict";
 const { euroQuote }=require("./quoteDisplay");
@@ -369,7 +538,9 @@ const { paintVolumeGroup, currentRating } = require("./volume");
 const { createChartReader } = require("./chartData");
 const { logoUrls, typeLabel, paintInstrument, instrumentCountryFlag } = require("./instruments");
 const { paintNumericText, daySegments } = require("./cells");
-const { chartDate, axisClock, weekDays, focusPercent, priceFormat, displayUnit, fmtPrice } = require("./format");
+const { courseScale, openingMarkers } = require("./chartScale");
+const { instrumentPlot } = require("./chartInspect");
+const { focusPercent, priceFormat, displayUnit, fmtPrice } = require("./format");
 function createCharts({ store, root, scope, listeners, portfolio, paintFocusFacts, loadStoredQuotes }) {
 const { registeredAssets, storedQuotes, ratings } = store;
 const { paintPortfolioDays, portfolioRequestMode } = portfolio;
@@ -377,13 +548,6 @@ const focus=root.querySelector("[data-market-focus]");
 let focusSignature="",priorSide,priorIsin;
 let chartPeriod = "day";
 const reader = createChartReader(scope.signal, paintFocus);
-const berlinWeekday=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",weekday:"long"});
-function mondayStart(seconds){
-const stamp=seconds*1000;
-const dayIndex=weekDays.indexOf(berlinWeekday.format(stamp));
-const [hour,minute]=axisClock.format(stamp).split(":").map(Number);
-return Math.floor(seconds/60)*60-(dayIndex*1440+hour*60+minute)*60;
-}
 function paintFocus(){
 if(!focus)return;
 const isin=store.openDetail?.isin;
@@ -470,7 +634,20 @@ controls.append(button);
 note.after(controls);
 }
 if(!isin && !store.portfolioOpen)controls?.remove();
-else for(const button of controls.children)button.setAttribute("aria-pressed",String(button.dataset.period===period));
+else for(const button of controls.children){
+button.setAttribute("aria-pressed",String(button.dataset.period===period));
+if(button.dataset.period==="five")button.title=store.portfolioOpen?"Letzte fünf Tage mit Kursen":
+"Fünf reguläre Tage mit Kursen · Wochenendkurse bleiben enthalten · Pausen verkürzt";
+if(button.dataset.period==="all")button.title="Gesamter gespeicherter Zeitraum"+(store.portfolioOpen?"":" · Pausen verkürzt");
+}
+const scaleNote=focus.querySelector(".course-scale");
+if(isin && !store.portfolioOpen && ["five","all"].includes(period) && range?.points?.length>1){
+const label=scaleNote || node("small","course-scale");
+const n=range.sessions?.length;
+label.textContent=(period==="five" && n<5?n+" von 5 Handelstagen · ":"")+"Pausen verkürzt";
+label.title="Gleicher Abstand je dargestelltem Kurs. Datum und Uhrzeit mit Maus, Finger oder Pfeiltasten ablesen.";
+if(!scaleNote)controls.after(label);
+}else scaleNote?.remove();
 if(multipleDays){
 paintPortfolioDays(body,note,node,scrollFromEnd);
 return;
@@ -552,13 +729,20 @@ marker.setAttribute("stroke-dasharray","3 3");
 marker.style.stroke="var(--accent)";
 svg.append(marker);
 }
-const weekly=!store.portfolioOpen && chartPeriod==="week";
-const monday=weekly?mondayStart(start):0;
-const coords=points.map(([t],i)=>{
-const x=end>start?(t-start)/(end-start):i/(points.length-1);
-const y=high>low?(high-prices[i])/(high-low):0.5;
-return (640*x).toFixed(2)+" "+plotY(y).toFixed(2);
-});
+const weekly=!store.portfolioOpen && period==="week";
+const {xs,compact,ticks}=courseScale(points,period,range?.sessions);
+const ys=prices.map(p=>plotY(high>low?(high-p)/(high-low):.5));
+const coords=xs.map((x,i)=>(640*x).toFixed(2)+" "+ys[i].toFixed(2));
+if(compact && period==="five"){
+for(const tick of ticks.slice(1,-1)){
+const guide=document.createElementNS(svg.namespaceURI,"line");
+guide.setAttribute("x1",640*tick.x);guide.setAttribute("x2",640*tick.x);
+guide.setAttribute("y1","0");guide.setAttribute("y2","100");
+guide.setAttribute("stroke-dasharray","2 4");
+guide.setAttribute("vector-effect","non-scaling-stroke");
+svg.append(guide);
+}
+}
 const paths=!store.portfolioOpen && chartPeriod==="day" ? daySegments(points,coords) : [coords];
 const line=document.createElementNS(svg.namespaceURI,"path");
 line.setAttribute("d",paths.map(path=>"M"+path.join(" L")+(path.length===1?" l0 0":"")).join(" "));
@@ -570,35 +754,36 @@ area.setAttribute("class","focus-area");
 if(paths.length>1)svg.setAttribute("aria-label",svg.getAttribute("aria-label")+" · Datenlücken über 30 Minuten");
 svg.append(area,line);
 const axis=node("div","focus-axis");
-const intervals=Math.min(4,Math.max(1,Math.floor((end-start)/60)));
-const sameMinute=Math.floor(start/60)===Math.floor(end/60);
-if(weekly){
-for(const [index,day] of weekDays.entries()){
-const label=index===0 || index===weekDays.length-1
-?day:chartDate.format((monday+(index+0.5)*86400)*1000);
+for(const {x,label} of ticks){
 const tick=node("span","",label);
-tick.style.left=(10+20*index)+"%";
-tick.style.transform="translateX(-50%)";
+tick.style.left=x*100+"%";
+if(weekly)tick.style.transform="translateX(-50%)";
 axis.append(tick);
 }
-}else for(let i=0;i<=(sameMinute?0:intervals);i++){
-const fraction=i/intervals;
-const tick=node("span","",(chartDate.format(start*1000)===chartDate.format(end*1000)?axisClock:chartDate).format((start+(end-start)*fraction)*1000));
-tick.style.left=(fraction*100)+"%";
-axis.append(tick);
+let graph=svg;
+if(!store.portfolioOpen){
+const markers=period==="day"?openingMarkers(range?.chart_open??quote?.chart_open,start,end,window.MosaIndicators):[];
+graph=chart.querySelector(".course-plot") || node("div","course-plot");
+instrumentPlot(graph,svg,node,points,xs,ys,markers,period,compact,unit);
+chart.dataset.scale=compact?"points":period;
+priceAxis.dataset.extremes=String(high>low);
+if(compact)axis.title="Berliner Datum · gleicher Abstand je Kurspunkt · Pausen verkürzt";
 }
 if(previousChart){
-chart.firstElementChild.replaceWith(svg);
+if(chart.firstElementChild!==graph)chart.firstElementChild.replaceWith(graph);
 chart.lastElementChild.replaceWith(axis);
 }else{
 body.querySelector(".focus-note")?.remove();
-chart.append(svg,priceAxis,axis);
+chart.append(graph,priceAxis,axis);
 body.append(chart);
 }
 }else{
 body.querySelector(".focus-chart")?.remove();
-const missing=store.portfolioOpen && store.storedStatus==="ok" && !store.portfolioDay?.points?"Depotverlauf wird geladen …":"Für den Verlauf fehlen weitere Kurse.";
-if(!body.querySelector(".focus-note"))body.append(node("p","focus-note",missing));
+const missing=store.portfolioOpen && store.storedStatus==="ok" && !store.portfolioDay?.points?"Depotverlauf wird geladen …":
+chartRequest?.error?"Kursverlauf konnte nicht geladen werden.":chartRequest&&!range?"Kursverlauf wird geladen …":"Für den Verlauf fehlen weitere Kurse.";
+const message=body.querySelector(".focus-note") || node("p","focus-note");
+message.textContent=missing;
+if(!message.parentNode)body.append(message);
 }
 if(rating){
 const partial=rating.venues.length < itemForVolume.markets?.length;
