@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   release:
-    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && startsWith(github.event.head_commit.message, 'M2 verify volume warnings against the read-only minute journal') && github.event.before == '53bd5c189ec00f95800d534539b2fab17bc60938'
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && startsWith(github.event.head_commit.message, 'M2 compare archived volumes with journal updates read only') && github.event.before == '16c1db537bc2d3f7d39787b001ad303c17c91da8'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -99,30 +99,38 @@ jobs:
           }
           $candidate=$bad?array_diff(array_intersect(...$bad),$ok):[];
           $stats+=['faults'=>count($allBad),'matched_failures'=>count($bad),'recent_candidates'=>count($candidate)];
-          if($candidate&&$allBad){
+          if($allBad){
               $keys=array_keys($registry);
               $size=count($keys);
-              $slots=array_keys($recent);
-              $anchor=$slots[0];
+              $anchor=max(array_intersect(array_keys($recent),array_keys($starts)));
               $idx=array_search($recent[$anchor][0],$keys,true);
               $check=$idx!==false;
               krsort($starts);
-              $aligned=0;$clean=0;$unknown=0;$all=0;
+              $aligned=[];$clean=[];$unknown=[];$total=0;$fail=0;
               foreach($starts as $s=>$n){
                   if($s>$anchor||$s<min($allBad))continue;
                   if($s!==$anchor)$idx=($idx+$size-$n)%$size;
                   $batch=array_slice(array_merge($keys,$keys),$idx,$n);
                   if(isset($recent[$s])&&$recent[$s]!==$batch)$check=false;
-                  if(!array_intersect($candidate,$batch))continue;
-                  ++$all;
-                  if(!isset($observed[$s]))++$unknown;
-                  elseif($observed[$s])++$aligned;else ++$clean;
+                  if(isset($observed[$s])&&$observed[$s])++$fail;
+                  foreach($batch as $title){
+                      if(!isset($observed[$s]))$unknown[$title]=($unknown[$title]??0)+1;
+                      elseif($observed[$s])$aligned[$title]=($aligned[$title]??0)+1;
+                      else $clean[$title]=($clean[$title]??0)+1;
+                  }
+                  ++$total;
               }
-              $stats+=['rotation_check'=>$check,'inferred_failures'=>$aligned,'inferred_clean'=>$clean,'unknown_beats'=>$unknown];
+              arsort($aligned);
+              $stats+=['rotation_check'=>$check,'inferred_failures'=>$fail,'inferred_ticks'=>$total,'top_matches'=>array_slice(array_values($aligned),0,6)];
+              $candidate=array_slice(array_keys($aligned),0,5);
+              $stats["no_recent_update"]=0;
+              foreach($states as $h)if(max(array_column($h,1))<min($allBad))++$stats["no_recent_update"];
           }
-          if(count($candidate)===1&&($onCollector||$onWeb)){
+          if($candidate&&($onCollector||$onWeb)){
               require $onCollector?$selector:$web;
-              $isin=reset($candidate);
+              $report=$stats;
+              foreach($candidate as $isin){
+              $stats=['inferred_errors'=>$aligned[$isin]??0, 'inferred_ok'=>$clean[$isin]??0,'unknown'=>$unknown[$isin]??0];
               $asset=(string)$registry[$isin];
               $stored=$states[$isin]??[];
               $micOf=static fn($m)=>in_array($m,['XFRA','XETA','XETR','XGAT','XGRM','TGAT','XHKG','XPAR','XOSL','XAMS','XBRU','XMIL'],true)?$m:'other';
@@ -147,6 +155,9 @@ jobs:
                   $stats['code']=$e instanceof PDOException?($e->errorInfo[1]??0):0;
                   $stats['line']=(int)$e->getLine();
               }
+              $report['comparison'][]=$stats;
+              }
+              $stats=$report;
           }
           $db->rollBack();
           echo json_encode($stats,JSON_THROW_ON_ERROR);
