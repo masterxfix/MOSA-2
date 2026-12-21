@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   release:
-    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && startsWith(github.event.head_commit.message, 'M2 switch all volume charts between comparison and estimated trade direction') && github.event.before == '26c763ba7d3758884f8b08046a7871a7739c1155'
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && startsWith(github.event.head_commit.message, 'M2 align volume charts and time pointers across both views') && github.event.before == '97a66659e6795557e4e3a9e7b7b82c3879e5a78c'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -30,7 +30,7 @@ jobs:
           import os, subprocess
           paths = set(subprocess.check_output(['git','diff','--name-only','HEAD^','HEAD'],text=True).splitlines())
           assert subprocess.check_output(['git','rev-parse','HEAD^'],text=True).strip() == os.environ['BASE']
-          assert paths == set(["ai.html","api/market_day_volume.php","assets/css/main.css","assets/js/isin/details.js","assets/js/isin/venueVolume.js","assets/js/isin_bundle.js","assets/main-doku.html","assets/main-overview.html","docs/ISIN_MODULE.md","doku.html","gesundheitsmonitor.html","home.html","index.html","marktdaten.html","wochenanalyse.html","assets/js/isin/volumeDirection.js","tests/test_volume_direction.php","tests/volume_direction.cjs",".github/workflows/m2-volume-view-once.yml"]), paths
+          assert paths == set(["assets/css/main.css","assets/main-overview.html","ai.html","doku.html","gesundheitsmonitor.html","home.html","index.html","marktdaten.html","wochenanalyse.html",".github/workflows/m2-volume-view-once.yml"]), paths
           PY
           python3 -B scripts/build_pages.py
           git diff --exit-code --stat
@@ -58,7 +58,7 @@ jobs:
           MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
           MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
           MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
-          MOSA_TEST_SFTP_FILES: '["api/market_day_volume.php","assets/css/main.css","assets/js/isin_bundle.js","assets/main-doku.html","assets/main-overview.html","ai.html","doku.html","gesundheitsmonitor.html","home.html","index.html","marktdaten.html","wochenanalyse.html"]'
+          MOSA_TEST_SFTP_FILES: '["assets/css/main.css","assets/main-overview.html","ai.html","doku.html","gesundheitsmonitor.html","home.html","index.html","marktdaten.html","wochenanalyse.html"]'
           TEST_OPERATION: deploy
         run: |
           for attempt in 1 2 3; do
@@ -86,7 +86,7 @@ jobs:
           MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
           MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
           MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
-          MOSA_TEST_SFTP_FILES: '["api/market_day_volume.php","assets/css/main.css","assets/js/isin_bundle.js","assets/main-doku.html","assets/main-overview.html","ai.html","doku.html","gesundheitsmonitor.html","home.html","index.html","marktdaten.html","wochenanalyse.html"]'
+          MOSA_TEST_SFTP_FILES: '["assets/css/main.css","assets/main-overview.html","ai.html","doku.html","gesundheitsmonitor.html","home.html","index.html","marktdaten.html","wochenanalyse.html"]'
           TEST_OPERATION: deploy
         run: |
           set -euo pipefail

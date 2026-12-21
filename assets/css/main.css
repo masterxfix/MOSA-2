@@ -1143,7 +1143,7 @@ m2-timeline { display: block; container-type: inline-size; }
   content:""; display:inline-block; width:.43rem; height:.43rem; border-radius:50%;
   margin-right:.48rem; background:linear-gradient(to bottom,#4fc28a 50%,#ec6975 50%); vertical-align:.05em;
 }
-.volume-comparison[data-view="flow"] .volume-days { gap:.15rem; min-width:9.5rem; font-size:.75rem; }
+.volume-comparison[data-view="flow"] .volume-days { gap:.15rem; font-size:.75rem; }
 .volume-flow-day { margin-bottom:.18rem; }
 .volume-flow-day strong { font-size:.83rem; }
 .volume-comparison[data-view="flow"] .volume-days > div:not(.volume-flow-day) { display:flex; justify-content:space-between; gap:.6rem; }
@@ -1162,7 +1162,8 @@ m2-timeline { display: block; container-type: inline-size; }
   .volume-comparison .volume-market { flex-basis:100%; padding-left:0; border-left:0; }
 }
 .volume-comparison { display:flex; flex-wrap:wrap; align-items:stretch; gap:.7rem 1rem; }
-.volume-days { display:grid; align-content:center; gap:.7rem; min-width:8rem; }
+/* Reserve the same legend column so the clock and all plots stay in place. */
+.volume-days { display:grid; align-content:center; gap:.7rem; min-width:0; flex:0 0 min(10.5rem,100%); }
 .volume-change { margin-inline-start:.5em; white-space:nowrap; color:var(--muted); }
 .volume-change[data-direction="up"] { color:var(--gain); }
 .volume-change[data-direction="down"] { color:var(--loss); }
