@@ -1420,7 +1420,7 @@ module.exports = { createDetails };
 "use strict";
 const { focusPercent } = require("./format");
 const { typeLabel } = require("./instruments");
-const { positionMetrics, positionLabel } = require("./positionResult");
+const { positionMetrics, positionLabel, lossThreshold } = require("./positionResult");
 function createFacts({ store, root, trendBalance }) {
 const { registeredAssets } = store;
 const factsPanel=root.querySelector("[data-focus-facts]");
@@ -1439,6 +1439,9 @@ factsStatus.setAttribute("role","status");
 factsPanel.append(factsGrid,factsStatus);
 }
 const facts=detail.fundamentals??{};
+const asset=registeredAssets.get(detail.isin);
+const inDepot=!!asset && asset.tracking!=="watch";
+const quantity=facts.position_quantity,invested=facts.position_total_invested;
 const status=detail.fundamentals===null?"Kennzahlen zurzeit nicht verfügbar.":detail.fundamentals===undefined?"Kennzahlen werden geladen …":"";
 factsStatus.hidden=!status;
 if(factsStatus.textContent!==status)factsStatus.textContent=status;
@@ -1452,16 +1455,16 @@ let tile=factTiles.get(label);
 if(!tile){
 const box=document.createElement("div"),term=document.createElement("dt"),val=document.createElement("dd");
 term.textContent=label;
-if(label==="Ertragsverwendung")box.className="focus-fund-policy";
 box.append(term,val);
 tile={box,val};
 factTiles.set(label,tile);
 }
 const {box,val}=tile;
+if(label==="Ertragsverwendung")box.className=inDepot?"":"focus-fund-policy";
 const next=factsGrid.children[position++];
 if(box!==next)factsGrid.insertBefore(box,next??null);
 const formatted=Number.isFinite(change)?focusPercent.format(change):"";
-const signature=JSON.stringify([value,formatted,fact?.date,fact?.source,fact?.url,extra]);
+const signature=JSON.stringify([value,formatted,fact?.date,fact?.source,fact?.url,extra,fact?.note]);
 if(tile.signature===signature)return;
 tile.signature=signature;
 val.textContent=value??"—";
@@ -1484,7 +1487,13 @@ val.append(" ",comparison);
 if(formatted!==focusPercent.format(0))val.dataset.direction=change>0?"up":"down";
 }
 tile.source?.remove();
-if(fact){
+if(fact?.note){
+const note=document.createElement("small");
+note.textContent=fact.note;
+box.title=extra;
+box.append(note);
+tile.source=note;
+}else if(fact){
 const link=document.createElement(fact.url?.startsWith("https://")?"a":"small");
 link.textContent=shortDate(fact.date);
 link.title=[fact.source,extra].filter(Boolean).join(" · ");
@@ -1497,7 +1506,7 @@ tile.source=null;
 }
 if(facts.fund_accumulating){
 tile("Ertragsverwendung",Number(facts.fund_accumulating.value)===1?"Thesaurierend":"Ausschüttend",facts.fund_accumulating);
-}else if(typeLabel(registeredAssets.get(detail.isin)??{})==="ETF"){
+}else if(typeLabel(asset??{})==="ETF"){
 tile("Ertragsverwendung",null);
 }else{
 const price=Number(quote?.price),currency=quote?.currency;
@@ -1510,6 +1519,7 @@ const quoteNote=quoteDay?"M2-Kurs "+shortDate(quoteDay)+" · "+(quote?.source??"
 const published=facts.market_cap_reported;
 tile("Marktkapitalisierung",currentCap!==null?cap(currentCap,currency):published?cap(published.value,published.currency):null,
 currentCap!==null?shares:published,currentCap!==null?"Aktienzahl zum Belegdatum · "+quoteNote:"");
+if(!inDepot){
 const fxFits=fx&&fx.currency===equity?.currency&&currency==="EUR"&&
 Date.parse(fx.market_at.replace(" ","T"))<=Date.parse(quote?.market_at?.replace(" ","T"))&&ageDays(fx)<=7;
 const rate=currency===equity?.currency?1:fxFits?Number(fx.value):null;
@@ -1517,10 +1527,12 @@ const book=currentCap!==null&&usable(equity)&&Number(equity.value)>0&&rate?curre
 tile("KBV",book!==null?fmt(book):facts.price_to_book?fmt(facts.price_to_book.value):null,
 book!==null?equity:facts.price_to_book,book!==null?[quoteNote,"Aktienzahl "+shortDate(shares.date),rate!==1?"EZB "+shortDate(fx.date)+" · "+fmt(rate,5):""].filter(Boolean).join(" · "):"");
 }
-const quantity=facts.position_quantity;
+}
+if(inDepot){
+const limit=lossThreshold(quantity,invested,facts.position_loss_budget);
+tile("Schmerzgrenze",limit?.value,limit,limit?.hint??"Bestand, Einsatz oder Verlustbudget fehlt",null,null,true);
+}
 tile("Bestand",quantity?fmt(quantity.value,6)+" Stück":null,quantity);
-const invested = facts.position_total_invested;
-const inDepot=registeredAssets.has(detail.isin)&&registeredAssets.get(detail.isin).tracking!=="watch";
 const metrics=inDepot?positionMetrics(quantity,quote,invested):null;
 if(metrics){
 const {cents}=metrics;
@@ -2419,6 +2431,26 @@ return integer.format(value/scale)+","+digits.slice(0,2)+digits.slice(2).replace
 function sensitivity(cents){
 return cents===0n?"< 0,01 €":"±"+fixed(cents)+" €";
 }
+// Loss from the cost basis, including any loss already incurred. No last price is needed.
+function lossThreshold(quantity,invested,budget){
+if(invested?.currency!=="EUR"||budget?.currency!=="EUR")return null;
+const q=decimal(quantity?.value),cost=decimal(invested.value),limit=decimal(budget.value);
+if(!q||!cost||!limit)return null;
+const basis=cost.digits*limit.scale,loss=limit.digits*cost.scale;
+const amount=fixed(roundRatio(limit.digits*100n,limit.scale))+" €";
+if(loss>basis){
+return {value:"Kein Grenzkurs",note:"Max. Verlust "+fixed(roundRatio(cost.digits*100n,cost.scale))+" €",
+hint:"Das Verlustbudget von "+amount+" übersteigt den Gesamteinsatz. Selbst bei 0 € je Stück wird es nicht erreicht."};
+}
+const price=roundRatio((basis-loss)*q.scale*100000n,cost.scale*limit.scale*q.digits);
+const percent=roundRatio(loss*10000n,basis);
+const share=loss===basis?"−100 %":percent===10000n?"knapp −100 %":percent===0n?"unter 0,01 % Verlust":"−"+fixed(percent)+" %";
+return {
+value:price===0n&&basis>loss?"< 0,00001 €":fixed(price,5)+" €",
+note:share+" vom Einsatz",
+hint:"(Gesamteinsatz − "+amount+" Verlustbudget) ÷ Bestand · einschließlich Buchverlust · ohne Verkaufskosten · keine Order"
+};
+}
 // Each field requires only its own inputs. A missing quote does not invalidate the cost per unit.
 function positionMetrics(quantity,quote,invested){
 const q=decimal(quantity?.value);
@@ -2455,7 +2487,7 @@ const abs=cents<0n?-cents:cents;
 const euros=fixed(abs)+" €";
 return cents>0n?"Gewinn +"+euros+" ↑":"Verlust −"+euros+" ↓";
 }
-module.exports={positionCents,positionLabel,positionMetrics};
+module.exports={positionCents,positionLabel,positionMetrics,lossThreshold};
     },
     "./quoteCountdown": function (module, require) {
 "use strict";

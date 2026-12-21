@@ -22,6 +22,27 @@ function sensitivity(cents){
   return cents===0n?"< 0,01 €":"±"+fixed(cents)+" €";
 }
 
+// Loss from the cost basis, including any loss already incurred. No last price is needed.
+function lossThreshold(quantity,invested,budget){
+  if(invested?.currency!=="EUR"||budget?.currency!=="EUR")return null;
+  const q=decimal(quantity?.value),cost=decimal(invested.value),limit=decimal(budget.value);
+  if(!q||!cost||!limit)return null;
+  const basis=cost.digits*limit.scale,loss=limit.digits*cost.scale;
+  const amount=fixed(roundRatio(limit.digits*100n,limit.scale))+" €";
+  if(loss>basis){
+    return {value:"Kein Grenzkurs",note:"Max. Verlust "+fixed(roundRatio(cost.digits*100n,cost.scale))+" €",
+      hint:"Das Verlustbudget von "+amount+" übersteigt den Gesamteinsatz. Selbst bei 0 € je Stück wird es nicht erreicht."};
+  }
+  const price=roundRatio((basis-loss)*q.scale*100000n,cost.scale*limit.scale*q.digits);
+  const percent=roundRatio(loss*10000n,basis);
+  const share=loss===basis?"−100 %":percent===10000n?"knapp −100 %":percent===0n?"unter 0,01 % Verlust":"−"+fixed(percent)+" %";
+  return {
+    value:price===0n&&basis>loss?"< 0,00001 €":fixed(price,5)+" €",
+    note:share+" vom Einsatz",
+    hint:"(Gesamteinsatz − "+amount+" Verlustbudget) ÷ Bestand · einschließlich Buchverlust · ohne Verkaufskosten · keine Order"
+  };
+}
+
 // Each field requires only its own inputs. A missing quote does not invalidate the cost per unit.
 function positionMetrics(quantity,quote,invested){
   const q=decimal(quantity?.value);
@@ -58,4 +79,4 @@ function positionLabel(cents){
   const euros=fixed(abs)+" €";
   return cents>0n?"Gewinn +"+euros+" ↑":"Verlust −"+euros+" ↓";
 }
-module.exports={positionCents,positionLabel,positionMetrics};
+module.exports={positionCents,positionLabel,positionMetrics,lossThreshold};

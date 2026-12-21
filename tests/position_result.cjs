@@ -1,7 +1,25 @@
 "use strict";
 const {test}=require("node:test");
 const assert=require("node:assert/strict");
-const {positionCents,positionLabel,positionMetrics}=require("../assets/js/isin/positionResult");
+const {positionCents,positionLabel,positionMetrics,lossThreshold}=require("../assets/js/isin/positionResult");
+test("Loss threshold is based on the original cost and exact units, never on a new decline from today's price",()=>{
+  const calc=(units,cost,loss)=>lossThreshold({value:units},{value:cost,currency:"EUR"},{value:loss,currency:"EUR"});
+  const model=calc("3100.123456","1300.30","825.16");
+  assert.equal(model.value,"0,15326 €");
+  assert.equal(model.note,"−63,46 % vom Einsatz");
+  assert.equal(calc(1,"8.33","8.33").value,"0,00 €");
+  assert.equal(calc(1,"8.33","8.33").note,"−100 % vom Einsatz");
+  assert.equal(calc(1,"8.33","8.34").value,"Kein Grenzkurs");
+  assert.equal(calc(1,"8.33","8.34").note,"Max. Verlust 8,33 €");
+  assert.equal(calc(1,"100.0000001",100).value,"< 0,00001 €");
+  for(const item of [null,"",false,0,Infinity,"1,22",-10]){
+    assert.equal(calc(item,100,10),null);
+    assert.equal(calc(1,item,10),null);
+    assert.equal(calc(1,100,item),null);
+  }
+  assert.equal(lossThreshold({value:1},{value:100,currency:"USD"},{value:10,currency:"EUR"}),null);
+  assert.equal(lossThreshold({value:1},{value:100,currency:"EUR"},{value:10,currency:"USD"}),null);
+});
 const metrics=(qty,price,cost,currency="EUR")=>positionMetrics(
   {value:qty},{price,currency},{value:cost,currency:"EUR"});
 test("Cost per share, distance from the current quote and the two independent sensitivities",()=>{
@@ -72,7 +90,7 @@ test("Result tile follows the current quote, funds, missing facts and the depot 
   const panel=new FactElement();
   const {paintFocusFacts}=createFacts({store:{registeredAssets},root:{querySelector:()=>panel}});
   const snap=value=>({value,date:"2026-01-02",currency:"EUR"});
-  const facts={position_quantity:snap(3),position_average_purchase:snap(10),position_total_invested:snap(32)};
+  const facts={position_quantity:snap(3),position_average_purchase:snap(10),position_total_invested:snap(32),position_loss_budget:snap(8)};
   const paint=(isin,price,fundamentals=facts)=>{
     paintFocusFacts({isin,fundamentals},{price,currency:"EUR"});
     const grid=panel.children[0];
@@ -81,16 +99,30 @@ test("Result tile follows the current quote, funds, missing facts and the depot 
   };
   assert.equal(paint("stock",11).textContent,"Gewinn +1,00 € ↑");
   const field=label=>panel.children[0].children.find(c=>c.children[0].textContent===label)?.children[1].textContent;
+  assert.equal(field("KBV"),undefined);
+  assert.equal(field("Schmerzgrenze"),"8,00 €");
+  assert.match(panel.textContent,/−25,00.%.?vom Einsatz/);
   assert.equal(field("Puffer bis zur Schwelle"),"3,03 %");
   assert.equal(paint("stock",10.50).dataset.direction,"down");
+  assert.equal(field("Schmerzgrenze"),"8,00 €");
   assert.equal(field("Bis zur Gewinnschwelle"),"+1,59 %");
   assert.equal(field("Puffer bis zur Schwelle"),undefined);
   assert.equal(field("Gewinnschwelle"),"10,666667 €");
   assert.equal(paint("fund",12).dataset.direction,"up");
+  assert.equal(field("Schmerzgrenze"),"8,00 €");
+  assert.equal(panel.children[0].children[1].children[0].textContent,"Schmerzgrenze");
+  assert.ok(field("Ertragsverwendung"));
   assert.equal(field("Kurs ±1 %"),"±0,36 €");
+  paint("fund",null,{...facts,position_total_invested:snap(7)});
+  assert.equal(field("Schmerzgrenze"),"Kein Grenzkurs");
+  assert.match(panel.textContent,/Max. Verlust 7,00/);
   assert.equal(paint("fund",12,{}).textContent,"—");
+  assert.equal(field("Schmerzgrenze"),"—");
+  assert.doesNotMatch(panel.textContent,/Max. Verlust/);
   assert.equal(field("Gewinnschwelle"),"—");
-  assert.equal(paint("watch",10,{}),undefined);
+  assert.equal(paint("watch",10,facts),undefined);
+  assert.equal(field("Schmerzgrenze"),undefined);
+  assert.equal(field("KBV"),"—");
   assert.equal(field("Gewinnschwelle"),undefined);
   assert.equal(paint("stock",10).textContent,"Verlust −2,00 € ↓");
 });

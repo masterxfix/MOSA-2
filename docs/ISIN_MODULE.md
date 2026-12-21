@@ -20,7 +20,7 @@
 | Tagesvolumen, Handelsplätze und Bewertung | venueVolume.js, hkVolume.js, volume.js, api/market_volume_batch.php |
 | Depot, Tagesverlauf und Beiträge beider Filter | portfolio.js, balanceMeter.js, contributions.js |
 | Wochenanalyse, Auswertung und Diagramme | weekly.js, weekFeed.js, weekModel.js, weekCharts.js, weekOpenings.js, weekSignals.js, weekPanels.js, weekPodium.js, api/market_week.php, api/market_week_us.php |
-| Watchlist-Aktionen, Detailzeile und Kennzahlen | watchlist.js, details.js, facts.js |
+| Watchlist-Aktionen, Detailzeile und Kennzahlen | watchlist.js, details.js, facts.js, positionResult.js, api/market_focus_facts.php |
 
 Beim Menüwechsel zu Marktdaten startet navigation.js den ersten Leseabruf gleichzeitig mit dem Seitenfragment. isin_quotes.js übergibt den laufenden Abruf genau einmal an refresh.js. Der Startzeitpunkt gilt für die Anzeige der Abrufdauer und den nächsten 30-Sekunden-Takt. Ein abgebrochener Wechsel verwirft den Abruf. Hintergrundtabs und laufende manuelle Abfragen starten keinen vorgezogenen Abruf. Die Seitenladezeit umfasst weiterhin alle Daten und die Darstellung.
 
@@ -67,6 +67,14 @@ Die Tagesreihe stammt aus dem registrierten EUR-Bestand. Für weitere Zeiträume
 Für eine offene Depotposition zeigt `positionResult.js` den Gewinn oder Verlust in Euro. Die Rechnung lautet Bestand × letzter M2-Kurs in Euro − Gesamteinsatz. Der Leser nutzt die gespeicherten Stücke einschließlich Bruchstücken. Er berechnet die Differenz in Dezimalstellen und rundet erst das Ergebnis auf Cent. Bei fehlendem Bestand, fehlendem Einsatz oder fehlendem EUR-Kurs steht ein Strich. Ein Ergebnis von null Cent bleibt neutral. Die Prozentangabe am Ø Kaufpreis vergleicht weiterhin die beiden Kurse.
 
 `positionMetrics` dividiert den Gesamteinsatz durch den gespeicherten Bestand. Die Anzeige der Gewinnschwelle hat bis zu sechs Nachkommastellen. Für den Abstand gilt die ungerundete Differenz zwischen Einsatz und Marktwert, geteilt durch den aktuellen Marktwert. Im Verlust erscheint der nötige Anstieg, im Gewinn der mögliche Rückgang bis zur Schwelle. Bei Gleichstand steht „Erreicht“. Die Auswirkungen auf den Positionswert sind bei einem Prozent Kursbewegung der Marktwert geteilt durch 100 und bei einem Cent der Bestand mal 0,01 €. Nur die kursabhängigen Größen brauchen einen aktuellen EUR-Kurs. Die vier Kennzahlen erscheinen allein im Depot.
+
+### Schmerzgrenze im Depot
+
+Für diesen Modellvergleich gilt ein festes Verlustbudget je Position. Grundlage ist die vereinbarte Zahl der Sparmonate multipliziert mit der monatlichen Sparrate. Nur der resultierende Eurobetrag wird privat hinterlegt. Er gilt als Obergrenze des gesamten Verlusts je Titel einschließlich des bisherigen Buchverlusts. Die Summe aller Szenarien ist kein Risikobudget für das Gesamtdepot. Keine automatische Anpassung, Warnung oder Order.
+
+`lossThreshold` nutzt (Gesamteinsatz − Verlustbudget) ÷ gespeicherte Stückzahl. Die zweite Zeile zeigt −100 × Verlustbudget ÷ Gesamteinsatz in Prozent. Der Grenzkurs bleibt bei Kursschwankungen gleich. M2 rechnet mit den vollständigen Bruchstücken und rundet für die Anzeige auf maximal fünf Nachkommastellen. Bei gleichem Einsatz und Budget lautet die Schwelle 0,00 €. Ein höheres Budget ist durch Kursverluste allein unerreichbar. Dann steht unter „Kein Grenzkurs“ der maximale Verlust bei Kurs null. Kosten eines Verkaufs und Steuern bleiben unberücksichtigt. Für einen fehlenden oder ungültigen Wert steht ein Strich.
+
+`market_focus_facts.php` liest den Modellbetrag für angemeldete HTTPS-Aufrufe mit Bestand und Einsatz aus `mosa2-position-private/loss-budget.json` außerhalb des Webverzeichnisses. Die vorhandene Detailantwort liefert Betrag und Währung in `position_loss_budget`. Keine zusätzliche Datenbankabfrage. Depotaktien zeigen die Schwelle anstelle des KBV, Depot-ETFs neben der Ertragsverwendung. Die Beobachtungsliste bleibt unverändert. Tests mit `php tests/test_position_budget.php` und `node --test tests/position_result.cjs`.
 
 Die Übernahme erfasst je Depot-ISIN den im MOSA-Chart ausgewiesenen Ø Kaufpreis und Gesamteinsatz in EUR als separate Positionsstände in `m2_events`. Bei Aktien können Gebühren im Gesamteinsatz enthalten sein, während der angezeigte Kaufkurs ohne Gebühren gerechnet ist. Bei ETFs gilt die verbleibende Kostenbasis. Die Auswertung liest ausschließlich M2-Daten und benötigt keine Verbindung zu MOSA. Sie bildet die offene Position ab. Realisierte Ergebnisse, Ausschüttungen und hypothetische Verkaufskosten werden nicht hinzugerechnet.
 
