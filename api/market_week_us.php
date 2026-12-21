@@ -7,6 +7,7 @@ use PDO;
 use function Mosa2\MarketFocus\positionSnapshots;
 
 require_once __DIR__.'/market_clock.php';
+require_once __DIR__.'/market_focus_facts.php';
 
 const WINDOWS=[5,15,30,60];
 
@@ -101,16 +102,9 @@ function openingPortfolio(array $items,array $ids,array $state,int $day):array {
     return $result;
 }
 
-/** Reuse the two EUR snapshots used in portfolioDay. Raw position data never leaves PHP. */
+/** Use the same time-bound position as the daily return. */
 function positionUnits(array $snapshot):?float {
-    $fields=[];
-    foreach(['position_total_invested','position_average_purchase'] as $type){
-        $value=json_decode((string)($snapshot[$type]['metadata_json']??''),true);
-        if(($value['currency']??null)!=='EUR'||!is_numeric($value['value']??null)||$value['value']<=0)return null;
-        $fields[]=(float)$value['value'];
-    }
-    $units=$fields[0]/$fields[1];
-    return is_finite($units)&&$units>0?$units:null;
+    return \Mosa2\MarketFocus\heldUnits($snapshot);
 }
 
 /** Revalue the covered holdings at the pre-week EUR close and the selected close. */
@@ -154,7 +148,7 @@ function weekPositions(PDO $db,array $items,array $week):array {
         $list=implode(',',array_fill(0,count($ids),'?'));
         $updates=$db->prepare("SELECT /*+ MAX_EXECUTION_TIME(500) */ entity_id,event_type,occurred_at,metadata_json
             FROM m2_events WHERE entity_id IN ($list)
-            AND event_type IN ('position_average_purchase','position_total_invested')
+            AND event_type IN ('position_average_purchase','position_total_invested','position_quantity')
             AND occurred_at>? AND occurred_at<=? ORDER BY occurred_at,id");
         $updates->execute([...array_values($ids),$week['start'],$week['end']]);
         $changes=$updates->fetchAll(PDO::FETCH_ASSOC);

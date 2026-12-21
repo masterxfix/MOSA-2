@@ -32,7 +32,7 @@ function createPortfolio({ store, trendBalance, listeners, paintFocus, loadStore
     if(previousSignature===signature)return;
     previousSignature=signature;
     const change=meter.paint(available?{balance,value,date:day.date,key:day.history_key,asOf:store.marketClock?.asOf}:null);
-    const hint="Depot heute · "+value+" · "+label+". Kursänderung gegenüber dem letzten gespeicherten Kurs vor heute, gewichtet mit dem Positionswert zum Vortageskurs. Stückzahl aus Gesamteinsatz und Ø Kaufpreis. Balkenskala ±5 %."+change;
+    const hint="Depot heute · "+value+" · "+label+". Kursänderung gegenüber dem letzten gespeicherten Kurs vor heute, gewichtet mit dem Positionswert zum Vortageskurs. Es gilt der gespeicherte Bestand. Fehlt er, schätzt M2 die Stückzahl aus Gesamteinsatz und Ø Kaufpreis. Balkenskala ±5 %."+change;
     trendBalance.title=hint;
     trendBalance.setAttribute("aria-label",hint);
     trendBalance.dataset.direction=["down","neutral","up"][Math.sign(balance)+1];

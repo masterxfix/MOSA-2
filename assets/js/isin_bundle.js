@@ -1382,6 +1382,7 @@ module.exports = { createDetails };
 "use strict";
 const { focusPercent } = require("./format");
 const { typeLabel } = require("./instruments");
+const { positionCents, positionLabel } = require("./positionResult");
 function createFacts({ store, root, trendBalance }) {
 const { registeredAssets } = store;
 const factsPanel=root.querySelector("[data-focus-facts]");
@@ -1408,11 +1409,12 @@ const fmt=(n,d=2)=>Number(n).toLocaleString("de-DE",{maximumFractionDigits:d});
 const money=(n,c)=>fmt(n,4)+" "+(c==="EUR"?"€":c);
 const cap=(n,c)=>fmt(n/1e6)+" Mio. "+(c==="EUR"?"€":c);
 const shortDate=d=>d.slice(0,10).split("-").reverse().join(".");
-function tile(label,value,fact,extra="",change=null){
+function tile(label,value,fact,extra="",change=null,result=null){
 let tile=factTiles.get(label);
 if(!tile){
 const box=document.createElement("div"),term=document.createElement("dt"),val=document.createElement("dd");
 term.textContent=label;
+if(label==="Ertragsverwendung")box.className="focus-fund-policy";
 box.append(term,val);
 tile={box,val};
 factTiles.set(label,tile);
@@ -1426,6 +1428,11 @@ if(tile.signature===signature)return;
 tile.signature=signature;
 val.textContent=value??"—";
 delete val.dataset.direction;
+if(label==="Positionseinsatz"){
+val.className="focus-position-result";
+val.title=extra;
+if(result!=null&&result!==0n)val.dataset.direction=result>0n?"up":"down";
+}
 if(formatted){
 const comparison=document.createElement("span");
 comparison.className="focus-purchase-change";
@@ -1470,7 +1477,15 @@ book!==null?equity:facts.price_to_book,book!==null?[quoteNote,"Aktienzahl "+shor
 }
 const quantity=facts.position_quantity;
 tile("Bestand",quantity?fmt(quantity.value,6)+" Stück":null,quantity);
-if(!facts.fund_accumulating && typeLabel(registeredAssets.get(detail.isin)??{})!=="ETF")tile("PH2",null);
+const invested = facts.position_total_invested;
+const inDepot=registeredAssets.has(detail.isin)&&registeredAssets.get(detail.isin).tracking!=="watch";
+if(inDepot){
+const cents=positionCents(quantity,quote,invested);
+const hint=cents==null?"Bestand, EUR-Kurs oder Gesamteinsatz fehlt":
+"Offenes Ergebnis · "+fmt(quantity.value,6)+" Stück × "+fmt(quote.price,10)+" € − "+
+fmt(invested.value,2)+" € Gesamteinsatz";
+tile("Positionseinsatz",positionLabel(cents),null,hint,null,cents);
+}
 const purchase = facts.position_average_purchase;
 const purchasePrice=Number(purchase?.value);
 const currentPrice=Number(quote?.price);
@@ -1478,7 +1493,6 @@ const purchaseChange=purchase?.currency && purchase.currency===quote?.currency &
 Number.isFinite(purchasePrice) && purchasePrice>0 && Number.isFinite(currentPrice) && currentPrice>0
 ? (currentPrice-purchasePrice)/purchasePrice : null;
 tile("Ø Kaufpreis",purchase?money(purchase.value,purchase.currency):null,purchase,"",purchaseChange);
-const invested = facts.position_total_invested;
 if (invested) {
 const total = Number(invested.value).toLocaleString("de-DE", {style:"currency", currency:invested.currency});
 tile("Gesamteinsatz",total,invested);
@@ -2264,7 +2278,7 @@ const signature=JSON.stringify([available,day?.date,day?.history_key,balance,lab
 if(previousSignature===signature)return;
 previousSignature=signature;
 const change=meter.paint(available?{balance,value,date:day.date,key:day.history_key,asOf:store.marketClock?.asOf}:null);
-const hint="Depot heute · "+value+" · "+label+". Kursänderung gegenüber dem letzten gespeicherten Kurs vor heute, gewichtet mit dem Positionswert zum Vortageskurs. Stückzahl aus Gesamteinsatz und Ø Kaufpreis. Balkenskala ±5 %."+change;
+const hint="Depot heute · "+value+" · "+label+". Kursänderung gegenüber dem letzten gespeicherten Kurs vor heute, gewichtet mit dem Positionswert zum Vortageskurs. Es gilt der gespeicherte Bestand. Fehlt er, schätzt M2 die Stückzahl aus Gesamteinsatz und Ø Kaufpreis. Balkenskala ±5 %."+change;
 trendBalance.title=hint;
 trendBalance.setAttribute("aria-label",hint);
 trendBalance.dataset.direction=["down","neutral","up"][Math.sign(balance)+1];
@@ -2329,6 +2343,38 @@ note.hidden=false;
 return { portfolioRequestMode, paintTrendBalance, paintPortfolioDays };
 }
 module.exports = { createPortfolio };
+    },
+    "./positionResult": function (module, require) {
+"use strict";
+// Prices and partial units can have different decimal scales. Subtract the
+// invested EUR before rounding the signed result to cents, including half cents.
+function decimal(value){
+if(typeof value!=="string"&&typeof value!=="number")return null;
+const m=/^(\d{1,20})(?:\.(\d{1,16}))?$/.exec(String(value));
+if(!m)return null;
+const digits=BigInt(m[1]+(m[2]||""));
+return digits>0n?{digits,scale:10n**BigInt(m[2]?.length||0)}:null;
+}
+function positionCents(quantity,quote,invested){
+if(quote?.currency!=="EUR"||invested?.currency!=="EUR"||
+(quote.unit!=null&&quote.unit!=="EUR"))return null;
+const q=decimal(quantity?.value),p=decimal(quote.price),cost=decimal(invested.value);
+if(!q||!p||!cost)return null;
+const factor=q.scale*p.scale;
+const total=(q.digits*p.digits*cost.scale-cost.digits*factor)*100n;
+const denom=factor*cost.scale;
+const cents=((total<0n?-total:total)+denom/2n)/denom;
+return total<0n?-cents:cents;
+}
+const integer=new Intl.NumberFormat("de-DE",{maximumFractionDigits:0});
+function positionLabel(cents){
+if(cents==null)return null;
+if(cents===0n)return "Unverändert 0,00 € →";
+const abs=cents<0n?-cents:cents;
+const euros=integer.format(abs/100n)+","+String(abs%100n).padStart(2,"0")+" €";
+return cents>0n?"Gewinn +"+euros+" ↑":"Verlust −"+euros+" ↓";
+}
+module.exports={positionCents,positionLabel};
     },
     "./quoteCountdown": function (module, require) {
 "use strict";

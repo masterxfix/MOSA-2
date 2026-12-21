@@ -157,14 +157,8 @@ function portfolioDay(PDO $db,array $registered,array $published,array $items,st
         $route=$routes[$isin]??null;
         $q=$quotes[$isin]??null;
         if(!$route)continue;
-        $values=[];
-        foreach($positions[$route['asset_id']]??[] as $type=>$row){
-            $snapshot=json_decode((string)$row['metadata_json'],true);
-            if(($snapshot['currency']??null)==='EUR' && is_numeric($snapshot['value']??null)
-                && $snapshot['value']>0)$values[$type]=(float)$snapshot['value'];
-        }
-        if(count($values)!==2)continue;
-        $quantity=$values['position_total_invested']/$values['position_average_purchase'];
+        $quantity=\Mosa2\MarketFocus\heldUnits($positions[$route['asset_id']]??[]);
+        if($quantity===null)continue;
         $binding=[$route['asset_id'],$route['source_id'],$route['route_id']];
         $composition[$isin]=[$route['asset_id'],$quantity];
         $live=($q['unit']??null)==='EUR' && ($q['currency']??null)==='EUR'

@@ -61,6 +61,15 @@ Die Tagesreihe stammt aus dem registrierten EUR-Bestand. Für weitere Zeiträume
 
 `chartInspect.js` markiert Hoch, Tief und den letzten Punkt und liest per Maus, Berührung oder Tastatur den nächsten dargestellten Kurs ab. Der Prozentwert bezieht sich auf den ersten Punkt. Keine Interpolation, zusätzlichen Abfragen oder Zugriffe auf MOSA. Tests in `tests/test_chart_ranges.php` und `tests/isin_modules.cjs`.
 
+
+## Positionseinsatz in den Marktdaten
+
+Für eine offene Depotposition zeigt `positionResult.js` den Gewinn oder Verlust in Euro. Die Rechnung lautet Bestand × letzter M2-Kurs in Euro − Gesamteinsatz. Der Leser nutzt die gespeicherten Stücke einschließlich Bruchstücken. Er berechnet die Differenz in Dezimalstellen und rundet erst das Ergebnis auf Cent. Bei fehlendem Bestand, fehlendem Einsatz oder fehlendem EUR-Kurs steht ein Strich. Ein Ergebnis von null Cent bleibt neutral. Die Prozentangabe am Ø Kaufpreis vergleicht weiterhin die beiden Kurse.
+
+Die Übernahme erfasst je Depot-ISIN den im MOSA-Chart ausgewiesenen Ø Kaufpreis und Gesamteinsatz in EUR als separate Positionsstände in `m2_events`. Bei Aktien können Gebühren im Gesamteinsatz enthalten sein, während der angezeigte Kaufkurs ohne Gebühren gerechnet ist. Bei ETFs gilt die verbleibende Kostenbasis. Die Auswertung liest ausschließlich M2-Daten und benötigt keine Verbindung zu MOSA. Sie bildet die offene Position ab. Realisierte Ergebnisse, Ausschüttungen und hypothetische Verkaufskosten werden nicht hinzugerechnet.
+
+Die gemeinsame Funktion `heldUnits` liest in Tages- und Wochenberechnungen vorrangig den zum Stichtag gespeicherten Bestand. Fehlt eine Mengenmeldung, gilt die bisherige Näherung aus Gesamteinsatz und Ø Kaufpreis. Bei einem gemeldeten Nullbestand oder ungültigen Mengen greift diese Näherung nie. Für den offenen Gewinn oder Verlust gibt es keine Schätzung.
+
 ## Wochenanalyse
 
 Die rechte Ranglistenspalte startet in „Umsatz €“. `m2.week.ranking.unit` speichert die Wahl pro Browser. `weekModel.js` addiert Centbeträge bis zum ausgewählten Tag. Die aktive Einheit bestimmt Betrag, Linienlänge relativ zum Gruppenmaximum und die Sortierung der Volumenspalte. Die übrigen Mengenansichten bleiben in Stück.

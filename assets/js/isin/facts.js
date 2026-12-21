@@ -2,6 +2,7 @@
 
 const { focusPercent } = require("./format");
 const { typeLabel } = require("./instruments");
+const { positionCents, positionLabel } = require("./positionResult");
 
 function createFacts({ store, root, trendBalance }) {
   const { registeredAssets } = store;
@@ -29,11 +30,12 @@ function createFacts({ store, root, trendBalance }) {
     const money=(n,c)=>fmt(n,4)+" "+(c==="EUR"?"€":c);
     const cap=(n,c)=>fmt(n/1e6)+" Mio. "+(c==="EUR"?"€":c);
     const shortDate=d=>d.slice(0,10).split("-").reverse().join(".");
-    function tile(label,value,fact,extra="",change=null){
+    function tile(label,value,fact,extra="",change=null,result=null){
       let tile=factTiles.get(label);
       if(!tile){
         const box=document.createElement("div"),term=document.createElement("dt"),val=document.createElement("dd");
         term.textContent=label;
+        if(label==="Ertragsverwendung")box.className="focus-fund-policy";
         box.append(term,val);
         tile={box,val};
         factTiles.set(label,tile);
@@ -47,6 +49,11 @@ function createFacts({ store, root, trendBalance }) {
       tile.signature=signature;
       val.textContent=value??"—";
       delete val.dataset.direction;
+      if(label==="Positionseinsatz"){
+        val.className="focus-position-result";
+        val.title=extra;
+        if(result!=null&&result!==0n)val.dataset.direction=result>0n?"up":"down";
+      }
       if(formatted){
         const comparison=document.createElement("span");
         comparison.className="focus-purchase-change";
@@ -91,7 +98,15 @@ function createFacts({ store, root, trendBalance }) {
     }
     const quantity=facts.position_quantity;
     tile("Bestand",quantity?fmt(quantity.value,6)+" Stück":null,quantity);
-    if(!facts.fund_accumulating && typeLabel(registeredAssets.get(detail.isin)??{})!=="ETF")tile("PH2",null);
+    const invested = facts.position_total_invested;
+    const inDepot=registeredAssets.has(detail.isin)&&registeredAssets.get(detail.isin).tracking!=="watch";
+    if(inDepot){
+      const cents=positionCents(quantity,quote,invested);
+      const hint=cents==null?"Bestand, EUR-Kurs oder Gesamteinsatz fehlt":
+        "Offenes Ergebnis · "+fmt(quantity.value,6)+" Stück × "+fmt(quote.price,10)+" € − "+
+        fmt(invested.value,2)+" € Gesamteinsatz";
+      tile("Positionseinsatz",positionLabel(cents),null,hint,null,cents);
+    }
     const purchase = facts.position_average_purchase;
     const purchasePrice=Number(purchase?.value);
     const currentPrice=Number(quote?.price);
@@ -99,7 +114,6 @@ function createFacts({ store, root, trendBalance }) {
       Number.isFinite(purchasePrice) && purchasePrice>0 && Number.isFinite(currentPrice) && currentPrice>0
       ? (currentPrice-purchasePrice)/purchasePrice : null;
     tile("Ø Kaufpreis",purchase?money(purchase.value,purchase.currency):null,purchase,"",purchaseChange);
-    const invested = facts.position_total_invested;
     if (invested) {
       const total = Number(invested.value).toLocaleString("de-DE", {style:"currency", currency:invested.currency});
       tile("Gesamteinsatz",total,invested);

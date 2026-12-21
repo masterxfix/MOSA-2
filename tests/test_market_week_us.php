@@ -52,6 +52,17 @@ ensureUS($result[0]['total']===2 && $result[0]['covered']===2 && abs($result[0][
     abs($result[0]['contribution']-.05)<1e-9 && abs($result[0]['result'])<1e-9,'Fixed holding model and cancellation');
 ensureUS(abs($result[1]['initial']-2/3)<1e-9 && abs($result[1]['result']-.1)<1e-9,'Midnight rebasing, no lookahead');
 ensureUS(!isset($result[2]['weight'])&&!isset($result[2]['result']),'Missing close');
+$pieces=static function($id,$qty,$date)use($add){
+    $add->execute([$id,'position_quantity',$date,json_encode(['unit'=>'pieces','value'=>$qty])]);
+};
+$pieces(1,'3.5','2026-12-15 09:00:00.000000');
+$event(1,'total_invested',800,'2026-12-15 09:05:00.000000');
+$known=weekPositions($db,$items,$week);
+ensureUS(abs($known[0]['result'])<1e-9,'Do not use a later quantity on Monday');
+ensureUS(abs($known[1]['initial']-350/450)<1e-9,'Actual fractional shares win over fees and cost updates');
+$pieces(1,'0','2026-12-15 11:00:00.000000');
+ensureUS(weekPositions($db,$items,$week)[1]['covered']===1,'An explicit zero never revives older holdings');
+ensureUS(\Mosa2\MarketFocus\heldUnits(['position_quantity'=>['metadata_json'=>'invalid']])===null,'Reject corrupt quantities');
 $db->exec("UPDATE m2_market_current SET currency='USD' WHERE asset_id=2");
 $partial=weekPositions($db,$items,$week)[0];
 ensureUS($partial['covered']===1 && $partial['total']===2 && $partial['weight']==1 &&

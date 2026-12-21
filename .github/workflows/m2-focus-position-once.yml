@@ -1,0 +1,104 @@
+name: M2 position result testsite release
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m2-focus-position-once.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mosa-2-testsite-sftp
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && startsWith(github.event.head_commit.message, 'M2 calculate open position results from stored units and total cost') && github.event.before == 'a56a0badaac719d678c9a82ee5f1c14a1b60929b'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check exact release and navigation
+        env:
+          BASE: ${{ github.event.before }}
+        run: |
+          python3 - <<'PY'
+          import os, subprocess
+          paths = set(subprocess.check_output(['git','diff','--name-only','HEAD^','HEAD'],text=True).splitlines())
+          assert subprocess.check_output(['git','rev-parse','HEAD^'],text=True).strip() == os.environ['BASE']
+          assert paths == set(["ai.html","api/market_focus_facts.php","api/market_week_us.php","api/observations_read.php","assets/css/main.css","assets/js/isin/facts.js","assets/js/isin/portfolio.js","assets/js/isin/positionResult.js","assets/js/isin_bundle.js","assets/main-doku.html","assets/main-overview.html","assets/main-week.html","docs/ISIN_MODULE.md","doku.html","gesundheitsmonitor.html","home.html","index.html","marktdaten.html","tests/position_result.cjs","tests/test_market_week_us.php","wochenanalyse.html",".github/workflows/m2-focus-position-once.yml",".github/workflows/m2-private-cost-once.yml"]), paths
+          PY
+          python3 -B scripts/build_pages.py
+          git diff --exit-code --stat
+          python3 -B scripts/build_pages.py --check
+          python3 -B scripts/check_doku.py "$BASE"
+          php -l api/observations_read.php
+          php -l api/market_focus_facts.php
+          php -l api/market_week_us.php
+          php tests/test_market_week.php
+          php tests/test_market_week_us.php
+          php tests/test_depot_contributions.php
+          php tests/test_market_euro_scope.php
+          php tests/test_volume_direction.php
+          php tests/test_volume_batch.php
+          node --test tests/position_result.cjs tests/week*.cjs tests/market_clock.cjs tests/quote_source.cjs tests/isin_modules.cjs tests/volume_direction.cjs
+          for script in tests/isin*_browser_check.cjs; do node "$script"; done
+          node tests/market_ready_check.cjs
+      - name: Test upload isolation
+        run: python3 -m unittest discover -s tests -p 'test_deploy*.py' -v
+      - name: Install pinned SFTP client
+        run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
+      - name: Require current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: Backup explicit web files before deployment
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+          MOSA_TEST_SFTP_FILES: '["api/market_focus_facts.php","api/market_week_us.php","api/observations_read.php","api/read_model.php","api/current_read.php","api/qualified_scope.php","api/market_core/selection.php","api/market_core/values.php","api/market_core/primitives.php","api/market_core/units.json","api/market_core/native_currency_units.json","assets/css/main.css","assets/js/isin_bundle.js","assets/main-week.html","assets/main-doku.html","assets/main-overview.html","ai.html","doku.html","gesundheitsmonitor.html","home.html","index.html","marktdaten.html","wochenanalyse.html"]'
+          TEST_OPERATION: deploy
+        run: |
+          for attempt in 1 2 3; do
+            if python3 scripts/deploy_test_sftp.py backup 2> "$RUNNER_TEMP/backup-err"; then exit 0; fi
+            cat "$RUNNER_TEMP/backup-err" >&2
+            grep -q 'TimeoutError' "$RUNNER_TEMP/backup-err" || exit 1
+            sleep 3
+          done
+          exit 1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: encrypted-testsite-web-backup
+          path: ${{ runner.temp }}/mosa2-web-backup.sealed.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Require current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: SFTP testsite only
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+          MOSA_TEST_SFTP_FILES: '["api/market_focus_facts.php","api/market_week_us.php","api/observations_read.php","api/read_model.php","api/current_read.php","api/qualified_scope.php","api/market_core/selection.php","api/market_core/values.php","api/market_core/primitives.php","api/market_core/units.json","api/market_core/native_currency_units.json","assets/css/main.css","assets/js/isin_bundle.js","assets/main-week.html","assets/main-doku.html","assets/main-overview.html","ai.html","doku.html","gesundheitsmonitor.html","home.html","index.html","marktdaten.html","wochenanalyse.html"]'
+          TEST_OPERATION: deploy
+        run: |
+          set -euo pipefail
+          python3 scripts/deploy_test_sftp.py check-config
+          case "$TEST_OPERATION" in
+            probe|deploy) python3 scripts/deploy_test_sftp.py "$TEST_OPERATION" ;;
+            *) echo 'Unsupported operation'; exit 1 ;;
+          esac
+          printf 'MOSA-2 testsite SFTP: PASS\nCommit: %s\nOperation: %s\n' "$GITHUB_SHA" "$TEST_OPERATION" >> "$GITHUB_STEP_SUMMARY"
