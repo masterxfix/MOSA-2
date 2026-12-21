@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   release:
-    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && startsWith(github.event.head_commit.message, 'M2 compare archived volumes with journal updates read only') && github.event.before == '16c1db537bc2d3f7d39787b001ad303c17c91da8'
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && startsWith(github.event.head_commit.message, 'M2 verify volume archive bounds on authenticated read only data') && github.event.before == '7a41a47302a75fb18c4010757c8c925cb78e0edd'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -129,35 +129,45 @@ jobs:
           if($candidate&&($onCollector||$onWeb)){
               require $onCollector?$selector:$web;
               $report=$stats;
-              foreach($candidate as $isin){
-              $stats=['inferred_errors'=>$aligned[$isin]??0, 'inferred_ok'=>$clean[$isin]??0,'unknown'=>$unknown[$isin]??0];
+              $isin=$candidate[0];
               $asset=(string)$registry[$isin];
-              $stored=$states[$isin]??[];
-              $micOf=static fn($m)=>in_array($m,['XFRA','XETA','XETR','XGAT','XGRM','TGAT','XHKG','XPAR','XOSL','XAMS','XBRU','XMIL'],true)?$m:'other';
-              $local=static fn($ts)=> (new DateTimeImmutable('@'.$ts))->setTimezone(new DateTimeZone('Europe/Berlin'))->format('H:i');
-              foreach($stored as $mic=>[$volume,$ts])$stats['last_changed'][$micOf($mic)]=$local($ts);
-              $stage='snapshot';
-              try{
-                  $snapshot=\Mosa2\DayVolume\snapshot($db,$folder,$now,$asset)[$isin]??null;
-                  $stage='trades';
-                  $expected=\Mosa2\DayVolume\reported($db,$folder,$now,$asset)[$isin]??[];
-                  if($snapshot)$expected['XFRA']=$snapshot;
-                  foreach($expected as $mic=>$v){
-                      $old=$stored[$mic][0]??null;
-                      $stats['compare'][$micOf($mic)]=['present'=>(bool)$old,'equal_pieces'=>$old&&(int)$old[3]===(int)$v['pieces'],
-                         'market_ahead'=>$old&&strtotime($v['market_at'])>$old[1],'coverage'=>$v['coverage']==='complete'];
+              $since=$now->setTime(0,0)->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+              $q=$db->prepare("SELECT f.parser_key,f.observed_at,d.byte_size,d.storage_key,LOWER(HEX(d.sha256)) AS sha
+                  FROM m2_provider_fetches f JOIN m2_sources s ON s.id=f.source_id
+                  JOIN m2_files d ON d.id=f.file_id AND d.entity_id=f.asset_id AND d.source_id=f.source_id
+                  WHERE f.asset_id=? AND s.source_key='provider:deutsche_boerse_delayed'
+                  AND f.parser_key REGEXP '^mifir_(DGAT|DETR)-posttrade-' AND f.observed_at>=? AND f.http_status=200
+                  AND d.storage_backend='dogado_private_market_ndjson_gzip_v1'
+                  ORDER BY f.observed_at,f.id LIMIT 1500");
+              $q->execute([$asset,$since]);
+              $checked=0; $larger=0; $above=0; $tooBig=0; $skipped=0; $malformed=0;$first=null;$last=null;$max=0;$maxWire=0;
+              $format=[];
+              foreach($q as $file){
+                  if($file['byte_size']>65536){++$skipped;continue;}
+                  ++$checked;
+                  try{
+                      $payload=\Mosa2\DayVolume\readVolumeArchive($folder,$file);
+                  }catch(Throwable $e){
+                      if($e->getMessage()!=='volume_archive_decode')exit(7);
+                      $wire=file_get_contents($folder.'/'.$file['storage_key'],false,null,0,65537);
+                      if(hash('sha256',$wire)!==$file['sha'])exit(8);
+                      $payload=@gzdecode($wire,4194304);
+                      if($payload===false){++$tooBig;continue;}
+                      if(strlen($payload)<=262144){++$malformed;continue;}
+                      ++$larger;
+                      $when=(new DateTimeImmutable($file['observed_at'],new DateTimeZone('UTC')))->setTimezone($now->getTimezone())->format('H:i');
+                      $first??=$when;$last=$when;
+                      $market=str_starts_with($file['parser_key'],'mifir_DGAT')?'DGAT':'DETR';
+                      $format[$market]=($format[$market]??0)+1;
+                      foreach(explode("\n",trim($payload)) as $line){
+                          $row=json_decode($line,true,32);
+                          if(!is_array($row)||($row['instrumentIdentificationCode']??null)!==$isin)++$malformed;
+                      }
                   }
-                  $stats['read_stage']='ok';
-              }catch(Throwable $e){
-                  $stats['read_stage']=$stage;
-                  $stats['exception']=get_class($e);
-                  $stats['kind']=in_array($e->getMessage(),['volume_archive_path','volume_archive_read','volume_archive_decode'],true)?$e->getMessage():'other';
-                  $stats['code']=$e instanceof PDOException?($e->errorInfo[1]??0):0;
-                  $stats['line']=(int)$e->getLine();
+                  $max=max($max,strlen($payload));
+                  $maxWire=max($maxWire,(int)$file['byte_size']);
               }
-              $report['comparison'][]=$stats;
-              }
-              $stats=$report;
+              $stats+=compact('checked','larger','tooBig','skipped','malformed','first','last','max','maxWire','format');
           }
           $db->rollBack();
           echo json_encode($stats,JSON_THROW_ON_ERROR);
