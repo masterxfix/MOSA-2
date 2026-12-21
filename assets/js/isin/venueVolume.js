@@ -217,7 +217,10 @@ function paintVenueVolume(data, facts, volume, previous=null, flow=false) {
           hk?"≥ "+volumeFormat.format(hk.sum):"—");
         if(hk)addCoverage(amount,hk,value);
         if(!side&&!flow)appendVolumeChange(amount,today,days[1],mic);
-        if(flow)amount.className="volume-flow-total";
+        if(flow){
+          amount.className="volume-flow-total";
+          if(hk && value==null)amount.append(" · separat");
+        }
         if(!flow && value>0 && !Object.keys(bins??{}).length)amount.append(" · nur Tagesstand");
         if(side){
           if(slots.length)venue.append(plot);

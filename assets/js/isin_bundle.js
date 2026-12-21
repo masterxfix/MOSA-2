@@ -3840,7 +3840,10 @@ const amount=el("small",side?"volume-before":"volume-now",value!=null?volumeForm
 hk?"≥ "+volumeFormat.format(hk.sum):"—");
 if(hk)addCoverage(amount,hk,value);
 if(!side&&!flow)appendVolumeChange(amount,today,days[1],mic);
-if(flow)amount.className="volume-flow-total";
+if(flow){
+amount.className="volume-flow-total";
+if(hk && value==null)amount.append(" · separat");
+}
 if(!flow && value>0 && !Object.keys(bins??{}).length)amount.append(" · nur Tagesstand");
 if(side){
 if(slots.length)venue.append(plot);
@@ -4675,8 +4678,10 @@ el("strong","",valid(today?.pieces)?fmt(today.pieces)+" Stk.":"—"));
 legend.append(label);
 legend.append(el("small","volume-estimate","Richtung geschätzt"));
 const names=["↑ Kauf","↓ Verkauf","• Ohne Richtung"];
-const values=[...profiles.values()];
-const complete=valid(today?.pieces)&&values.every(v=>valid(v.total))&&
+// Only venues that contributed to the reported total belong in this sum.
+// Yesterday-only axes and the separate HK minute overlay remain visible.
+const values=Object.keys(today?.venues??{}).map(mic=>profiles.get(mic));
+const complete=valid(today?.pieces)&&values.every(v=>valid(v?.total))&&
 values.reduce((n,v)=>n+v.total,0)===today.pieces;
 ["buy","sell","unknown"].forEach((side,i)=>{
 const line=el("div","volume-"+side,names[i]);

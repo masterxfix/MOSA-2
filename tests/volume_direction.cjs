@@ -135,3 +135,23 @@ test("The switch works with disabled browser storage",t=>{
   assert.equal(flow(),true);
   assert.equal(volumeSwitch(new Node("dt"),new AbortController().signal,()=>{})(),true);
 });
+
+test("Prior-only axes and unconfirmed Hong Kong minutes never hide or inflate today's split",t=>{
+  mount(t);
+  const host=new Node("dd"),facts=new Node("dl");
+  const current={session_date:day.session_date,venues:{XGAT:300},pieces:300,
+    intervals:{XGAT:day.intervals.XGAT},directions:day.directions};
+  const source={daily_volume:current,sessions:[current,old]};
+  const check=()=>{
+    const legend=byClass(host,"volume-days")[0];
+    assert.match(legend.textContent,/Kauf150.*Verkauf130.*Ohne Richtung20/);
+    assert.match(host.textContent,/Heute keine Meldung/);
+  };
+  const view=paintVenueVolume(source,facts,host,null,true);
+  check();
+  const hk={today:day.session_date,days:{[day.session_date]:{first:10,bins:{10:2000},sum:2000,count:1,last:1797816900}}};
+  paintVenueVolume({...source,hk},facts,host,view,true);
+  check();
+  assert.match(host.textContent,/≥ 2.000 · separat/);
+  assert.equal(side(host,"unknown").length,2);
+});

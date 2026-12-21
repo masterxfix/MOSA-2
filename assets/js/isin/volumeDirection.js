@@ -107,8 +107,10 @@ function flowLegend(legend,today,profiles,el) {
   legend.append(label);
   legend.append(el("small","volume-estimate","Richtung geschätzt"));
   const names=["↑ Kauf","↓ Verkauf","• Ohne Richtung"];
-  const values=[...profiles.values()];
-  const complete=valid(today?.pieces)&&values.every(v=>valid(v.total))&&
+  // Only venues that contributed to the reported total belong in this sum.
+  // Yesterday-only axes and the separate HK minute overlay remain visible.
+  const values=Object.keys(today?.venues??{}).map(mic=>profiles.get(mic));
+  const complete=valid(today?.pieces)&&values.every(v=>valid(v?.total))&&
     values.reduce((n,v)=>n+v.total,0)===today.pieces;
   ["buy","sell","unknown"].forEach((side,i)=>{
     const line=el("div","volume-"+side,names[i]);
