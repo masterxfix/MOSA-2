@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   inspect:
-    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && startsWith(github.event.head_commit.message, 'M2 measure initial market read and weekly chart costs') && github.event.before == 'e8b9515cce441f1d6e83b20a8073f1bea384ddbd'
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && startsWith(github.event.head_commit.message, 'M2 isolate registration and observation read latency') && github.event.before == '96ba78af9a0aa62fcf90b9dada75fa4a520d22f2'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -52,45 +52,53 @@ jobs:
           $db->rollBack();
           $web='/var/www/vhosts/web213.server10.configcenter.info/mosa2-test.scharwerk.de';
           require_once $web.'/api/observations_read.php';
-          require_once $web.'/api/market_volume_batch.php';
-          require_once $web.'/api/market_forecast.php';
-          require_once $web.'/api/market_source_engine.php';
-          require_once $web.'/api/market_listing_hints.php';
-          require_once $web.'/api/market_archive_price.php';
-          $venues=require $web.'/api/market_reference_venues.php';
-          $folder=dirname($web).'/private/mosa2-collector/periodic/state/market-evidence';
+          require_once $web.'/api/current_read.php';
           $times=[];
           for($i=0;$i<3;$i++) {
               $utc=new DateTimeImmutable('now',new DateTimeZone('UTC'));
               $now=$utc->format('Y-m-d H:i:s.u');
-              $t=hrtime(true);
-              $result=\Mosa2\ObservationRead\read($db,['stale_seconds'=>300],$now,true,true);
-              $t1=hrtime(true);
-              $result['volume']=\Mosa2\DayVolume\registeredRatings($db,$folder,$utc,$result['registered'],'',true);
-              $t2=hrtime(true);
-              $unreviewed=[];
-              foreach($result['registered'] as $row)if($row['asset_class']==='equity'&&!isset($venues[$row['isin']]))$unreviewed[]=$row['isin'];
-              $result['listing_hints']=\Mosa2\ListingHints\lookup($db,$folder,$unreviewed);
-              $t3=hrtime(true);
-              \Mosa2\ArchivePrice\attach($db,$folder,$utc,$result);
-              $t4=hrtime(true);
-              $bytes=strlen(json_encode($result,JSON_THROW_ON_ERROR));
-              $series=[];$berlin=new DateTimeZone('Europe/Berlin');
-              $t5=hrtime(true);
-              foreach(\Mosa2\ObservationRead\courseRows($db,\Mosa2\MarketForecast\PILOTS,$now) as $row){
-                  $last=\Mosa2\MarketRead\timestamp($row['market_at'])->setTimezone($berlin);
-                  $series[$row['isin']][$last->format('Y-m-d')][]=[$last->getTimestamp(),(float)$row['price']];
-              }
-              $t6=hrtime(true);
-              foreach(\Mosa2\MarketForecast\PILOTS as $isin){
-                  $ranges=\Mosa2\ObservationRead\chartRanges($series[$isin]??[]);
-                  $model=\Mosa2\MarketForecast\project($isin,$series[$isin]??[],$utc->setTimezone($berlin));
-              }
-              $t7=hrtime(true);
-              $ms=static fn($time)=>round($time/1e6,1);
-              $times[]=['registered'=>$ms($t1-$t),'volume'=>$ms($t2-$t1),'listing'=>$ms($t3-$t2),'archive'=>$ms($t4-$t3),
-                  'total_ms'=>$ms($t5-$t),'bytes'=>$bytes,'series_ms'=>$ms($t6-$t5),'two_models_ms'=>$ms($t7-$t6)];
-              if($i<2)usleep(750000);
+              $times[]=\Mosa2\ObservationRead\readTransaction($db,static function()use($db,$now,$i){
+                  $t=hrtime(true);
+                  $published=\Mosa2\CurrentRead\published($db,$now,300);
+                  $t1=hrtime(true);
+                  $sql='SELECT /*+ MAX_EXECUTION_TIME(1500) */ id,'.implode(',',\Mosa2\ObservationRead\FIELDS).',observation_format_version,HEX(dedupe_key) AS dedupe_hex
+                    FROM m2_market_observations WHERE asset_id=? AND source_id=? AND route_id=? ORDER BY market_at DESC,id DESC LIMIT 101';
+                  $facts=$db->prepare($sql);
+                  $individual=[];$items=[];
+                  foreach($published as $entry){
+                      $r=$entry['route'];$facts->execute([$r['asset_id'],$r['source_id'],$r['route_id']]);
+                      $individual[$r['asset_id']]=$facts->fetchAll(PDO::FETCH_ASSOC);
+                  }
+                  $t2=hrtime(true);
+                  $all=[];
+                  foreach(array_chunk($published,12) as $group){
+                      $parts=[];$args=[];
+                      foreach($group as $entry){
+                          $r=$entry['route'];$parts[]='('.$sql.')';array_push($args,$r['asset_id'],$r['source_id'],$r['route_id']);
+                      }
+                      $q=$db->prepare(implode(' UNION ALL ',$parts).' ORDER BY asset_id,market_at DESC,id DESC');
+                      $q->execute($args);
+                      while($row=$q->fetch(PDO::FETCH_ASSOC))$all[$row['asset_id']][]=$row;
+                  }
+                  $t3=hrtime(true);
+                  foreach($published as $entry){
+                      $r=$entry['route'];
+                      $raw=$individual[$r['asset_id']];
+                      if($raw!==($all[$r['asset_id']]??[]))throw new RuntimeException('ORDER');
+                      $items[]=\Mosa2\ObservationRead\latest($raw,$r,$r['isin'],$now,300);
+                  }
+                  $t4=hrtime(true);
+                  \Mosa2\ObservationRead\dailyCourses($db,$items,$now);
+                  $t5=hrtime(true);
+                  $registered=\Mosa2\ObservationRead\registeredAssets($db);
+                  $t6=hrtime(true);
+                  $portfolio=\Mosa2\ObservationRead\portfolioDay($db,$registered,$published,$items,$now);
+                  $t7=hrtime(true);
+                  $ms=static fn($time)=>round($time/1e6,1);
+                  return ['published'=>$ms($t1-$t),'individual'=>$ms($t2-$t1),'union'=>$ms($t3-$t2),'validation'=>$ms($t4-$t3),
+                      'daily'=>$ms($t5-$t4),'registry'=>$ms($t6-$t5),'portfolio'=>$ms($t7-$t6),'identical'=>count($published)];
+              });
+              if($i<2)usleep(600000);
           }
           echo json_encode($times,JSON_THROW_ON_ERROR);
           """
