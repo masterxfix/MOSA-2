@@ -141,7 +141,7 @@ function portfolioDay(PDO $db,array $registered,array $published,array $items,st
     foreach($invested as $asset){
         $total++;
         $isin=$asset['isin'];
-        $changes[$isin]=['daily_return'=>null,'contribution'=>null];
+        $changes[$isin]=['daily_return'=>null,'contribution'=>null,'weight'=>null];
         $route=$routes[$isin]??null;
         $q=$quotes[$isin]??null;
         if(!$route)continue;
@@ -175,11 +175,12 @@ function portfolioDay(PDO $db,array $registered,array $published,array $items,st
         }while(true);
         if($withDays)$history[]=['quantity'=>$quantity,'closes'=>array_reverse($closes,true)];
         if($close===null || $marketAt<$cutoff)continue;
-        $base+=$quantity*$close;
+        $positionBase=$quantity*$close;
+        $base+=$positionBase;
         $priceChange=(float)$q['price']-$close;
         $positionGain=$quantity*$priceChange;
         $gain+=$positionGain;
-        $changes[$isin]=['daily_return'=>$priceChange/$close,'contribution'=>$positionGain];
+        $changes[$isin]=['daily_return'=>$priceChange/$close,'contribution'=>$positionGain,'weight'=>$positionBase];
         $covered++;
         if($intraday){
             $intraday->execute([$route['asset_id'],$route['source_id'],$route['route_id'],$cutoff,$marketAt,$q['unit'],$q['unit_version']]);
@@ -190,8 +191,11 @@ function portfolioDay(PDO $db,array $registered,array $published,array $items,st
     $result=['total'=>$total,'covered'=>$covered,'date'=>$today->format('Y-m-d'),
         'history_key'=>hash('sha256',json_encode([$today->format('Y-m-d'),$total,$composition],JSON_THROW_ON_ERROR)),
         'return'=>$covered===$total && $base>0?$gain/$base:null];
+    // Contributions share the covered EUR base. Only the portfolio return needs full coverage.
     foreach($changes as $isin=>$position){
-        $changes[$isin]['contribution']=$result['return']===null?null:$position['contribution']/$base;
+        if($position['weight']===null)continue;
+        $changes[$isin]['weight']=$base>0?$position['weight']/$base:null;
+        $changes[$isin]['contribution']=$base>0?$position['contribution']/$base:null;
     }
     $result['positions']=(object)$changes;
     $watchReturns=[];

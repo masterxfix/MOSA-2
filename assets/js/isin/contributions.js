@@ -11,6 +11,7 @@ function createContributions({ store, root, scope, listeners }) {
   const contributionDetail=contributions?.querySelector(".contributions-detail");
   const contributionHeading=contributions?.querySelector("h2");
   const contributionUnit=contributions?.querySelector(".contributions-heading span");
+  const weightFormat=new Intl.NumberFormat("de-DE",{style:"percent",maximumFractionDigits:2});
   const pointFormat=new Intl.NumberFormat("de-DE",{minimumFractionDigits:3,maximumFractionDigits:3,signDisplay:"exceptZero"});
   const contributionButtons=new Map();
   let selectedContribution=null;
@@ -98,14 +99,18 @@ function createContributions({ store, root, scope, listeners }) {
         .map(({isin})=>[isin,{contribution:day?.watch_returns?.[isin]}])
       :Object.entries(day?.positions??{});
     // A poll can change the age of a quote without changing any contribution.
-    const signature = JSON.stringify([watched, day?.total, entries.map(([isin, position]) =>
-      [isin, names.get(isin), registeredAssets.get(isin)?.name, position.contribution, position.daily_return])]);
+    const signature = JSON.stringify([watched, day?.total, day?.covered, entries.map(([isin, position]) =>
+      [isin, names.get(isin), registeredAssets.get(isin)?.name, position.contribution, position.daily_return, position.weight])]);
     if (signature === lastContributions) return;
     const shown=new Set(entries.map(([isin])=>isin));
-    const title=watched?"Beobachtet heute":"Depotbeiträge heute",unit=watched?"in Prozent":"in Prozentpunkten";
+    const title=watched?"Beobachtet heute":"Depotbeiträge heute";
+    const partial=!watched && Number.isInteger(day?.covered) && day.covered<day.total;
+    const unit=watched?"in Prozent":(partial?day.covered+"/"+day.total+" bewertet · ":"")+"in Prozentpunkten";
     if(contributionHeading.textContent!==title)contributionHeading.textContent=title;
     if(contributionUnit.textContent!==unit)contributionUnit.textContent=unit;
-    plot.setAttribute("aria-label",watched?"Tagesänderung je beobachtetem Wertpapier":"Gewichteter Tagesbeitrag je Depotposition");
+    contributionUnit.title=partial?"Nur bewertbare Positionen teilen sich 100 % Gewicht.":"";
+    plot.setAttribute("aria-label",watched?"Tagesänderung je beobachtetem Wertpapier":
+      partial?"Tagesbeiträge der "+day.covered+" von "+day.total+" bewertbaren Positionen, zusammen 100 % Gewicht":"Gewichteter Tagesbeitrag je Depotposition");
     for(const [isin,button] of contributionButtons){
       if(shown.has(isin))continue;
       button.remove();
@@ -162,7 +167,8 @@ function createContributions({ store, root, scope, listeners }) {
       button.querySelector("b").textContent=name;
       button.dataset.direction=points===null?"missing":points>0?"up":points<0?"down":"flat";
       button.style.setProperty("--contribution-share",String((points??0)/scale));
-      const daily=Number.isFinite(position.daily_return)?"Kurs "+focusPercent.format(position.daily_return):"Tageskursänderung fehlt";
+      const weight=Number.isFinite(position.weight)?" · Gewicht "+weightFormat.format(position.weight):"";
+      const daily=Number.isFinite(position.daily_return)?"Kurs "+focusPercent.format(position.daily_return)+weight:"Tageskursänderung fehlt";
       const impact=points===null?"Depotbeitrag offen":amount+" Pp.";
       const label=watched?(points===null?"Tageskursänderung fehlt":amount)
         :(points===null?impact:amount+" Prozentpunkte")+" · "+daily;

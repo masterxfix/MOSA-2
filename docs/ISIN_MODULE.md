@@ -80,3 +80,9 @@ Die gefilterten Zeilen teilen sich einen lokalen Timer. `quoteCountdown.js` nutz
 Der gespeicherte EUR-Kurs und seine Historie bleiben getrennt. Nur sie liefern Kurssortierung, Geld/Brief, Tagesperformance, Impuls, Trend, Chart und Depotbewertung. `observations_read.php` begrenzt Beobachtungsrenditen und gemeinsame Kursreihen einschließlich der Wochenanalyse auf EUR als Währung und Einheit. Kein Beimischen von HK-Mengen in deutsche Volumina oder Handelsdruck. Die gesonderten Hongkong-Ansichten bleiben erhalten.
 
 Prüfungen mit `node --test tests/market_clock.cjs tests/quote_source.cjs`, `node tests/isin_automation_browser_check.cjs`, `php tests/test_market_clock.php` und `php tests/test_market_euro_scope.php`.
+
+### Depotbeiträge heute · 21.12.2026
+
+`portfolioDay` gewichtet nur Depotpositionen mit ermittelbarer Stückzahl, heutigem EUR-Kurs und letztem gültigen EUR-Kurs vor Berliner Tagesbeginn. Die Basis ist die Summe ihrer vorherigen Positionswerte. Gewicht = vorheriger Positionswert / Basis. Beitrag in Prozentpunkten = 100 × Stückzahl × Kursdifferenz / Basis. Die erste Position erhält 100 % Gewicht. Ein unveränderter Kurs zählt mit, fehlende Werte bleiben offen. Jeder neue Stand berechnet alle Gewichte neu, ohne weitere Abfragen.
+
+`contributions.js` zeigt bei Teilabdeckung die Anzahl bewerteter Positionen und je Titel das Gewicht im Tooltip. Gesamtrendite und Tageskurve bleiben bis zur vollständigen Bewertung offen. Beobachtete Titel bleiben getrennt. Prüfungen mit `php tests/test_depot_contributions.php` und `node --test tests/isin_modules.cjs`.

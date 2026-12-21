@@ -204,6 +204,27 @@ test("Contribution scaling follows the displayed set and skips identical writes"
   const view = createContributions({store, root, scope:new AbortController()});
   const names = new Map([["A","Alpha"],[isin,"Beta"]]);
   view.paintContributions(names);
+  const unit=panel.map[".contributions-heading span"];
+  Object.assign(store.portfolioDay,{total:2,covered:1,positions:{
+    A:{contribution:0.03,daily_return:0.03,weight:1},
+    B:{contribution:null,daily_return:null,weight:null}
+  }});
+  view.paintContributions(names);
+  assert.equal(unit.textContent,"1/2 bewertet · in Prozentpunkten");
+  assert.match(plot.firstElementChild.title,/Gewicht 100\s%/);
+  assert.equal(plot.children[1].querySelector("small").textContent,"—");
+  store.portfolioDay.covered=2;
+  store.portfolioDay.positions.A={contribution:0.0075,daily_return:0.03,weight:0.25};
+  store.portfolioDay.positions.B={contribution:0,daily_return:0,weight:0.75};
+  view.paintContributions(names);
+  assert.equal(unit.textContent,"in Prozentpunkten");
+  assert.match(plot.firstElementChild.getAttribute("aria-label"),/Gewicht 25\s%/);
+  assert.equal(plot.children[1].dataset.direction,"flat");
+  assert.equal(plot.children[1].querySelector("small").textContent,"0,000");
+  store.portfolioDay.positions={A:{contribution:0.03,daily_return:0.03,weight:1}};
+  store.portfolioDay.covered=1;
+  view.paintContributions(names);
+  assert.equal(unit.textContent,"1/2 bewertet · in Prozentpunkten");
   const label = plot.firstElementChild.querySelector("b");
   assert.equal(plot.firstElementChild.style["--contribution-share"], "0.75");
   const writes = label.textWrites;
@@ -236,6 +257,9 @@ test("Contribution scaling follows the displayed set and skips identical writes"
   view.paintContributions(names);
   assert.equal(plot.firstElementChild.style["--contribution-share"], "-1");
   assert.equal(panel.map.h2.textContent, "Beobachtet heute");
+  assert.equal(unit.textContent,"in Prozent");
+  assert.equal(unit.title,"");
+  assert.doesNotMatch(plot.firstElementChild.title,/Gewicht/);
 });
 
 test("Chart requests are shared within a snapshot and renewed for new observations", async t => {
