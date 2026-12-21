@@ -44,6 +44,28 @@ def midnight(day):
     return int(datetime.combine(day, datetime.min.time(), BERLIN).timestamp())
 
 
+def fault_counts(ticks):
+    # Older minute records only contain a total. A new counter must reconcile
+    # with that total before any breakdown is shown in the report.
+    groups = Counter()
+    legacy = detailed = 0
+    for tick in ticks:
+        if 'http_faults' not in tick:
+            legacy += tick['http_failed']
+            continue
+        detailed += 1
+        data = tick['http_faults']
+        # A PHP array without entries encodes as [].
+        if data == []:
+            data = {}
+        require(isinstance(data, dict) and all(
+            re.fullmatch(r'(?:unknown|[a-z0-9_]{1,64}/[a-z0-9_]{1,64}):(?:no_status|[145][0-9]{2})', label)
+            and type(n) is int and n>0 for label,n in data.items()), 'invalid HTTP detail')
+        require(sum(data.values()) == tick['http_failed'], 'different HTTP totals')
+        groups.update(data)
+    return dict(http_faults=dict(groups), http_without_detail=legacy, detailed_ticks=detailed)
+
+
 def summarize(day, samples, now, observed=None):
     start, stop = midnight(day), midnight(day + timedelta(days=1))
     # Exclude the open minute. Absence and failures must never improve coverage.
@@ -130,6 +152,7 @@ def summarize(day, samples, now, observed=None):
                 us_volume_lag_p95_s=percentile(volume_lags,95), coverage=dict(coverage), issues=dict(issues),
                 complete=bool(valid and stop<=ceiling and rows and not any(issues.values())))
     report.update(diagnostics(rows))
+    report.update(fault_counts(ticks.values()))
     if observed is not None:
         crosscheck(report,rows,start,observed)
     return report
@@ -264,6 +287,13 @@ def publish(rows):
             print(f'- {r["day"]} · Minutenverlauf {status} · {r["flagged_minutes"]} auffällige Minuten · '
                   f'{r["http_failed"]} von {r["http"]} HTTP-Anfragen fehlerhaft · '
                   f'{r["de_reads"]} Abrufe im DE-Fenster · {r["us_reads"]} im US-Fenster',file=f)
+            if r["http_without_detail"]:
+                print(f'  - Ältere HTTP-Fehler ohne Aufschlüsselung · {r["http_without_detail"]}',file=f)
+            for label,n in sorted(r["http_faults"].items()):
+                source,status=label.split(":")
+                source=source.replace("/", " · ") if source!="unknown" else "Quelle unbekannt"
+                status="ohne Statuscode" if status=="no_status" else "HTTP "+status
+                print(f'  - {source} · {status} · {n}',file=f)
             first=r.get("first_trace")
             if first:
                 print(f'  - Erster bestätigter Tageskurs · Markt {first["market"]} · erfasst {first["received"]} · '

@@ -149,3 +149,23 @@ class OperationsTest(unittest.TestCase):
             self.assertEqual(h['now'],now)
             r=summarize(day,rows,now,h['days'][day.isoformat()])
             self.assertEqual((r['expected'],r['minutes'],r['health_differences']),(2,1,[]))
+
+    def test_old_and_new_counters_only_count_each_tick_once(self):
+        day=date(2026,12,21)
+        ts=midnight(day)
+        a,b,c,d=[self.row(ts+x) for x in (25,85,145,205)]
+        b['ticks'][0].update(http_failed=2,http_faults={"feed/request:429":2})
+        c['ticks'][0].update(http_failed=0,http_faults=[])
+        d['ticks'][0].update(http_failed=2,http_faults={"feed/request:429":1,"unknown:no_status":1})
+        d['ticks'].insert(0,b['ticks'][0])
+        r=summarize(day,[a,b,c,d],ts+240)
+        self.assertEqual((r["http_failed"],r["http_without_detail"],r["detailed_ticks"]),(5,1,3))
+        self.assertEqual(r["http_faults"],{"feed/request:429":3,"unknown:no_status":1})
+        self.assertEqual(sum(r["http_faults"].values())+r["http_without_detail"],r["http_failed"])
+
+    def test_unreconciled_or_unsafe_http_detail_rejected(self):
+        from m027.review import fault_counts
+        for detail in ({"feed/request:500":2},{"feed/request:200":1},{"url?name=value":1},
+                       {"feed/request:429":True},[],None,{"feed/request:503":-1}):
+            with self.assertRaises(RuntimeError):
+                fault_counts([dict(http_failed=1,http_faults=detail)])

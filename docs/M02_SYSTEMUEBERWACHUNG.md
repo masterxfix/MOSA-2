@@ -449,3 +449,41 @@ Der Monitor gibt nur freigegebene Fehlerkategorien aus. Bei fehlendem Kurs nennt
 Chrome mit vollständiger Datenanzeige am 19.12.2026. Marktdaten 1,66 s, Gesundheitsmonitor 229 ms, Wochenanalyse 1,49 s, AI 97 ms, Home 120 ms, Doku 146 ms, Projektüberblick nach Aktualisierung 143 ms. Über die Navigation erneut 183 ms im Monitor und 118 ms im Projektüberblick. Der Hinweis „Erster Kurs ausstehend“ enthielt Titel, Handelsplatz und Berliner Handelszeit. Kursabgleich 25 von 26, M02 weiterhin 7 von 8, Übergabenotiz eingeklappt.
 
 Isoliert geprüft wurden die Ablösung bei identischem Kurswert, ungültige oder abgelaufene Belege, sichere Textausgabe, unabhängige gleichzeitige Fehler und Entwarnung. Der erste reguläre Kurs und der nachfolgende vollständige Abgleich bleiben im Handel zu beobachten. M02.7 bleibt in Arbeit.
+
+## M02.7 · Erster Handelstag am 21.12.2026
+
+### Zwei Auswertungen desselben Zeitraums
+
+Der [Betriebsbericht](https://github.com/masterxfix/MOSA-2/actions/runs/50767346569) prüft in jedem Lauf die aktive Fassung des Messjobs und die Prüfsumme der bereitgestellten Monitorfunktion. Er ruft deren Tagesauswertung per PHP auf dem Testhost auf. Der dort ermittelte Zeitpunkt gilt für beide Auswertungen. Der unabhängige Python-Leser prüft die privaten Stundenarchive für den laufenden Berliner Tag und ab dem zweiten Tag auch für den Vortag. Die offene Minute bleibt unberücksichtigt. Ein später eintreffender Messpunkt darf die laufende Prüfung nicht verschieben.
+
+Verglichen werden Soll, Ist, unauffällige Minuten, Anzahl und P95 der Serverabrufe, Zeitpunkt der ersten Bestätigung und die Position jedes einzelnen Minutenkennzeichens per SHA-256. Auch bei unveränderten Summen fällt eine verschobene Lücke auf. Ein beschädigtes Archiv oder ein abweichender Vergleich verhindert die Freigabe. Der Bericht schreibt die ausgewerteten Tagesdaten vor der zusätzlichen Browserprobe. Bei einem Abbruch gibt er den betroffenen Prüfschritt und eine begrenzte Fehlerklasse aus. Die Ursache der beiden Abbrüche vom 20.12. lässt sich aus den damaligen Protokollen nicht ableiten.
+
+### Montag von 00:00 bis einschließlich 10:11 Uhr MEZ
+
+| Messung | Ergebnis |
+| --- | --- |
+| Abgeschlossene Minuten | 612 von 612, davon 587 unauffällig. Alle Markierungen im Monitor und in Actions stimmen überein. |
+| Sammler | 611 unterschiedliche protokollierte Starts, Abstand P95 61 s, maximal 65 s. Höchstes gemessenes Alter der letzten Abschlussmeldung 73 s. |
+| Marktdatenleser | 165 Abrufe, P95 909,58 ms, Maximum 1.218,89 ms. Im deutschen Fenster von 08:45 bis 09:29 Uhr alle 45 Abrufe, P95 909,58 ms. |
+| Anbieter | 25 fehlerhafte HTTP-Anfragen von 18.068 (0,14 %). Davon zwei in der Stunde ab 02:00 Uhr und 23 in 17 Messminuten ab 09:00 Uhr. Kein fehlgeschlagener Kursvorgang. 2.585 Versuche ohne verfügbaren Kurs getrennt gezählt. |
+| Datenbank | 16.016 Titelprüfungen, sechs mit ausstehendem Erstkurs, keine ungültige Zuordnung. Eine Warnung und eine Entwarnung im Journal. |
+
+Die Zahl abgeschlossener Messminuten, die Zahl der darin sichtbaren Sammlerläufe und die Zahl verschiedener zuletzt gelesener Abschlussmeldungen können abweichen. Ein Lauf kann beim Blick zur Sekunde 25 noch arbeiten. Die 180 Sekunden bleiben bis zum Vergleich mehrerer Handelstage ein vorläufiger Prüfwert.
+
+### Erstkurse und Depotbeiträge
+
+[Transaktion im Lesemodus](https://github.com/masterxfix/MOSA-2/actions/runs/50767863826) und Minutenarchiv stimmen überein. Der am Samstag noch offene Titel erhielt seinen ersten regulären EUR-Kurs am Sonntag um 16:30:33 Uhr, gespeichert um 16:31:05 Uhr. Dieser Vorgang lag vor dem Start der Minutenreihe. Der erste bestätigte EUR-Kurs vom Montag hatte die Marktzeit 07:05:40 Uhr. Erfassung um 07:06:04 Uhr, Speicherung um 07:06:06 Uhr und Abgleich mit der registrierten API-Ansicht um 07:06:25 Uhr. Das ist der erste im Intervall bestätigte Kurs. Zwischenzeitliche Kurse sind möglich.
+
+Der um 08:27:44 Uhr neu registrierte Titel hatte um 08:28:25 bis 08:33:25 Uhr in sechs Stichproben noch keinen Kurs. Die fünf Abweichungen der Anzeigeprüfung gehören zu denselben sechs Minuten. Der erste Kurs wurde um 08:33:26 Uhr gemeldet und zwei Sekunden später gespeichert. Beobachtungs-ID und alle drei Zeiten stimmen mit dem Journal überein. Um 08:34:25 Uhr bestätigte die Marktdatenansicht alle 27 Zuordnungen. Die unabhängige Datenbankabfrage bestätigte auch für die inzwischen jüngeren Kurse alle 27 Ursprünge.
+
+Im angemeldeten Chrome zeigten alle 27 Zeilen gespeicherte EUR-Kurse. Die Summe der 14 dargestellten Depotbeiträge entsprach mit +1,030 Prozentpunkten der Tagesänderung von +1,03 %. Die einzeln auf zwei Stellen gerundeten Gewichte ergaben 100,02 %. Die Live-Prüfung ab dem ersten verfügbaren Depotwert bleibt offen. Marktdaten 1,65 s, Gesundheitsmonitor 420 ms und beim Zurückwechseln 275 ms. Die isolierte Browserprobe im ersten Bericht benötigte 1,40 s.
+
+### HTTP-Fehler im laufenden Betrieb
+
+Die bisherige Minutensumme verrät weder die Quelle noch den Status einer fehlgeschlagenen Anfrage. Der Sammler behält nur die 24 letzten Entscheidungsprotokolle. Ab der Umstellung übernimmt der private Beobachter bei fehlerhaften Anfragen die Quelle und den Abruftyp aus dem gemeinsamen M2-Katalog sowie den Statuscode. Unbekannte Schlüssel erscheinen als unbekannt, ein fehlender oder unbrauchbarer Status separat. Keine URLs, Antworttexte oder Titel gelangen in diese Zähler. Es gibt keinen zusätzlichen Anbieterzugriff.
+
+Der Beobachter bleibt ein einzelner Minutenjob. Die Tagesauswertung zählt jeden Lauf anhand seiner Startzeit einmal. Die Summe aller Gruppen und der früheren Fehler ohne Aufschlüsselung muss mit der Zahl der fehlgeschlagenen Anfragen übereinstimmen. Fehlende Aufschlüsselungen alter Daten bleiben offen. HTTP-Fehler, fehlende Kurse, Kursfehler und Messlücken bleiben getrennte Größen.
+
+Die gezielten Tests prüfen auch Weiterleitungen, mehrfach gezählte Antworten innerhalb eines Laufs, unbekannte Anfragen, fehlende Statuscodes, gemischte alte und neue Minuten, eine doppelt gelieferte Laufkennung sowie abweichende Gruppensummen. Der erste Nachweis mit einem echten neuen HTTP-Fehler setzt einen entsprechenden Anbieterfehler voraus. Für die Abnahme wird kein Fehler provoziert.
+
+[Umstellung des Beobachters 50768331534](https://github.com/masterxfix/MOSA-2/actions/runs/50768331534) auf die Fassung 3cee7cc6b46f882afe599502665c1828d7e281aa. Vorherigen SHA-256-Wert geprüft. Neue Prüfsumme 0de11407b1f194865a50a33a6ff7bd06b2aa7b06101a94866408a4bcea3067a1. Bestehenden Kursjob unverändert gelassen, Zeitplan zurückgelesen und beide automatischen Archivpunkte um 10:19:25 und 10:20:25 Uhr MEZ mit jeweils 27 Titeln und einem Sammlerlauf geprüft. Bei der Vorprüfung war ein Kurs zwischen den beiden Lesevorgängen bereits neuer. Die anderen 26 stimmten direkt überein. Beide Dateien der Doku nach Sicherung und Übertragung auf die Testseite per SHA-256 geprüft.
