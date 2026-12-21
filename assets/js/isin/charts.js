@@ -36,7 +36,7 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
     const useDay = chartPeriod==="day" && Array.isArray(quote?.history);
     const pilot=weeklyPilot(isin,chartPeriod,store.portfolioOpen);
     const chartRequest = useDay ? null : reader.select(isin, quote, pilot, store.marketClock?.asOf);
-    if(pilot && chartRequest && !chartRequest.error && !chartRequest.ranges && focus.querySelector(".course-forecast"))return;
+    if(pilot && chartRequest && !chartRequest.error && !chartRequest.ranges && focus.querySelector(".course-forecast")?.dataset.isin===isin)return;
     const range=chartRequest?.ranges?.[chartPeriod];
     const period=store.portfolioOpen?store.portfolioPeriod:chartPeriod;
     const multipleDays=store.portfolioOpen && period!=="day";
@@ -156,13 +156,14 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
     if(store.portfolioOpen)metric("Tagesperformance",displayable(store) && Number.isFinite(store.portfolioDay?.return)?focusPercent.format(store.portfolioDay.return):"—");
     else metric(side?euroLabel(quote,asset.archive,side.day):"Letzter Kurs",quote?fmtPrice(quote.price)+" "+unit:side&&asset.archive?fmtPrice(asset.archive.price)+" €":"—");
     const points=store.portfolioOpen?(displayable(store) && store.portfolioDay?.points || []):range?.points || (chartPeriod==="day" ? quote?.history || [] : []);
+    const experiment=pilot && unit==="€" && range;
+    const source=experiment?(range.forecast?.isin===isin?range.forecast:{status:"unavailable",isin}):null;
     if(points.length>=2){
       const prices=points.map(point=>Number(point[1]));
       const actualLow=Math.min(...prices),actualHigh=Math.max(...prices);
       const start=points[0][0],end=points.at(-1)[0];
       const {xs,compact,ticks,monday}=courseScale(points,period,range?.sessions);
-      const experiment=pilot && unit==="€";
-      const fan=experiment?forecast(range?.forecast,monday,end):null;
+      const fan=source?forecast(source,monday,end,isin):null;
       const low=fan?Math.min(actualLow,...fan.targets.map(t=>t.bands[0])):actualLow;
       const high=fan?Math.max(actualHigh,...fan.targets.map(t=>t.bands[3])):actualHigh;
       if(!store.portfolioOpen){
@@ -260,15 +261,15 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
         chart.append(graph,priceAxis,axis);
         body.append(chart);
       }
-      forecastPanel(body,node,fan,experiment?range?.forecast?.status||"unavailable":null);
+      forecastPanel(body,node,fan,source);
     }else{
-      body.querySelector(".course-forecast")?.remove();
       body.querySelector(".focus-chart")?.remove();
       const missing=store.portfolioOpen && store.storedStatus==="ok" && !store.portfolioDay?.points?"Depotverlauf wird geladen …":
         chartRequest?.error?"Kursverlauf konnte nicht geladen werden.":chartRequest&&!range?"Kursverlauf wird geladen …":"Für den Verlauf fehlen weitere Kurse.";
       const message=body.querySelector(".focus-note") || node("p","focus-note");
       message.textContent=missing;
       if(!message.parentNode)body.append(message);
+      forecastPanel(body,node,null,source);
     }
     if(rating){
       const partial=rating.venues.length < itemForVolume.markets?.length;

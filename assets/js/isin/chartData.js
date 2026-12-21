@@ -27,8 +27,9 @@ function createChartReader(signal, onChange) {
     }
     const key = JSON.stringify([isin, quote.market_at, quote.source, quote.unit, quote.currency, quote.price]);
     // A checkpoint can fall between quotes. Recheck it once on a later server snapshot.
-    const due=weekly && recent?.request.ranges?.week?.forecast?.targets?.some(t=>
-      t.actual===undefined && t.time*1000<=asOf && recent.request.asOf<t.time*1000);
+    const saved=recent?.request.ranges?.week?.forecast;
+    const pending=saved?.stats?.next??saved?.targets?.find(t=>t.actual===undefined)?.time;
+    const due=weekly && pending>0 && pending*1000<=asOf && recent.request.asOf<pending*1000;
     if (!due && current?.key === key && (!weekly || current.weekly)) return current;
     if (!due && recent?.quote === quote && recent.request.key === key && !recent.request.error && (!weekly || recent.request.weekly)) {
       current = recent.request;

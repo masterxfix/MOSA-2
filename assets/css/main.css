@@ -1210,6 +1210,15 @@ m2-timeline { display: block; container-type: inline-size; }
 .course-forecast summary strong { color:var(--watch-eye); font-weight:600; }
 .course-forecast summary span { white-space:nowrap; margin-left:.9rem; display:inline-block; }
 .course-forecast p { margin:.48rem 0; max-width:76ch; }
+.fan-progress { color:var(--text); font-weight:500; }
+.fan-stats { margin-top:.4rem; }
+.fan-stats summary strong { color:var(--muted); font-weight:500; }
+.fan-table { width:min(100%,32rem); margin-block:.55rem; border-collapse:collapse; font:inherit; }
+.fan-table caption { color:var(--text); text-align:left; font-weight:600; padding-bottom:.25rem; }
+.fan-table :is(td,th) { padding:.1rem .25rem; font-weight:400; text-align:right; white-space:nowrap; }
+.fan-table th:first-child { padding-left:0; text-align:left; }
+.fan-table thead { border-bottom:1px solid var(--line); }
+.fan-table td { color:var(--text); }
 .fan-key::before { content:""; display:inline-block; width:1.4rem; margin-right:.35rem; vertical-align:middle; border-top:2px dashed var(--watch-eye); }
 .fan-list { margin-top:.35rem; display:grid; gap:.2rem; }
 .fan-row { display:grid; align-items:baseline; gap:.1rem .7rem; grid-template-columns:4.7rem 9rem 9rem 1fr; }

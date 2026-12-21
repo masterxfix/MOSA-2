@@ -412,18 +412,22 @@ function chartRanges(array $days):array {
 
 function chart(PDO $p,string $isin,string $now): array {
     $berlin=new \DateTimeZone('Europe/Berlin');
-    $days=[];
-    foreach (courseRows($p,[$isin],$now) as $row) {
-        $last=timestamp($row['market_at'])->setTimezone($berlin);
-        $days[$last->format('Y-m-d')][]=[$last->getTimestamp(),(float)$row['price']];
-    }
-    $ranges=chartRanges($days);
+    $pilot=false;
     if(($_SERVER['HTTP_X_M2_FORECAST']??'')==='week'){
         require_once __DIR__.'/market_forecast.php';
-        if(\Mosa2\MarketForecast\enabled($isin,$_SERVER)){
-            $ranges['week']['forecast']=\Mosa2\MarketForecast\read($days,timestamp($now)->getTimestamp(),
-                dirname(__DIR__,2).'/mosa2-forecast-private');
-        }
+        $pilot=\Mosa2\MarketForecast\enabled($isin,$_SERVER);
+    }
+    // One read and one server timestamp. Never merge prices across instruments.
+    $series=[];
+    $keys=$pilot?\Mosa2\MarketForecast\PILOTS:[$isin];
+    foreach (courseRows($p,$keys,$now) as $row) {
+        $last=timestamp($row['market_at'])->setTimezone($berlin);
+        $series[$row['isin']][$last->format('Y-m-d')][]=[$last->getTimestamp(),(float)$row['price']];
+    }
+    $ranges=chartRanges($series[$isin]??[]);
+    if($pilot){
+        $ranges['week']['forecast']=\Mosa2\MarketForecast\experiment($isin,$series,timestamp($now)->getTimestamp(),
+            dirname(__DIR__,2).'/mosa2-forecast-private');
     }
     return ['status'=>'ok','isin'=>$isin,'ranges'=>$ranges];
 }

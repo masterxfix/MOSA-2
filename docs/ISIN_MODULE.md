@@ -15,7 +15,7 @@
 | Kursimpuls aus der Tagesreihe, Zeitfenster und Signalstärke | impulse.js, table.js, rows.js, filters.js, details.js |
 | Ruhephase, Gemeinsamer Countdown und jüngster Anzeigekurs, EUR- und HKD-Reihenfolge | api/market_clock.php, marketClock.js, quoteDisplay.js, quoteCountdown.js, charts.js, rows.js |
 | Kursreihen, Zeitachse und interaktive Anzeige | api/observations_read.php, api/market_clock.php, chartData.js, chartScale.js, chartInspect.js, charts.js |
-| PNE · Wochenprognose und Vergleich | api/market_forecast.php, chartData.js, chartForecast.js, charts.js |
+| PNE und Nvidia · Wochenprognose und Vergleich | api/market_forecast.php, chartData.js, chartForecast.js, charts.js |
 | Tagesvolumen, Handelsplätze und Bewertung | venueVolume.js, hkVolume.js, volume.js, api/market_volume_batch.php |
 | Depot, Tagesverlauf und Beiträge beider Filter | portfolio.js, balanceMeter.js, contributions.js |
 | Wochenanalyse, Auswertung und Diagramme | weekly.js, weekFeed.js, weekModel.js, weekCharts.js, weekOpenings.js, weekSignals.js, weekPanels.js, weekPodium.js, api/market_week.php, api/market_week_us.php |
@@ -105,12 +105,19 @@ Prüfungen mit `node --test tests/market_clock.cjs tests/quote_source.cjs`, `nod
 `contributions.js` zeigt bei Teilabdeckung die Anzahl bewerteter Positionen und je Titel das Gewicht im Tooltip. Gesamtrendite und Tageskurve bleiben bis zur vollständigen Bewertung offen. Beobachtete Titel bleiben getrennt. Prüfungen mit `php tests/test_depot_contributions.php` und `node --test tests/isin_modules.cjs`.
 
 
-### PNE · Prognoseversuch in „1 Woche“
+### PNE und Nvidia · Prognoseversuch in „1 Woche“
 
-Nur die PNE-Wochenansicht fordert über den Header X-M2-Forecast im bestehenden Chartabruf das Experiment an. Das Modul arbeitet auf den ungekürzten, vergleichbaren EUR-Kursen der M2-Zeitreihe. Keine neue Quelle, keine zusätzliche SQL-Abfrage, kein NOVA-Aufruf. Die letzte tatsächliche Meldung jedes der zehn regulären Handelstage vor Wochenbeginn muss mindestens von 21 Uhr Berliner Zeit stammen. Es handelt sich um beobachtete Tagesendstände, keine amtlichen Schlusskurse.
+Nur die Wochenansichten von PNE (DE000A0JBPG2) und Nvidia (US67066G1040) fordern über den Header X-M2-Forecast das Experiment an. Öffnet jemand eine der beiden Ansichten, prüft M2 beide Titel in derselben bestehenden Kursabfrage. Das Modul trennt die ungekürzten, vergleichbaren EUR-Kurse nach ISIN. An den Browser gehen die Kursreihe und der Wochenstand des gewählten Titels sowie die gemeinsame Statistik. Ohne Wochenabruf läuft keine zusätzliche Aufgabe im Hintergrund. Keine neue Quelle, keine zusätzliche SQL-Abfrage, kein NOVA-Aufruf. Die letzte tatsächliche Meldung jedes der zehn regulären Handelstage vor Wochenbeginn muss mindestens von 21 Uhr Berliner Zeit stammen. Es handelt sich um beobachtete Tagesendstände, keine amtlichen Schlusskurse.
 
-Der erste geeignete Abruf pro Berliner Kalenderwoche braucht zwei Tageskurse, einen höchstens 30 Minuten alten letzten Kurs zwischen 7 und 23 Uhr sowie mindestens einen folgenden regulären Handelstag. Der Server speichert Modellversion, Erstellungszeit, Marktzeit, EUR-Startwert, Streuung und Grenzen je Prüfzeit einmalig als private JSON-Datei je ISIN und Wochenmontag außerhalb der Webwurzel. Ein vorhandener ungültiger Stand wird nicht ersetzt. Ohne geeignete Daten oder bei Speicherfehlern bleibt der echte Verlauf sichtbar.
+Bei Lücken vor Wochenbeginn zeigt die Ansicht die Anzahl verwertbarer Tagesendstände, die fehlenden Daten und den frühesten Start, falls alle noch offenen Abschlüsse eintreffen. Für diesen Hinweis prüft M2 die nächsten fünf Kalenderwochen einschließlich der Schließtage. Es setzt keine Ersatzwerte ein. Die laufende Woche fließt frühestens ab der nächsten Woche in das Modell ein.
+
+Der erste geeignete Abruf pro Berliner Kalenderwoche und Titel braucht zwei Tageskurse, einen höchstens 30 Minuten alten letzten Kurs zwischen 7 und 23 Uhr sowie mindestens einen folgenden regulären Handelstag. Der Server speichert Modellversion, Erstellungszeit, Marktzeit, EUR-Startwert, Streuung und Grenzen je Prüfzeit einmalig als private JSON-Datei je ISIN und Wochenmontag außerhalb der Webwurzel. Ein vorhandener ungültiger Stand wird nicht ersetzt. Ohne geeignete Daten oder bei Speicherfehlern bleibt der echte Verlauf sichtbar.
 
 Modell eur-log-rms-10-v1 verwendet die Wurzel des Mittels der neun quadrierten logarithmischen Tagesänderungen. Die Referenz bleibt beim Startkurs. Für den h-ten folgenden Handelstag gelten Startkurs × exp(±k × Streuung × √h), innen k = 1 und außen k = 2. Die Schattierung zwischen Prüfpunkten illustriert die Entwicklung der Breite. Sie liefert keine kalibrierten Wahrscheinlichkeiten. Wochenenden und deutsche Schließtage zählen nicht.
 
 Ab der gleichen Berliner Marktzeit ermittelt M2 den letzten Messwert aus den vorangegangenen 15 Minuten einschließlich des Prüfpunkts aus der ungekürzten Reihe. Spätere Kurse bleiben unberücksichtigt. Fehlende Werte werden nicht gewertet. Der Vergleich wird beim Abruf neu ermittelt und ändert die Prognose nicht. Achse und Bänder teilen sich die Kursskala, während Statistik, Maus und Tastatur ausschließlich den realen Verlauf nutzen. Tests mit php tests/test_market_forecast.php und node --test tests/forecast.cjs.
+
+
+Der aufklappbare Vergleich liest die eingefrorenen Wochenstände für Modell 1 aus bis zu 52 Kalenderwochen ab 21.12.2026. Die Auswertung zählt jeden fälligen Vergleich je Titel genau einmal, wahlweise im Innenband, nur im Außenband oder außerhalb. Die Grenzen zählen zum jeweiligen Band. Fehlende und ausstehende Kurse stehen getrennt und gehen nicht in die Mittelwerte ein. Die mittlere absolute Abweichung ist der Betrag der Kursdifferenz zur Mitte geteilt durch den Startkurs, die mittlere Fächerbreite ist die Differenz der äußeren Grenzen geteilt durch den Startkurs. Ohne Wertung bleiben beide Größen offen.
+
+Für den Direktvergleich müssen beide Titel in derselben Woche am gleichen Prognosetag mit derselben Zahl von Handelstagen auswertbar sein. Startzeiten der Kurse, Prüfzeiten und Zeitstempel der beiden verwendeten Istkurse dürfen jeweils höchstens 15 Minuten auseinanderliegen. Ergebnisse eines einzelnen Titels bleiben auch bei fehlendem Partner sichtbar. Ein späterer Modellwechsel erfordert eine getrennte Auswertung.
