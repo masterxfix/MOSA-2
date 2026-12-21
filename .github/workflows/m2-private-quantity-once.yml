@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.before == '98eb98cea2c4df0dce9a7b0847f19df62876e490' && github.event.head_commit.message == 'M2 verify position scope and prepare private one time receipt'
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.before == 'c6d665992f3ab8e2f755be086d24554e740f9397' && github.event.head_commit.message == 'M2 record verified depot quantities only and preserve all cost records'
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     steps:
@@ -23,11 +23,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          test "$(git rev-parse HEAD^)" = "98eb98cea2c4df0dce9a7b0847f19df62876e490"
+          test "$(git rev-parse HEAD^)" = "c6d665992f3ab8e2f755be086d24554e740f9397"
           test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/m2-private-quantity-once.yml"
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
       - name: Load pinned testsite dependencies
         run: python3 -m pip install --disable-pip-version-check -q -r scripts/requirements-deploy.txt
+      - name: Fetch encrypted one time envelope
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/bcc23f3ee5b265466b50d63364a9987ddb5f212e" --jq .content | base64 -d > "$RUNNER_TEMP/receipt.sealed"
+          test "$(git hash-object "$RUNNER_TEMP/receipt.sealed")" = "bcc23f3ee5b265466b50d63364a9987ddb5f212e"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
       - name: M2 testsite private holdings check
         env:
           PYTHONPATH: scripts
@@ -98,33 +106,78 @@ jobs:
               $why=get_class($e)===LogicException::class?$e->getMessage():($e instanceof PDOException?'db_'.($e->errorInfo[1]??'connect'):get_class($e));
               echo json_encode(['error'=>$step.'_'.$why]);
           }
-          $step='read';
-          try {
-              $db=dbOpen();
-              $state=inventory($db);$db->rollBack();
-              must(count($state['latest'])===2,'current_quantity_count');
-              $step='crypto';
-              must(function_exists('sodium_crypto_box_seal_open'),'sodium');
-              umask(0077);
-              if(is_file($file)){
-                  must(!is_link($file)&&!(fileperms($file)&0077)&&time()-filemtime($file)<3600,'state');
-                  $stored=json_decode(file_get_contents($file),true,4,JSON_THROW_ON_ERROR);
-                  must($stored['baseline']===digest($state),'baseline');
-                  $key=base64_decode($stored['key'],true);
-              }else{
-                  $key=sodium_crypto_box_keypair();
-                  $encoded=json_encode(['key'=>base64_encode($key),'baseline'=>digest($state)],JSON_THROW_ON_ERROR);
-                  $fp=fopen($file,'xb');must($fp!==false,'temporary');
-                  must(fwrite($fp,$encoded)===strlen($encoded)&&fclose($fp)&&!(fileperms($file)&0077),'save');
+          function decimalQty($s) {
+              must(is_string($s)&&preg_match('/^(?:0|[1-9]\d{0,11})(?:\.\d{1,6})?$/D',$s)&&((float)$s)>0,'decimal');
+              return str_contains($s,'.')?rtrim(rtrim($s,'0'),'.'):$s;
+          }
+          function confirmState($before,$after,$goal,$count){
+              must($before['depot']===$after['depot']&&$before['watch']===$after['watch'],'register_changed');
+              must($before['protected']===$after['protected'],'non_target_changed');
+              must(count($after['history'])===count($before['history'])+$count&&array_slice($after['history'],0,count($before['history']))===$before['history'],'retained_history');
+              must(array_map('decimalQty',$after['latest'])===$goal,'target_readback');
+          }
+          $step='opening';
+          try{
+              must(is_file($file)&&!is_link($file)&&!(fileperms($file)&0077)&&time()-filemtime($file)<3600,'state');
+              $stored=json_decode(file_get_contents($file),true,4,JSON_THROW_ON_ERROR);
+              $secret=base64_decode($stored['key'],true);
+              $plain=sodium_crypto_box_seal_open(base64_decode($mosa_input['sealed'],true),$secret);
+              sodium_memzero($secret);
+              must(is_string($plain),'envelope');
+              $pkt=json_decode($plain,true,8,JSON_THROW_ON_ERROR);
+              sodium_memzero($plain);
+              must($pkt['purpose']==='m2-depot-quantity-only'&&count($pkt['values'])===14,'packet');
+              $step='scope';
+              $db=dbOpen(true);
+              $before=inventory($db,true);
+              must(hash_equals($stored['baseline'],digest($before)),'conflict');
+              $goal=$add=$replace=[];
+              foreach($pkt['values'] as $row){
+                  $id=$row['id'];
+                  must(isset($before['depot'][$id])&&!isset($goal[$id])&&!isset($before['watch'][$id]),'holding');
+                  $item=$before['depot'][$id];
+                  must(in_array($item['tracking'],[null,'portfolio'],true),'tracking');
+                  must(($row['kind']==='ETF'&&$item['kind']==='etf')||($row['kind']==='Aktie'&&$item['kind']==='equity'),'class');
+                  $goal[$id]=decimalQty($row['qty']);
+                  if($row['was']===null){
+                      must(!isset($before['latest'][$id]),'missing_precondition');
+                      $add[$id]=$row['qty'];
+                  }else{
+                      $was=decimalQty($row['was']);
+                      must(isset($before['latest'][$id])&&decimalQty($before['latest'][$id])===$was,'previous_precondition');
+                      if($goal[$id]!==$was)$replace[$id]=$row['qty'];
+                  }
               }
-              $public=base64_encode(sodium_crypto_box_publickey($key));
-              $classes=array_count_values(array_column($state['depot'],'kind'));
-              $states=array_count_values(array_map(fn($r)=>$r['tracking']??'legacy',$state['depot']));
-              echo json_encode(['registered'=>count($state['depot'])+count($state['watch']),'watch'=>count($state['watch']),'depot'=>count($state['depot']),'existing'=>count($state['latest']),'classes'=>$classes,'tracking'=>$states,'publicKey'=>$public]);
-          }catch(Throwable $e){failClosed($e,$step);}
+              ksort($goal);
+              must(array_keys($goal)===array_keys($before['depot'])&&count($add)===12&&count($replace)===1,'delta');
+              $step='insert';
+              $stmt=$db->prepare("INSERT INTO m2_events(event_type,entity_id,occurred_at,observed_at,created_at,metadata_json)
+                  VALUES('position_quantity',?,?,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),?)");
+              $at=$db->query('SELECT UTC_TIMESTAMP(6)')->fetchColumn();
+              foreach($add+$replace as $id=>$qty){
+                  $m=['value'=>$qty,'unit'=>'pieces','origin'=>isset($add[$id])?'manual_opening':'manual_update'];
+                  $stmt->execute([$before['depot'][$id]['asset'],$at,json_encode($m,JSON_THROW_ON_ERROR)]);
+                  must($stmt->rowCount()===1,'insert_count');
+              }
+              $step='verify_transaction';
+              confirmState($before,inventory($db),$goal,13);
+              $step='commit';
+              must($db->commit(),'commit');
+              $step='post_commit_read';
+              $read=dbOpen();
+              $after=inventory($read);
+              confirmState($before,$after,$goal,13);
+              $read->rollBack();
+              $step='post_commit_cleanup';
+              must(unlink($file),'unlink');
+              echo json_encode(['matched'=>count($goal),'new'=>count($add),'updated'=>count($replace),'unchanged'=>1,'watch_unchanged'=>count($after['watch']),'costs_and_tracking_unchanged'=>true,'history_preserved'=>true,'key_removed'=>true]);
+          }catch(Throwable $e){
+              if(isset($db)&&$db->inTransaction())$db->rollBack();
+              failClosed($e,$step);
+          }
           """
           subprocess.run(["php","-l"],input=("<?php\n"+php).encode(),check=True)
-          values={}
+          values={"sealed":(Path(os.environ["RUNNER_TEMP"])/"receipt.sealed").read_text()}
           def execute():
               with r.ssh.ssh_client(r.testsite.configuration(),{},paramiko) as session:
                   binary,_=r.remote.capability(session)
