@@ -1,4 +1,4 @@
-name: M2 PNE and Nvidia testsite release
+name: M2 weekly chart read timings
 on:
   push:
     branches: [main]
@@ -12,97 +12,94 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
-    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && startsWith(github.event.head_commit.message, 'M2 compare frozen PNE and Nvidia weekly forecasts') && github.event.before == '1fa99a79dff02fd399780b4826a7d4864ad63327'
+  inspect:
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && startsWith(github.event.head_commit.message, 'M2 measure initial market read and weekly chart costs') && github.event.before == 'e8b9515cce441f1d6e83b20a8073f1bea384ddbd'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 2
-          persist-credentials: false
-      - name: Check exact release and navigation
+        with: {persist-credentials: false}
+      - run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
+      - name: Measure the deployed registered market reader with the private read-only account
         env:
-          BASE: ${{ github.event.before }}
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
         run: |
-          python3 - <<'PY'
-          import os, subprocess
-          paths = set(subprocess.check_output(['git','diff','--name-only','HEAD^','HEAD'],text=True).splitlines())
-          assert subprocess.check_output(['git','rev-parse','HEAD^'],text=True).strip() == os.environ['BASE']
-          assert paths == set(["ai.html","api/market_forecast.php","api/observations_read.php","assets/css/main.css","assets/js/isin/chartData.js","assets/js/isin/chartForecast.js","assets/js/isin/charts.js","assets/js/isin_bundle.js","assets/main-doku.html","docs/ISIN_MODULE.md","doku.html","gesundheitsmonitor.html","home.html","index.html","marktdaten.html","tests/forecast.cjs","tests/test_market_forecast.php","wochenanalyse.html",".github/workflows/m2-nvidia-week-once.yml"]), paths
+          python3 -B - <<'PY'
+          import json,sys
+          sys.path.insert(0,'scripts')
+          import collector_actions as ssh, collector_db_locality as remote, deploy_test_sftp as dep
+          import paramiko
+          src = r"""
+          $cfg=require '/var/www/vhosts/web213.server10.configcenter.info/mosa2-market-read-private/access.php';
+          $dsn='mysql:host=127.0.0.1;port=3307;dbname=h29077_mosa2_test;charset=utf8mb4';
+          if(($cfg['user']??null)!=='h29077_mosa2_read'||($cfg['dsn']??null)!==$dsn)
+              throw new RuntimeException('DB_READER_ACCOUNT');
+          $db=new PDO($dsn,$cfg['user'],$cfg['password'],[
+              PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES=>false,
+              PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
+          unset($cfg);
+          $db->exec('SET SESSION TRANSACTION READ ONLY');
+          $db->beginTransaction();
+          if($db->query('SELECT DATABASE()')->fetchColumn()!=='h29077_mosa2_test'
+              ||(int)$db->query('SELECT @@session.transaction_read_only')->fetchColumn()!==1)
+              throw new RuntimeException('DB_READER_READONLY');
+          $db->exec('SET SESSION MAX_EXECUTION_TIME=1800');
+          $db->rollBack();
+          $web='/var/www/vhosts/web213.server10.configcenter.info/mosa2-test.scharwerk.de';
+          require_once $web.'/api/observations_read.php';
+          require_once $web.'/api/market_volume_batch.php';
+          require_once $web.'/api/market_forecast.php';
+          require_once $web.'/api/market_source_engine.php';
+          require_once $web.'/api/market_listing_hints.php';
+          require_once $web.'/api/market_archive_price.php';
+          $venues=require $web.'/api/market_reference_venues.php';
+          $folder=dirname($web).'/private/mosa2-collector/periodic/state/market-evidence';
+          $times=[];
+          for($i=0;$i<3;$i++) {
+              $utc=new DateTimeImmutable('now',new DateTimeZone('UTC'));
+              $now=$utc->format('Y-m-d H:i:s.u');
+              $t=hrtime(true);
+              $result=\Mosa2\ObservationRead\read($db,['stale_seconds'=>300],$now,true,true);
+              $t1=hrtime(true);
+              $result['volume']=\Mosa2\DayVolume\registeredRatings($db,$folder,$utc,$result['registered'],'',true);
+              $t2=hrtime(true);
+              $unreviewed=[];
+              foreach($result['registered'] as $row)if($row['asset_class']==='equity'&&!isset($venues[$row['isin']]))$unreviewed[]=$row['isin'];
+              $result['listing_hints']=\Mosa2\ListingHints\lookup($db,$folder,$unreviewed);
+              $t3=hrtime(true);
+              \Mosa2\ArchivePrice\attach($db,$folder,$utc,$result);
+              $t4=hrtime(true);
+              $bytes=strlen(json_encode($result,JSON_THROW_ON_ERROR));
+              $series=[];$berlin=new DateTimeZone('Europe/Berlin');
+              $t5=hrtime(true);
+              foreach(\Mosa2\ObservationRead\courseRows($db,\Mosa2\MarketForecast\PILOTS,$now) as $row){
+                  $last=\Mosa2\MarketRead\timestamp($row['market_at'])->setTimezone($berlin);
+                  $series[$row['isin']][$last->format('Y-m-d')][]=[$last->getTimestamp(),(float)$row['price']];
+              }
+              $t6=hrtime(true);
+              foreach(\Mosa2\MarketForecast\PILOTS as $isin){
+                  $ranges=\Mosa2\ObservationRead\chartRanges($series[$isin]??[]);
+                  $model=\Mosa2\MarketForecast\project($isin,$series[$isin]??[],$utc->setTimezone($berlin));
+              }
+              $t7=hrtime(true);
+              $ms=static fn($time)=>round($time/1e6,1);
+              $times[]=['registered'=>$ms($t1-$t),'volume'=>$ms($t2-$t1),'listing'=>$ms($t3-$t2),'archive'=>$ms($t4-$t3),
+                  'total_ms'=>$ms($t5-$t),'bytes'=>$bytes,'series_ms'=>$ms($t6-$t5),'two_models_ms'=>$ms($t7-$t6)];
+              if($i<2)usleep(750000);
+          }
+          echo json_encode($times,JSON_THROW_ON_ERROR);
+          """
+          with ssh.ssh_client(dep.configuration(),{},paramiko) as transport:
+              phpbin,_=remote.capability(transport)
+              rc,out,err,_=remote.remote_call(transport,
+                  remote.command(phpbin,remote.BOOTSTRAP),
+                  json.dumps({'source':src}).encode(),timeout=45)
+              if rc or err:raise RuntimeError('M2_ENRICHMENT_DB_READ_FAILED')
+              data=json.loads(out)
+              print('M2_MARKET_DB_PERFORMANCE '+json.dumps(data),flush=True)
           PY
-          python3 -B scripts/build_pages.py
-          git diff --exit-code --stat
-          python3 -B scripts/build_pages.py --check
-          python3 -B scripts/check_doku.py "$BASE"
-          php -l api/observations_read.php
-          php -l api/market_clock.php
-          php tests/test_chart_ranges.php
-          php -l api/market_forecast.php
-          php tests/test_market_forecast.php
-          node --test tests/forecast.cjs
-          php -l api/market_week.php
-          php -l api/market_week_us.php
-          php tests/test_depot_contributions.php
-          php tests/test_market_euro_scope.php
-          php tests/test_market_week.php
-          php tests/test_market_week_us.php
-          php tests/test_market_clock.php
-          node --test tests/week.cjs tests/week_live.cjs tests/week_signals.cjs tests/week_podium.cjs tests/market_clock.cjs tests/quote_source.cjs tests/isin_modules.cjs
-          for script in tests/isin*_browser_check.cjs; do node "$script"; done
-          node tests/market_ready_check.cjs
-      - name: Test upload isolation
-        run: python3 -m unittest discover -s tests -p 'test_deploy*.py' -v
-      - name: Install pinned SFTP client
-        run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
-      - name: Require current main
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
-      - name: Backup explicit web files before deployment
-        env:
-          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
-          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
-          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
-          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
-          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
-          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
-          MOSA_TEST_SFTP_FILES: '["api/market_forecast.php","api/observations_read.php","assets/css/main.css","api/read_model.php","api/current_read.php","api/qualified_scope.php","api/market_core/selection.php","api/market_core/values.php","api/market_core/primitives.php","api/market_core/units.json","api/market_focus_facts.php","api/market_core/native_currency_units.json","assets/js/isin_bundle.js","assets/main-doku.html","ai.html","doku.html","gesundheitsmonitor.html","home.html","index.html","marktdaten.html","wochenanalyse.html"]'
-          TEST_OPERATION: deploy
-        run: |
-          for attempt in 1 2 3; do
-            if python3 scripts/deploy_test_sftp.py backup 2> "$RUNNER_TEMP/backup-err"; then exit 0; fi
-            cat "$RUNNER_TEMP/backup-err" >&2
-            grep -q 'TimeoutError' "$RUNNER_TEMP/backup-err" || exit 1
-            sleep 3
-          done
-          exit 1
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: encrypted-testsite-web-backup
-          path: ${{ runner.temp }}/mosa2-web-backup.sealed.json
-          retention-days: 30
-          if-no-files-found: error
-      - name: Require current main
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
-      - name: SFTP testsite only
-        env:
-          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
-          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
-          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
-          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
-          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
-          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
-          MOSA_TEST_SFTP_FILES: '["api/market_forecast.php","api/observations_read.php","assets/css/main.css","api/read_model.php","api/current_read.php","api/qualified_scope.php","api/market_core/selection.php","api/market_core/values.php","api/market_core/primitives.php","api/market_core/units.json","api/market_focus_facts.php","api/market_core/native_currency_units.json","assets/js/isin_bundle.js","assets/main-doku.html","ai.html","doku.html","gesundheitsmonitor.html","home.html","index.html","marktdaten.html","wochenanalyse.html"]'
-          TEST_OPERATION: deploy
-        run: |
-          set -euo pipefail
-          python3 scripts/deploy_test_sftp.py check-config
-          case "$TEST_OPERATION" in
-            probe|deploy) python3 scripts/deploy_test_sftp.py "$TEST_OPERATION" ;;
-            *) echo 'Unsupported operation'; exit 1 ;;
-          esac
-          printf 'MOSA-2 testsite SFTP: PASS\nCommit: %s\nOperation: %s\n' "$GITHUB_SHA" "$TEST_OPERATION" >> "$GITHUB_STEP_SUMMARY"
