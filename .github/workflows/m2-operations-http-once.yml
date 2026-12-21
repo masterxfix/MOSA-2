@@ -1,0 +1,108 @@
+name: M2 observer HTTP evidence and testsite documentation
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m2-operations-http-once.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mosa-2-testsite-sftp
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.head_commit.message == 'M02.7 record aggregate status by catalogued source for new HTTP failures'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check exact release and navigation
+        env:
+          BASE: ${{ github.event.before }}
+        run: |
+          python3 - <<'PY'
+          import os, subprocess
+          paths = set(subprocess.check_output(['git','diff','--name-only','HEAD^','HEAD'],text=True).splitlines())
+          assert subprocess.check_output(['git','rev-parse','HEAD^'],text=True).strip() == os.environ['BASE']
+          assert paths == set([".github/workflows/m2-operations-http-once.yml", ".github/workflows/m2-first-readonly-once.yml", "scripts/m027/monitor.php", "scripts/m027/install.py", "tests/test_m027_http.php", "assets/main-doku.html", "doku.html"]), paths
+          PY
+          python3 -B scripts/build_pages.py
+          git diff --exit-code --stat
+          python3 -B scripts/build_pages.py --check
+          python3 -B scripts/check_doku.py "$BASE"
+          php -l scripts/m027/monitor.php
+          php tests/test_m027_http.php
+          php tests/test_health.php
+          php tests/test_m027.php
+          PYTHONPATH=scripts python3 -B -m unittest discover -s tests -p test_m027.py -v
+          node tests/market_ready_check.cjs
+      - name: Test upload isolation
+        run: python3 -m unittest discover -s tests -p 'test_deploy*.py' -v
+      - name: Install pinned SFTP client
+        run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
+      - name: Require current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: Check previous revision, activate observer and confirm two automatic measurements
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+          M027_PREVIOUS_SHA256: '09deb2c7ec85384e73f32f1abd7921ab96269a6ae90f24919d38340ef29482d6'
+        run: PYTHONPATH=scripts python3 -B scripts/m027/install.py
+      - name: Backup explicit web files before deployment
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+          MOSA_TEST_SFTP_FILES: '["assets/main-doku.html","doku.html"]'
+          TEST_OPERATION: deploy
+        run: |
+          for attempt in 1 2 3; do
+            if python3 scripts/deploy_test_sftp.py backup 2> "$RUNNER_TEMP/backup-err"; then exit 0; fi
+            cat "$RUNNER_TEMP/backup-err" >&2
+            grep -q 'TimeoutError' "$RUNNER_TEMP/backup-err" || exit 1
+            sleep 3
+          done
+          exit 1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: encrypted-testsite-web-backup
+          path: ${{ runner.temp }}/mosa2-web-backup.sealed.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Require current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: SFTP testsite only
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+          MOSA_TEST_SFTP_FILES: '["assets/main-doku.html","doku.html"]'
+          TEST_OPERATION: deploy
+        run: |
+          set -euo pipefail
+          python3 scripts/deploy_test_sftp.py check-config
+          case "$TEST_OPERATION" in
+            probe|deploy) python3 scripts/deploy_test_sftp.py "$TEST_OPERATION" ;;
+            *) echo 'Unsupported operation'; exit 1 ;;
+          esac
+          printf 'MOSA-2 testsite SFTP: PASS\nCommit: %s\nOperation: %s\n' "$GITHUB_SHA" "$TEST_OPERATION" >> "$GITHUB_STEP_SUMMARY"

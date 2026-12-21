@@ -34,6 +34,23 @@ def switch(cron, line):
     return cron+line+b"\n"
 
 
+def verified_sample(fs,sha):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from m027.review import read_file, unzip
+    last=json.loads(read_file(fs,ROOT+"/data/last.json"))
+    if last.get("release")!=sha:
+        return None
+    ts=last["time"]
+    key=datetime.fromtimestamp(ts,ZoneInfo("Europe/Berlin")).strftime("%Y-%m-%d-%H-%z.json.gz")
+    row=unzip(read_file(fs,ROOT+"/data/"+key))[str(ts//60)]
+    if row["time"]!=ts or row["ticks"] is None or not row["heartbeat"] or not row["db"]:
+        raise ValueError("archive verification failed")
+    if any("http_faults" not in t or sum((t["http_faults"] or {}).values())!=t["http_failed"] for t in row["ticks"]):
+        raise ValueError("HTTP accounting")
+    return dict(at=ts,release=sha,titles=row["db"]["count"],ticks=len(row["ticks"]),archive_verified=True)
+
+
 def install():
     sha = os.environ["GITHUB_SHA"]
     if not re.fullmatch("[0-9a-f]{40}", sha) or os.environ["GITHUB_REF"]!="refs/heads/main":
@@ -52,7 +69,15 @@ def install():
         line=("* * * * * "+cmd+" --run >/dev/null 2>&1").encode()
         before=run(CRON)
         after=switch(before,line)
+        expected=os.environ.get("M027_PREVIOUS_SHA256")
         with r.paramiko.SFTPClient.from_transport(transport) as fs:
+            if expected:
+                from m027.review import read_file
+                old,=active(before,LABEL)
+                previous,=re.findall(re.escape(ROOT)+r"/[0-9a-f]{40}/monitor\.php",old.decode())
+                if hashlib.sha256(read_file(fs,previous)).hexdigest()!=expected:
+                    raise ValueError("unexpected previous revision")
+                print("M027_PREVIOUS_VERIFIED",expected,flush=True)
             for dest in (ROOT,ROOT+"/data",folder):
                 r.releases.directory(fs,dest)
             r.releases.write(fs,path,data)
@@ -64,8 +89,9 @@ def install():
                     and 0<=probe["age_s"]<=180 and probe["reader_ms"]>0)
         probe=json.loads(run(cmd+" --probe"))
         print("M027_PROBE",probe,flush=True)
-        if not healthy(probe) or probe['active']:
-            raise ValueError("standby and healthy reader expected")
+        live=probe['active']
+        if not healthy(probe) or live!=bool(expected):
+            raise ValueError("unexpected phase or reader health")
         if run(CRON)!=before:
             raise ValueError("concurrent cron edit")
         run("/usr/bin/crontab -",after)
@@ -78,24 +104,29 @@ def install():
             while time.monotonic()<deadline:
                 time.sleep(8)
                 with r.paramiko.SFTPClient.from_transport(transport) as fs:
-                    try:
-                        with fs.open(ROOT+"/data/standby.json","rb") as f:
-                            result=json.loads(f.read(8192))
-                    except FileNotFoundError:
-                        continue
+                    if live:
+                        result=verified_sample(fs,sha)
+                        if not result:
+                            continue
+                    else:
+                        try:
+                            with fs.open(ROOT+"/data/standby.json","rb") as f:
+                                result=json.loads(f.read(8192))
+                        except FileNotFoundError:
+                            continue
                 if result.get("release")!=sha or result["at"] in evidence:
                     continue
                 print("M027_AUTOMATIC",result,flush=True)
-                if not healthy(result) or not result.get('archive_verified'):
+                if (not live and not healthy(result)) or not result.get('archive_verified'):
                     raise ValueError("observer health")
                 evidence[result["at"]]=result
-                if len(evidence)>=2 and 45<=max(evidence)-min(evidence)<=90:
+                if len(evidence)>=2 and 45<=max(evidence)-min(evidence)<=90 and (not live or any(t['ticks'] for t in evidence.values())):
                     break
             else:
                 raise ValueError("two automatic samples missing")
             if run(CRON)!=after:
                 raise ValueError("schedule changed during verification")
-            print("M027_READY samples",len(evidence),"gap_s",max(evidence)-min(evidence),"standby only")
+            print("M027_READY samples",len(evidence),"gap_s",max(evidence)-min(evidence),"live" if live else "standby only")
         except BaseException:
             if run(CRON)==after:
                 run("/usr/bin/crontab -",before)

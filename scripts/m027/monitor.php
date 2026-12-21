@@ -62,6 +62,18 @@ function heartbeat(array $h,int $now):array {
     return ['start'=>$start,'end'=>$end,'age_s'=>$now-$end,'due'=>$h['due'],
         'storage_errors'=>$h['due']-$h['stored'],'rating_errors'=>$h['errors']];
 }
+// Unknown keys never enter the journal. Keep the aggregate usable even if
+// a provider has left the catalog or returned no usable HTTP status.
+function failureKey(string $key,mixed $status):string {
+    $source='unknown';
+    try {
+        if(!function_exists('Mosa2\\MarketSources\\providerOf') && is_file(WEB.'/api/market_sources.php'))
+            require_once WEB.'/api/market_sources.php';
+        $provider=\Mosa2\MarketSources\providerOf($key);
+        if($provider!==null)$source=$provider.'/'.$key;
+    } catch(Throwable){}
+    return $source.':'.(is_int($status)&&$status>=100&&$status<=599?(string)$status:'no_status');
+}
 function audit(array $ticks,int $after,int $now):array {
     $rows=[];
     foreach ($ticks as $tick) {
@@ -70,15 +82,19 @@ function audit(array $ticks,int $after,int $now):array {
         $end=stamp($tick['end']);
         ensure($end>=$at && $end<=$now && is_array($tick['items']) && !isset($rows[$at]));
         $row=['start'=>$at,'end'=>$end,'titles'=>count($tick['items']),'unavailable'=>0,
-            'failed'=>0,'http'=>0,'http_failed'=>0,'written_or_replayed'=>0];
+            'failed'=>0,'http'=>0,'http_failed'=>0,'http_faults'=>[],'written_or_replayed'=>0];
         foreach($tick['items'] as $item){
             $result=$item['result']??null;
             if($result==='UNAVAILABLE')$row['unavailable']++;
             elseif($result==='PASS')$row['written_or_replayed']++;
             elseif($result!=='UNCHANGED')$row['failed']++;
-            foreach($item['http'] as $statuses)foreach($statuses as $status){
+            foreach($item['http'] as $key=>$statuses)foreach($statuses as $status){
                 $row['http']++;
-                if(!is_int($status)||$status<200||$status>=400)$row['http_failed']++;
+                if(!is_int($status)||$status<200||$status>=400){
+                    $row['http_failed']++;
+                    $reason=failureKey((string)$key,$status);
+                    $row['http_faults'][$reason]=($row['http_faults'][$reason]??0)+1;
+                }
             }
         }
         $rows[$at]=$row;
@@ -243,6 +259,7 @@ function persist(string $dir,array $row):void {
     ensure(count($hour)<=60);
     replaceFile($file,gzencode(json_encode($hour,JSON_THROW_ON_ERROR),3));
     $summary=array_intersect_key($row,array_flip(['time','day','audit_until','confirmed','problems','event']));
+    $summary['release']=basename(__DIR__);
     replaceFile($dir.'/last.json',json_encode($summary,JSON_THROW_ON_ERROR));
     $cut=$at->modify('-'.(RETAIN_DAYS-1).' days')->format('Y-m-d');
     if($at->format('i')==='07')foreach(glob($dir.'/*.json.gz') as $path){
