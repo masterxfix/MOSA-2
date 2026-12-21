@@ -163,6 +163,49 @@ class OperationsTest(unittest.TestCase):
         self.assertEqual(w["storage_errors"]["titles"],1)
         self.assertEqual(r["volume_health"]["storage_errors"]["titles"],3)
 
+    def test_first_report_after_midnight_separates_closed_day_and_repeated_completion(self):
+        monday = date(2026,12,21)
+        tuesday = date(2026,12,22)
+        start = midnight(monday)
+        boundary = midnight(tuesday)
+        archives = {}
+        for hour in range(24):
+            batch = {}
+            for minute in range(60):
+                ts = start + 3600*hour + 60*minute + 25
+                row = self.row(ts)
+                row["ticks"][0].update(http_failed=0,unavailable=0)
+                batch[str(ts//60)] = row
+            archives[f"2026-12-21-{hour:02d}-+0100.json.gz"] = batch
+        last = row
+        last["heartbeat"].update(storage_errors=1,rating_errors=0)
+        last["problems"] = ["volume"]
+        first = self.row(boundary+25)
+        first.update(day=tuesday.isoformat(),heartbeat=last["heartbeat"],problems=["volume"])
+        first["ticks"][0].update(http_faults={"feed/request:503":1})
+        pending = self.row(boundary+85)
+        pending["day"] = tuesday.isoformat()
+        archives["2026-12-22-00-+0100.json.gz"] = {
+            str(r["time"]//60):r for r in (first,pending)}
+        class Fake:
+            def listdir(self,folder):
+                return list(archives)
+        def file(fs,path):
+            name = path.split("/")[-1]
+            if name=="last.json":
+                return json.dumps(pending).encode()
+            return gzip.compress(json.dumps(archives[name]).encode())
+        with patch("m027.review.read_file",file):
+            old,new = review(Fake(),"/test",boundary+90)
+        self.assertEqual((old["minutes"],old["expected"],old["gaps"]),(1440,1440,0))
+        self.assertFalse(old["complete"])  # Full coverage can include a volume warning.
+        self.assertEqual((new["minutes"],new["expected"],new["gaps"]),(1,1,0))
+        self.assertEqual((old["http_failed"],new["http_failed"]),(0,1))
+        self.assertEqual(new["http_faults"],{"feed/request:503":1})
+        self.assertEqual((old["volume_health"]["storage_errors"]["runs"],
+                          new["volume_health"]["storage_errors"]["runs"]),(1,0))
+        self.assertEqual((old["issues"]["volume"],new["issues"]["volume"]),(1,1))
+
     def test_compare_minute_positions_content_and_open_minute(self):
         import hashlib
         day=date(2026,12,21)
