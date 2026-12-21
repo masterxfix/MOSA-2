@@ -4,13 +4,13 @@ const {test}=require("node:test");
 const {summarize,ordered}=require("../assets/js/isin/weekModel");
 const quote=(first,last,low=Math.min(first,last),high=Math.max(first,last))=>({first,last,low,high,count:2});
 const vol=(x,y)=>({venues:{XGAT:x,XFRA:y},pieces:x+y,partial:y===0});
-const a={isin:"AA0000000001",name:"Alpha AG",asset_class:"equity",tracking:"depot",
+const a={isin:"AA0000000001",name:"Alpha AG",prior_close:100,asset_class:"equity",tracking:"depot",
   quotes:[quote(100,110,93,115),quote(114,121),quote(120,105),quote(101,108),quote(110,120)],
   volume:[vol(3,10),vol(7,30),null,vol(1,0),vol(0,0)]};
-const b={...a,name:"Beta PLC",isin:"BB0000000001",tracking:"watch",
+const b={...a,name:"Beta PLC",prior_close:10,isin:"BB0000000001",tracking:"watch",
   quotes:[quote(10,9),null,null,quote(9,8),quote(8,7)],volume:[null,null,null,null,vol(3,6)]};
-const c={...a,name:"Gamma",isin:"CC0000000001",quotes:[null,...b.quotes.slice(1)],volume:Array(5).fill(null)};
-test("Only Monday start and Friday finish count for the whole week",()=>{
+const c={...a,name:"Gamma",prior_close:null,isin:"CC0000000001",quotes:[null,...b.quotes.slice(1)],volume:Array(5).fill(null)};
+test("Pre-week close and Friday finish count for the whole week",()=>{
   const m=summarize([a,b,c],"all");
   assert.equal(m.rows[0].rate,.2);assert.equal(m.rows[1].rate,-.3);
   assert.equal(m.rows[2].rate,null);assert.equal(m.covered,2);
@@ -55,4 +55,15 @@ test("Display one venue for multiple market codes and keep the original coverage
   const m=summarize([joint],"all");
   assert.deepEqual(m.venues,[{name:"Tradegate",mic:"XGAT / XGRM",pieces:20,partial:1,reported:2}]);
   assert.deepEqual(m.rows[0].venues,["XGAT","XGRM"]);
+});
+test("A single Monday print captures the opening gap without becoming a synthetic prior",()=>{
+  const item={...a,quotes:[{...quote(113,113),count:1},quote(113,114)]};
+  const r=summarize([item],"depot",0).rows[0];
+  assert.equal(r.rate,.13);assert.equal(r.daily[0],.13);
+  assert.equal(r.low,.13);assert.equal(r.high,.13);
+  const tuesday=summarize([item],"depot",1).rows[0];
+  assert.equal(tuesday.daily[1],1/113);assert.equal(tuesday.rate,.14);
+  const noMonday=summarize([{...item,quotes:[null,quote(112,114)]}],"depot",1).rows[0];
+  assert.equal(noMonday.rate,.14);assert.deepEqual(noMonday.daily,[null,null]);
+  assert.equal(summarize([{...a,prior_close:null}],"depot",0).covered,0);
 });

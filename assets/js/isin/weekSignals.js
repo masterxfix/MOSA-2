@@ -21,7 +21,7 @@ function ranks(rows,cut){
   for(const row of rows){
     row.ranks=Array(cut+1).fill(null);
     row.streak=streak(row.daily);
-    row.path=row.quotes.map((q,i)=>i===0&&q?.count<2?null:change(q?.last,row.base));
+    row.path=row.quotes.map(q=>change(q?.last,row.base));
   }
   for(let d=0;d<=cut;d++){
     const sorted=rows.filter(r=>r.path[d]!=null).sort((a,b)=>b.path[d]-a.path[d]);

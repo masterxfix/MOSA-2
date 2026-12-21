@@ -7,7 +7,7 @@ const calendar=require("../assets/js/market_indicators.js");
 const dates=["14","15","16","17","18"].map(d=>"2026-12-"+d);
 const hours=dates.map(()=>({time:"15:30",done:true}));
 const src=(i,counts,reference=null,n=10)=>({name:"Asset "+i,isin:"AA000000000"+i,tracking:"depot",reference,
-  quotes:counts.map(v=>v==null?null:{first:100,last:100+v,count:2,low:80,high:130}),
+  prior_close:100,quotes:counts.map(v=>v==null?null:{first:100,last:100+v,count:2,low:80,high:130}),
   volume:dates.map(()=>({pieces:n,venues:{XGAT:n}})),
   pairs:dates.map(()=>({before:-.02,after:.03}))});
 function read(items,cut=4,extra={},scope="depot",cal=calendar){
@@ -61,7 +61,7 @@ test("Exclude Christmas, unfinished windows and absent exchange calendars",()=>{
   assert.equal(read(all,4,{},"depot",null).groups[0].n,0);
 });
 test("No inference from US prefixes or ETF holdings, no inventing quotes",()=>{
-  const a=src(8,[null,2,3,4,5]);a.isin="US0000000008";a.volume=Array(5).fill(null);
+  const a=src(8,[null,2,3,4,5]);a.isin="US0000000008";a.prior_close=null;a.volume=Array(5).fill(null);
   const s=read([a]);assert.equal(s.us.length,0);assert.equal(s.leaders.length,0);
   assert.equal(s.equalContribution,null);assert.equal(s.median,null);
   assert.deepEqual(s.m.rows[0].ranks,[null,null,null,null,null]);
@@ -78,4 +78,11 @@ test("Median of absolute moves resists outliers and also switches the daily comp
   assert.ok(a.groups[0].after<a.groups[0].before);
   const b=signals(m,{items,dates,hours},"depot",0,calendar);
   assert.ok(b.groups[0].after>b.groups[0].before);assert.equal(a.groups[0].n,b.groups[0].n);
+});
+test("First quote on Tuesday makes a weekly rank but cannot fill Monday's gap",()=>{
+  const item=src(8,[null,2,3,4,5]);
+  const s=read([item]);
+  assert.deepEqual(s.m.rows[0].ranks,[null,1,1,1,1]);
+  assert.deepEqual(s.m.rows[0].daily.slice(0,2),[null,null]);
+  close(s.m.rows[0].rate,.05);
 });

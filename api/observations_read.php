@@ -103,23 +103,30 @@ function portfolioDailyReturns(array $positions,int $total,array &$coverage=[]):
     return $returns;
 }
 
+/** Shared EUR close. The weekly reader correlates the indexed lookup with each asset. */
+function priorEuroSql(bool $batch=false,bool $sameRoute=false):string {
+    $columns=$batch?'o.price':'o.price,o.market_at';
+    $asset=$batch?'i.asset_id':'?';
+    $route=$sameRoute?' AND o.source_id=c.source_id AND o.route_id=c.route_id':'';
+    // An inactive historical route still identifies its own immutable EUR observations.
+    return "SELECT /*+ MAX_EXECUTION_TIME(1000) */ {$columns}
+        FROM m2_market_observations o
+        JOIN m2_asset_source_routes r ON r.id=o.route_id AND r.asset_id=o.asset_id AND r.source_id=o.source_id
+            AND r.route_type='quote' AND r.quote_unit_key=o.quote_unit_key AND r.quote_unit_version=o.quote_unit_version
+        JOIN m2_sources s ON s.id=r.source_id AND s.enabled=1 AND s.source_type='market_data'
+        WHERE o.asset_id={$asset} AND o.market_at<? AND o.observed_at<=? AND o.market_at<=o.observed_at
+          AND o.observation_format_version=2 AND o.quote_unit_key='EUR' AND o.quote_unit_version=1
+          AND o.currency='EUR' AND o.price>0{$route}
+        ORDER BY o.market_at DESC,o.id DESC LIMIT 1";
+}
+
 /** Price return of today's holdings, valued in EUR at the prior and latest quotes. */
 function portfolioDay(PDO $db,array $registered,array $published,array $items,string $now,bool $withChart=false,bool $withDays=false): array {
     $berlin=new \DateTimeZone('Europe/Berlin');
     $utc=new \DateTimeZone('UTC');
     $today=timestamp($now)->setTimezone($berlin)->setTime(0,0);
     $cutoff=$today->setTimezone($utc)->format('Y-m-d H:i:s.u');
-    // Seek by (asset_id, market_at, id). The live route can change overnight.
-    // An inactive historical route still identifies its own immutable EUR observations.
-    $depotPrior=$db->prepare("SELECT /*+ MAX_EXECUTION_TIME(1000) */ o.price,o.market_at
-        FROM m2_market_observations o
-        JOIN m2_asset_source_routes r ON r.id=o.route_id AND r.asset_id=o.asset_id AND r.source_id=o.source_id
-            AND r.route_type='quote' AND r.quote_unit_key=o.quote_unit_key AND r.quote_unit_version=o.quote_unit_version
-        JOIN m2_sources s ON s.id=r.source_id AND s.enabled=1 AND s.source_type='market_data'
-        WHERE o.asset_id=? AND o.market_at<? AND o.observed_at<=? AND o.market_at<=o.observed_at
-          AND o.observation_format_version=2 AND o.quote_unit_key='EUR' AND o.quote_unit_version=1
-          AND o.currency='EUR' AND o.price>0
-        ORDER BY o.market_at DESC,o.id DESC LIMIT 1");
+    $depotPrior=$db->prepare(priorEuroSql());
     // Watchlist performance requires an EUR quote on the same route and in the same unit.
     $prior=$db->prepare("SELECT /*+ MAX_EXECUTION_TIME(1000) */ price,market_at FROM m2_market_observations
         WHERE asset_id=? AND source_id=? AND route_id=? AND market_at<?

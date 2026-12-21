@@ -24,7 +24,9 @@ ensureUS($report($q,window(new DateTimeImmutable('2026-12-14T15:29:59Z'),0))[0][
 ensureUS($report([$price('13:24:59',100),...array_slice($q,1)])[0]['pairs'][0]===null,'Lag greater than five minutes');
 unset($q[1]);
 ensureUS($report($q)[0]['pairs'][0]===null,'No provider stitching');
-$items[0]['quotes'][0]=['first'=>100,'last'=>110,'count'=>2];
+$items[0]['prior_close']=100;
+$items[1]['prior_close']=50;
+$items[0]['quotes'][0]=['first'=>110,'last'=>110,'count'=>1];
 $items[1]['quotes'][0]=['first'=>50,'last'=>45,'count'=>2];
 $items[0]['quotes'][1]=['first'=>110,'last'=>120,'count'=>2];
 $items[1]['quotes'][1]=['first'=>45,'last'=>45,'count'=>2];
@@ -51,5 +53,9 @@ ensureUS($result[0]['total']===2 && $result[0]['covered']===2 && abs($result[0][
 ensureUS(abs($result[1]['initial']-2/3)<1e-9 && abs($result[1]['result']-.1)<1e-9,'Midnight rebasing, no lookahead');
 ensureUS(!isset($result[2]['weight'])&&!isset($result[2]['result']),'Missing close');
 $db->exec("UPDATE m2_market_current SET currency='USD' WHERE asset_id=2");
-ensureUS(!isset(weekPositions($db,$items,$week)[0]['weight']),'Reject mixed currency partial portfolio');
+$partial=weekPositions($db,$items,$week)[0];
+ensureUS($partial['covered']===1 && $partial['total']===2 && $partial['weight']==1 &&
+    abs($partial['result']-.1)<1e-10 && $partial['result']===$partial['contribution'],'Only EUR position gets full weight');
+$items[0]['prior_close']=null;
+ensureUS(!isset(weekPositions($db,$items,$week)[0]['result']),'Never substitute first Monday price for missing prior');
 echo "PASS weekly US time bounds, DST, lag, calendar inputs, source, weight and snapshot coverage\n";

@@ -56,27 +56,26 @@ function positionUnits(array $snapshot):?float {
     return is_finite($units)&&$units>0?$units:null;
 }
 
-/** Revalue the selected day's fixed composition at Monday open and the selected close.
- *  This is a model, not an account statement. Ignore watchlist and never renormalize gaps. */
+/** Revalue the covered holdings at the pre-week EUR close and the selected close. */
 function attribution(array $items,array $ids,array $state,int $day):array {
     $start=$end=$usStart=$usEnd=0.0;$total=$covered=0;
     foreach($items as $item){
         if(($item['tracking']??null)==='watch')continue;
         ++$total;
         $id=$ids[$item['isin']]??null;
-        $opening=$item['quotes'][0]??null;
+        $opening=$item['prior_close']??null;
         $latest=$item['quotes'][$day]??null;
-        if($id===null || !$opening || !$latest || ($day===0 && $opening['count']<2))continue;
+        if($id===null || !$opening || !$latest)continue;
         $units=positionUnits($state[$id]??[]);
         if($units===null)continue;
-        $a=$opening['first']*$units;$b=$latest['last']*$units;
+        $a=$opening*$units;$b=$latest['last']*$units;
         if(!is_finite($a)||!is_finite($b)||$a<=0||$b<=0)continue;
         ++$covered;
         $start+=$a;$end+=$b;
         if(in_array($item['reference'],['XNYS','XNAS'],true)){$usStart+=$a;$usEnd+=$b;}
     }
     $result=['covered'=>$covered,'total'=>$total];
-    if($covered!==$total||!$total||!is_finite($start)||!is_finite($end))return $result;
+    if(!$covered||!is_finite($start)||!is_finite($end))return $result;
     return $result+['weight'=>$usEnd/$end,'initial'=>$usStart/$start,
         'contribution'=>($usEnd-$usStart)/$start,'result'=>($end-$start)/$start];
 }

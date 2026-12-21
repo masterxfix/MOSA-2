@@ -4264,6 +4264,7 @@ for(let i=0;i<5;i++)chart.append(node("span","",values[i]??""));
 };
 line("Kursdaten",words);
 const price=(q,key,time)=>q?fmtPrice(q[key])+" · "+q[time].slice(0,5):"—";
+line("Vor Montag", [r.base>0?fmtPrice(r.base)+" €":"—"]);
 line("Erster Kurs",r.quotes.map(q=>price(q,"first","start")));
 line("Letzter Kurs",r.quotes.map(q=>price(q,"last","end")));
 line("Tief / Hoch",r.quotes.map(q=>q?fmtPrice(q.low)+" / "+fmtPrice(q.high):"—"));
@@ -4332,7 +4333,7 @@ cell.title=weekDays[i]+" · "+(i>cut?"ausstehend":n==null?"Kein Vergleich":pct(n
 const v=node("span","wk-qty wk-right",amount(r.pieces));
 if(r.pieces!=null){
 v.style.setProperty("--share",width(max?r.pieces/max:0));
-if(r.incomplete)v.title="Gemeldete Stücke · unvollständige Tagesstände";
+if(r.incomplete)v.title="Gemeldete Stücke · unvollständige Volumendaten";
 }
 b.append(v);item.append(b);
 if(opened){b.setAttribute("aria-controls","weekly-"+r.isin);item.append(details(r));}
@@ -4487,13 +4488,13 @@ return total;
 }
 function series(item, cut) {
 const quotes=item.quotes.slice(0,cut+1), volumes=item.volume.slice(0,cut+1);
-const base=quotes[0]?.first, close=quotes[cut]?.last;
-const rate=cut===0 && quotes[0]?.count<2 ? null : change(close,base);
-const daily=quotes.map((q,i)=>i===0 && q?.count<2 ? null : change(q?.last,i===0?base:quotes[i-1]?.last));
+const base=item.prior_close, close=quotes[cut]?.last;
+const rate=change(close,base);
+const daily=quotes.map((q,i)=>change(q?.last,i===0?base:quotes[i-1]?.last));
 const lows=quotes.filter(Boolean).map(q=>q.low), highs=quotes.filter(Boolean).map(q=>q.high);
 const venues=[...new Set(volumes.flatMap(v=>Object.keys(v?.venues||{})))];
 return {isin:item.isin, full:item.name, quotes, volumes, base, close, rate, daily, venues,
-low:change(Math.min(...lows),base), high:change(Math.max(...highs),base),
+low:lows.length?change(Math.min(...lows),base):null, high:highs.length?change(Math.max(...highs),base):null,
 pieces:sum(volumes.map(v=>v?.pieces)), incomplete:volumes.some(v=>!v||v.partial),
 missing:quotes.some(q=>!q)};
 }
@@ -4597,7 +4598,8 @@ if(!s.leaders.length)item(box,"Noch keine vergleichbaren Kurse","wk-note");
 }
 function exposure(box,s,m,scope){
 label(box,"US-Referenz · NYSE / Nasdaq");
-if(!s.known){
+const weighted=scope==="depot"&&s.model?.covered>0&&Number.isFinite(s.model.weight);
+if(!s.known&&!weighted){
 item(box,"Referenzbörsen offen","wk-big");
 item(box,"Für diese Auswahl fehlen bestätigte Börsenzuordnungen. Der US-Anteil bleibt offen.","wk-note");
 item(box,"Der Zeitvergleich umfasst alle passenden Kurspaare.","wk-note");
@@ -4610,13 +4612,17 @@ item(head,s.us.length?s.us.map(r=>r.alias).join(" · "):"Keine Zuordnung","wk-tr
 const metric=(caption,number,cls="",tip="")=>{
 const row=line(box,"wk-us-metric");item(row,caption,"",tip);item(row,number,cls,tip);
 };
-if(scope==="depot"&&s.model?.covered===m.rows.length&&Number.isFinite(s.model?.weight)&&s.us.length){
+if(weighted){
 const p=s.model;
-metric("Depotanteil",percent(p.initial)+" → "+percent(p.weight),"wk-tint","Modell · erster Montagskurs bis zum gewählten Stand");
+if(p.weight>0){
+metric("Depotanteil",percent(p.initial)+" → "+percent(p.weight),"wk-tint","Modell · letzter EUR-Kurs vor Montag bis zum gewählten Stand");
 const rail=line(box,"wk-share-rail");
 item(rail,"","wk-diode").style.width=width(p.weight);
 metric("US-Beitrag",points(p.contribution),sign(p.contribution),"Beitrag zur modellierten Kursänderung in Prozentpunkten");
-metric("Depotmodell gesamt",pct(p.result),sign(p.result),"Stückzahlen des Stichtags konstant gehalten");
+}else item(box,"Keine bewertbare Position mit US-Referenz","wk-note");
+const partial=p.covered<p.total;
+metric(partial?"Depotmodell · "+p.covered+"/"+p.total:"Depotmodell gesamt",pct(p.result),sign(p.result),
+partial?"Bewertbare Positionen teilen sich 100 % Gewicht":"Stückzahlen des Stichtags konstant gehalten");
 }else{
 metric("Ø mit US-Referenz",pct(s.usMean),sign(s.usMean));
 metric("Beitrag zum Ø",points(s.equalContribution),sign(s.equalContribution),"Gleich gewichtet · nur vergleichbare Titel");
@@ -4769,7 +4775,7 @@ function ranks(rows,cut){
 for(const row of rows){
 row.ranks=Array(cut+1).fill(null);
 row.streak=streak(row.daily);
-row.path=row.quotes.map((q,i)=>i===0&&q?.count<2?null:change(q?.last,row.base));
+row.path=row.quotes.map(q=>change(q?.last,row.base));
 }
 for(let d=0;d<=cut;d++){
 const sorted=rows.filter(r=>r.path[d]!=null).sort((a,b)=>b.path[d]-a.path[d]);
@@ -4911,7 +4917,7 @@ if(delta && row.animate)row.animate([{transform:"translateY("+delta+"px)"},{tran
 }
 }
 const gaps=m.rows.length*(state.cut+1)-m.reported;
-const coverage=gaps===0?"":" · "+gaps+(gaps===1?" fehlender Tagesstand":" fehlende Tagesstände");
+const coverage=gaps===0?"":" · Fehlende Volumendaten ("+gaps+"/"+(gaps+m.reported)+")";
 el("coverage").textContent=m.covered+" von "+m.rows.length+" Titeln im Kursvergleich"+coverage+
 (m.partial?" · * Enthält Mengen ohne bestätigten Tagesabschluss":"");
 replay.disabled=play.disabled=days.length<2;

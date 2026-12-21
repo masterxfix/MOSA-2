@@ -176,11 +176,35 @@ function addMorning(PDO $db,array $week,array &$result):void {
     }
 }
 
+/** One batched lookup per scope. The pre-week price is never a Monday observation. */
+function weekBases(PDO $db,array $assets,array $week):array {
+    $prices=[];
+    foreach([false,true] as $watch){
+        $ids=array_column(array_filter($assets,static fn($a)=>($a['tracking']==='watch')===$watch),'isin');
+        if(!$ids)continue;
+        $marks=implode(',',array_fill(0,count($ids),'?'));
+        $prior=\Mosa2\ObservationRead\priorEuroSql(true,$watch);
+        $query=$db->prepare("SELECT /*+ MAX_EXECUTION_TIME(1000) */ i.normalized_value,($prior) AS prior_price
+            FROM m2_asset_identifiers i
+            JOIN m2_market_current c ON c.asset_id=i.asset_id AND c.currency='EUR'
+                AND c.quote_unit_key='EUR' AND c.quote_unit_version=1
+            WHERE i.identifier_type='isin' AND i.is_primary=1 AND i.scope_key='' AND i.valid_to IS NULL
+                AND i.normalized_value IN ($marks)");
+        $query->execute([$week['start'],$week['end'],...$ids]);
+        foreach($query->fetchAll(PDO::FETCH_KEY_PAIR) as $isin=>$price){
+            if($price!==null)$prices[$isin]=(float)$price;
+        }
+    }
+    return $prices;
+}
+
 function read(PDO $db,string $now,int $back):array {
     $week=window(new DateTimeImmutable($now,new DateTimeZone('UTC')),$back);
     return ['as_of'=>$now.'Z']+readTransaction($db,static function()use($db,$week){
         $assets=registeredAssets($db);
         if(!$assets)return summarize($week,[],[],[]);
+        $bases=weekBases($db,$assets,$week);
+        foreach($assets as $k=>$asset)$assets[$k]['prior_close']=$bases[$asset['isin']]??null;
         $ids=array_column($assets,'isin');
         $marks=implode(',',array_fill(0,count($ids),'?'));
         $query=$db->prepare("SELECT /*+ MAX_EXECUTION_TIME(1000) */ i.normalized_value isin,

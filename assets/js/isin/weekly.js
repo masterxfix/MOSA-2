@@ -92,7 +92,7 @@ function mount(root){
       }
     }
     const gaps=m.rows.length*(state.cut+1)-m.reported;
-    const coverage=gaps===0?"":" · "+gaps+(gaps===1?" fehlender Tagesstand":" fehlende Tagesstände");
+    const coverage=gaps===0?"":" · Fehlende Volumendaten ("+gaps+"/"+(gaps+m.reported)+")";
     el("coverage").textContent=m.covered+" von "+m.rows.length+" Titeln im Kursvergleich"+coverage+
       (m.partial?" · * Enthält Mengen ohne bestätigten Tagesabschluss":"");
     replay.disabled=play.disabled=days.length<2;

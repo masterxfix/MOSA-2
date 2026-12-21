@@ -12,7 +12,7 @@ function payload(through=0,opts={}){
     const quotes=dates.map((d,i)=>seen(i)?{first:100,last:101+i+(opts.raise||0)+k,
       high:125,low:98,start:"07:15:00",end:"17:30:00",count:opts.count||10}:null);
     const volume=dates.map((d,i)=>seen(i)?{pieces:10+i+k,venues:{XFRA:10+i+k},partial:false}:null);
-    return {isin:k?"BB0000000001":"AA0000000001",tracking,name:k?"Beta":"Alpha",quotes,volume};
+    return {isin:k?"BB0000000001":"AA0000000001",tracking,prior_close:100,name:k?"Beta":"Alpha",quotes,volume};
   });
   return {status:"ok",kw:n===14?"51":"52",dates,items,through,running:!opts.closed,
     next_monday:Date.parse(n===14?"2026-12-20T23:00Z":"2026-12-27T23:00Z")/1000,
@@ -64,13 +64,14 @@ async function setup(t,initial){
   return {click,send,tick,calls,timers,play,shifts,cuts,scopes,rank,hide,dispose:session.dispose,...fields};
 }
 
-test("No weekend carry-over, Monday starts on first data and needs two observations for a return",async t=>{
+test("The first Monday observation is valued against the pre-week close",async t=>{
   const w=await setup(t,payload(0,{empty:true}));
   assert.equal(w.content.hidden,true);assert.match(w.phase.textContent,/Laufend/);
   assert.ok(w.tick()>29000);
   await w.send(payload(0,{count:1,at:"2026-12-14T09:00:30Z"}));
   assert.equal(w.content.hidden,false);assert.equal(w.play.disabled,true);
-  assert.equal(w.cuts[1].disabled,true);assert.match(w.coverage.textContent,/0 von 1/);
+  assert.equal(w.cuts[1].disabled,true);assert.match(w.coverage.textContent,/1 von 1/);
+  assert.match(w.list.textContent,/\+1/);
   w.tick();await w.send(payload(0,{at:"2026-12-14T09:01:00Z"}));
   assert.match(w.coverage.textContent,/1 von 1/);
   assert.match(w.list.textContent,/\+1/);
@@ -198,4 +199,17 @@ test("Berlin Monday waits at 02:45 and shows the first HK receipt without changi
   assert.match(w.coverage.textContent,/0 von 1/);
   assert.equal(w.cuts[0].disabled,false);
   w.click(w.scopes[1]);assert.equal(w.hk.hidden,true);
+});
+test("Partial model stays weighted, even before a US quote or a volume report arrives",async t=>{
+  const data=payload(0,{count:1});
+  data.items[0].volume[0]=null;
+  data.items[1].tracking="depot";
+  data.items[1].reference="XNYS";
+  data.items[1].quotes[0]=null;
+  data.items[1].volume[0]={pieces:0,venues:{XFRA:0},partial:false};
+  data.model=[{total:2,covered:1,weight:0,initial:0,contribution:0,result:.01}];
+  const w=await setup(t,data);
+  assert.match(w.exposure.textContent,/Depotmodell · 1\/2\+1/);
+  assert.doesNotMatch(w.exposure.textContent,/US-Beitrag|Beitrag zum Ø/);
+  assert.match(w.coverage.textContent,/1 von 2 Titeln im Kursvergleich · Fehlende Volumendaten \(1\/2\)/);
 });

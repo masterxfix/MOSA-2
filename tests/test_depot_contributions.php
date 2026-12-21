@@ -73,3 +73,44 @@ $p=$read($items,1);
 expectValue($p['C']['weight'],1,'only flat quote with prior');
 expectValue($p['C']['contribution'],0,'flat contribution');
 echo "PASS depot contributions: 0/3, 1/3, 2/3, 3/3, missing prior, EUR only\n";
+
+// Use the same positions and market records for a Monday cross-check.
+require_once __DIR__.'/../api/market_week.php';
+$week=\Mosa2\MarketWeek\window(new DateTimeImmutable($now,new DateTimeZone('UTC')),0);
+$db->exec("CREATE TABLE m2_asset_identifiers(normalized_value TEXT,asset_id INTEGER,identifier_type TEXT,
+    is_primary INTEGER,scope_key TEXT,valid_to TEXT);
+    INSERT INTO m2_asset_identifiers VALUES('A',1,'isin',1,'',NULL),('B',2,'isin',1,'',NULL),('C',3,'isin',1,'',NULL);
+    CREATE TABLE m2_market_current(asset_id INTEGER,currency TEXT,quote_unit_key TEXT,quote_unit_version INTEGER,
+        source_id INTEGER,route_id INTEGER);
+    INSERT INTO m2_market_current VALUES(1,'EUR','EUR',1,1,1),(2,'EUR','EUR',1,1,2),(3,'EUR','EUR',1,1,3);
+    INSERT INTO m2_asset_source_routes VALUES(4,1,1,'quote','EUR',1);
+    INSERT INTO m2_market_observations VALUES
+      (NULL,1,1,1,9,'$prior','$prior',2,'EUR',1,'EUR'),
+      (NULL,1,1,4,10,'2026-12-20 18:00:00.000000','2026-12-20 18:01:00.000000',2,'EUR',1,'EUR'),
+      (NULL,1,1,1,81,'2026-12-20 20:00:00.000000','2026-12-20 20:01:00.000000',2,'EUR',1,'HKD'),
+      (NULL,1,1,1,12,'2026-12-20 22:00:00.000000','2026-12-22 07:00:00.000000',2,'EUR',1,'EUR'),
+      (NULL,1,1,1,11,'2026-12-20 23:00:00.000000','2026-12-20 23:00:00.000000',2,'EUR',1,'EUR')");
+$watch=\Mosa2\MarketWeek\weekBases($db,[['isin'=>'A','tracking'=>'watch']],$week);
+expectValue($watch['A'],9,'watch route only');
+foreach([1,2,3] as $n){
+    if($n===3)$db->exec("INSERT INTO m2_market_observations VALUES(NULL,2,1,2,10,'$prior','$prior',2,'EUR',1,'EUR')");
+    $bases=\Mosa2\MarketWeek\weekBases($db,$registered,$week);
+    expectValue($bases['A'],10,'Sunday EUR across depot routes, strict Berlin cutoff');
+    $quotes=$items;
+    if($n===1)unset($quotes['C']);
+    $report=$registered;
+    foreach($report as $i=>$asset){
+        $isin=$asset['isin'];
+        $report[$i]['prior_close']=$bases[$isin]??null;
+        $report[$i]['reference']=$i===0?'XNYS':null;
+        $report[$i]['quotes']=[isset($quotes[$isin])?['count'=>1,'first'=>$quotes[$isin]['price'],'last'=>$quotes[$isin]['price']]:null];
+    }
+    $model=\Mosa2\MarketWeek\weekPositions($db,$report,$week)[0];
+    $day=portfolioDay($db,$registered,$published,$quotes,$now);
+    expectValue($model['covered'],$n,'week coverage');
+    expectValue($day['covered'],$n,'day coverage');
+    expectValue($model['result'],array_sum(array_column((array)$day['positions'],'contribution')),'Monday return');
+    expectValue($model['initial'],$day['positions']->A['weight'],'Monday weight');
+    expectValue($model['contribution'],$day['positions']->A['contribution'],'Monday US contribution');
+}
+echo "PASS Monday parity: Sunday close, watch route, Berlin cutoff, 1/3 through 3/3\n";

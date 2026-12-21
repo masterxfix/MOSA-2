@@ -118,6 +118,7 @@ function details(r){
   };
   line("Kursdaten",words);
   const price=(q,key,time)=>q?fmtPrice(q[key])+" · "+q[time].slice(0,5):"—";
+  line("Vor Montag", [r.base>0?fmtPrice(r.base)+" €":"—"]);
   line("Erster Kurs",r.quotes.map(q=>price(q,"first","start")));
   line("Letzter Kurs",r.quotes.map(q=>price(q,"last","end")));
   line("Tief / Hoch",r.quotes.map(q=>q?fmtPrice(q.low)+" / "+fmtPrice(q.high):"—"));
@@ -187,7 +188,7 @@ function list(target,m,state){
     const v=node("span","wk-qty wk-right",amount(r.pieces));
     if(r.pieces!=null){
       v.style.setProperty("--share",width(max?r.pieces/max:0));
-      if(r.incomplete)v.title="Gemeldete Stücke · unvollständige Tagesstände";
+      if(r.incomplete)v.title="Gemeldete Stücke · unvollständige Volumendaten";
     }
     b.append(v);item.append(b);
     if(opened){b.setAttribute("aria-controls","weekly-"+r.isin);item.append(details(r));}

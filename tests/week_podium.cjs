@@ -49,7 +49,7 @@ test("Tied scores share a step and the next distinct positive score is silver",(
 });
 test("Replay and watchlist never leak later changes or out-of-scope titles into the scores",()=>{
   const stock=(name,prices,tracking="invested")=>({name,isin:name,tracking,
-    quotes:prices.map(last=>({first:100,last,high:130,low:70,count:4})),volume:[null,null,null,null,null]});
+    prior_close:100,quotes:prices.map(last=>({first:100,last,high:130,low:70,count:4})),volume:[null,null,null,null,null]});
   const all=[stock("A",[110,80,90,120,125]),stock("B",[98,110,120,110,90]),stock("C",[120,130,140,150,160],"watch")];
   const pick=(cut,scope)=>podium(summarize(all,scope,cut).rows,cut);
   assert.deepEqual(names(pick(0,"depot").gold),["A"]);

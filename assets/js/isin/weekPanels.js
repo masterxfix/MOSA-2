@@ -56,7 +56,8 @@ function leaders(box,s){
 }
 function exposure(box,s,m,scope){
   label(box,"US-Referenz · NYSE / Nasdaq");
-  if(!s.known){
+  const weighted=scope==="depot"&&s.model?.covered>0&&Number.isFinite(s.model.weight);
+  if(!s.known&&!weighted){
     item(box,"Referenzbörsen offen","wk-big");
     item(box,"Für diese Auswahl fehlen bestätigte Börsenzuordnungen. Der US-Anteil bleibt offen.","wk-note");
     item(box,"Der Zeitvergleich umfasst alle passenden Kurspaare.","wk-note");
@@ -69,13 +70,17 @@ function exposure(box,s,m,scope){
   const metric=(caption,number,cls="",tip="")=>{
     const row=line(box,"wk-us-metric");item(row,caption,"",tip);item(row,number,cls,tip);
   };
-  if(scope==="depot"&&s.model?.covered===m.rows.length&&Number.isFinite(s.model?.weight)&&s.us.length){
+  if(weighted){
     const p=s.model;
-    metric("Depotanteil",percent(p.initial)+" → "+percent(p.weight),"wk-tint","Modell · erster Montagskurs bis zum gewählten Stand");
-    const rail=line(box,"wk-share-rail");
-    item(rail,"","wk-diode").style.width=width(p.weight);
-    metric("US-Beitrag",points(p.contribution),sign(p.contribution),"Beitrag zur modellierten Kursänderung in Prozentpunkten");
-    metric("Depotmodell gesamt",pct(p.result),sign(p.result),"Stückzahlen des Stichtags konstant gehalten");
+    if(p.weight>0){
+      metric("Depotanteil",percent(p.initial)+" → "+percent(p.weight),"wk-tint","Modell · letzter EUR-Kurs vor Montag bis zum gewählten Stand");
+      const rail=line(box,"wk-share-rail");
+      item(rail,"","wk-diode").style.width=width(p.weight);
+      metric("US-Beitrag",points(p.contribution),sign(p.contribution),"Beitrag zur modellierten Kursänderung in Prozentpunkten");
+    }else item(box,"Keine bewertbare Position mit US-Referenz","wk-note");
+    const partial=p.covered<p.total;
+    metric(partial?"Depotmodell · "+p.covered+"/"+p.total:"Depotmodell gesamt",pct(p.result),sign(p.result),
+      partial?"Bewertbare Positionen teilen sich 100 % Gewicht":"Stückzahlen des Stichtags konstant gehalten");
   }else{
     metric("Ø mit US-Referenz",pct(s.usMean),sign(s.usMean));
     metric("Beitrag zum Ø",points(s.equalContribution),sign(s.equalContribution),"Gleich gewichtet · nur vergleichbare Titel");

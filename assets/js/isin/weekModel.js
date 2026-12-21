@@ -17,13 +17,13 @@ function sum(values) {
 
 function series(item, cut) {
   const quotes=item.quotes.slice(0,cut+1), volumes=item.volume.slice(0,cut+1);
-  const base=quotes[0]?.first, close=quotes[cut]?.last;
-  const rate=cut===0 && quotes[0]?.count<2 ? null : change(close,base);
-  const daily=quotes.map((q,i)=>i===0 && q?.count<2 ? null : change(q?.last,i===0?base:quotes[i-1]?.last));
+  const base=item.prior_close, close=quotes[cut]?.last;
+  const rate=change(close,base);
+  const daily=quotes.map((q,i)=>change(q?.last,i===0?base:quotes[i-1]?.last));
   const lows=quotes.filter(Boolean).map(q=>q.low), highs=quotes.filter(Boolean).map(q=>q.high);
   const venues=[...new Set(volumes.flatMap(v=>Object.keys(v?.venues||{})))];
   return {isin:item.isin, full:item.name, quotes, volumes, base, close, rate, daily, venues,
-    low:change(Math.min(...lows),base), high:change(Math.max(...highs),base),
+    low:lows.length?change(Math.min(...lows),base):null, high:highs.length?change(Math.max(...highs),base):null,
     pieces:sum(volumes.map(v=>v?.pieces)), incomplete:volumes.some(v=>!v||v.partial),
     missing:quotes.some(q=>!q)};
 }
