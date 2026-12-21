@@ -78,23 +78,34 @@ def volume_health(beats):
     return out
 
 
+def daily_only(mic, coverage, market):
+    # Hong Kong daily imports store a session date at UTC midnight, not a trade time.
+    return mic == "XHKG" and coverage == "complete" and market and market % 86400 == 0
+
+
 def volume_by_venue(rows, start, stop):
     # Journal keys are private. Only known exchange codes can leave this function.
-    known = {"XFRA", "XETR", "XETA", "XGAT", "TGAT", "XGRM", "XOSL", "XPAR", "XAMS", "XBRU", "XMIL"}
+    known = {"XFRA", "XETR", "XETA", "XGAT", "TGAT", "XGRM", "XOSL", "XPAR", "XAMS", "XBRU", "XMIL", "XHKG"}
     venues = {}
+    snapshot_lags = []
     for row in rows:
         db = row.get("db") or {}
         for isin, book in (db.get("volumes") or {}).items():
-            for mic, (_, market, received, _) in book.items():
+            for mic, (coverage, market, received, _) in book.items():
                 stats = venues.setdefault(mic if mic in known else "other", dict(
-                    pairs=set(), minutes=set(), ages=[], updates={}, invalid=0))
+                    pairs=set(), minutes=set(), ages=[], updates={}, daily=set(), invalid=0))
                 stats["pairs"].add((isin, mic))
                 stats["minutes"].add(row["time"])
                 if not (market and received and 0 < market <= received <= row["time"]):
                     stats["invalid"] += 1
                     continue
+                if daily_only(mic, coverage, market):
+                    if start <= received < stop:
+                        stats["daily"].add((isin, market, received))
+                    continue
                 # The age of the same snapshot changes every minute. Its lag does not.
                 stats["ages"].append(row["time"] - market)
+                snapshot_lags.append(received - market)
                 if start <= received < stop:
                     stats["updates"][(isin, mic, market, received)] = received - market
     result = {}
@@ -102,9 +113,10 @@ def volume_by_venue(rows, start, stop):
         lags = list(stats["updates"].values())
         result[mic] = dict(pairs=len(stats["pairs"]), minutes=len(stats["minutes"]),
                            samples=len(stats["ages"]), age_p95_s=percentile(stats["ages"], 95),
-                           invalid=stats["invalid"], updates=len(lags), lag_p95_s=percentile(lags, 95),
+                           invalid=stats["invalid"], daily=len(stats["daily"]), updates=len(lags),
+                           lag_p95_s=percentile(lags, 95),
                            lag_ge_30m=sum(v >= 1800 for v in lags))
-    return result
+    return result, percentile(snapshot_lags, 95)
 
 
 def us_window(day, rows, ticks, ceiling):
@@ -116,20 +128,16 @@ def us_window(day, rows, ticks, ceiling):
     reads = [r["reader_ms"] for r in samples if "reader_ms" in r]
     runs = [ticks[t] for t in sorted(ticks) if start <= t < stop]
     gaps = [b["start"] - a["start"] for a, b in zip(runs, runs[1:])]
-    beats = {r["heartbeat"]["start"]: r["heartbeat"] for r in samples if r.get("heartbeat")}
+    beats = {r["heartbeat"]["start"]: r["heartbeat"] for r in rows
+             if r.get("heartbeat") and start <= r["heartbeat"]["start"] < stop}
     problems = Counter(p for r in samples for p in r["problems"])
-    quotes, legacy_lags, pairs = [], [], set()
+    venues, snapshot_lag = volume_by_venue(samples, start, stop)
+    quotes = []
     today = midnight(day)
     for r in samples:
         db = r.get("db") or {}
         quotes.extend(r["time"] - q[2] for q in (db.get("quotes") or {}).values()
                       if today <= q[2] <= r["time"])
-        # Retain the original snapshot-weighted series for historical comparisons.
-        for isin, book in (db.get("volumes") or {}).items():
-            for mic, (_, market, received, _) in book.items():
-                pairs.add((isin, mic))
-                if market and received and received >= market:
-                    legacy_lags.append(received - market)
     return dict(start=datetime.fromtimestamp(start, BERLIN).strftime("%H:%M"),
                 through=datetime.fromtimestamp(end - 60, BERLIN).strftime("%H:%M"),
                 closed=ceiling >= end, expected=expected, minutes=len(samples), gaps=expected-len(samples),
@@ -141,8 +149,8 @@ def us_window(day, rows, ticks, ceiling):
                 http=sum(t["http"] for t in runs), http_failed=sum(t["http_failed"] for t in runs),
                 failed=sum(t["failed"] for t in runs), unavailable=sum(t["unavailable"] for t in runs),
                 **fault_counts(runs), **volume_health(beats.values()),
-                venue_pairs=len(pairs), snapshot_lag_p95_s=percentile(legacy_lags, 95),
-                venues=volume_by_venue(samples, start, stop))
+                venue_pairs=sum(v["pairs"] for v in venues.values()),
+                snapshot_lag_p95_s=snapshot_lag, venues=venues)
 
 
 def summarize(day, samples, now, observed=None):
@@ -217,7 +225,8 @@ def summarize(day, samples, now, observed=None):
                 reads_over_2s=sum(v>2000 for v in readers), age_today_p95_s=percentile(ages,95),
                 age_all_p95_s=percentile(all_ages,95), feed_lag_today_p95_s=percentile(feed_lags,95),
                 de_window_reader_p95_ms=percentile(opening,95), de_reads=len(opening), us_reads=window.get("reads", 0),
-                volume_health=volume_health(reports.values()), us_window=window or None,
+                volume_health=volume_health([b for t,b in reports.items() if start <= t < ceiling]),
+                us_window=window or None,
                 slow_reads=[datetime.fromtimestamp(r['time'],BERLIN).strftime("%H:%M")
                             for r in rows if r.get('reader_ms',0)>2000][:10],
                 matched_today_at=datetime.fromtimestamp(first,BERLIN).strftime('%H:%M:%S') if first else None,
@@ -347,11 +356,11 @@ def publish_window(f, day, window):
     if not w["venues"]:
         print("Keine Volumenstände erfasst.", file=f)
         return
-    print("| Platz | Titel/Platz-Paare | Minuten mit Stand | Alter P95 | Neue Stände | Verzögerung P95 | Ab 30 min | Ungültige Zeitpaare |", file=f)
-    print("|---|---:|---:|---:|---:|---:|---:|---:|", file=f)
+    print("| Platz | Titel/Platz-Paare | Minuten mit Stand | Alter P95 | Neue Stände | Verzögerung P95 | Ab 30 min | Tageswerte ohne Uhrzeit | Ungültige Zeitpaare |", file=f)
+    print("|---|---:|---:|---:|---:|---:|---:|---:|---:|", file=f)
     for mic, v in w["venues"].items():
         print(f'| {mic} | {v["pairs"]} | {v["minutes"]} | {value(v["age_p95_s"],"s")} | '
-              f'{v["updates"]} | {value(v["lag_p95_s"],"s")} | {v["lag_ge_30m"]} | {v["invalid"]} |', file=f)
+              f'{v["updates"]} | {value(v["lag_p95_s"],"s")} | {v["lag_ge_30m"]} | {v["daily"]} | {v["invalid"]} |', file=f)
     print("\nAlter ab Marktzeit je Messung. Verzögerung bis zur Erfassung je neuem Stand im Fenster. "
           "Bei ruhigem Handel können beide Werte auch ohne Störung steigen.", file=f)
 

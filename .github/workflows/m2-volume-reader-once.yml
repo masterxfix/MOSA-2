@@ -1,0 +1,282 @@
+name: M2 volume archive reader and operations documentation
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m2-volume-reader-once.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mosa-2-testsite-sftp
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && startsWith(github.event.head_commit.message, 'M2 bound multi-record volume archives and separate untimed daily totals') && github.event.before == '0472a9fb029f54d626d0516039f14a49761f266a'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check exact release and operations report
+        env:
+          BASE: ${{ github.event.before }}
+        run: |
+          python3 - <<'PY'
+          import os, subprocess
+          paths = set(subprocess.check_output(['git','diff','--name-only','HEAD^','HEAD'],text=True).splitlines())
+          assert subprocess.check_output(['git','rev-parse','HEAD^'],text=True).strip() == os.environ['BASE']
+          assert paths == set(["assets/main-doku.html","docs/M02_SYSTEMUEBERWACHUNG.md","doku.html","api/market_day_volume.php","tests/test_market_day_volume.php","scripts/m027/review.py","tests/test_m027.py",".github/workflows/m2-volume-reader-once.yml"]), paths
+          PY
+          python3 -B scripts/build_pages.py
+          git diff --exit-code --stat
+          python3 -B scripts/build_pages.py --check
+          python3 -B scripts/check_doku.py "$BASE"
+          php -l api/market_day_volume.php
+          php tests/test_market_day_volume.php
+          php tests/test_volume_batch.php
+          php tests/test_volume_direction.php
+          php tests/test_m027.php
+          php tests/test_m027_http.php
+          php tests/test_health.php
+          PYTHONPATH=scripts python3 -B -m unittest discover -s tests -p test_m027.py -v
+          node tests/market_ready_check.cjs
+      - name: Test upload isolation
+        run: python3 -m unittest discover -s tests -p 'test_deploy*.py' -v
+      - name: Install pinned SFTP client
+        run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
+      - name: Require current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: Backup explicit web files before deployment
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+          MOSA_TEST_SFTP_FILES: '["api/market_day_volume.php","assets/main-doku.html","doku.html"]'
+          TEST_OPERATION: deploy
+        run: |
+          for attempt in 1 2 3; do
+            if python3 scripts/deploy_test_sftp.py backup 2> "$RUNNER_TEMP/backup-err"; then exit 0; fi
+            cat "$RUNNER_TEMP/backup-err" >&2
+            grep -q 'TimeoutError' "$RUNNER_TEMP/backup-err" || exit 1
+            sleep 3
+          done
+          exit 1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: encrypted-testsite-web-backup
+          path: ${{ runner.temp }}/mosa2-web-backup.sealed.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Require current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: SFTP testsite only
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+          MOSA_TEST_SFTP_FILES: '["api/market_day_volume.php","assets/main-doku.html","doku.html"]'
+          TEST_OPERATION: deploy
+        run: |
+          set -euo pipefail
+          python3 scripts/deploy_test_sftp.py check-config
+          case "$TEST_OPERATION" in
+            probe|deploy) python3 scripts/deploy_test_sftp.py "$TEST_OPERATION" ;;
+            *) echo 'Unsupported operation'; exit 1 ;;
+          esac
+          printf 'MOSA-2 testsite SFTP: PASS\nCommit: %s\nOperation: %s\n' "$GITHUB_SHA" "$TEST_OPERATION" >> "$GITHUB_STEP_SUMMARY"
+      - name: Replay the affected archives in a read-only transaction
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+          PYTHONPATH: scripts
+        run: |
+          python3 -B - <<'PY'
+          import re, json, hashlib, time
+          from pathlib import Path
+          import market_release_check as r
+          from m027.install import ROOT, active, CRON, MARKET, LABEL
+          from m027.review import read_file
+          php=r"""
+          $db->exec("SET SESSION time_zone='+00:00'");
+          $db->exec("SET SESSION max_execution_time=1800");
+          $now=new DateTimeImmutable("now",new DateTimeZone("Europe/Berlin"));
+          $day=$now->format('Y-m-d');
+          $root=$mosa_input["root"];
+          $folder=$root.'/state/market-evidence';
+          $selector=$mosa_input["collector"].'/api/market_day_volume.php';
+          $web=$mosa_input["web"].'/api/market_day_volume.php';
+          $onCollector=hash_file('sha256',$selector)===$mosa_input['digest'];
+          $onWeb=hash_file('sha256',$web)===$mosa_input['digest'];
+          $stats=['same_volume_module'=>$onCollector,'web_match'=>$onWeb];
+          $history=json_decode(file_get_contents($root.'/state/quote-audit.json',false,null,0,4194305),true,64,JSON_THROW_ON_ERROR);
+          $recent=[];
+          foreach($history as $t) $recent[strtotime($t['start'])]=array_keys($t['items']);
+          $registry=$db->query("SELECT i.normalized_value,a.entity_id FROM m2_asset_identifiers i
+            JOIN m2_assets a ON a.entity_id=i.asset_id AND a.status='active'
+            JOIN m2_entities e ON e.id=i.asset_id AND e.status='active'
+            WHERE i.identifier_type='isin' AND i.is_primary=1 AND i.scope_key='' AND i.valid_to IS NULL
+            AND (i.valid_from IS NULL OR i.valid_from<=UTC_TIMESTAMP(6)) ORDER BY i.normalized_value")->fetchAll(PDO::FETCH_KEY_PAIR);
+          $observed=[]; $starts=[]; $seen=[]; $states=[]; $missed=[]; $slow=[]; $marketStats=[];
+          foreach(glob($root."/m027/data/".$day."-??-+????.json.gz") as $path){
+              if(is_link($path)||filesize($path)>2097152)exit(21);
+              $hour=json_decode(gzdecode(file_get_contents($path),16777216),true,64,JSON_THROW_ON_ERROR);
+              ksort($hour);
+              foreach($hour as $row){
+                  if(intdiv($row['time'],60)>=intdiv(time(),60))continue;
+                  if(($row['reader_ms']??0)>2000)$slow[]=[round($row['db_ms']),round($row['reader_ms']),$row['heartbeat']['age_s']??-1,count($row['problems'])];
+                  $beat=$row['heartbeat'];
+                  if($beat)$observed[$beat['start']]=$beat['storage_errors'];
+                  foreach($row['ticks']??[] as $tick)$starts[$tick['start']]=$tick['titles'];
+                  if(!$row['db'])continue;
+                  foreach($row['db']['quotes'] as $isin=>$data){
+                      $seen[$isin]=true;
+                      $book=$row['db']['volumes'][$isin]??[];
+                      if(!$book)$missed[$isin]=($missed[$isin]??0)+1;
+                      foreach($book as $mic=>$volume){
+                          if(!isset($states[$isin][$mic])||$states[$isin][$mic][0]!==$volume){
+                              $states[$isin][$mic]=[$volume,$row['time']];
+                          }
+                          if($mic==='XHKG')$marketStats[$isin]=1;
+                      }
+                  }
+              }
+          }
+          $stats['slow_db_reader_beat_problems']=$slow;
+          $stats['hk_titles']=count($marketStats);
+          $bad=[];$ok=[];$allBad=[];
+          foreach($observed as $s=>$n){
+              if($n)$allBad[]=$s;
+              if(!isset($recent[$s]))continue;
+              if($n)$bad[]=$recent[$s];else $ok=array_merge($ok,$recent[$s]);
+          }
+          $candidate=$bad?array_diff(array_intersect(...$bad),$ok):[];
+          $stats+=['faults'=>count($allBad),'matched_failures'=>count($bad),'recent_candidates'=>count($candidate)];
+          if($allBad){
+              $keys=array_keys($registry);
+              $size=count($keys);
+              $anchor=max(array_intersect(array_keys($recent),array_keys($starts)));
+              $idx=array_search($recent[$anchor][0],$keys,true);
+              $check=$idx!==false;
+              krsort($starts);
+              $aligned=[];$clean=[];$unknown=[];$total=0;$fail=0;
+              foreach($starts as $s=>$n){
+                  if($s>$anchor||$s<min($allBad))continue;
+                  if($s!==$anchor)$idx=($idx+$size-$n)%$size;
+                  $batch=array_slice(array_merge($keys,$keys),$idx,$n);
+                  if(isset($recent[$s])&&$recent[$s]!==$batch)$check=false;
+                  if(isset($observed[$s])&&$observed[$s])++$fail;
+                  foreach($batch as $title){
+                      if(!isset($observed[$s]))$unknown[$title]=($unknown[$title]??0)+1;
+                      elseif($observed[$s])$aligned[$title]=($aligned[$title]??0)+1;
+                      else $clean[$title]=($clean[$title]??0)+1;
+                  }
+                  ++$total;
+              }
+              arsort($aligned);
+              $stats+=['rotation_check'=>$check,'inferred_failures'=>$fail,'inferred_ticks'=>$total,'top_matches'=>array_slice(array_values($aligned),0,6)];
+              $candidate=array_slice(array_keys($aligned),0,5);
+              $stats["no_recent_update"]=0;
+              foreach($states as $h)if(max(array_column($h,1))<min($allBad))++$stats["no_recent_update"];
+          }
+          if($candidate&&($onCollector||$onWeb)){
+              if(!$onWeb)exit(24);
+              require $web;
+              $report=$stats;
+              $isin=$candidate[0];
+              $asset=(string)$registry[$isin];
+              $expected=\Mosa2\DayVolume\reported($db,$folder,$now,$asset)[$isin]??[];
+              $stats["rebuilt_venues"]=count($expected);
+              $stats["more_recent"]=0;
+              foreach($expected as $mic=>$v){
+                  if(strtotime($v['market_at'])>($states[$isin][$mic][0][1]??0))++$stats["more_recent"];
+              }
+              $since=$now->setTime(0,0)->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+              $q=$db->prepare("SELECT f.parser_key,f.observed_at,d.byte_size,d.storage_key,LOWER(HEX(d.sha256)) AS sha
+                  FROM m2_provider_fetches f JOIN m2_sources s ON s.id=f.source_id
+                  JOIN m2_files d ON d.id=f.file_id AND d.entity_id=f.asset_id AND d.source_id=f.source_id
+                  WHERE f.asset_id=? AND s.source_key='provider:deutsche_boerse_delayed'
+                  AND f.parser_key REGEXP '^mifir_(DGAT|DETR)-posttrade-' AND f.observed_at>=? AND f.http_status=200
+                  AND d.storage_backend='dogado_private_market_ndjson_gzip_v1'
+                  ORDER BY f.observed_at,f.id LIMIT 1500");
+              $q->execute([$asset,$since]);
+              $stats['batches_over_old_bound']=0;
+              $checked=0; $larger=0; $above=0; $tooBig=0; $skipped=0; $malformed=0;$first=null;$last=null;$max=0;$maxWire=0;
+              $format=[];
+              foreach($q as $file){
+                  if($file['byte_size']>65536){++$skipped;continue;}
+                  ++$checked;
+                  try{
+                      $payload=\Mosa2\DayVolume\readVolumeArchive($folder,$file);
+                  }catch(Throwable $e){
+                      if($e->getMessage()!=='volume_archive_decode')exit(7);
+                      $wire=file_get_contents($folder.'/'.$file['storage_key'],false,null,0,65537);
+                      if(hash('sha256',$wire)!==$file['sha'])exit(8);
+                      $payload=@gzdecode($wire,4194304);
+                      if($payload===false){++$tooBig;continue;}
+                      if(strlen($payload)<=262144){++$malformed;continue;}
+                      ++$larger;
+                      $when=(new DateTimeImmutable($file['observed_at'],new DateTimeZone('UTC')))->setTimezone($now->getTimezone())->format('H:i');
+                      $first??=$when;$last=$when;
+                      $market=str_starts_with($file['parser_key'],'mifir_DGAT')?'DGAT':'DETR';
+                      $format[$market]=($format[$market]??0)+1;
+                      foreach(explode("\n",trim($payload)) as $line){
+                          $row=json_decode($line,true,32);
+                          if(!is_array($row)||($row['instrumentIdentificationCode']??null)!==$isin)++$malformed;
+                      }
+                  }
+                  if(strlen($payload)>262144)++$stats['batches_over_old_bound'];
+                  $max=max($max,strlen($payload));
+                  $maxWire=max($maxWire,(int)$file['byte_size']);
+              }
+              $stats+=compact('checked','larger','tooBig','skipped','malformed','first','last','max','maxWire','format');
+          }
+          $db->rollBack();
+          echo json_encode($stats,JSON_THROW_ON_ERROR);
+          """
+          for attempt in range(2):
+              stage='ssh'
+              try:
+                  with r.ssh.ssh_client(r.testsite.configuration(),{},r.paramiko) as c:
+                      stage='cron'
+                      cron=r.run(c,CRON)
+                      line,=active(cron,MARKET)
+                      observer,=active(cron,LABEL)
+                      assert observer.split()[:5]==[b'*']*5
+                      script,=re.findall(re.escape(ROOT)+r"/[0-9a-f]{40}/monitor\.php",observer.decode())
+                      pin,=re.findall(re.escape(r.releases.PERIODIC)+r"/releases/([0-9a-f]{40})/scripts/market_collector/mosa_tick\.php",line.decode())
+                      stage='observer'
+                      with r.paramiko.SFTPClient.from_transport(c) as fs:
+                          assert read_file(fs,script)==Path("scripts/m027/monitor.php").read_bytes()
+                      binary,_=r.remote.capability(c)
+                      stage='comparison'
+                      data=r.php(c,binary,r.DB+php,root=r.releases.PERIODIC,web=r.web.TEST_ROOT,
+                                 collector=r.releases.PERIODIC+"/releases/"+pin,
+                                 digest=hashlib.sha256(Path("api/market_day_volume.php").read_bytes()).hexdigest())
+                      print("M027_VOLUME",pin,json.dumps(data,sort_keys=True))
+                      assert data['web_match'] and data['batches_over_old_bound'] and data['rebuilt_venues']
+                      assert not (data['larger'] or data['tooBig'] or data['skipped'] or data['malformed'])
+                      break
+              except Exception as e:
+                  print("M027_STAGE",stage,type(e).__name__)
+                  if attempt or not isinstance(e,(OSError,r.paramiko.SSHException)): raise SystemExit(1)
+                  time.sleep(8)
+          PY

@@ -6,14 +6,20 @@ use DateTimeImmutable;
 use DateTimeZone;
 use PDO;
 
+// A single MiFIR file can contain many executions or order book entries.
+// The stored wire limit and the smaller limit for single snapshots stay in force.
+const VOLUME_SNAPSHOT_BYTES = 262144;
+const VOLUME_MIFIR_BYTES = 2097152;
+
 function readVolumeArchive(string $folder,array $file): string {
     $sha=$file['sha'];
     $key=substr($sha,0,2).'/'.$sha.'.ndjson.gz';
     if($key!==$file['storage_key'])throw new \RuntimeException('volume_archive_path');
     $wire=@file_get_contents($folder.'/'.$key,false,null,0,65537);
-    if($wire===false||hash('sha256',$wire)!==$sha)throw new \RuntimeException('volume_archive_read');
-    $body=@gzdecode($wire,262144);
-    if($body===false)throw new \RuntimeException('volume_archive_decode');
+    if($wire===false||strlen($wire)>65536||hash('sha256',$wire)!==$sha)throw new \RuntimeException('volume_archive_read');
+    $limit=str_starts_with($file['parser_key']??'','mifir_')?VOLUME_MIFIR_BYTES:VOLUME_SNAPSHOT_BYTES;
+    $body=@gzdecode($wire,$limit+1);
+    if($body===false||strlen($body)>$limit)throw new \RuntimeException('volume_archive_decode');
     return $body;
 }
 

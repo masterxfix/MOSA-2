@@ -146,6 +146,23 @@ class OperationsTest(unittest.TestCase):
         holiday = date(2026,12,25)
         self.assertIsNone(summarize(holiday,[],midnight(holiday)+80000)["us_window"])
 
+    def test_daily_bar_has_no_intraday_lag_and_beats_follow_start_time(self):
+        day = date(2026,12,21)
+        start = midnight(day) + 870*60
+        a,b,after = [self.row(start+60*i+25) for i in (0,1,121)]
+        for r in (a,b):
+            r["db"]["volumes"] = {"A":{"XHKG":["complete",start-start%86400,start+10,100]}}
+        a["heartbeat"].update(start=start-58,storage_errors=2)
+        after["heartbeat"].update(start=start+7202,storage_errors=1)
+        r = summarize(day,[a,b,after],start+122*60)
+        w = r["us_window"]
+        v = w["venues"]["XHKG"]
+        self.assertEqual((v["daily"],v["updates"],v["lag_ge_30m"]),(1,0,0))
+        self.assertIsNone(v["age_p95_s"])
+        self.assertIsNone(r["us_volume_lag_p95_s"])
+        self.assertEqual(w["storage_errors"]["titles"],1)
+        self.assertEqual(r["volume_health"]["storage_errors"]["titles"],3)
+
     def test_compare_minute_positions_content_and_open_minute(self):
         import hashlib
         day=date(2026,12,21)

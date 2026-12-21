@@ -127,6 +127,42 @@ try {
 }
 echo "PASS archive contents, path and checksum\n";
 
+// Keep the original cap on individual snapshots. MiFIR batches can be much larger.
+function volumeArchiveCase(string $wire,string $parser,?string $plain,?string $error):void {
+    $root=sys_get_temp_dir().'/m2-volume-'.bin2hex(random_bytes(8));
+    $hash=hash('sha256',$wire);
+    $path=substr($hash,0,2).'/'.$hash.'.ndjson.gz';
+    mkdir(dirname($root.'/'.$path),0700,true);
+    try {
+        file_put_contents($root.'/'.$path,$wire);
+        $file=['sha'=>$hash,'storage_key'=>$path,'parser_key'=>$parser];
+        try {
+            $actual=\Mosa2\DayVolume\readVolumeArchive($root,$file);
+        } catch (RuntimeException $exception) {
+            checkVolume($error!==null && $exception->getMessage()===$error);
+            return;
+        }
+        checkVolume($error===null && $actual===$plain);
+    } finally {
+        unlink($root.'/'.$path);
+        rmdir(dirname($root.'/'.$path));
+        rmdir($root);
+    }
+}
+$parser='mifir_DETR-posttrade-2026-12-21T10_15';
+$large=str_repeat("{\"quantity\":100}\n",20631);
+checkVolume(strlen($large)===350727);
+volumeArchiveCase(gzencode($large),$parser,$large,null);
+volumeArchiveCase(gzencode($large),'market_response_boerse_frankfurt_trade',null,'volume_archive_decode');
+volumeArchiveCase(gzencode(str_repeat('x',262144)),'',str_repeat('x',262144),null);
+volumeArchiveCase(gzencode(str_repeat('x',262145)),'',null,'volume_archive_decode');
+$limit=\Mosa2\DayVolume\VOLUME_MIFIR_BYTES;
+volumeArchiveCase(gzencode(str_repeat('x',$limit)),$parser,str_repeat('x',$limit),null);
+volumeArchiveCase(gzencode(str_repeat('x',$limit+1)),$parser,null,'volume_archive_decode');
+volumeArchiveCase('invalid gzip',$parser,null,'volume_archive_decode');
+volumeArchiveCase(gzencode(str_repeat('x',65537),0),$parser,null,'volume_archive_read');
+echo "PASS bounded MiFIR decode, unchanged snapshots, corrupt and oversized archives\n";
+
 // Reuse only conversions, never the validity of an earlier observation.
 $times=[];
 $parseTime=static function(string $time,string $seen)use(&$times,$trade,$isin){
