@@ -150,6 +150,7 @@ test("Model, time comparison, scope and day changes stay in sync in the UI",asyn
   data.hours=data.dates.map(()=>({time:"15:30",done:true}));
   data.model=[0,1,2].map(i=>({total:1,covered:1,weight:1,initial:1,contribution:.01*(i+1),result:.01*(i+1)}));
   const w=await setup(t,data);
+  w.click({dataset:{market:"us"}});
   assert.match(w.hours.textContent,/3\/3 Paare/);
   w.click({dataset:{measure:"median"}});
   assert.equal(w.hours.children[0].children[1].children[1].getAttribute("aria-pressed"),"true");
@@ -158,7 +159,7 @@ test("Model, time comparison, scope and day changes stay in sync in the UI",asyn
   assert.match(w.exposure.textContent,/US-Beitrag\+1 Pp/);
   w.click(w.scopes[2]);assert.doesNotMatch(w.exposure.textContent,/Depotmodell/);
   assert.match(w.hours.textContent,/1\/2 Paare/);assert.match(w.exposure.textContent,/Beitrag zum Ø/);
-  w.click(w.scopes[1]);assert.doesNotMatch(w.hours.textContent,/Paare/);
+  w.click(w.scopes[1]);assert.match(w.hours.textContent,/0\/1 Paare/);
   assert.match(w.exposure.textContent,/Referenzbörsen offen/);
 });
 
@@ -212,4 +213,37 @@ test("Partial model stays weighted, even before a US quote or a volume report ar
   assert.match(w.exposure.textContent,/Depotmodell · 1\/2\+1/);
   assert.doesNotMatch(w.exposure.textContent,/US-Beitrag|Beitrag zum Ø/);
   assert.match(w.coverage.textContent,/1 von 2 Titeln im Kursvergleich · Fehlende Volumendaten \(1\/2\)/);
+});
+test("Openings advance without navigation, support pinned windows and show only current signed depot coverage",async t=>{
+  const data=payload(0,{at:"2026-12-14T08:04:59Z"});
+  const de={time:"09:00",session:true,ready:[]};
+  const us={time:"15:30",ready:[],de};
+  data.hours=[us];
+  const starts={de:{5:{before:.02,after:-.01},15:{before:.03,after:.01}},us:{5:{before:.01,after:.02}}};
+  data.items[0].starts=[starts];
+  data.model=[{total:1,covered:1,starts:{5:{de:{covered:1,de:-.01},both:{covered:1,de:-.01,us:.02}}}}];
+  const w=await setup(t,structuredClone(data));
+  assert.match(w.hours.textContent,/09:00.*ab 09:05/);
+  assert.doesNotMatch(w.hours.textContent,/Depot ·/);
+  async function update(at){
+    data.as_of="2026-12-14T"+at+"Z";
+    w.tick();await w.send(structuredClone(data));
+  }
+  de.ready=[5];await update("08:05:00");
+  assert.match(w.hours.textContent,/5 Min. davor.*1\/1 Paare.*Depot · Mo · 1\/1-1/);
+  w.click({dataset:{expand:data.items[0].isin}});
+  assert.match(w.list.textContent,/Ab DE-Start · 5 Min\.-1/);
+  de.ready.push(15);await update("08:15:00");
+  assert.match(w.hours.textContent,/15 Min. davor/);
+  w.click({dataset:{minutes:"5"}});
+  w.click({dataset:{market:"both"}});
+  assert.match(w.hours.textContent,/ab 15:35/);
+  assert.doesNotMatch(w.hours.textContent,/Depot ·/);
+  us.ready=[5,15];await update("15:01:00");
+  assert.match(w.hours.textContent,/Gegenläufig 1.*1\/1 Paare.*DE -1.*US \+2/);
+  assert.match(w.list.textContent,/Ab DE-Start · 5 Min\.-1.*Ab US-Start · 5 Min\.\+2/);
+  w.click({dataset:{scope:"all"}});
+  assert.doesNotMatch(w.hours.textContent,/Depot ·/);
+  w.click({dataset:{minutes:"5"}});
+  assert.match(w.hours.textContent,/Auto.*Keine gemeinsamen Kurspaare/);
 });

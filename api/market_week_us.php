@@ -6,42 +6,104 @@ use DateTimeZone;
 use PDO;
 use function Mosa2\MarketFocus\positionSnapshots;
 
-/** Raw comparison boundaries. The shared M2 US calendar filters non-sessions in the view. */
+require_once __DIR__.'/market_clock.php';
+
+const WINDOWS=[5,15,30,60];
+
+/** Times are Berlin display times, independent of the market time used for sampling. */
+function openingWindow(DateTimeImmutable $open,int $until,?bool $session):array {
+    $epoch=$open->getTimestamp();
+    $ready=[];
+    foreach(WINDOWS as $n)if($until>=$epoch+60*$n)$ready[]=$n;
+    return ['time'=>$open->format('H:i'),'epoch'=>$epoch,'ready'=>$ready,
+        'done'=>in_array(60,$ready,true),'session'=>$session];
+}
+
+/** US calendar is supplied by the existing MosaIndicators.session in the view.
+ *  Xetra regular trading uses the weekday exceptions of the M2 German calendar
+ *  for 2026/27, plus the December 2025 archive. No guesses for unknown years. */
 function nyHours(array $week):array {
     $ny=new DateTimeZone('America/New_York');
     $berlin=new DateTimeZone('Europe/Berlin');
-    $utc=new DateTimeZone('UTC');
+    $until=(new DateTimeImmutable($week['end'],new DateTimeZone('UTC')))->getTimestamp();
     $hours=[];
     foreach($week['dates'] as $date){
-        $open=(new DateTimeImmutable($date.' 09:30:00',$ny))->setTimezone($berlin);
-        $hours[]=['time'=>$open->format('H:i'),'epoch'=>$open->getTimestamp(),
-            'done'=>$open->modify('+1 hour')->setTimezone($utc)->format('Y-m-d H:i:s.u')<=$week['end']];
+        $us=(new DateTimeImmutable($date.' 09:30:00',$ny))->setTimezone($berlin);
+        $de=new DateTimeImmutable($date.' 09:00:00',$berlin);
+        $known=$date>='2025-12-01' && $date<'2028-01-01';
+        $session=$known?($de->format('N')<=5 && !in_array($date,\Mosa2\MarketClock\DE_OFF,true)
+            && !in_array($date,['2025-12-24','2025-12-25','2025-12-26','2025-12-31'],true)):null;
+        $hours[]=openingWindow($us,$until,null)+['de'=>openingWindow($de,$until,$session)];
     }
     return $hours;
 }
 
-/** Last observation per provider strictly before each boundary, within five minutes.
- *  Exclude the opening print from the baseline. Never stitch providers across a pair. */
+/** One pass over ordered EUR quotes. Disjoint 5-minute slots ending strictly
+ *  before each boundary keep the opening print out of the reference quote. */
 function boundary(array &$points,array $hour,int $stamp,float $price,string $provider):void {
-    if(!$hour['done'] || $provider==='')return;
-    $seconds=$stamp-$hour['epoch'];
-    if($seconds< -3900 || $seconds>=3600)return;
-    $slot=$seconds< -3600?0:($seconds<0?1:2);
-    $lag=($slot-1)*3600-$seconds;
-    if($lag<=300)$points[$provider][$slot]=[$price,$lag];
+    $delta=$stamp-$hour['epoch'];
+    if($delta< -3900 || $delta>=3600 || !$hour['ready'] || $provider==='')return;
+    $minute=match(true){
+        $delta< -3600=>-60, $delta< -1800=>-30, $delta< -900=>-15, $delta< -300=>-5,
+        $delta<0=>0, $delta<300=>5, $delta<900=>15, $delta<1800=>30, default=>60
+    };
+    $lag=$minute*60-$delta;
+    if($lag<=300)$points[$provider][$minute]=[$price,$lag];
 }
 
-function hourPair(array $points):?array {
-    $best=null;$min=PHP_INT_MAX;
-    foreach($points as $series){
-        if(count($series)!==3)continue;
-        [[$a,$x],[$b,$y],[$c,$z]]=$series;
-        $lag=$x+$y+$z;
-        if($lag>=$min)continue;
-        $best=['before'=>($b-$a)/$a,'after'=>($c-$b)/$b,'lag'=>[$x,$y,$z]];
-        $min=$lag;
+/** Prefer a complete same-source triple, then the lowest combined age.
+ *  Without a pre-window quote the signed move from the open remains useful. */
+function openingPairs(array $points,array $hour):array {
+    $result=[];
+    foreach($hour['ready'] as $n){
+        $best=PHP_INT_MAX;
+        foreach($points as $series){
+            if(!isset($series[0],$series[$n]))continue;
+            [$start,$y]=$series[0];[$end,$z]=$series[$n];
+            [$previous,$x]=$series[-$n]??[null,null];
+            $lag=($x??1000)+$y+$z;
+            if($lag>=$best)continue;
+            $best=$lag;
+            $result[$n]=['before'=>$previous===null?null:($start-$previous)/$previous,
+                'after'=>($end-$start)/$start,'base'=>$start,'lag'=>[$x,$y,$z]];
+        }
     }
-    return $best;
+    return $result;
+}
+
+/** Signed impact at each opening, valued at the selected day's fixed quantities.
+ *  The comparison uses only identical holdings present at both starts. */
+function openingPortfolio(array $items,array $ids,array $state,int $day):array {
+    $sums=[];
+    foreach($items as $item){
+        if(($item['tracking']??null)==='watch')continue;
+        $id=$ids[$item['isin']]??null;
+        $starts=$item['starts'][$day]??[];
+        if($id===null || !$starts)continue;
+        $units=positionUnits($state[$id]??[]);
+        if(!$units)continue;
+        foreach(WINDOWS as $n){
+            $both=isset($starts['de'][$n],$starts['us'][$n]);
+            foreach(['de','us'] as $market){
+                $pair=$starts[$market][$n]??null;
+                if(!$pair)continue;
+                $base=$units*$pair['base'];
+                if(!is_finite($base)||$base<=0)continue;
+                foreach($both?[$market,'both']:[$market] as $scope){
+                    $sums[$n][$scope][$market]??=['base'=>0.0,'gain'=>0.0,'covered'=>0];
+                    $sums[$n][$scope][$market]['base']+=$base;
+                    $sums[$n][$scope][$market]['gain']+=$base*$pair['after'];
+                    $sums[$n][$scope][$market]['covered']++;
+                }
+            }
+        }
+    }
+    $result=[];
+    foreach($sums as $n=>$scopes)foreach($scopes as $scope=>$markets)foreach($markets as $market=>$v){
+        $result[$n][$scope][$market]=$v['gain']/$v['base'];
+        $result[$n][$scope]['covered']=$v['covered'];
+    }
+    return $result;
 }
 
 /** Reuse the two EUR snapshots used in portfolioDay. Raw position data never leaves PHP. */
@@ -111,7 +173,7 @@ function weekPositions(PDO $db,array $items,array $week):array {
             $event=$changes[$i++];
             $state[$event['entity_id']][$event['event_type']]=$event;
         }
-        $results[]=attribution($items,$ids,$state,$d);
+        $results[]=attribution($items,$ids,$state,$d)+['starts'=>openingPortfolio($items,$ids,$state,$d)];
     }
     return $results;
 }

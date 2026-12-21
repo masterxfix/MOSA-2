@@ -51,7 +51,10 @@ function summarize(array $week,array $assets,iterable $prices,iterable $volumes)
         $day=$days[$date->format('Y-m-d')]??null;
         $price=(float)$row['price'];
         if($day===null || !is_finite($price) || $price<=0)continue;
-        boundary($samples[$isin][$day],$hours[$day],$date->getTimestamp(),$price,$row['origin']??'');
+        $stamp=$date->getTimestamp();$source=$row['origin']??'';
+        $de=$hours[$day]['de'];
+        if($de['session'])boundary($samples[$isin][$day]['de'],$de,$stamp,$price,$source);
+        boundary($samples[$isin][$day]['us'],$hours[$day],$stamp,$price,$source);
         $time=$date->format('H:i:s');
         $q=$out[$isin]['quotes'][$day]??['first'=>$price,'start'=>$time,'low'=>$price,'high'=>$price,'count'=>0];
         $q['last']=$price;$q['end']=$time;
@@ -76,7 +79,14 @@ function summarize(array $week,array $assets,iterable $prices,iterable $volumes)
                 'venues'=>array_column($group[$isin],'pieces','mic')];
         }
     }
-    foreach($samples as $isin=>$series)$out[$isin]['pairs']=array_map(__NAMESPACE__.'\\hourPair',$series);
+    foreach($samples as $isin=>$series)foreach($series as $i=>$samplesByMarket){
+        $de=openingPairs($samplesByMarket['de'],$hours[$i]['de']);
+        $us=openingPairs($samplesByMarket['us'],$hours[$i]);
+        $out[$isin]['starts'][$i]=['de'=>$de,'us'=>$us];
+        // Preserve the original US 60-minute contract for existing clients.
+        $pair=$us[60]??null;
+        $out[$isin]['pairs'][$i]=isset($pair['before'])?$pair:null;
+    }
     return ['status'=>'ok','kw'=>$week['kw'],'dates'=>$week['dates'],'running'=>$week['running'],'hours'=>$hours,
         'through'=>$week['through'],'next_monday'=>$week['next_monday'],'items'=>array_values($out)];
 }

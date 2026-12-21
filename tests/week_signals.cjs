@@ -86,3 +86,36 @@ test("First quote on Tuesday makes a weekly rank but cannot fill Monday's gap",(
   assert.deepEqual(s.m.rows[0].daily.slice(0,2),[null,null]);
   close(s.m.rows[0].rate,.05);
 });
+test("Direct comparison matches instrument and day, protects gaps, holidays and partial sessions",()=>{
+  const data=structuredClone(all.slice(0,3));
+  const pair=after=>({after,before:null});
+  const dates=["2026-12-21","2026-12-22","2026-12-23","2026-12-24","2026-12-25"];
+  const hours=dates.map((d,i)=>({ready:[5],de:{session:i!==3,ready:[5]}}));
+  for(const item of data)item.starts=dates.map(()=>({de:{5:pair(.05)},us:{5:pair(-.02)}}));
+  data[0].starts[0].de={};
+  data[0].starts[1].us={};
+  data[1].starts[0].de[5]=pair(0);
+  data[1].starts[1].us[5]=pair(.1);
+  const read=(market,cut=4)=>signals(summarize(data,"depot",cut),{dates,hours,items:data},"depot",cut,calendar,"mean",{minutes:5,market});
+  const both=read("both"),a=both.groups[0];
+  assert.equal(a.possible,9);assert.equal(a.n,7);
+  assert.equal(a.same,1);assert.equal(a.opposite,5);
+  close(a.before,.30/7);close(a.after,.22/7);
+  assert.equal(read("both",0).groups[0].n,2);
+  assert.equal(read("de").groups[0].n,0);
+  assert.equal(read("de").opening.strongest.name,data[0].name);
+  assert.equal(read("us").opening.strongest,null);
+  assert.equal(both.opening.impact,null);
+});
+test("A German holiday leaves US evaluation intact and the Xetra group is independent of US references",()=>{
+  const items=structuredClone(all);
+  const hours=dates.map((date,i)=>({time:"14:30",ready:[30],de:{session:i!==1,time:"09:00",ready:[30]}}));
+  for(const item of items)item.starts=dates.map(()=>({de:{30:{before:-.02,after:.01}},us:{30:{before:.015,after:.04}}}));
+  const read=market=>signals(summarize(items,"depot",4),{dates,hours,items},"depot",4,calendar,"mean",{market,minutes:30});
+  items[4].reference="XETR";
+  assert.equal(read("de").groups[1].n,4);
+  assert.equal(read("us").groups[1].n,10);
+  assert.equal(read("both").groups[0].n,20);
+  assert.equal(read("de").groups[0].n,20);
+  assert.equal(read("us").groups[0].n,25);
+});

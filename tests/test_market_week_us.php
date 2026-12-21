@@ -59,3 +59,43 @@ ensureUS($partial['covered']===1 && $partial['total']===2 && $partial['weight']=
 $items[0]['prior_close']=null;
 ensureUS(!isset(weekPositions($db,$items,$week)[0]['result']),'Never substitute first Monday price for missing prior');
 echo "PASS weekly US time bounds, DST, lag, calendar inputs, source, weight and snapshot coverage\n";
+
+// December CET. UTC 08:00 = Berlin 09:00, UTC 14:30 = New York 09:30.
+$sample=[
+    $price('06:59:59',80), $price('07:29:59',90), $price('07:44:00',95), $price('07:54:59',99),
+    $price('07:59:59',100), $price('08:00:00',102), $price('08:04:59',103),
+    $price('08:05:00',999), $price('08:14:59',104), $price('08:29:59',105), $price('08:59:59',106),
+    $price('09:00:00',110), $price('14:24:59',112), $price('14:29:59',110), $price('14:34:59',99)
+];
+$nowAt=static fn($time)=>window(new DateTimeImmutable("2026-12-14T".$time."Z"),0);
+$readAt=static fn($time)=>$report($sample,$nowAt($time))[0]['starts'][0];
+ensureUS(!$readAt('08:04:59')['de'],'wait for full five minutes');
+foreach([5,15,30,60] as $idx=>$n){
+    $time=gmdate('H:i:s',strtotime("2026-12-14T08:00:00Z")+60*$n);
+    $series=$readAt($time);
+    $pair=$series['de'][$n];
+    ensureUS(count($series['de'])===$idx+1 && !$series['us'],'only completed windows');
+    ensureUS($pair['base']==100 && abs($pair['after']-(.03+.01*$idx))<1e-10,'Opening and endpoint exclusion');
+    ensureUS(abs($pair['before']-(100/[99,95,90,80][$idx]-1))<1e-10,'Symmetric window');
+}
+ensureUS(abs($readAt('14:35:00')['us'][5]['after']+.10)<1e-10,'New York own clock');
+$only=$report([$price('07:54:00',80),$price('07:59:00',100),$price('08:01:00',200,'b')]);
+ensureUS(!isset($only[0]['starts'][0]['de'][5]),'No mixed provider');
+$gap=$report([$price('07:49:59',50),$price('07:55:00',100),$price('08:00:00',100)]);
+$flat=$gap[0]['starts'][0]['de'][5];
+ensureUS($flat['before']===null && $flat['after']==0 && $flat['lag']===[null,300,300],'Gaps and zero');
+$christmas=nyHours(window(new DateTimeImmutable('2026-12-26T17:00:00Z'),0));
+ensureUS($christmas[2]['de']['session']&&!$christmas[3]['de']['session']&&!$christmas[4]['de']['session'],'Xetra holiday');
+foreach(['2026-03-16','2026-10-26','2026-06-08'] as $date){
+    $h=nyHours(window(new DateTimeImmutable($date.'T17:00Z'),0))[0];
+    ensureUS($h['de']['time']==='09:00' && $h['de']['epoch']===strtotime($date.' 09:00 Europe/Berlin'),'Berlin independent of DST gap');
+}
+$db->exec("UPDATE m2_market_current SET currency='EUR' WHERE asset_id=2");
+$hold=$report($sample);
+$hold[1]['starts'][0]['de'][5]=['before'=>.01,'base'=>150,'after'=>-.01];
+$hold[2]['starts'][0]['de'][5]=['before'=>.1,'base'=>1000,'after'=>.9];
+$impact=weekPositions($db,$hold,$week)[0]['starts'][5];
+ensureUS($impact['de']['covered']===2&&abs($impact['de']['de'])<1e-10,'Weighted cancellation, ignore watch');
+ensureUS($impact['both']['covered']===1&&abs($impact['both']['de']-.03)<1e-10&&
+    abs($impact['both']['us']+.10)<1e-10,'Common coverage for matched starts');
+echo "PASS DE and US openings, four horizons, calendar, independent pairs and matching holdings\n";

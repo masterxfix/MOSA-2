@@ -1,5 +1,6 @@
 "use strict";
 
+const { openingStudy }=require("./weekOpenings");
 const { ordered, change }=require("./weekModel");
 const mean=a=>a.length?a.reduce((s,n)=>s+n,0)/a.length:null;
 const midpoint=a=>{
@@ -33,27 +34,12 @@ function ranks(rows,cut){
   }
 }
 
-function movement(rows,hours,stat){
-  const samples=rows.flatMap(r=>r.pairs.filter(Boolean));
-  const days=hours.map((h,d)=>{
-    const pairs=rows.map(r=>r.pairs[d]).filter(Boolean);
-    return {n:pairs.length,before:stat(pairs.map(p=>Math.abs(p.before))),after:stat(pairs.map(p=>Math.abs(p.after)))};
-  });
-  return {days,n:samples.length,possible:hours.filter(h=>h.done&&h.session).length*rows.length,
-    before:stat(samples.map(p=>Math.abs(p.before))),after:stat(samples.map(p=>Math.abs(p.after)))};
-}
-
-function signals(m,data,scope,cut,calendar,measure="mean"){
+function signals(m,data,scope,cut,calendar,measure="mean",options){
   const map=new Map(data.items.map(item=>[item.isin,item]));
-  const hours=data.dates.slice(0,cut+1).map((date,i)=>({...data.hours?.[i],session:calendar?.session(date)??null}));
   for(const r of m.rows){
     const item=map.get(r.isin);
     r.reference=item.reference;
     r.us=usMic(r.reference);
-    r.pairs=hours.map((h,i)=>{
-      const p=item.pairs?.[i];
-      return h.session&&h.done&&Number.isFinite(p?.before)&&Number.isFinite(p?.after)?p:null;
-    });
   }
   ranks(m.rows,cut);
   const leaders=ordered(m.rows,"rate",-1).filter(r=>r.rate!=null);
@@ -62,13 +48,13 @@ function signals(m,data,scope,cut,calendar,measure="mean"){
   const trimmed=[1,2,3].map(k=>mean(rates.slice(k)));
   const active=ordered(m.rows,"pieces",-1).filter(r=>r.pieces!=null).slice(0,2);
   const volumeShare=active.length===2&&m.pieces?(active[0].pieces+active[1].pieces)/m.pieces:null;
-  const us=m.rows.filter(r=>r.us),others=m.rows.filter(r=>!r.us);
+  const us=m.rows.filter(r=>r.us);
   const known=m.rows.filter(r=>r.reference).length;
   const scored=us.filter(r=>r.rate!=null);
   const equalContribution=scored.length&&n?scored.reduce((s,r)=>s+r.rate,0)/n:null;
   const usMean=mean(scored.map(r=>r.rate));
-  const groups=[m.rows,us,others].map(rows=>movement(rows,hours,measure==="median"?midpoint:mean));
+  const study=openingStudy(m.rows,data,scope,cut,calendar,measure==="median"?midpoint:mean,options);
   const model=scope==="depot"&&data.model?.[cut]?.total===m.rows.length?data.model[cut]:null;
-  return {leaders,median,trimmed,active,volumeShare,us,known,groups,hours,measure,equalContribution,usMean,model};
+  return {leaders,median,trimmed,active,volumeShare,us,known,...study,measure,equalContribution,usMean,model};
 }
 module.exports={signals,streak};

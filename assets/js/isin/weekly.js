@@ -4,6 +4,7 @@ const { renderMorning }=require("./weekHongKong");
 const { summarize }=require("./weekModel");
 const { breadth, volume, venues, list, button, words }=require("./weekCharts");
 const { weekFeed }=require("./weekFeed");
+const { minutes }=require("./weekOpenings");
 const { signals }=require("./weekSignals");
 const { panels }=require("./weekPanels");
 const { renderPodium }=require("./weekPodium");
@@ -24,7 +25,7 @@ function mount(root){
   const content=el("content"),status=el("status"),play=root.querySelector("[data-play]");
   const phase=el("phase"),shifts=root.querySelectorAll("[data-shift]");
   let data,offset=0,interval=null,days=[],signature,stale=false;
-  const state={scope:"depot",key:"rate",dir:-1,cut:0,expanded:null,measure:"mean"};
+  const state={scope:"depot",key:"rate",dir:-1,cut:0,expanded:null,measure:"mean",market:"de",minutes:null};
   const replay=el("replay");
   function showPlay(){
     play.textContent=interval?"Ⅱ Pause":"▶ Wochenlauf";
@@ -67,11 +68,12 @@ function mount(root){
     const span=state.cut===4?"Woche":state.cut===0?"Montag":"Mo – "+words[state.cut];
     root.querySelector("#wk-rank").textContent=days.length?"Rangliste · "+span:"Rangliste";
     breadth(el("breadth"),m,state.cut);volume(el("amount"),m,state.cut);venues(el("venues"),m);
-    const insight=signals(m,data,state.scope,state.cut,window.MosaIndicators,state.measure);
-    const restoreMeasure=document.activeElement?.dataset?.measure;
+    const insight=signals(m,data,state.scope,state.cut,window.MosaIndicators,state.measure,state);
+    const controls=document.activeElement?.dataset;
+    const restore=["measure","market","minutes"].find(key=>controls?.[key]);
     panels(el,insight,m,state.scope);
     renderPodium(el,m.rows,state.cut);
-    if(restoreMeasure)el("hours").querySelector('[data-measure="'+state.measure+'"]')?.focus({preventScroll:true});
+    if(restore)el("hours").querySelector('[data-'+restore+'="'+controls[restore]+'"]')?.focus({preventScroll:true});
     const target=el("list"),focused=document.activeElement?.dataset;
     const old=interval?[...root.querySelectorAll("[data-row]")]:[];
     const tops=new Map(old.map(r=>[r.dataset.row,r.getBoundingClientRect().top]));
@@ -154,6 +156,12 @@ function mount(root){
     if(d.retry!==undefined){feed.load(+d.retry);return;}
     if(!data)return;
     if(d.shift){feed.load(offset+(+d.shift));return;}
+    if(["de","us","both"].includes(d.market)){
+      state.market=d.market;render();return;
+    }
+    if(minutes.includes(+d.minutes)){
+      state.minutes=state.minutes===+d.minutes?null:+d.minutes;render();return;
+    }
     if(d.measure==="mean"||d.measure==="median"){
       state.measure=d.measure;render();return;
     }
@@ -164,8 +172,8 @@ function mount(root){
       interval=setInterval(advance,1700);showPlay();advance();return;
     }
     stop();
-    if(d.podiumIsin){
-      state.expanded=d.podiumIsin;
+    if(d.podiumIsin||d.focusIsin){
+      state.expanded=d.podiumIsin||d.focusIsin;
       render();
       const row=el("list").querySelector('[data-expand="'+CSS.escape(state.expanded)+'"]');
       row?.focus({preventScroll:true});
