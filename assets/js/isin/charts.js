@@ -206,10 +206,11 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
       const {xs,compact,ticks}=courseScale(points,period,range?.sessions);
       const ys=prices.map(p=>plotY(high>low?(high-p)/(high-low):.5));
       const coords=xs.map((x,i)=>(640*x).toFixed(2)+" "+ys[i].toFixed(2));
-      if(compact && period==="five"){
-        for(const tick of ticks.slice(1,-1)){
+      if(weekly || (compact && period==="five")){
+        const boundaries=weekly?ticks.slice(1).map(t=>t.x-.1):ticks.slice(1,-1).map(t=>t.x);
+        for(const boundary of boundaries){
           const guide=document.createElementNS(svg.namespaceURI,"line");
-          guide.setAttribute("x1",640*tick.x);guide.setAttribute("x2",640*tick.x);
+          guide.setAttribute("x1",640*boundary);guide.setAttribute("x2",640*boundary);
           guide.setAttribute("y1","0");guide.setAttribute("y2","100");
           guide.setAttribute("stroke-dasharray","2 4");
           guide.setAttribute("vector-effect","non-scaling-stroke");
@@ -227,8 +228,8 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
       if(paths.length>1)svg.setAttribute("aria-label",svg.getAttribute("aria-label")+" · Datenlücken über 30 Minuten");
       svg.append(area,line);
       const axis=node("div","focus-axis");
-      for(const {x,label} of ticks){
-        const tick=node("span","",label);
+      for(const {x,label,mobile} of ticks){
+        const tick=node("span",mobile?"course-middle":"",label);
         tick.style.left=x*100+"%";
         if(weekly)tick.style.transform="translateX(-50%)";
         axis.append(tick);

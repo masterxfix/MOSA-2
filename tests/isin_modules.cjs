@@ -1121,7 +1121,12 @@ test("Compressed axes place weekend observations next to Friday and Monday and u
   }
   const short=[[100,2],[160,3],[700,4]];
   assert.deepEqual(courseScale(short,"day").xs,[0,.1,1]);
-  assert.deepEqual(courseScale(short,"week").xs,[0,.1,1]);
+  const week=courseScale(points.slice(-120),"week");
+  assert.ok(week.xs.every(x=>x>=0 && x<.2));
+  assert.deepEqual(week.ticks.map(t=>t.label),["Montag","22.12.26","23.12.26","24.12.26","Freitag"]);
+  const friday=courseScale([[Date.UTC(2026,11,15,11)/1000,1],[Date.UTC(2026,11,18,11)/1000,2]],"week");
+  assert.deepEqual(friday.xs,[.3,.9]);
+  assert.equal(courseScale(points,"five",sessions).ticks.find(t=>t.mobile).label,"17.12.26");
   assert.deepEqual(courseScale(short,"five").xs,[0,.5,1]);
   assert.equal(courseScale([[100,4],[100,4]],"all").ticks.length,1);
 });

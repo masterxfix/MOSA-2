@@ -1220,11 +1220,17 @@ m2-timeline { display: block; container-type: inline-size; }
 .course-info strong { font-weight:600; margin-right:.65rem; }
 @container (max-width:510px) {
   .focus-chart[data-scale] .focus-axis { font-size:.69rem; }
-  .focus-chart[data-scale="points"] .focus-axis span:nth-child(even):not(:last-child) { display:none; }
+  .focus-chart[data-scale="points"] .focus-axis span:not(:first-child):not(:last-child):not(.course-middle) { display:none; }
 }
 @container (max-width:350px) {
-  .focus-chart[data-scale] .focus-axis span:nth-child(even):not(:last-child) { display:none; }
-  .focus-chart[data-scale="points"] .focus-axis span:not(:first-child):not(:last-child) { display:none; }
+  .focus-chart:is([data-scale="day"],[data-scale="week"]) .focus-axis span:nth-child(even):not(:last-child) { display:none; }
+}
+@container (max-width:290px) {
+  .focus-chart[data-scale="points"] .focus-axis .course-middle { display:none; }
+}
+@media (max-width:390px) {
+  [data-market-focus] [data-chart-periods] button { padding-inline:.34rem; }
+  .course-scale { margin-inline-start:.35rem; }
 }
 
 .portfolio-days { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(4.5rem,1fr); list-style:none; overflow-x:auto; margin:0; padding:0 0 .25rem; }

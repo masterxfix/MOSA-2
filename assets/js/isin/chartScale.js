@@ -4,11 +4,14 @@ const {todayInBerlin,chartDate,axisClock,weekDays}=require("./format");
 
 const weekday=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",weekday:"long"});
 
-function weekTicks(start){
+function weekScale(points,start){
   const stamp=start*1000;
   const [hour,minute]=axisClock.format(stamp).split(":").map(Number);
   const monday=Math.floor(start/60)*60-(weekDays.indexOf(weekday.format(stamp))*1440+hour*60+minute)*60;
-  return weekDays.map((name,i)=>({x:(i+.5)/5,label:i===0||i===4?name:chartDate.format((monday+(i+.5)*86400)*1000)}));
+  // Monday through Friday occupy one fifth each. Do not stretch Monday over future days.
+  const xs=points.map(([time])=>(time-monday)/(5*86400));
+  const ticks=weekDays.map((name,i)=>({x:(i+.5)/5,label:i===0||i===4?name:chartDate.format((monday+(i+.5)*86400)*1000)}));
+  return {xs,compact:false,ticks};
 }
 
 // Use actual dates, not interpolated timestamps on a compressed axis.
@@ -36,15 +39,18 @@ function pointTicks(points,sessions){
     if(ticks.at(-1)?.label===label)continue;
     ticks.push({x,label});
   }
+  const candidates=ticks.filter(t=>t.x>=.34 && t.x<=.66);
+  const middle=candidates.find(t=>t===ticks[2]) ?? candidates[0];
+  if(middle)middle.mobile=true;
   return ticks;
 }
 
 function courseScale(points,period,sessions){
   const start=points[0][0],end=points.at(-1)[0];
+  if(period==="week")return weekScale(points,start);
   const compact=period==="five"||period==="all";
   const xs=points.map(([t],i)=>compact||end===start?i/(points.length-1):(t-start)/(end-start));
   if(compact)return {xs,compact,ticks:pointTicks(points,sessions)};
-  if(period==="week")return {xs,compact,ticks:weekTicks(start)};
   const intervals=Math.min(4,Math.max(1,Math.floor((end-start)/60)));
   const count=Math.floor(start/60)===Math.floor(end/60)?1:intervals+1;
   const fmt=chartDate.format(start*1000)===chartDate.format(end*1000)?axisClock:chartDate;
