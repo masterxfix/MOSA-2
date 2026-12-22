@@ -5,19 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <meta name="color-scheme" content="dark">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src https://mosa2-test.scharwerk.de/api/market_focus_day.php https://mosa2-test.scharwerk.de/api/market_sentiment.php https://mosa2-test.scharwerk.de/api/market_vix.php https://mosa2-test.scharwerk.de/api/market_focus_volume.php; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; style-src-attr 'unsafe-inline'; connect-src https://mosa2-test.scharwerk.de/api/market_focus_day.php https://mosa2-test.scharwerk.de/api/market_sentiment.php https://mosa2-test.scharwerk.de/api/market_vix.php https://mosa2-test.scharwerk.de/api/market_focus_volume.php https://mosa2-test.scharwerk.de/api/market_focus_table.php https://mosa2-test.scharwerk.de/api/market.php; base-uri 'none'; form-action 'none'">
   <title>MOSA 2 · Marktdaten · Ladetest</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="assets/css/main.css?v=4a6096643209">
-  <link rel="stylesheet" href="assets/css/marktdaten-aufbau.css?v=4">
-  <script defer src="assets/js/marktdaten-aufbau.js?v=4"></script>
+  <link rel="stylesheet" href="assets/css/marktdaten-aufbau.css?v=5">
+  <script defer src="assets/js/marktdaten-aufbau.js?v=5"></script>
 </head>
 <body class="market-page shell-test" data-site-shell>
   <a class="skip-link" href="#inhalt">Zum Inhalt</a>
   <header>
     <div class="topbar wrap">
       <div class="brand"><span class="brand-symbol" aria-hidden="true">m</span><span>MOSA<sup class="brand-version">2</sup></span></div>
-      <div class="test-name">Marktdaten <span class="dot"></span> Ladetest <span class="stage" role="group" aria-label="Teststufe"><a href="?stufe=0" id="zero">0 · Gerüst</a><a href="?stufe=1" id="one">1 · Im Blick</a><a href="?stufe=2" id="two">2 · Depotbeiträge</a><a href="marktdaten-aufbau.html" id="three">3 · Volumen</a></span></div>
+      <div class="test-name">Marktdaten <span class="dot"></span> Ladetest <span class="stage" role="group" aria-label="Teststufe"><a href="?stufe=0" id="zero">0 · Gerüst</a><a href="?stufe=1" id="one">1 · Im Blick</a><a href="?stufe=2" id="two">2 · Depotbeiträge</a><a href="?stufe=3" id="three">3 · Volumen</a><a href="marktdaten-aufbau.html" id="four">4 · ISIN</a></span></div>
       <div class="test-actions">
         <details id="history">
           <summary>Messreihe</summary>
@@ -25,7 +25,7 @@
             <h2 id="history-title">Messreihe</h2>
             <p id="median">Noch keine Folgemessung</p>
             <table>
-              <thead><tr><th>Lauf</th><th>Antwort</th><th>Anzeige</th><th>Gerüst</th><th class="stage-one">Im Blick</th><th class="stage-two">Beiträge</th><th class="stage-three">Volumen</th><th class="stage-one">Gesamt</th></tr></thead>
+              <thead><tr><th>Lauf</th><th>Antwort</th><th>Anzeige</th><th>Gerüst</th><th class="stage-one">Im Blick</th><th class="stage-two">Beiträge</th><th class="stage-three">Volumen</th><th class="stage-four">ISIN</th><th class="stage-one">Gesamt</th></tr></thead>
               <tbody id="results"></tbody>
             </table>
             <p>Antwort, Anzeige, Gerüst und Gesamt in ms ab Seitenaufruf. <span class="stage-one">Die Modulzeiten laufen parallel und enthalten den jeweiligen Abruf. </span>Der Median gilt für bis zu zehn gültige Wiederholungen je Stufe in diesem Tab. Der Start zählt separat.</p>
@@ -142,26 +142,64 @@
       </section>
     </section>
 
-    <section class="market-section observation-section" data-module="quotes" aria-labelledby="kurse">
-      <p class="eyebrow observation-eyebrow">Observations</p>
+    <section class="market-section observation-section" data-isin-market-view data-market-registry data-module="quotes" aria-labelledby="kurse">
+      <div class="table-top">
+        <p class="eyebrow observation-eyebrow"><span class="stage-four"><span data-observation-count>…</span> / </span>Observations</p>
+        <details id="table-breakdown" class="stage-four breakdown">
+          <summary title="ISIN-Ladezeit nach Datenabruf, Verarbeitung und Bildaufbau aufschlüsseln">Ladezeit <strong id="table-time">–</strong></summary>
+          <div class="breakdown-body">
+            <h3>ISIN-Kursabfragen <span>in ms</span></h3>
+            <table aria-label="Datenbank und Übertragung in Millisekunden">
+              <thead><tr><th>Abruf</th><th>DB</th><th>Server</th><th>1. Byte</th><th>Transfer</th></tr></thead>
+              <tbody>
+                <tr id="time-quotes"><th>Kurse</th><td>–</td><td>–</td><td>–</td><td>–</td></tr>
+                <tr id="time-ratings"><th>Volumen</th><td>–</td><td>–</td><td>–</td><td>–</td></tr>
+              </tbody>
+            </table>
+            <p>Der Serverwert enthält die DB-Abfragen. Das erste Byte umfasst auch die Wartezeit. Transfer misst die Antwort vom ersten bis zum letzten Byte. Beide Abrufe laufen parallel, Volumen teilt sich die Tabelle mit dem Ring.</p>
+            <table aria-label="Tabellenaufbau in Millisekunden">
+              <tbody>
+                <tr><th>Bis Daten und Modul bereit sind</th><td id="t-input">–</td></tr>
+                <tr><th>Tabellenaufbau gesamt</th><td id="t-build">–</td></tr>
+                <tr class="sub"><th>Kurse, Geld / Brief und Tag %</th><td id="t-prices">–</td></tr>
+                <tr class="sub"><th>Kursverläufe, Trend und Impulse</th><td id="t-charts">–</td></tr>
+                <tr class="sub"><th>Datenalter und Zeitangaben</th><td id="t-age">–</td></tr>
+                <tr class="sub"><th>Handelsvolumen</th><td id="t-volume">–</td></tr>
+                <tr class="sub"><th>Handelsdruck</th><td id="t-pressure">–</td></tr>
+                <tr class="sub"><th>Übrige Tabellenarbeit</th><td id="t-other">–</td></tr>
+                <tr><th>Bis zum nächsten Bild</th><td id="t-frame">–</td></tr>
+                <tr><th>ISIN gesamt</th><td id="t-total">–</td></tr>
+              </tbody>
+            </table>
+            <p>Die eingerückten Zeiten sind Anteile des Tabellenaufbaus. Das nächste Bild ist eine Näherung anhand des Browser-Takts.</p>
+          </div>
+        </details>
+      </div>
       <div class="section-heading observation-heading">
         <div class="observation-tools">
           <h2 id="kurse">ISIN-Kursabfragen</h2>
+          <div class="stage-four watch-filter" inert role="group" aria-label="Wertpapiere filtern">
+            <button type="button" data-watch-filter="all" aria-pressed="true" aria-controls="observation-table">Alle <small>…</small></button>
+            <button type="button" data-watch-filter="watch" aria-pressed="false" aria-controls="observation-table"><span class="market-watch-eye" aria-hidden="true"></span>Beobachtet <small>…</small></button>
+            <button type="button" data-watch-filter="other" aria-pressed="false" aria-controls="observation-table">Depot <small>…</small></button>
+          </div>
           <span class="filters">Alle <i>·</i> Beobachtet <i>·</i> Depot</span>
         </div>
+        <label class="stage-four table-search"><input type="search" id="isin-find" disabled placeholder="Name oder ISIN" aria-label="In der Kursliste suchen" autocomplete="off"></label>
         <span class="isin-label">ISIN</span>
       </div>
+      <p id="table-note" role="status" hidden></p>
       <div class="observation-table-wrap">
-        <table class="market-table observation-table">
-          <caption class="visually-hidden">Spalten der Kursliste ohne Wertpapierdaten</caption>
+        <table id="observation-table" class="market-table observation-table">
+          <caption class="visually-hidden">Kursliste mit Tagesänderungen, Handel und Zeitangaben</caption>
           <thead><tr>
-            <th scope="col">Wertpapier</th><th scope="col">Typ</th><th scope="col">Kurs</th>
+            <th scope="col">Wertpapier</th><th scope="col">Typ</th><th scope="col">Kurs</th><th scope="col" class="quote-countdown" data-quote-countdown hidden>Nächster Kurs</th>
             <th scope="col">Tag %</th><th scope="col">Impuls 5 Min.</th>
-            <th scope="col">Geld / Brief</th><th scope="col">Kurstrend</th><th scope="col">Kursverlauf</th>
+            <th scope="col">Geld / Brief</th><th scope="col">Kurstrend</th><th scope="col" hidden>Marktzeitpunkt</th><th scope="col">Kursverlauf</th>
             <th scope="col">Datenalter</th><th scope="col">Datenstatus</th>
             <th scope="col" data-module="turnover">Handelsvolumen</th><th scope="col" data-module="pressure">Handelsdruck</th>
           </tr></thead>
-          <tbody></tbody>
+          <tbody data-isin-table data-volume-rating data-hide-market-time data-isin-details data-isin-logos data-isin-type-badges data-daily-return data-impulse data-pressure></tbody>
         </table>
       </div>
       <div class="empty-rows" aria-hidden="true"></div>

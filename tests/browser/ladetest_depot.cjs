@@ -22,11 +22,22 @@ const volume={status:"ok",errors:0,as_of,members,group:{total:14,known:12,report
     rating:{days:4,until:"12:15",venues:["XETR"],level:["high","low","normal"][i%3],percent:[130,60,101][i%3]}}])),
   trends:Object.fromEntries(members.map(({isin},i)=>[isin,{market_at:new Date(as_of*1000).toISOString(),
     price:98+i,history:[[as_of-300,100]]}]))};
+const registered=[...members.map(h=>({...h,tracking:"depot"})),
+  ...Array.from({length:13},(_,i)=>({isin:"DE"+String(100+i).padStart(10,"0"),name:"Beobachtung "+(i+1),asset_class:"equity",tracking:"watch"}))];
+const at=new Date(as_of*1000).toISOString();
+const quotes={status:"ok",as_of:at,registered,items:registered.map(({isin,name},i)=>({isin,name,market_at:at,
+  observed_at:at,price:String(101.3+i),status:"stored",quote_type:"Handel",source:"Tradegate",venue:"Tradegate BSX",
+  currency:"EUR",unit:"EUR",bid:"101.20",ask:"101.40",history:[[as_of-300,100],[as_of,101.3+i]]})),
+  portfolio_day:{positions,watch_returns:{}}};
+const tableVolume={...volume,sessions:Object.fromEntries(registered.map(({isin},i)=>[isin,i<12])),
+  items:Object.fromEntries(Object.entries(volume.items).map(([id,item])=>[id,{...item,markets:["XETR"],rating:{...item.rating,
+    current:100,pressure:{level:"buy",buy:65,sell:35,count:8,covered:100}}}]))};
 const index={source_as_of:"2026-01-05T17:00:00Z",value:50,status:"stale",history:[]};
 async function run(browser,width){
   const page=await browser.newPage({viewport:{width,height:970},serviceWorkers:"block"});
   page.setDefaultTimeout(7500);
   const errors=[],reads=[];
+  let failTable=false;
   page.on("pageerror",err=>errors.push(err.message));
   page.on("console",msg=>{if(msg.type()==="error")errors.push(msg.text());});
   await page.route("**/*",route=>{
@@ -34,6 +45,9 @@ async function run(browser,width){
     if(url.origin!==origin)return route.abort();
     if(resource.startsWith("api/")){
       reads.push(resource+url.search);
+      if(resource==="api/market_focus_table.php")return route.fulfill({
+        json:url.searchParams.get("part")==="volume"?tableVolume:failTable?{status:"error"}:quotes,
+        headers:{"Server-Timing":"db;dur=8.32, app;dur=18.45"}});
       if(resource==="api/market_focus_volume.php")return route.fulfill({json:volume});
       if(resource==="api/market_focus_day.php")return route.fulfill({json:url.search?
         {...day,holdings,positions,euro_available:true}:day});
@@ -52,7 +66,7 @@ async function run(browser,width){
     assert.ok(!state.includes("nicht gewertet"),state);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"page overflows "+width);
   };
-  await page.goto(origin+"/"+title);
+  await page.goto(origin+"/"+title+"?stufe=3");
   await result();
   const plot=page.locator(".contributions-plot button");
   assert.equal(await plot.count(),14);
@@ -116,7 +130,41 @@ async function run(browser,width){
   await page.locator("#zero").click();await result();
   assert.equal(reads.length,0);
   assert.equal(await plot.count(),0);
-  console.log("PASS Chrome",width,"stage 3/2/1/0, ring, arrows, totals, units, shared request and timings");
+  await page.locator("#four").click();await result();
+  const rows=page.locator("tr[data-isin-row]");
+  assert.equal(await rows.count(),27);
+  assert.equal(await page.locator("#observation-table thead th:visible").count(),12);
+  assert.equal(await page.locator("#requests").innerText(),"5");
+  assert.equal(await page.locator(".volume-center strong").innerText(),"14");
+  assert.equal(reads.filter(r=>r.includes("part=volume")).length,1);
+  assert.equal(reads.filter(r=>r.includes("part=quotes")).length,1);
+  await page.locator("#table-breakdown summary").click();
+  assert.equal(await page.locator("#time-quotes td").first().innerText(),"8,3");
+  for(const id of ["build","frame","prices","charts","age","volume","pressure","total"])
+    assert.match(await page.locator("#t-"+id).innerText(),/\d/);
+  if(process.env.M2_SHOTS)await page.locator("#table-breakdown .breakdown-body").screenshot({path:process.env.M2_SHOTS+"/isin-"+width+".png"});
+  await page.keyboard.press("Escape");
+  if(process.env.M2_SHOTS)await rows.first().screenshot({path:process.env.M2_SHOTS+"/isin-row-"+width+".png"});
+  for(const [key,n] of [["watch",13],["other",14],["all",27]]){
+    await page.locator("[data-watch-filter="+key+"]").click();
+    assert.equal(await rows.count(),n);
+  }
+  await page.locator('[data-isin-sort="2"]').click();
+  await page.locator("#isin-find").fill(holdings[2].isin);
+  assert.equal(await rows.count(),1);
+  await page.locator("#isin-find").fill("");
+  assert.equal(await rows.count(),27);
+  assert.deepEqual(await page.evaluate(()=>Object.keys(localStorage)),[]);
+  assert.equal(reads.length,5);
+  failTable=true;
+  await page.reload();
+  await page.locator("#repeat:enabled").waitFor();
+  assert.match(await page.locator("#state").innerText(),/nicht gewertet/);
+  assert.equal(await plot.count(),14);
+  assert.equal(await page.locator(".volume-center strong").innerText(),"14");
+  assert.equal(await rows.count(),0);
+  assert.deepEqual(errors,[]);
+  console.log("PASS Chrome",width,"stages 4/3/2/1/0, ring, totals, 27 rows, local filters, request sharing, timings, failure isolation");
   await page.close();
 }
 (async()=>{

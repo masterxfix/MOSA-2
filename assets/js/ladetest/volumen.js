@@ -36,3 +36,6 @@ export function volume(batch) {
   const target = document.getElementById("volume-body");
   paintVolumeGroup(target,document.getElementById("volume-note"),node,group,"ok",names,arrows);
 }
+
+// The stage-four table instantiates the same sources in its isolated measurement scope.
+export { factories as volumeFactories };
