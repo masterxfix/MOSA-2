@@ -20,7 +20,7 @@
   <script src="assets/js/market_indicators.js?v=session-3" defer></script>
   <script src="assets/js/session_chart.js?v=8" defer></script>
   <script src="assets/js/market_sentiment.js?v=session-5" defer></script>
-  <script src="assets/js/isin_bundle.js?v=b930056dd07b" defer></script>
+  <script src="assets/js/isin_bundle.js?v=90214efb9d20" defer></script>
   <script src="assets/js/health_capacity.js?v=6c2bd1ee74cb" defer></script>
   <script src="assets/js/health_storage.js?v=47f1542a4dbd" defer></script>
   <script src="assets/js/health_layout.js?v=15b41d4e00d8" defer></script>
@@ -153,8 +153,9 @@
           <span data-week-podium-coverage></span>
           <details class="wk-rules">
             <summary>So zählt M2</summary>
-            <p><strong>Punkte = Kursänderung seit Montag in Prozent × Anteil der Tage in derselben Richtung.</strong>
-              Bei +10 % und drei Gewinntagen von fünf sind das +6 Punkte. Bei −10 % und drei Verlusttagen sind es −6 Punkte.</p>
+            <p><strong>Punkte = Wochenänderung in Prozent × (0,8 + 0,2 × Anteil der Tage in Wochenrichtung).</strong>
+              Bei einem Wochenplus zählen Gewinntage, bei einem Wochenminus Verlusttage.
+              Drei passende Tage von fünf ergeben bei +10 % genau +9,20 Punkte und bei −10 % genau −9,20 Punkte.</p>
             <p>Gold und Silber gehen an die beiden höchsten positiven Punktwerte. Die rote Stufe zeigt den niedrigsten negativen Wert.
               Gleichstände bei der angezeigten Punktzahl teilen sich eine Stufe. Nulltage zählen mit. Bei fehlenden Tagesänderungen bleibt der Titel außerhalb der Wertung.</p>
           </details>

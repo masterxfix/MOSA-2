@@ -15,7 +15,7 @@ function podium(rows,cut){
   if(complete.length<2)return result;
   const scores=complete.filter(r=>r.rate!==0).map(r=>{
     const same=r.daily.filter(v=>Math.sign(v)===Math.sign(r.rate)).length;
-    const points=100*r.rate*same/n;
+    const points=100*r.rate*(0.8+0.2*same/n);
     return {r,same,points};
   }).filter(x=>x.points!==0).sort((a,b)=>b.points-a.points||a.r.name.localeCompare(b.r.name,"de"));
   const gains=scores.filter(x=>x.points>0),losses=scores.filter(x=>x.points<0);
