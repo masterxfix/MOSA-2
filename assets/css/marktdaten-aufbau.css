@@ -1,0 +1,86 @@
+/* Stage 0 uses the real M2 grid and colours. Only the test controls are interactive. */
+.shell-test { font-variant-numeric:tabular-nums; }
+.shell-test .topbar { justify-content:flex-start; }
+.test-name, .test-actions { display:flex; align-items:center; font-size:.8rem; }
+.stage { color:var(--accent); margin-left:1rem; padding-left:1rem; border-left:1px solid var(--line); }
+.test-actions { gap:1.25rem; margin-left:auto; }
+.test-actions summary, .test-actions button { color:var(--muted); cursor:pointer; }
+.test-actions summary:hover, .test-actions summary:focus-visible { color:var(--text); }
+.test-actions button { display:flex; align-items:center; gap:.48rem; background:var(--surface); padding:.38rem .8rem; border:1px solid var(--line); border-radius:5px; font-size:.79rem; }
+.test-actions button:disabled { opacity:.5; cursor:default; }
+.test-actions button:not(:disabled):hover { border-color:var(--accent); }
+#repeat { color:var(--text); white-space:nowrap; }
+.history-body { position:absolute; z-index:2; top:calc(100% - .6rem); right:0; width:min(100%,26rem); max-height:72dvh; overflow:auto; background:var(--surface); border:1px solid var(--line); padding:1.1rem; box-shadow:0 .6rem 1.8rem #0004; border-radius:6px; }
+.history-body h2 { font-size:1.1rem; letter-spacing:0; }
+.history-body p { color:var(--muted); margin:.6rem 0; font-size:.74rem; }
+.history-body table { width:100%; border-collapse:collapse; font-size:.76rem; }
+.history-body th, .history-body td { padding:.28rem 0; border-bottom:1px solid var(--line); text-align:right; }
+.history-body :is(th,td):first-child { text-align:left; }
+.history-body th { font-weight:500; color:var(--accent); }
+.history-body #median { color:var(--text); }
+.shell-test .site-nav, .units, .filters, .isin-label { color:var(--muted); }
+.shell-test .site-nav b { font-weight:500; color:var(--text); border-bottom:1px solid var(--accent); padding-bottom:5px; }
+.shell-test i { font-style:normal; color:var(--accent); margin:0 .42rem; }
+.shell-test .market-hero { padding-bottom:1rem; }
+.shell-test .market-hero > * { min-height:clamp(20rem,23vw,27rem); }
+.volume-sketch { display:grid; grid-template-columns: minmax(0,39fr) minmax(0,61fr); gap:1.4rem; align-items:center; margin-top:1.8rem; }
+.volume-sketch .volume-pair { padding:.64rem 0; border-bottom:1px solid var(--line); font-size:.8rem; }
+.ring-outline { width:min(64%,13rem); aspect-ratio:1; justify-self:center; border-radius:50%; border:1px solid var(--line); display:grid; place-items:center; }
+.ring-outline::after { content:""; width:77%; aspect-ratio:1; border:inherit; border-radius:inherit; }
+.shell-test .trend-balance { cursor:default; grid-template-columns:auto 1fr; margin-bottom:1.6rem; }
+.shell-test .sentiment { padding-block:1.2rem .7rem; }
+.shell-test .sentiment-heading { font-weight:550; }
+.scale { margin:1.2rem 0 .45rem; height:.5rem; border-inline:1px solid var(--line); background:linear-gradient(var(--line),var(--line)) center / 100% 1px no-repeat, repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),var(--line) calc(10% - 1px) 10%) center / 100% .32rem no-repeat; }
+.ends { display:flex; justify-content:space-between; color:var(--muted); font-size:.68rem; gap:.4rem; }
+.shell-test .depot-contributions { display:flex; flex-direction:column; }
+.units,.filters,.isin-label { font-size:.75rem; }
+.shell-test .contributions-plot { flex:1; }
+.shell-test .contributions-plot::after { content:""; position:absolute; inset:0 calc(50% - .22rem); background:repeating-linear-gradient(to bottom,transparent 0 calc(1.65rem - 1px),var(--line) calc(1.65rem - 1px) 1.65rem); }
+.shell-test .contributions-totals span:first-child { color:var(--loss); }
+.shell-test .contributions-totals span:last-child { color:var(--gain); }
+.shell-test .market-section { margin-bottom:0; }
+.isin-label { border-bottom:1px solid var(--line); padding-block:.4rem; width:13rem; }
+.empty-rows { height:16rem; background:repeating-linear-gradient(to bottom,transparent 0 calc(4rem - 1px),var(--line) calc(4rem - 1px) 4rem); opacity:.55; }
+.shell-test .footer { margin-top:2rem; align-items:center; font-size:.76rem; }
+.times, .times span { display:flex; align-items:baseline; }
+.times span { padding-inline:1.2rem; gap:.5rem; white-space:nowrap; }
+.times span + span { border-left:1px solid var(--line); }
+.shell-test .footer strong { color:var(--text); font-weight:600; }
+.times strong { min-width:4rem; }
+#ready { color:var(--accent); }
+#state[data-invalid] { color:var(--loss); }
+@media (min-width:761px) and (max-width:1180px) {
+  .shell-test .market-hero { grid-template-columns:1.3fr 1fr 1fr; }
+  .volume-sketch { grid-template-columns:1fr; margin-top:.75rem; gap:1.3rem; }
+  .ring-outline { width:8rem; }
+}
+@media (max-width:1100px) {
+  .shell-test .footer { grid-template-columns:1fr auto; gap:.5rem; }
+  .times { grid-area:1/1/2/-1; justify-content:space-between; }
+  .times span { padding:0; border:none !important; }
+}
+@media (max-width:760px) {
+  .shell-test .topbar { min-height:0; padding-block:1rem; flex-wrap:wrap; gap:.8rem; }
+  .test-name { order:3; flex-basis:100%; }
+  .test-actions { gap:.7rem; }
+  .test-actions button { padding:.3rem .55rem; }
+  .shell-test .site-nav { flex-wrap:nowrap; overflow:auto; gap:1.2rem; padding-block:.65rem; }
+  .shell-test .site-nav span { flex:none; white-space:nowrap; padding-bottom:.4rem; }
+  .shell-test .market-hero { padding-block:1.5rem; gap:1.5rem; }
+  .shell-test .market-hero > * { min-height:0; }
+  .shell-test .focus-aside { display:block; }
+  .shell-test .contributions-plot { min-height:8rem; }
+  .shell-test .observation-table thead th:last-child { display:table-cell; }
+  .volume-sketch { grid-template-columns:1.2fr 1fr; margin-top:1rem; gap:.6rem; }
+  .ring-outline { width:82%; }
+  .times span { display:grid; gap:0; }
+  .shell-test .footer { font-size:.7rem; }
+  .empty-rows { height:8rem; }
+}
+@media (max-width:410px) {
+  .shell-test .brand { gap:4px; font-size:.88rem; }
+  .test-actions, .test-actions button, .history-body table { font-size:.7rem; }
+  #repeat svg { display:none; }
+  .test-name { font-size:.75rem; }
+  .stage { margin-left:.6rem; padding-left:.6rem; }
+}

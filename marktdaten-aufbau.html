@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="de" data-display="night">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>MOSA 2 · Marktdaten · Ladetest</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="assets/css/main.css?v=4a6096643209">
+  <link rel="stylesheet" href="assets/css/marktdaten-aufbau.css?v=1">
+  <script defer src="assets/js/marktdaten-aufbau.js?v=1"></script>
+</head>
+<body class="market-page shell-test" data-site-shell>
+  <a class="skip-link" href="#inhalt">Zum Inhalt</a>
+  <header>
+    <div class="topbar wrap">
+      <div class="brand"><span class="brand-symbol" aria-hidden="true">m</span><span>MOSA<sup class="brand-version">2</sup></span></div>
+      <div class="test-name">Marktdaten <span class="dot"></span> Ladetest <span class="stage">Stufe 0 · Grundgerüst</span></div>
+      <div class="test-actions">
+        <details id="history">
+          <summary>Messreihe</summary>
+          <section aria-label="Messungen in diesem Tab" class="history-body">
+            <h2>Messreihe · Stufe 0</h2>
+            <p id="median">Noch keine Folgemessung</p>
+            <table>
+              <thead><tr><th>Lauf</th><th>Antwort</th><th>Anzeige</th><th>Gerüst</th></tr></thead>
+              <tbody id="results"></tbody>
+            </table>
+            <p>Alle Zeiten in ms ab Seitenaufruf. Der Median berücksichtigt die letzten zehn gültigen Wiederholungen in diesem Tab. Der erste Aufruf zählt separat.</p>
+            <p id="storage-note" hidden>Der Browser speichert hier keine Messreihe.</p>
+            <button type="button" id="clear" disabled>Messreihe leeren</button>
+          </section>
+        </details>
+        <button type="button" id="repeat" disabled><svg aria-hidden="true" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8a7 7 0 1 0-.8 6M17 3v5h-5"/></svg>Neu messen</button>
+      </div>
+    </div>
+    <div class="site-nav wrap" aria-hidden="true">
+      <span>Projektüberblick <i>›</i> Gesundheitsmonitor</span>
+      <span><b>Marktdaten</b> <i>›</i> Wochenanalyse</span>
+      <span>AI</span><span>Home</span><span>Doku</span><span>Anbieter-Datenlabor</span>
+    </div>
+  </header>
+
+  <main id="inhalt" class="wrap">
+    <section class="hero home-hero market-hero" aria-label="Markt und Depot">
+      <section class="market-focus" data-module="volume" aria-labelledby="markt-titel">
+        <p class="eyebrow">Handelsvolumen · Ohne Beobachtete</p>
+        <h1 id="markt-titel">Volumen im Vergleich</h1>
+        <div class="volume-sketch">
+          <div class="volume-labels">
+            <div class="volume-pair">Heute gemeldet</div>
+            <div class="volume-pair">Aktuell vergleichbar</div>
+            <div class="volume-pair">Vergleichszeiten</div>
+          </div>
+          <div class="ring-outline" aria-hidden="true"></div>
+        </div>
+      </section>
+
+      <aside class="hero-aside focus-aside" aria-labelledby="blick">
+        <h2 id="blick" class="eyebrow">Im Blick</h2>
+        <div class="trend-balance" data-module="performance">
+          <span class="trend-balance-label">Depot heute</span>
+          <span class="trend-balance-track" aria-hidden="true"><span class="trend-balance-side" data-side="down"></span><span class="trend-balance-side" data-side="up"></span></span>
+        </div>
+        <div data-indicator-list>
+          <section class="sentiment" data-module="sentiment">
+            <h3 class="sentiment-heading">Fear &amp; Greed Index</h3>
+            <div class="scale" aria-hidden="true"></div>
+            <div class="ends"><span>Extreme Fear</span><span>Neutral</span><span>Extreme Greed</span></div>
+          </section>
+          <section class="sentiment" data-module="vix">
+            <h3 class="sentiment-heading">Cboe VIX</h3>
+            <div class="scale" aria-hidden="true"></div>
+            <div class="ends"><span>Ruhig</span><span>Sehr hohe Anspannung</span></div>
+          </section>
+        </div>
+      </aside>
+
+      <section class="depot-contributions" data-module="contributions" aria-labelledby="depot">
+        <div class="contributions-heading">
+          <h2 class="eyebrow" id="depot">Depotbeiträge heute</h2>
+          <span class="units">€ Euro <i>·</i> Prozentpunkte</span>
+        </div>
+        <div class="contributions-plot" aria-hidden="true"></div>
+        <div class="contributions-totals"><span>Verlust</span><span>Gewinn</span></div>
+      </section>
+    </section>
+
+    <section class="market-section observation-section" data-module="quotes" aria-labelledby="kurse">
+      <p class="eyebrow observation-eyebrow">Observations</p>
+      <div class="section-heading observation-heading">
+        <div class="observation-tools">
+          <h2 id="kurse">ISIN-Kursabfragen</h2>
+          <span class="filters">Alle <i>·</i> Beobachtet <i>·</i> Depot</span>
+        </div>
+        <span class="isin-label">ISIN</span>
+      </div>
+      <div class="observation-table-wrap">
+        <table class="market-table observation-table">
+          <caption class="visually-hidden">Spalten der Kursliste ohne Wertpapierdaten</caption>
+          <thead><tr>
+            <th scope="col">Wertpapier</th><th scope="col">Typ</th><th scope="col">Kurs</th>
+            <th scope="col">Tag %</th><th scope="col">Impuls 5 Min.</th>
+            <th scope="col">Geld / Brief</th><th scope="col">Kurstrend</th><th scope="col">Kursverlauf</th>
+            <th scope="col">Datenalter</th><th scope="col">Datenstatus</th>
+            <th scope="col" data-module="turnover">Handelsvolumen</th><th scope="col" data-module="pressure">Handelsdruck</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="empty-rows" aria-hidden="true"></div>
+    </section>
+  </main>
+  <footer class="wrap footer" aria-label="Messwerte">
+    <span id="state">Grundgerüst · Ohne Marktdaten</span>
+    <div class="times" role="status" aria-atomic="true">
+      <span title="Vom Start der Navigation bis zum ersten Byte des HTML-Dokuments">Erste Antwort <strong id="response">–</strong></span>
+      <span title="Erster sichtbarer Seiteninhalt laut Browser (First Contentful Paint)">Erste Anzeige <strong id="paint">–</strong></span>
+      <span title="M2-Messung nach vollständigem Laden und der nächsten Gelegenheit zum Bildaufbau">Gerüst bereit <strong id="ready">–</strong></span>
+    </div>
+    <span class="footer-release">Datenabrufe <strong id="requests">–</strong></span>
+  </footer>
+</body>
+</html>
