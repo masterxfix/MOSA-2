@@ -8,7 +8,8 @@ const html = read("marktdaten-aufbau.html");
 const js = read("assets/js/marktdaten-aufbau.js");
 test("no market modules or automatic data requests", () => {
   assert.match(html,/connect-src 'none'/);
-  assert.deepEqual([...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(m=>m[1].split("?")[0]),[
+  const resources = html.replace(/<nav\b[\s\S]*?<\/nav>/, "");
+  assert.deepEqual([...resources.matchAll(/(?:src|href)="([^"]+)"/g)].map(m=>m[1].split("?")[0]),[
     "data:,","assets/css/main.css","assets/css/marktdaten-aufbau.css","assets/js/marktdaten-aufbau.js","#inhalt"
   ]);
   assert.doesNotMatch(html,/<(?:form|iframe|img|object)\b|\/api\/|setInterval/i);
@@ -18,6 +19,25 @@ test("no market modules or automatic data requests", () => {
   assert.equal(labels.length,12);
   for (const label of labels) assert.ok(html.includes(">"+label+"</th>"),label);
   assert.equal((html.match(/data-module=/g)||[]).length,8);
+});
+test("all menus open the standalone test and the shell links back without loading modules",()=>{
+  const shell="marktdaten-aufbau.html";
+  const pages=["index.html","gesundheitsmonitor.html","marktdaten.html","wochenanalyse.html",
+    shell,"ai.html","home.html","doku.html","anbieter-labor.html"];
+  for (const page of pages) {
+    const nav=read(page).match(/<nav\b[^>]*aria-label="Seitennavigation"[^>]*>([\s\S]*?)<\/nav>/)[1];
+    const links=[...nav.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g)];
+    const tests=links.filter(link=>link[1]===shell);
+    assert.equal(tests.length,1,page);
+    assert.equal(tests[0][2],"Ladetest");
+    assert.doesNotMatch(tests[0][0],/data-page|target=|onclick/);
+    assert.equal(tests[0][0].includes('aria-current="page"'),page===shell);
+    assert.equal(links[links.indexOf(tests[0])-1][1],"wochenanalyse.html");
+    if (page===shell) {
+      assert.deepEqual(links.map(a=>a[1]),pages.map(p=>p==="index.html"?"./":p));
+      assert.doesNotMatch(nav,/<(?:script|link|img|style)|\son\w+=|aria-hidden="true"[^>]*>\s*<a\b/);
+    }
+  }
 });
 function run(storage,time,{hidden=false,resources=[],channel=true,paint=52}={}) {
   const events={},nodes={},frames=[],messages=[];

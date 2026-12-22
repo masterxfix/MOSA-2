@@ -1,6 +1,6 @@
 # Marktdaten · Ladetest · Stufe 0
 
-Die eigenständige Testseite `marktdaten-aufbau.html` zeigt nur das Gerüst. Kopfzeile, Menütexte, Achsen, Überschriften, leere Flächen und Spalten kommen direkt aus dem HTML. Die Menütexte sind statisch. Die vorhandene M2-Oberfläche, ihre Navigation und ihre Datenwege bleiben unverändert.
+Die eigenständige Testseite `marktdaten-aufbau.html` zeigt nur das Gerüst. Kopfzeile, Menütexte, Achsen, Überschriften, leere Flächen und Spalten kommen direkt aus dem HTML. Im Menü steht „Ladetest“ direkt nach „Wochenanalyse“. Ein Klick lädt das Dokument vollständig und startet die Messung neu. Die Navigation auf der Testseite führt mit normalen Links zurück zu den M2-Seiten. Beim Öffnen des Tests werden keine anderen Ansichten vorab geladen.
 
 ## Was wird geladen?
 
