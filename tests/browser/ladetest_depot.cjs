@@ -54,6 +54,15 @@ async function run(browser,width){
   assert.match(await page.locator("#depot-time").innerText(),/^\d+ ms$/);
   assert.deepEqual(await page.evaluate(()=>Object.keys(localStorage)),[]);
   assert.equal(await page.locator("#time-day td").first().textContent(),await page.locator("#time-depot td").first().textContent());
+  if(width<761){
+    // Center the section above the sticky measurement footer before checking visibility.
+    await page.locator(".depot-contributions").evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+    assert.ok(await page.locator(".contributions-totals").evaluate(el=>{
+      const r=el.getBoundingClientRect();
+      return r.bottom<=document.querySelector("footer").getBoundingClientRect().top &&
+        el.contains(document.elementFromPoint(r.left+r.width/2,r.top+10));
+    }),"The footer must not cover the totals after scrolling to the panel");
+  }
   if(process.env.M2_SHOTS){
     await page.locator(".depot-contributions").screenshot({path:process.env.M2_SHOTS+"/depot-"+width+".png"});
   }
