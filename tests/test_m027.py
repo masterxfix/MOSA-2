@@ -289,3 +289,91 @@ class OperationsTest(unittest.TestCase):
                        {"feed/request:429":True},[],None,{"feed/request:503":-1}):
             with self.assertRaises(RuntimeError):
                 fault_counts([dict(http_failed=1,http_faults=detail)])
+
+    def test_gap_distinguishes_late_audit_and_missing_run(self):
+        from m027.reconciliation import check_receipts
+        day=date(2026,12,21)
+        ts=midnight(day)
+        a,b,c,d,e=[self.row(ts+x*60+25) for x in range(5)]
+        c["ticks"].insert(0,b["ticks"][0])
+        c["heartbeat"]=b["heartbeat"]
+        r=summarize(day,[e,a,c],ts+330)
+        gaps=r["minute_check"]
+        self.assertEqual((gaps["missing"],gaps["no_start"],gaps["both"]),(2,1,1))
+        self.assertEqual(gaps["blocked_quarters"],["00:00 +0100"])
+        self.assertEqual(gaps["through"],"00:04 +0100")
+        first,second=gaps["details"]
+        self.assertTrue(first["completion_seen"])
+        self.assertEqual(first["runs"],1)
+        self.assertEqual(first["after"]["runs"],2)
+        self.assertEqual(second["runs"],0)
+        def read(slots):
+            self.assertEqual(slots,[ts+60,ts+180])
+            return [[1,3,7],[7,0,9]]
+        check_receipts([r],read)
+        self.assertEqual(second["receipts"],[7,0,9])
+        with self.assertRaises(ValueError):
+            check_receipts([r],lambda slots:[])
+
+    def test_repeated_autumn_hour_uses_two_distinct_slots(self):
+        from m027.reconciliation import coverage
+        start=midnight(date(2027,10,31))+7200
+        m=coverage({}, {}, start,start+3660)
+        self.assertEqual(m["blocked_quarters"][::4],["02:00 +0200","02:00 +0100"])
+        self.assertEqual(len(m["details"]),32)
+
+    def test_close_repeated_balances_and_late_corrections(self):
+        from m027.reconciliation import closing
+        from m027.review import publish_checks
+        from io import StringIO
+        start=midnight(date(2026,12,21))
+        end=start+86400
+        a,b,c,d=[self.row(end-60*i+25) for i in [4,3,2,1]]
+        def qty(n,received=100):
+            return ["complete",end-500,end-received,n]
+        for i,row in enumerate([a,b,c,d]):
+            row["db"]["volumes"]={"private-id":{"XFRA":qty(111 if i<2 else 120,280-i*60),
+                "XETR":["partial",end-800,end-600,80],"XHKG":["complete",start+3600,start+70000,2]}}
+        ref={"private-id":{k:v+[True] for k,v in d["db"]["volumes"]["private-id"].items()}}
+        x=closing([a,b,c,d],start,end,end,ref)
+        self.assertTrue(x["compared"])
+        self.assertEqual(x["venues"]["XFRA"],dict(complete=1,verified=1,repeat=2,changed=1))
+        self.assertEqual(x["venues"]["XETR"],{"partial":1})
+        self.assertEqual(x["venues"]["XHKG"],{"daily":1})
+        out=StringIO()
+        publish_checks(out,dict(closing=x,minute_check=dict(through=None,missing=0,no_start=0,both=0,
+            extra_starts=0,details=[],blocked_quarters=[])))
+        self.assertNotIn("private-id",json.dumps(x)+out.getvalue())
+        self.assertFalse(closing([a,b,c],start,end,end,ref)["compared"])
+        ref["private-id"]["XFRA"][3]+=1
+        check=closing([d],start,end,end,ref)["venues"]["XFRA"]
+        self.assertEqual(check,dict(complete=1,different=1,different_pieces=1))
+        ref["private-id"]["XFRA"]=qty(120)+[False]
+        self.assertEqual(closing([d],start,end,end,ref)["venues"]["XFRA"]["unverified"],1)
+
+    def test_reopened_volume_future_time_and_undisclosed_sources(self):
+        from m027.reconciliation import closing
+        start=midnight(date(2026,12,21))
+        end=start+86400
+        a,b=self.row(end-90),self.row(end-30)
+        a["db"]["volumes"]={"secret":{"XFRA":["complete",end-300,end-150,123]}}
+        b["db"]["volumes"]={"secret":{"XFRA":["partial",end-300,end-120,123],
+                                      "private-venue":["complete",end-1,end,84]}}
+        result=closing([a,b],start,end,end)
+        self.assertFalse(result["compared"])
+        self.assertEqual(result["venues"]["XFRA"],dict(reopened=1,partial=1))
+        self.assertEqual(result["venues"]["other"]["invalid"],1)
+        self.assertNotIn("private-venue",json.dumps(result))
+        self.assertNotIn("secret",json.dumps(result))
+
+    def test_fault_intervals_use_start_once(self):
+        day=date(2026,12,21)
+        start=midnight(day)
+        a,b=[self.row(start+i) for i in (25,85)]
+        for row in (a,b):
+            row["ticks"][0].update(http_failed=2,http_faults={"feed/request:403":2})
+        b["ticks"].append(a["ticks"][0])
+        r=summarize(day,[a,b],start+120)
+        self.assertEqual(r["http_periods"]["feed/request:403"],dict(
+            first="00:00 +0100",last="00:01 +0100",runs=2))
+        self.assertEqual(r["http_failed"],4)

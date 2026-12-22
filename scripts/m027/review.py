@@ -16,6 +16,7 @@ import zlib
 
 from collector_watch import probe_web
 from m027.consistency import crosscheck, diagnostics, snapshot
+from m027.reconciliation import PREVIOUS, RECEIPTS, VENUES, check_receipts, closing, coverage as minute_coverage, daily_only, http_periods
 
 BERLIN = ZoneInfo("Europe/Berlin")
 NEW_YORK = ZoneInfo("America/New_York")
@@ -78,21 +79,15 @@ def volume_health(beats):
     return out
 
 
-def daily_only(mic, coverage, market):
-    # Hong Kong daily imports store a session date at UTC midnight, not a trade time.
-    return mic == "XHKG" and coverage == "complete" and market and market % 86400 == 0
-
-
 def volume_by_venue(rows, start, stop):
     # Journal keys are private. Only known exchange codes can leave this function.
-    known = {"XFRA", "XETR", "XETA", "XGAT", "TGAT", "XGRM", "XOSL", "XPAR", "XAMS", "XBRU", "XMIL", "XHKG"}
     venues = {}
     snapshot_lags = []
     for row in rows:
         db = row.get("db") or {}
         for isin, book in (db.get("volumes") or {}).items():
             for mic, (coverage, market, received, _) in book.items():
-                stats = venues.setdefault(mic if mic in known else "other", dict(
+                stats = venues.setdefault(mic if mic in VENUES else "other", dict(
                     pairs=set(), minutes=set(), ages=[], updates={}, daily=set(), invalid=0))
                 stats["pairs"].add((isin, mic))
                 stats["minutes"].add(row["time"])
@@ -153,7 +148,7 @@ def us_window(day, rows, ticks, ceiling):
                 snapshot_lag_p95_s=snapshot_lag, venues=venues)
 
 
-def summarize(day, samples, now, observed=None):
+def summarize(day, samples, now, observed=None, stored=None):
     start, stop = midnight(day), midnight(day + timedelta(days=1))
     # Exclude the open minute. Absence and failures must never improve coverage.
     ceiling = min(stop, now // 60 * 60)
@@ -235,6 +230,11 @@ def summarize(day, samples, now, observed=None):
                 complete=bool(valid and stop<=ceiling and rows and not any(issues.values())))
     report.update(diagnostics(rows))
     report.update(fault_counts(ticks.values()))
+    report["http_periods"] = http_periods(ticks)
+    slots = report["minute_check"] = minute_coverage(minutes,ticks,start,ceiling)
+    report["closing"] = closing(rows,start,stop,ceiling,stored)
+    if slots["blocked_quarters"]:
+        report["complete"] = False
     if observed is not None:
         crosscheck(report,rows,start,observed)
     return report
@@ -256,7 +256,7 @@ def unzip(raw):
     return json.loads(out)
 
 
-def review(fs, folder, now, health=None):
+def review(fs, folder, now, health=None, previous=None):
     today=datetime.fromtimestamp(now,BERLIN).date()
     if today<START:
         probe=json.loads(read_file(fs,folder+"/standby.json"))
@@ -285,7 +285,7 @@ def review(fs, folder, now, health=None):
                     if row["time"]//60<now//60:
                         samples.append(row)
         observed=health.get(day.isoformat(),{}) if health is not None else None
-        result.append(summarize(day,samples,now,observed))
+        result.append(summarize(day,samples,now,observed,previous if day < today else None))
     print("M027_LAST",now-last["time"],"seconds",json.dumps(last["problems"]))
     return result[::-1]
 
@@ -365,6 +365,40 @@ def publish_window(f, day, window):
           "Bei ruhigem Handel können beide Werte auch ohne Störung steigen.", file=f)
 
 
+def publish_checks(f,r):
+    m = r["minute_check"]
+    print(f'\n#### Minuten bis {m["through"] or "Tagesbeginn"}\n',file=f)
+    print(f'{m["missing"]} fehlende Messungen · {m["no_start"]} Minuten ohne protokollierten Start · '
+          f'{m["both"]} Minuten ohne beides · {m["extra_starts"]} zusätzliche Starts',file=f)
+    for d in m["details"]:
+        print(f'- {d["at"]} · Messung {"ja" if d["probe"] else "nein"} · Starts {d["runs"]} · '
+              f'Abschluss beobachtet {"ja" if d["completion_seen"] else "nein"}',file=f)
+        if "receipts" in d:
+            print("  - Archivierte Anbieterantworten davor / in der Minute / danach · "+
+                  " / ".join(map(str,d["receipts"])),file=f)
+    if m["blocked_quarters"]:
+        print('Zeitvergleich offen ab Viertelstundenbeginn (Berlin) · '+', '.join(m["blocked_quarters"]),file=f)
+    c = r["closing"]
+    label = "Abgleich mit dem Vortagsbestand" if c["compared"] else "Kein Schlussabgleich"
+    print(f'\n#### {label}\n',file=f)
+    if not c["last_present"]:
+        print("Letzte Messminute ohne Datenbankstand. Kein Ersatz durch ältere Werte.",file=f)
+    if c["venues"]:
+        print("| Platz | Bestätigt | Davon geprüft | Teilstände | Nur Tageswert | Wiederholungen | Geändert | Abweichend | Fehlend |", file=f)
+        print("|---|---:|---:|---:|---:|---:|---:|---:|---:|",file=f)
+        for mic,v in c["venues"].items():
+            checked = v.get("verified",0) if c["compared"] else "–"
+            print(f'| {mic} | {v.get("complete",0)} | {checked} | {v.get("partial",0)} | '
+                  f'{v.get("daily",0)} | {v.get("repeat",0)} | {v.get("changed",0)} | '
+                  f'{v.get("different",0)} | {v.get("absent_last",0)+v.get("absent_db",0)} |',file=f)
+        for mic,v in c["venues"].items():
+            if v.get("invalid_samples") or v.get("reopened") or v.get("unverified"):
+                print(f'\n{mic} · Ungültige Stichproben {v.get("invalid_samples",0)} · '
+                      f'Wieder offen {v.get("reopened",0)} · Unbestätigter Profilabgleich {v.get("unverified",0)}',file=f)
+        print("\nJe Titel und Platz zählt nur der letzte Stand. Die Prüfung umfasst Status, Marktzeit, "
+              "Erfassung, Stückzahl und passende Profilsumme. Tageswerte ohne Uhrzeit zählen separat.",file=f)
+
+
 def publish(rows):
     for row in rows:
         print("M027_DAY",json.dumps({k:v for k,v in row.items() if k != "us_window"},sort_keys=True))
@@ -407,7 +441,9 @@ def publish(rows):
                 source,status=label.split(":")
                 source=source.replace("/", " · ") if source!="unknown" else "Quelle unbekannt"
                 status="ohne Statuscode" if status=="no_status" else "HTTP "+status
-                print(f'  - {source} · {status} · {n}',file=f)
+                span=r["http_periods"][label]
+                print(f'  - {source} · {status} · {n} Fehler in {span["runs"]} Läufen · '
+                      f'{span["first"]} bis {span["last"]}',file=f)
             first=r.get("first_trace")
             if first:
                 print(f'  - Erster bestätigter Tageskurs · Markt {first["market"]} · erfasst {first["received"]} · '
@@ -420,6 +456,7 @@ def publish(rows):
                 print(f'- {label} · {v["runs"]}/{v["checked"]} Läufe mit Fehler · {v["titles"]} Titelfehler{span}', file=f)
             if r["slow_reads"]:
                 print('- Abrufe über 2 s, erste zehn Uhrzeiten · '+', '.join(r["slow_reads"]), file=f)
+            publish_checks(f,r)
             publish_window(f, r["day"], r["us_window"])
         print('\nP95 bezeichnet den Wert, den 95 % der Messungen höchstens erreichen. Der Bericht misst den serverseitigen Abruf. Browser und HTTPS werden separat geprüft.',file=f)
 
@@ -453,8 +490,17 @@ def main():
                         stage="health"
                         h=snapshot(r,transport,binary,ROOT+"/data")
                         require(abs(int(time.time())-h["now"])<=30, "health clock")
+                        stage="previous_session"
+                        yesterday=datetime.fromtimestamp(h["now"],BERLIN).date()-timedelta(days=1)
+                        previous = None
+                        if yesterday >= START:
+                            previous=r.php(transport,binary,r.DB+PREVIOUS,day=yesterday.isoformat(),now=h["now"])
+                            require(isinstance(previous,dict),"invalid session check")
                         stage="archive"
-                        rows=review(fs,ROOT+"/data",h["now"],h["days"])
+                        pending=review(fs,ROOT+"/data",h["now"],h["days"],previous)
+                        stage="gap_receipts"
+                        check_receipts(pending,lambda slots:r.php(transport,binary,r.DB+RECEIPTS,slots=slots))
+                        rows=pending
                         publish(rows)
                         stage="consistency"
                         require(not any(row["health_differences"] for row in rows),"different minute reports")
@@ -482,7 +528,7 @@ def main():
         with open(summary,'a',encoding='utf-8') as f:
             print(f"\nChrome im Prüfsystem · {render['synthetic_ms']} ms mit {render['reader_ms']} ms Serverzeit. "
                   "Lokale Seitenkopie mit aktuellen Marktdaten, ohne Webübertragung und Zusatzindizes.",file=f)
-    if any(row['gaps'] or row.get('flagged_minutes') or row['issues'] or row['failed'] or row['audit_errors'] or row['reads_over_2s'] for row in rows):
+    if any(row["minute_check"]["blocked_quarters"] or row["closing"]["review_needed"] or row.get('flagged_minutes') or row['issues'] or row['failed'] or row['audit_errors'] or row['reads_over_2s'] for row in rows):
         print('M027_REVIEW Zeitreihe mit Auffälligkeiten. Einzelheiten im Tagesprotokoll.')
     require(web in ("protected_http_reachable","market_html_reachable"), "HTTPS check")
     require(not probe['problems'] and probe['titles'] and probe['matched']+probe['advanced']==probe['titles'],
