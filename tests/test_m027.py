@@ -377,3 +377,20 @@ class OperationsTest(unittest.TestCase):
         self.assertEqual(r["http_periods"]["feed/request:403"],dict(
             first="00:00 +0100",last="00:01 +0100",runs=2))
         self.assertEqual(r["http_failed"],4)
+
+    def test_latest_tick_may_arrive_after_observer_without_masking_real_gaps(self):
+        from m027.reconciliation import coverage
+        start=midnight(date(2026,12,22))
+        a,b=[self.row(start+i) for i in [25,85]]
+        b["day"]=a["day"]="2026-12-22"
+        b["ticks"].insert(0,a["ticks"].pop())
+        first=summarize(date(2026,12,22),[a],start+60)["minute_check"]
+        self.assertEqual((first["awaiting"],first["no_start"],first["blocked_quarters"]),("00:00 +0100",0,[]))
+        next_report=summarize(date(2026,12,22),[a,b],start+120)["minute_check"]
+        self.assertEqual((next_report["awaiting"],next_report["no_start"]),(None,0))
+        slot=start//60
+        self.assertEqual(coverage({slot:a},{},start,start+60,day_closed=True)["no_start"],1)
+        self.assertEqual(coverage({},{},start,start+60)["both"],1)
+        self.assertEqual(coverage({slot:a,slot+1:b},{},start,start+120)["no_start"],1)
+        a["ticks"]=None
+        self.assertEqual(coverage({slot:a},{},start,start+60)["blocked_quarters"],["00:00 +0100"])

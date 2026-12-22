@@ -231,7 +231,7 @@ def summarize(day, samples, now, observed=None, stored=None):
     report.update(diagnostics(rows))
     report.update(fault_counts(ticks.values()))
     report["http_periods"] = http_periods(ticks)
-    slots = report["minute_check"] = minute_coverage(minutes,ticks,start,ceiling)
+    slots = report["minute_check"] = minute_coverage(minutes,ticks,start,ceiling,day_closed=ceiling==stop)
     report["closing"] = closing(rows,start,stop,ceiling,stored)
     if slots["blocked_quarters"]:
         report["complete"] = False
@@ -370,6 +370,9 @@ def publish_checks(f,r):
     print(f'\n#### Minuten bis {m["through"] or "Tagesbeginn"}\n',file=f)
     print(f'{m["missing"]} fehlende Messungen · {m["no_start"]} Minuten ohne protokollierten Start · '
           f'{m["both"]} Minuten ohne beides · {m["extra_starts"]} zusätzliche Starts',file=f)
+    if m.get("awaiting"):
+        print(f'- {m["awaiting"]} · jüngste Messung vorhanden, Startprotokoll noch offen. '
+              'Vergleich bis zum nächsten Bericht zurückstellen.',file=f)
     for d in m["details"]:
         print(f'- {d["at"]} · Messung {"ja" if d["probe"] else "nein"} · Starts {d["runs"]} · '
               f'Abschluss beobachtet {"ja" if d["completion_seen"] else "nein"}',file=f)

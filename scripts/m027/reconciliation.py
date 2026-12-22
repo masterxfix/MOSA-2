@@ -12,15 +12,22 @@ def clock(ts):
     return datetime.fromtimestamp(ts, BERLIN).strftime("%H:%M %z")
 
 
-def coverage(minutes, ticks, start, ceiling):
+def coverage(minutes, ticks, start, ceiling, day_closed=False):
     """Match by actual start, even when a run is first seen in a later minute."""
     tick_slots = Counter(s // 60 for s in ticks)
     beats = {b["start"] // 60 for r in minutes.values() if (b := r.get("heartbeat"))}
     missing, no_tick, blocked, details = [], [], set(), []
+    awaiting = None
     for slot in range(start // 60, ceiling // 60):
         row = minutes.get(slot)
         if not row:
             missing.append(slot)
+        # A run finishing after the probe at :25 is commonly recorded in
+        # the following minute. Keep this edge out of the confirmed gaps.
+        if (not day_closed and slot == ceiling//60-1 and not tick_slots[slot]
+                and row and row.get("db") is not None and row.get("ticks") is not None):
+            awaiting = clock(slot*60)
+            continue
         if not tick_slots[slot]:
             no_tick.append(slot)
         if (row is None or row.get("db") is None or row.get("ticks") is None
@@ -39,7 +46,7 @@ def coverage(minutes, ticks, start, ceiling):
                     "runs": len(sample["ticks"]) if sample.get("ticks") is not None else None}
         details.append(dict(at=clock(slot*60), probe=row is not None, runs=tick_slots[slot],
                             completion_seen=slot in beats, before=adjacent(before), after=adjacent(after)))
-    return dict(missing=len(missing), no_start=len(no_tick), both=len(set(missing) & set(no_tick)),
+    return dict(missing=len(missing), awaiting=awaiting, no_start=len(no_tick), both=len(set(missing) & set(no_tick)),
                 extra_starts=sum(n-1 for n in tick_slots.values()),
                 blocked_quarters=[clock(ts) for ts in sorted(blocked)], details=details,
                 through=clock(ceiling-60) if ceiling>start else None)
