@@ -1,40 +1,18 @@
-name: M2 Ladetest Depot · Chrome offline
+name: M2 Ladetest · einmaliger Teststart
 on:
   push:
     branches: [pruefung-ladetest-depot-20261222]
-permissions:
-  contents: read
+    paths: ['.github/workflows/test-ladetest-depot.yml']
+permissions: {contents: read, actions: write}
 jobs:
-  compare:
-    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix'
+  dispatch:
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.run_attempt == 1 && github.event.before == '0db23cb194981b9a6571bfa272b7ee5fb4f440ee' && github.event.head_commit.message == 'M2 Ladetest: genau den geprüften Stufe-2-Stand einmal an Testsite übergeben'
     runs-on: ubuntu-24.04
-    timeout-minutes: 6
+    timeout-minutes: 2
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-      - uses: shivammathur/setup-php@bf6b4fbd49ca58e4608c9c89fba0b8d90bd2a39f
-        with:
-          php-version: '8.4'
-          extensions: pdo_sqlite
-          coverage: none
-          tools: none
-      - name: Validate read model and isolated test
+      - name: Start exact reviewed revision using the existing M2 testsite workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          php tests/test_depot_contributions.php
-          php tests/test_portfolio_positions.php
-          python3 -B scripts/build_pages.py --check
-          python3 -B scripts/check_doku.py
-          node --test tests/marktdaten_aufbau.cjs tests/isin_modules.cjs
-      - name: Test Chrome with 14 simulated positions
-        run: |
-          mkdir screenshots
-          npm install --ignore-scripts --no-audit --no-fund --no-save playwright-core@1.55.1
-          M2_SHOTS=screenshots node tests/browser/ladetest_depot.cjs
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: ladetest-synthetic
-          path: screenshots/
-          if-no-files-found: warn
-          retention-days: 1
+          test "$(gh api repos/masterxfix/MOSA-2/git/ref/heads/main --jq .object.sha)" = '67d3de629d400572e1cb0e155b5931111fca2353'
+          gh workflow run deploy-testsite.yml --repo masterxfix/MOSA-2 --ref main -f operation=deploy -f expected_commit=67d3de629d400572e1cb0e155b5931111fca2353 -f files_json='["api/market_focus_day.php","assets/js/marktdaten-depot.js","assets/css/marktdaten-aufbau.css","assets/js/marktdaten-aufbau.js","marktdaten-aufbau.html","assets/main-doku.html","doku.html"]'
