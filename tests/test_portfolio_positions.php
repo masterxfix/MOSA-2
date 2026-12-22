@@ -111,3 +111,13 @@ if(count((array)$partial['positions'])!==2 || $first['weight']!==1.0
     throw new RuntimeException('The sole covered holding must retain its daily contribution at full weight');
 }
 echo "PASS weighted positions, historical cutoff, tied updates, watchlist, coverage and chart\n";
+
+require_once __DIR__.'/../api/market_focus_day.php';
+$holdings=array_filter($registered,static fn($asset)=>$asset['tracking']!=='watch');
+foreach([$now,$prior] as $at){
+    $ref=portfolioDay($db,$registered,$published,$items,$at);
+    $summary=\Mosa2\FocusDay\summary($db,$holdings,$published,$items,$at);
+    if($summary!==['total'=>$ref['total'],'covered'=>$ref['covered'],'return'=>$ref['return']])
+        throw new RuntimeException('Focus day must match the portfolio and omit individual positions');
+}
+echo "PASS isolated focus day, coverage and minimal response\n";

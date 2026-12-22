@@ -5,30 +5,30 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <meta name="color-scheme" content="dark">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src https://mosa2-test.scharwerk.de/api/market_focus_day.php https://mosa2-test.scharwerk.de/api/market_sentiment.php https://mosa2-test.scharwerk.de/api/market_vix.php; base-uri 'none'; form-action 'none'">
   <title>MOSA 2 · Marktdaten · Ladetest</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="assets/css/main.css?v=4a6096643209">
-  <link rel="stylesheet" href="assets/css/marktdaten-aufbau.css?v=1">
-  <script defer src="assets/js/marktdaten-aufbau.js?v=1"></script>
+  <link rel="stylesheet" href="assets/css/marktdaten-aufbau.css?v=2">
+  <script defer src="assets/js/marktdaten-aufbau.js?v=2"></script>
 </head>
 <body class="market-page shell-test" data-site-shell>
   <a class="skip-link" href="#inhalt">Zum Inhalt</a>
   <header>
     <div class="topbar wrap">
       <div class="brand"><span class="brand-symbol" aria-hidden="true">m</span><span>MOSA<sup class="brand-version">2</sup></span></div>
-      <div class="test-name">Marktdaten <span class="dot"></span> Ladetest <span class="stage">Stufe 0 · Grundgerüst</span></div>
+      <div class="test-name">Marktdaten <span class="dot"></span> Ladetest <span class="stage" role="group" aria-label="Teststufe"><a href="?stufe=0" id="zero">0 · Gerüst</a><a href="marktdaten-aufbau.html" id="one">1 · Im Blick</a></span></div>
       <div class="test-actions">
         <details id="history">
           <summary>Messreihe</summary>
           <section aria-label="Messungen in diesem Tab" class="history-body">
-            <h2>Messreihe · Stufe 0</h2>
+            <h2 id="history-title">Messreihe</h2>
             <p id="median">Noch keine Folgemessung</p>
             <table>
-              <thead><tr><th>Lauf</th><th>Antwort</th><th>Anzeige</th><th>Gerüst</th></tr></thead>
+              <thead><tr><th>Lauf</th><th>Antwort</th><th>Anzeige</th><th>Gerüst</th><th class="stage-one">Im Blick</th><th class="stage-one">Gesamt</th></tr></thead>
               <tbody id="results"></tbody>
             </table>
-            <p>Alle Zeiten in ms ab Seitenaufruf. Der Median berücksichtigt die letzten zehn gültigen Wiederholungen in diesem Tab. Der erste Aufruf zählt separat.</p>
+            <p>Alle Zeiten in ms ab Seitenaufruf. <span class="stage-one">„Im Blick“ zeigt nur die Dauer des Moduls. </span>Der Median gilt für bis zu zehn gültige Wiederholungen je Stufe in diesem Tab. Der Start zählt separat.</p>
             <p id="storage-note" hidden>Der Browser speichert hier keine Messreihe.</p>
             <button type="button" id="clear" disabled>Messreihe leeren</button>
           </section>
@@ -62,11 +62,28 @@
         </div>
       </section>
 
-      <aside class="hero-aside focus-aside" aria-labelledby="blick">
-        <h2 id="blick" class="eyebrow">Im Blick</h2>
+      <aside class="hero-aside focus-aside" aria-labelledby="blick" data-module="focus">
+        <div class="focus-heading">
+          <h2 id="blick" class="eyebrow">Im Blick</h2>
+          <details class="stage-one breakdown" id="breakdown">
+            <summary title="Ladezeiten der drei Teile anzeigen">Ladezeit <strong id="focus-time">–</strong></summary>
+            <div class="breakdown-body">
+              <table aria-label="Ladezeiten von Im Blick in Millisekunden">
+                <thead><tr><th>Im Blick</th><th>Abruf</th><th>Aufbau</th><th>Dauer</th></tr></thead>
+                <tbody>
+                  <tr id="time-day"><th>Depot heute</th><td>–</td><td>–</td><td>–</td></tr>
+                  <tr id="time-fear"><th>Fear &amp; Greed</th><td>–</td><td>–</td><td>–</td></tr>
+                  <tr id="time-vix"><th>Cboe VIX</th><td>–</td><td>–</td><td>–</td></tr>
+                </tbody>
+              </table>
+              <p>Alle Zeiten in ms. Die drei Abrufe laufen parallel. Der Aufbau umfasst die Verarbeitung und den nächsten Bildaufbau.</p>
+            </div>
+          </details>
+        </div>
         <div class="trend-balance" data-module="performance">
           <span class="trend-balance-label">Depot heute</span>
-          <span class="trend-balance-track" aria-hidden="true"><span class="trend-balance-side" data-side="down"></span><span class="trend-balance-side" data-side="up"></span></span>
+          <span class="trend-balance-track" aria-hidden="true"><span class="trend-balance-side" data-side="down"><i></i></span><span class="trend-balance-side" data-side="up"><i></i></span></span>
+          <span class="trend-balance-result stage-one"><strong>–</strong><small>Wird geladen</small></span>
         </div>
         <div data-indicator-list>
           <section class="sentiment" data-module="sentiment">
@@ -118,11 +135,12 @@
     </section>
   </main>
   <footer class="wrap footer" aria-label="Messwerte">
-    <span id="state">Grundgerüst · Ohne Marktdaten</span>
+    <span id="state">Gerüst wird geladen …</span>
     <div class="times" role="status" aria-atomic="true">
       <span title="Vom Start der Navigation bis zum ersten Byte des HTML-Dokuments">Erste Antwort <strong id="response">–</strong></span>
       <span title="Erster sichtbarer Seiteninhalt laut Browser (First Contentful Paint)">Erste Anzeige <strong id="paint">–</strong></span>
       <span title="M2-Messung nach vollständigem Laden und der nächsten Gelegenheit zum Bildaufbau">Gerüst bereit <strong id="ready">–</strong></span>
+      <span class="stage-one" title="Vom Seitenaufruf bis zum letzten Teil von Im Blick">Gesamt <strong id="total">–</strong></span>
     </div>
     <span class="footer-release">Datenabrufe <strong id="requests">–</strong></span>
   </footer>

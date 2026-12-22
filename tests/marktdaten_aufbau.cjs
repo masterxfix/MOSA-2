@@ -6,19 +6,22 @@ const vm = require("node:vm");
 const read = file => fs.readFileSync(__dirname + "/../" + file,"utf8");
 const html = read("marktdaten-aufbau.html");
 const js = read("assets/js/marktdaten-aufbau.js");
-test("no market modules or automatic data requests", () => {
-  assert.match(html,/connect-src 'none'/);
+test("only Im Blick endpoints are allowed and the other sectors stay empty", () => {
+  const endpoints = ["focus_day","sentiment","vix"].map(name=>"https://mosa2-test.scharwerk.de/api/market_"+name+".php");
+  assert.equal(html.match(/connect-src ([^;]+)/)[1],endpoints.join(" "));
+  assert.doesNotMatch(read("api/market_focus_day.php"),/dailyCourses|registeredRatings|INSERT INTO|UPDATE |DELETE FROM/);
+  assert.match(read("api/market_focus_day.php"),/canShowHoldings\(\)/);
   const resources = html.replace(/<nav\b[\s\S]*?<\/nav>/, "");
-  assert.deepEqual([...resources.matchAll(/(?:src|href)="([^"]+)"/g)].map(m=>m[1].split("?")[0]),[
-    "data:,","assets/css/main.css","assets/css/marktdaten-aufbau.css","assets/js/marktdaten-aufbau.js","#inhalt"
+  assert.deepEqual([...resources.matchAll(/(?:src|href)="([^"]+)"/g)].map(m=>m[1].split("?v=")[0]),[
+    "data:,","assets/css/main.css","assets/css/marktdaten-aufbau.css","assets/js/marktdaten-aufbau.js","#inhalt","?stufe=0","marktdaten-aufbau.html"
   ]);
-  assert.doesNotMatch(html,/<(?:form|iframe|img|object)\b|\/api\/|setInterval/i);
-  assert.doesNotMatch(js,/\bfetch\s*\(|\bnew (XMLHttpRequest|Worker|WebSocket)|\bsendBeacon\s*\(|setInterval|localStorage/);
+  assert.doesNotMatch(html,/<(?:form|iframe|img|object)\b|setInterval/i);
+  assert.doesNotMatch(js,/\bnew (XMLHttpRequest|Worker|WebSocket)|\bsendBeacon\s*\(|setInterval|localStorage/);
   const original=read("assets/main-market.html").match(/<thead>[\s\S]+?<\/thead>/)[0];
   const labels=[...original.matchAll(/<th scope="col"><button[^>]*>([^<]+)/g)].map(m=>m[1]);
   assert.equal(labels.length,12);
   for (const label of labels) assert.ok(html.includes(">"+label+"</th>"),label);
-  assert.equal((html.match(/data-module=/g)||[]).length,8);
+  assert.equal((html.match(/data-module=/g)||[]).length,9);
 });
 test("all menus open the standalone test and the shell links back without loading modules",()=>{
   const shell="marktdaten-aufbau.html";
@@ -43,13 +46,13 @@ function run(storage,time,{hidden=false,resources=[],channel=true,paint=52}={}) 
   const events={},nodes={},frames=[],messages=[];
   const on=(name,fn)=>{events[name]=fn;};
   for (const [,id] of html.matchAll(/ id="([^"]+)"/g)) {
-    nodes[id]={dataset:{},addEventListener:(type,fn)=>{events[id+"-"+type]=fn;},
+    nodes[id]={setAttribute(){},dataset:{},addEventListener:(type,fn)=>{events[id+"-"+type]=fn;},
       replaceChildren(){this.rows=[];},insertRow(){this.rows.push([]);return {insertCell:()=>({})};}};
   }
   let reloads=0,paintCallback;
   const perf={navigation:[{responseStart:21.3}],paint:paint===null?[]:[{name:"first-contentful-paint",startTime:paint}],resource:resources};
-  const context={window:null,addEventListener:on,document:{hidden,addEventListener:on,getElementById:id=>nodes[id]},
-    location:{reload(){reloads++;}},sessionStorage:storage,URL,
+  const context={window:null,addEventListener:on,document:{body:{dataset:{}},hidden,addEventListener:on,getElementById:id=>nodes[id]},
+    location:{search:"?stufe=0",reload(){reloads++;}},sessionStorage:storage,URL,URLSearchParams,AbortController,
     performance:{getEntriesByType:type=>perf[type],now:()=>time},
     requestAnimationFrame:cb=>frames.push(cb),
     PerformanceObserver:class{static supportedEntryTypes=["paint"]; constructor(f){paintCallback=f;}observe(){}disconnect(){}}
@@ -77,7 +80,7 @@ test("first measurement separate, last ten repeats, median, reset",()=>{
   run(storage,850);
   for(let i=1;i<=11;i++)run(storage,i*100);
   const {nodes,events}=run(storage,1200);
-  assert.match(nodes.median.textContent,/750 ms aus 10/);
+  assert.match(nodes.median.textContent,/aus 10 Wiederholungen · Gerüst 750 ms/);
   assert.equal(nodes.results.rows.length,11);
   assert.equal(JSON.parse(storage.value).initial.ready,850);
   events["clear-click"]();
@@ -101,4 +104,100 @@ test("metrics survive blocked storage",()=>{
   const {nodes}=run({getItem(){throw Error();},setItem(){throw Error();}},130);
   assert.equal(nodes["storage-note"].hidden,false);
   assert.equal(nodes.requests.textContent,"0");
+});
+
+// Run the actual timing controller with deterministic fetch, paint and script barriers.
+async function focusRun({fail=false,hidden=false}={}) {
+  const events={},nodes={},frames=[],messages=[],requests=[],resources=[],shown=[];
+  const storage=memory(), origin="https://mosa2-test.scharwerk.de/";
+  const on=(name,fn)=>{events[name]=fn;};
+  for (const [,id] of html.matchAll(/ id="([^"]+)"/g)) {
+    nodes[id]={setAttribute(){},dataset:{},addEventListener(){},cells:[{},{},{},{}],
+      replaceChildren(){this.rows=[];},insertRow(){this.rows.push([]);return {insertCell:()=>({})};}};
+  }
+  let now=100;
+  const flush=()=>new Promise(resolve=>setImmediate(resolve));
+  async function frame(t) {
+    now=t;
+    frames.splice(0).forEach(cb=>cb());
+    messages.splice(0).forEach(cb=>cb());
+    await flush();
+  }
+  const context={window:null,addEventListener:on,
+    document:{body:{dataset:{}},hidden:false,addEventListener:on,getElementById:id=>nodes[id],
+      createElement:()=>({}),head:{append:script=>script.onload()},
+      querySelector:()=>({querySelector:()=>({})})},
+    location:{search:"",href:origin+"marktdaten-aufbau.html"},sessionStorage:storage,
+    URL,URLSearchParams,AbortController,AbortSignal,
+    performance:{getEntriesByType:type=>type==="resource"?resources:[],now:()=>now},
+    requestAnimationFrame:cb=>frames.push(cb),
+    MessageChannel:class{port1={close(){}};port2={postMessage:()=>messages.push(()=>this.port1.onmessage()),close(){}};},
+    mockRenderer:Promise.resolve({day:()=>shown.push("day"),indicator:name=>shown.push(name)}),
+    fetch:url=>new Promise(resolve=>requests.push({url,answer(ok=true){
+      resources.push({name:new URL(url,origin).href,initiatorType:"fetch"});
+      resolve({ok,text:async()=>"{}"});
+    }}))};
+  context.window=context;
+  vm.runInNewContext(js.replace('import("./marktdaten-blick.js?v=1")','mockRenderer'),context);
+  events.load();
+  assert.equal(requests.length,0);
+  await frame(100);
+  assert.equal(nodes.ready.textContent,"100 ms");
+  assert.deepEqual(requests.map(r=>r.url),["api/market_focus_day.php","api/market_sentiment.php?history=1","api/market_vix.php?history=1"]);
+  if(hidden){
+    context.document.hidden=true;events.visibilitychange();context.document.hidden=false;
+  }
+  now=140;requests[1].answer();await flush();
+  assert.deepEqual(shown,["fearGreed"]);
+  await frame(152);
+  assert.deepEqual(nodes["time-fear"].cells.slice(1).map(c=>c.textContent),[40,12,52]);
+  now=165;requests[2].answer(!fail);await flush();
+  await frame(173);
+  assert.equal(storage.value,null);
+  now=210;requests[0].answer();await flush();
+  await frame(225);
+  assert.deepEqual(shown,fail?["fearGreed","day"]:["fearGreed","vix","day"]);
+  assert.equal(nodes["focus-time"].textContent,"125 ms");
+  assert.equal(nodes.total.textContent,"225 ms");
+  assert.equal(nodes.requests.textContent,"3");
+  assert.equal(nodes.repeat.disabled,false);
+  return {nodes,storage};
+}
+test("only Im Blick after shell, independent display, elapsed wall time and no quotes in storage",async()=>{
+  const {storage}=await focusRun();
+  assert.deepEqual(JSON.parse(storage.value).initial,{response:null,paint:null,ready:100,focus:125,total:225});
+});
+test("partial failures and hidden tabs never enter the timing series",async()=>{
+  const {nodes,storage}=await focusRun({fail:true});
+  assert.equal(nodes["time-vix"].cells[3].textContent,"Fehler");
+  assert.match(nodes.state.textContent,/nicht gewertet/);
+  assert.equal(storage.value,null);
+  assert.equal((await focusRun({hidden:true})).storage.value,null);
+});
+test("first view renders M2 labels, missing holdings and stale readings without interaction",()=>{
+  function element(){
+    return {dataset:{},children:[],style:{setProperty(name,value){this[name]=value;}},
+      clientWidth:360,setAttribute(){},toggleAttribute(){},append(...nodes){this.children.push(...nodes);},
+      querySelector(key){return this[key]??=element();},replaceChildren(...nodes){this.children=nodes;}};
+  }
+  const doc=element();
+  doc.createElement=element;
+  const context={window:{MosaIndicators:require("../assets/js/market_indicators.js"),
+    MosaSessionChart:require("../assets/js/session_chart.js")},document:doc};
+  vm.runInNewContext(read("assets/js/marktdaten-blick.js").replaceAll("export function","function"),context);
+  context.day({total:3,covered:2,return:null});
+  const depot=doc.querySelector('[data-module="performance"]');
+  assert.equal(depot.small.textContent,"2 von 3 bewertbar");
+  assert.throws(()=>context.day({total:3,covered:2,return:0}));
+  context.day({total:3,covered:3,return:-.025});
+  assert.equal(depot[".trend-balance-track"].style["--balance-down"],"50%");
+  const base={source_as_of:"2026-01-05T17:00:00Z",value:50,status:"stale",history:[]};
+  context.indicator("fearGreed",{...base,rating:"Neutral"});
+  context.indicator("vix",{...base,value:19});
+  for(const name of ["sentiment","vix"]){
+    const block=doc.querySelector('[data-module="'+name+'"]');
+    assert.equal(block.h3.children[0].children[0].dataset.state,"stale");
+    assert.equal(block.children[1].children[0].children.length,6);
+  }
+  assert.throws(()=>context.indicator("vix",{status:"unavailable"}));
 });

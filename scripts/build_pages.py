@@ -89,7 +89,7 @@ def render(filename, quote_version):
                      f' data-description="{escape(page_description)}"{current}>{escape(name)}</a>')
         # A normal navigation starts a fresh measurement, independent of the current view.
         if page == "week":
-            links.append('      <a href="marktdaten-aufbau.html" title="Marktdaten ohne Datenabrufe messen">Ladetest</a>')
+            links.append('      <a href="marktdaten-aufbau.html" title="Ladezeiten von Gerüst und Modulen messen">Ladetest</a>')
     # Keep project and market destinations one click away, grouped in the shared navigation.
     for pos in (2, 0):
         links[pos:pos+2] = ['      <span class="market-links">' + links[pos].strip()

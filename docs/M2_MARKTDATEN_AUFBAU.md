@@ -1,23 +1,24 @@
-# Marktdaten · Ladetest · Stufe 0
+# Marktdaten · Ladetest
 
-Die eigenständige Testseite `marktdaten-aufbau.html` zeigt nur das Gerüst. Kopfzeile, Menütexte, Achsen, Überschriften, leere Flächen und Spalten kommen direkt aus dem HTML. Im Menü steht „Ladetest“ direkt nach „Wochenanalyse“. Ein Klick lädt das Dokument vollständig und startet die Messung neu. Die Navigation auf der Testseite führt mit normalen Links zurück zu den M2-Seiten. Beim Öffnen des Tests werden keine anderen Ansichten vorab geladen.
+„Ladetest“ öffnet ein eigenes Dokument. Die Kopfzeile wechselt zwischen **0 · Gerüst** (`?stufe=0`) und **1 · Im Blick** (Standard). „Neu messen“ lädt die aktuelle Stufe erneut. Für einen Vergleich Fenstergröße, Cachebedingungen und Sichtbarkeit des Tabs beibehalten. Die Darstellung verwendet Nachtblau.
 
-## Was wird geladen?
+## Ablauf
 
-Neben dem HTML lädt der Browser das bestehende M2-Stylesheet sowie ein eigenes Stylesheet und die Messfunktion. Die Darstellung ist für den Versuch auf Nachtblau gesetzt. Die Seite startet keine Statusabfrage, Kursabfrage, Indizes, Logoabrufe oder Hintergrundaktualisierung. Die Sicherheitsrichtlinie sperrt Verbindungen für Datenabfragen. Der Zähler umfasst Fetch, XMLHttpRequest, Beacon und Ressourcen unter /api/.
+1. Überschriften, leere Flächen, Achsen und Spalten kommen im HTML. Dazu lädt der Browser das M2-Stylesheet sowie die Teststile und den Messcode. Stufe 0 endet hier ohne Datenabruf.
+2. Erst nach „Gerüst bereit“ lädt Stufe 1 die Anzeige und die beiden vorhandenen Indexmodelle. Gleichzeitig laufen drei getrennte, einmalige Leseabrufe. Jeder Teil erscheint, sobald seine Daten verarbeitet sind.
+   - **Depot heute** verwendet `api/market_focus_day.php` mit Anmeldung über HTTPS und einer schreibgeschützten M2-Transaktion. Für Depotpositionen gilt dieselbe Auswahl zwischen geprüfter Beobachtung und Current wie im registrierten Abruf. Die bestehende Funktion `portfolioDay` berechnet die Tagesrendite. Nur Rendite, Zahl der bewertbaren Positionen und Gesamtzahl verlassen den Server. Bei fehlender Abdeckung bleibt die Rendite offen.
+   - **Fear & Greed** und **Cboe VIX** lesen die vorhandenen Collector-Stände einschließlich Vergleichsdaten über `api/market_sentiment.php?history=1` und `api/market_vix.php?history=1`. Das Modell berücksichtigt verzögerte VIX-Messpunkte und kennzeichnet veraltete Stände.
+3. Der Test zeigt die erste Ansicht. Es gibt keine Diagrammwechsel, wiederkehrenden Abrufe oder Anbieterzugriffe. Kursliste, Volumen, Beiträge und weitere Bereiche bleiben leer. Die Sicherheitsrichtlinie erlaubt Datenverbindungen nur zu diesen drei Pfaden auf der M2-Testadresse.
 
-## Messpunkte
+## Messung
 
-Die Zeiten sind kumulativ ab Navigationsbeginn, in Millisekunden. Sie werden nicht addiert.
+- **Erste Antwort** entspricht `responseStart` ab Navigation, einschließlich Verbindungsaufbau und Wartezeit.
+- **Erste Anzeige** entspricht First Contentful Paint. Der Browser kann den Wert nachreichen. Ein Strich bedeutet, dass der Wert fehlt.
+- **Gerüst bereit** verwendet wie die M2-Navigation einen Animationsframe nach dem Ladeereignis und danach eine Nachricht über MessageChannel, ersatzweise einen zweiten Frame. Das ist eine Näherung für die Darstellung. Der Browser kann einen späteren Zeitpunkt für First Contentful Paint melden.
+- **Ladezeit** am Titel „Im Blick“ misst vom Modulstart einschließlich des Ladens seiner Skripte bis zum letzten Bildaufbau der drei Teile. Ein Klick zeigt je Teil **Abruf** vom Aufruf bis zum vollständigen Lesen der Antwort, **Aufbau** für Verarbeitung, gegebenenfalls noch benötigte Skripte und denselben Bildaufbau wie beim Gerüst sowie **Dauer** für beides zusammen. Alle Werte werden unabhängig gerundet. Die drei Zeiten überlappen sich.
+- **Gesamt** zählt vom Navigationsbeginn bis zum letzten Teil. Die Werte für Antwort, erste Anzeige und Gerüst kommen jeweils vom Navigationsbeginn und dürfen nicht addiert werden.
+- **Messreihe** behält je Stufe den Start und bis zu zehn Folgemessungen im Sitzungsspeicher des Tabs. Sie speichert nur Zeiten. Der Median berücksichtigt die Folgemessungen. Bei Hintergrundtabs, Fehlern oder unerwarteten Abrufen ist der Lauf von der Reihe ausgeschlossen. Der Zähler umfasst Fetch, XMLHttpRequest, Beacon und API-Ressourcen. „Messreihe leeren“ löscht nur die aktive Reihe. Beim Zurückkehren aus dem Seitencache entsteht keine neue Messung.
 
-- **Erste Antwort** entspricht dem Navigationswert responseStart. Enthalten sind auch Verbindungsaufbau und eventuelle Wartezeit vor der Antwort.
-- **Erste Anzeige** entspricht First Contentful Paint. Der Browser kann diesen Wert später melden. Fehlt er, steht dort ein Strich.
-- **Gerüst bereit** verwendet denselben Endpunkt wie die M2-Navigation. Nach dem Ladeereignis wartet die Seite auf die nächste Gelegenheit zum Bildaufbau und danach auf eine Nachricht über MessageChannel. Fehlt der Kanal, folgt ein zweiter Animationsframe. Der Messwert gibt keinen exakten Zeitpunkt der Bildschirmausgabe an.
-- **Neu messen** lädt das Dokument erneut. Es gibt keine künstliche Verzögerung und keine Umgehung des Browsercaches. Beim ersten gewerteten Aufruf können bereits statische Dateien im Cache liegen.
-- **Messreihe** behält den ersten gültigen Aufruf separat und bis zu zehn Folgemessungen im Sitzungsspeicher des Tabs. Der Median bezieht sich auf „Gerüst bereit“ der Folgemessungen. Bei einem inaktiven Tab oder registriertem Datenabruf bleibt der aktuelle Wert sichtbar und geht nicht in die Reihe ein. „Messreihe leeren“ löscht nur den eigenen Schlüssel. Beim Zurückkehren aus dem Seitencache entsteht keine neue Messung.
+Die Testzeiten gelten nur für diesen isolierten Datenweg. Sie lassen sich nicht vom Ladezeitwert der regulären Seite abziehen, da diese gemeinsame Abrufe für mehrere Bereiche nutzt.
 
-## Nächste Stufen
-
-Die Bereiche sind mit data-module markiert. Kursliste, Depotentwicklung, Depotbeiträge, Volumen, Umsatz, Handelsdruck und beide Indizes lassen sich so getrennt untersuchen. Für jede neue Stufe zuerst dieselben Fenstermaße und vergleichbare Cachebedingungen wählen. Nur einen zusätzlichen Datenweg aktivieren. Dann Abrufstart, Antwortende und Aufbau je Modul messen und die Gesamtlaufzeit mit der vorherigen Stufe vergleichen. Bei einer gemeinsamen Antwort den Abruf nur einmal zählen. Parallele Laufzeiten überlappen sich. Die Differenz zweier Gesamtzeiten allein ist keine Modullaufzeit.
-
-Die automatischen Prüfungen stehen in `tests/marktdaten_aufbau.cjs`. Die Zeitmessung auf der Testseite erfolgt separat im angemeldeten Chrome.
+Prüfungen mit `node --test tests/marktdaten_aufbau.cjs tests/market_indicators.cjs` und `php tests/test_portfolio_positions.php`. Beide Stufen zusätzlich im angemeldeten Chrome über das Menü vergleichen.
