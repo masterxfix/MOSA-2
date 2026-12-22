@@ -203,3 +203,10 @@
   #table-breakdown th, #table-breakdown td { font-size:.7rem; }
   [data-stage="4"] .observation-section { padding-bottom:6rem; }
 }
+@media(max-width:760px) {
+  .shell-test .observation-table td[hidden] { display:none; }
+  .shell-test .observation-table .market-amount,
+  .shell-test .observation-table .market-type { justify-self:start; }
+  .shell-test .observation-table td[data-trend] { display:flex; align-items:center; gap:0; }
+  .shell-test .observation-table td[data-trend]::before { flex:0 0 calc(7rem + 12px); }
+}

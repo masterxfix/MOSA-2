@@ -45,6 +45,8 @@ async function run(browser,width){
     if(url.origin!==origin)return route.abort();
     if(resource.startsWith("api/")){
       reads.push(resource+url.search);
+      if(resource==="api/market.php" && url.searchParams.get("view")==="detail")
+        return route.fulfill({json:{status:"ok",isin:url.searchParams.get("isin"),daily_volume:null}});
       if(resource==="api/market_focus_table.php")return route.fulfill({
         json:url.searchParams.get("part")==="volume"?tableVolume:failTable?{status:"error"}:quotes,
         headers:{"Server-Timing":"db;dur=8.32, app;dur=18.45"}});
@@ -156,6 +158,21 @@ async function run(browser,width){
   assert.equal(await rows.count(),27);
   assert.deepEqual(await page.evaluate(()=>Object.keys(localStorage)),[]);
   assert.equal(reads.length,5);
+  const toggle=rows.first().locator("[data-isin-details-toggle]");
+  await toggle.click();
+  const panel=page.locator(".market-detail-row");
+  await panel.waitFor();
+  await page.waitForFunction(()=>!document.querySelector(".market-detail-row").innerText.includes("Wird geladen"));
+  assert.equal(reads.length,6);
+  assert.match(reads.at(-1),/market.php\?view=detail&isin=/);
+  assert.doesNotMatch(await panel.innerText(),/Abruf fehlgeschlagen/);
+  assert.equal(await panel.locator(".market-tracking-actions").count(),0);
+  await toggle.click();
+  await panel.waitFor({state:"detached"});
+  await page.locator("#history summary").click();
+  assert.equal(await page.locator("#results tr").count(),1);
+  assert.equal(await page.locator("#results tr").first().locator("td").count(),9);
+  await page.keyboard.press("Escape");
   failTable=true;
   await page.reload();
   await page.locator("#repeat:enabled").waitFor();

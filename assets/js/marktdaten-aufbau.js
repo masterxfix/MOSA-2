@@ -257,6 +257,7 @@
     const failed = focus && await loadModules();
     const reads = dataReads();
     if (table && tableBuilt) {
+      byId("observation-table").inert=false;
       byId("isin-find").disabled=false;
       document.querySelector(".observation-section .watch-filter").inert=false;
     }
