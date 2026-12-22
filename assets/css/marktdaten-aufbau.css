@@ -124,16 +124,16 @@
   .stage { margin-left:.25rem; padding-left:.5rem; }
 }
 
-.shell-test:not([data-stage="2"],[data-stage="3"]) .stage-two,
-.shell-test:is([data-stage="2"],[data-stage="3"]) .contributions-plot::after { display:none; }
+.shell-test:not([data-stage="2"],[data-stage="3"],[data-stage="4"]) .stage-two,
+.shell-test:is([data-stage="2"],[data-stage="3"],[data-stage="4"]) .contributions-plot::after { display:none; }
 .shell-test .depot-contributions { position:relative; }
 .shell-test .contributions-detail[hidden], .shell-test .contributions-totals[hidden] { display:none; }
-.shell-test:is([data-stage="2"],[data-stage="3"]) .contributions-heading { align-items:baseline; }
-.shell-test:is([data-stage="2"],[data-stage="3"]) .contributions-switch { margin-block-start:.25rem; }
-.shell-test:is([data-stage="2"],[data-stage="3"]) .contributions-heading > span { order:1; flex-basis:100%; }
-.shell-test:is([data-stage="2"],[data-stage="3"]) .contributions-plot { flex:0 0 auto; min-height:0; }
-.shell-test:is([data-stage="2"],[data-stage="3"]) .contributions-plot:empty { flex:1; }
-.shell-test:is([data-stage="2"],[data-stage="3"]) .contributions-totals > span { color:var(--muted); }
+.shell-test:is([data-stage="2"],[data-stage="3"],[data-stage="4"]) .contributions-heading { align-items:baseline; }
+.shell-test:is([data-stage="2"],[data-stage="3"],[data-stage="4"]) .contributions-switch { margin-block-start:.25rem; }
+.shell-test:is([data-stage="2"],[data-stage="3"],[data-stage="4"]) .contributions-heading > span { order:1; flex-basis:100%; }
+.shell-test:is([data-stage="2"],[data-stage="3"],[data-stage="4"]) .contributions-plot { flex:0 0 auto; min-height:0; }
+.shell-test:is([data-stage="2"],[data-stage="3"],[data-stage="4"]) .contributions-plot:empty { flex:1; }
+.shell-test:is([data-stage="2"],[data-stage="3"],[data-stage="4"]) .contributions-totals > span { color:var(--muted); }
 .shell-test .contributions-heading .breakdown { margin-left:auto; }
 .shell-test .contributions-heading .breakdown-body { top:1.75rem; }
 .shell-test .contributions-detail { color:var(--muted); font-size:.78rem; }
@@ -147,7 +147,7 @@
 }
 
 
-.shell-test:not([data-stage="3"]) .stage-three { display:none; }
+.shell-test:not([data-stage="3"],[data-stage="4"]) .stage-three { display:none; }
 .volume-heading { position:relative; display:flex; justify-content:space-between; align-items:baseline; gap:.3rem; }
 .volume-heading .breakdown { flex:none; }
 .volume-heading .breakdown-body { top:1.55rem; }
@@ -155,12 +155,12 @@
 /* Measure the drawn ring, without waiting for a decorative sweep. */
 .shell-test .volume-ring svg { animation:none; mask-image:none; }
 .shell-test .volume-ring circle { transition:none; }
-.shell-test[data-stage="3"] .volume-sketch { margin-top:1.35rem; gap:3cqw; }
-.shell-test[data-stage="3"] .ring-outline { width:clamp(7.5rem,19cqw,13rem); }
+.shell-test:is([data-stage="3"],[data-stage="4"]) .volume-sketch { margin-top:1.35rem; gap:3cqw; }
+.shell-test:is([data-stage="3"],[data-stage="4"]) .ring-outline { width:clamp(7.5rem,19cqw,13rem); }
 @container (max-width:46rem) {
-  .shell-test[data-stage="3"] .volume-sketch { grid-template-columns:100%; gap:1rem; }
-  .shell-test[data-stage="3"] .ring-outline { width:clamp(5rem,29cqw,11rem); }
-  .shell-test[data-stage="3"] :is(.volume-sketch,.volume-group) { min-height:23rem; }
+  .shell-test:is([data-stage="3"],[data-stage="4"]) .volume-sketch { grid-template-columns:100%; gap:1rem; }
+  .shell-test:is([data-stage="3"],[data-stage="4"]) .ring-outline { width:clamp(5rem,29cqw,11rem); }
+  .shell-test:is([data-stage="3"],[data-stage="4"]) :is(.volume-sketch,.volume-group) { min-height:23rem; }
 }
 @media (max-width:720px) {
   .test-name .stage { flex-basis:100%; border:0; margin:0; padding:0; justify-content:space-between; flex-wrap:wrap; }
@@ -168,4 +168,45 @@
 @media (max-width:440px) {
   .test-name .stage { gap:.7rem .45rem; font-size:clamp(.65rem,2.95vw,.78rem); }
   .volume-heading .eyebrow { letter-spacing:.12em; }
+}
+
+
+.shell-test:not([data-stage="4"]) .stage-four,
+.shell-test[data-stage="4"] :is(.filters,.isin-label),
+.shell-test[data-stage="4"] .empty-rows[hidden] { display:none; }
+.table-top { position:relative; display:flex; align-items:baseline; justify-content:space-between; }
+.table-top .observation-eyebrow { margin-right:1rem; }
+#table-breakdown .breakdown-body { top:1.55rem; width:min(100%,32rem); max-height:65dvh; overflow:auto; z-index:6; }
+#table-breakdown h3 { margin:0 0 .45rem; color:var(--text); font-size:.95rem; }
+#table-breakdown h3 span { color:var(--muted); font-weight:400; font-size:.75rem; }
+#table-breakdown .sub { color:var(--muted); }
+#table-breakdown .sub th { padding-left:.9rem; }
+#table-breakdown .sub td { font-weight:400; }
+#table-breakdown tbody tr:last-child:has(#t-total) { color:var(--accent); }
+#table-breakdown p { font-size:.73rem; margin:.6rem 0; line-height:1.5; }
+.table-search { width:min(100%,16rem); }
+.table-search input { width:100%; min-width:0; color:var(--text); font:inherit; font-size:.83rem;
+  padding:.55rem .65rem; background:var(--surface); border-radius:5px; border:1px solid var(--line); }
+.table-search input:focus { outline:1px solid var(--accent); }
+#table-note { color:var(--loss); font-size:.85rem; }
+[data-stage="4"] .observation-section { scroll-margin-top:1rem; padding-bottom:3rem; }
+[data-stage="4"] .history-body { width:min(100%,48rem); }
+[data-stage="4"] .history-body table { min-width:30rem; }
+@media(max-width:1130px) {
+  .shell-test .topbar { flex-wrap:wrap; gap:.75rem; padding-block:.8rem; }
+  .test-name { order:3; flex-basis:100%; flex-wrap:wrap; row-gap:.55rem; }
+}
+@media(max-width:620px) {
+  .test-name .stage { display:grid; grid-template-columns:repeat(3,max-content); justify-content:start; column-gap:1.1rem; }
+  .table-search { width:100%; }
+  #table-breakdown .breakdown-body { padding:.65rem; }
+  #table-breakdown th, #table-breakdown td { font-size:.7rem; }
+  [data-stage="4"] .observation-section { padding-bottom:6rem; }
+}
+@media(max-width:760px) {
+  .shell-test .observation-table td[hidden] { display:none; }
+  .shell-test .observation-table .market-amount,
+  .shell-test .observation-table .market-type { justify-self:start; }
+  .shell-test .observation-table td[data-trend] { display:flex; align-items:center; gap:0; }
+  .shell-test .observation-table td[data-trend]::before { flex:0 0 calc(7rem + 12px); }
 }
