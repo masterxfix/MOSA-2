@@ -14,6 +14,14 @@ const positions=Object.fromEntries(holdings.map(({isin},i)=>{
   return [isin,{contribution:daily_eur/10000,daily_eur,daily_return:daily_eur/1000,weight:1/14,estimated:false}];
 }));
 const day={total:14,covered:14,return:.002459};
+const as_of=Date.parse("2026-12-22T11:30:00Z")/1000;
+const members=holdings.map((h,i)=>({...h,has_session_volume:i<12}));
+const volume={status:"ok",errors:0,as_of,members,group:{total:14,known:12,reported:1200,
+  levels:Object.fromEntries(members.map(h=>[h.isin,"unknown"]))},
+  items:Object.fromEntries(members.slice(0,12).map(({isin},i)=>[isin,{pieces:100,coveredPieces:100,
+    rating:{days:4,until:"12:15",venues:["XETR"],level:["high","low","normal"][i%3],percent:[130,60,101][i%3]}}])),
+  trends:Object.fromEntries(members.map(({isin},i)=>[isin,{market_at:new Date(as_of*1000).toISOString(),
+    price:98+i,history:[[as_of-300,100]]}]))};
 const index={source_as_of:"2026-01-05T17:00:00Z",value:50,status:"stale",history:[]};
 async function run(browser,width){
   const page=await browser.newPage({viewport:{width,height:970},serviceWorkers:"block"});
@@ -26,6 +34,7 @@ async function run(browser,width){
     if(url.origin!==origin)return route.abort();
     if(resource.startsWith("api/")){
       reads.push(resource+url.search);
+      if(resource==="api/market_focus_volume.php")return route.fulfill({json:volume});
       if(resource==="api/market_focus_day.php")return route.fulfill({json:url.search?
         {...day,holdings,positions,euro_available:true}:day});
       if(resource==="api/market_sentiment.php")return route.fulfill({json:{...index,rating:"Neutral"}});
@@ -50,7 +59,19 @@ async function run(browser,width){
   assert.equal(await page.locator('[data-total=loss]').innerText().then(x=>x.replace(/\s/g,"")),"-23,42€");
   assert.equal(await page.locator('[data-total=gain]').innerText().then(x=>x.replace(/\s/g,"")),"+48,01€");
   assert.equal(await page.locator(".observation-table tbody tr").count(),0);
-  assert.equal(await page.locator("#requests").innerText(),"3");
+  assert.equal(await page.locator("#requests").innerText(),"4");
+  assert.match(await page.locator("#volume-time").innerText(),/^\d+ ms$/);
+  assert.match(await page.locator(".volume-total").innerText(),/101 % · Median/);
+  assert.match(await page.locator(".volume-total").innerText(),/12 von 14 Titeln/);
+  assert.equal(await page.locator(".volume-center strong").innerText(),"14");
+  assert.equal(await page.locator(".volume-ring circle").count(),4);
+  assert.equal(await page.locator(".volume-title").count(),14);
+  assert.ok(await page.locator(".volume-links path[d]").count()>=3);
+  assert.equal(await page.locator(".volume-title b").count(),13);
+  if(process.env.M2_SHOTS)await page.locator(".market-focus").screenshot({path:process.env.M2_SHOTS+"/volumen-"+width+".png"});
+  await page.locator("#volume-breakdown summary").click();
+  assert.ok(await page.locator("#time-volume").isVisible());
+  await page.keyboard.press("Escape");
   assert.match(await page.locator("#depot-time").innerText(),/^\d+ ms$/);
   assert.deepEqual(await page.evaluate(()=>Object.keys(localStorage)),[]);
   assert.equal(await page.locator("#time-day td").first().textContent(),await page.locator("#time-depot td").first().textContent());
@@ -73,13 +94,19 @@ async function run(browser,width){
   assert.match(await page.locator("[data-total=gain]").innerText(),/0,480/);
   assert.deepEqual(await page.evaluate(()=>Object.keys(localStorage)),[]);
   await page.locator("[data-contribution-unit=eur]").click();
-  assert.deepEqual(reads.sort(),["api/market_focus_day.php?contributions=1","api/market_sentiment.php?history=1","api/market_vix.php?history=1"]);
+  assert.deepEqual(reads.sort(),["api/market_focus_day.php?contributions=1","api/market_focus_volume.php","api/market_sentiment.php?history=1","api/market_vix.php?history=1"]);
   await page.locator("#repeat").click();
   await result();
   await page.locator("#history summary").click();
   assert.equal(await page.locator("#results tr").count(),2);
-  assert.equal(await page.locator("#results tr").last().locator("td").count(),7);
+  assert.equal(await page.locator("#results tr").last().locator("td").count(),8);
   await page.keyboard.press("Escape");
+  reads.length=0;
+  await page.locator("#two").click();await result();
+  assert.equal(await plot.count(),14);
+  assert.equal(await page.locator(".volume-ring").count(),0);
+  assert.equal(reads.length,3);
+  assert.ok(reads.includes("api/market_focus_day.php?contributions=1"));
   reads.length=0;
   await page.locator("#one").click();await result();
   assert.equal(await plot.count(),0);
@@ -89,7 +116,7 @@ async function run(browser,width){
   await page.locator("#zero").click();await result();
   assert.equal(reads.length,0);
   assert.equal(await plot.count(),0);
-  console.log("PASS Chrome",width,"stage 2/1/0, totals, units, shared request and timings");
+  console.log("PASS Chrome",width,"stage 3/2/1/0, ring, arrows, totals, units, shared request and timings");
   await page.close();
 }
 (async()=>{

@@ -1,4 +1,4 @@
-/* Match the M2 grid. Only test controls and navigation are interactive. */
+/* Match the M2 grid. Each test stage reserves room for the original modules. */
 .shell-test { font-variant-numeric:tabular-nums; }
 .shell-test .topbar { justify-content:flex-start; }
 .test-name, .test-actions { display:flex; align-items:center; font-size:.8rem; }
@@ -10,7 +10,7 @@
 .test-actions button:disabled { opacity:.5; cursor:default; }
 .test-actions button:not(:disabled):hover { border-color:var(--accent); }
 #repeat { color:var(--text); white-space:nowrap; }
-.history-body { position:absolute; z-index:2; top:calc(100% - .6rem); right:0; width:min(100%,38rem); max-height:72dvh; overflow:auto; background:var(--surface); border:1px solid var(--line); padding:1.1rem; box-shadow:0 .6rem 1.8rem #0004; border-radius:6px; }
+.history-body { position:absolute; z-index:2; top:calc(100% - .6rem); right:0; width:min(100%,43rem); max-height:72dvh; overflow:auto; background:var(--surface); border:1px solid var(--line); padding:1.1rem; box-shadow:0 .6rem 1.8rem #0004; border-radius:6px; }
 .history-body h2 { font-size:1.1rem; letter-spacing:0; }
 .history-body p { color:var(--muted); margin:.6rem 0; font-size:.74rem; }
 .history-body table { width:100%; border-collapse:collapse; font-size:.76rem; }
@@ -124,16 +124,16 @@
   .stage { margin-left:.25rem; padding-left:.5rem; }
 }
 
-.shell-test:not([data-stage="2"]) .stage-two,
-.shell-test[data-stage="2"] .contributions-plot::after { display:none; }
+.shell-test:not([data-stage="2"],[data-stage="3"]) .stage-two,
+.shell-test:is([data-stage="2"],[data-stage="3"]) .contributions-plot::after { display:none; }
 .shell-test .depot-contributions { position:relative; }
 .shell-test .contributions-detail[hidden], .shell-test .contributions-totals[hidden] { display:none; }
-.shell-test[data-stage="2"] .contributions-heading { align-items:baseline; }
-.shell-test[data-stage="2"] .contributions-switch { margin-block-start:.25rem; }
-.shell-test[data-stage="2"] .contributions-heading > span { order:1; flex-basis:100%; }
-.shell-test[data-stage="2"] .contributions-plot { flex:0 0 auto; min-height:0; }
-.shell-test[data-stage="2"] .contributions-plot:empty { flex:1; }
-.shell-test[data-stage="2"] .contributions-totals > span { color:var(--muted); }
+.shell-test:is([data-stage="2"],[data-stage="3"]) .contributions-heading { align-items:baseline; }
+.shell-test:is([data-stage="2"],[data-stage="3"]) .contributions-switch { margin-block-start:.25rem; }
+.shell-test:is([data-stage="2"],[data-stage="3"]) .contributions-heading > span { order:1; flex-basis:100%; }
+.shell-test:is([data-stage="2"],[data-stage="3"]) .contributions-plot { flex:0 0 auto; min-height:0; }
+.shell-test:is([data-stage="2"],[data-stage="3"]) .contributions-plot:empty { flex:1; }
+.shell-test:is([data-stage="2"],[data-stage="3"]) .contributions-totals > span { color:var(--muted); }
 .shell-test .contributions-heading .breakdown { margin-left:auto; }
 .shell-test .contributions-heading .breakdown-body { top:1.75rem; }
 .shell-test .contributions-detail { color:var(--muted); font-size:.78rem; }
@@ -143,5 +143,29 @@
 }
 @media (max-width:580px) {
   .test-name .stage { flex-basis:100%; border:0; margin:0; padding:0; justify-content:space-between; }
-  .history-body table { min-width:21rem; }
+  .history-body table { min-width:24rem; }
+}
+
+
+.shell-test:not([data-stage="3"]) .stage-three { display:none; }
+.volume-heading { position:relative; display:flex; justify-content:space-between; align-items:baseline; gap:.3rem; }
+.volume-heading .breakdown { flex:none; }
+.volume-heading .breakdown-body { top:1.55rem; }
+.breakdown[data-invalid] summary strong, #volume-note { color:var(--loss); }
+/* Measure the drawn ring, without waiting for a decorative sweep. */
+.shell-test .volume-ring svg { animation:none; mask-image:none; }
+.shell-test .volume-ring circle { transition:none; }
+.shell-test[data-stage="3"] .volume-sketch { margin-top:1.35rem; gap:3cqw; }
+.shell-test[data-stage="3"] .ring-outline { width:clamp(7.5rem,19cqw,13rem); }
+@container (max-width:46rem) {
+  .shell-test[data-stage="3"] .volume-sketch { grid-template-columns:100%; gap:1rem; }
+  .shell-test[data-stage="3"] .ring-outline { width:clamp(5rem,29cqw,11rem); }
+  .shell-test[data-stage="3"] :is(.volume-sketch,.volume-group) { min-height:23rem; }
+}
+@media (max-width:720px) {
+  .test-name .stage { flex-basis:100%; border:0; margin:0; padding:0; justify-content:space-between; flex-wrap:wrap; }
+}
+@media (max-width:440px) {
+  .test-name .stage { gap:.7rem .45rem; font-size:clamp(.65rem,2.95vw,.78rem); }
+  .volume-heading .eyebrow { letter-spacing:.12em; }
 }
