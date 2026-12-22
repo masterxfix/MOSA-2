@@ -100,13 +100,14 @@ if(isset($gap['days']->{'2026-12-09'}) || $gap['day_coverage']->{'2026-12-09'}!=
 $price->execute([1,1,$prior,$prior,100]);
 echo "PASS historical source switch, EUR and binding checks, Berlin midnight and partial coverage\n";
 $event->execute([2,'position_total_invested',$now,'{}']);
-$partial=portfolioDay($db,$registered,$published,$items,$now);
-if($partial['covered']!==1 || $partial['total']!==2 || $partial['return']!==null){
+$partial=portfolioDay($db,$registered,$published,$items,$now,true);
+if($partial['covered']!==1 || $partial['total']!==2 || $partial['return']!==null || $partial['points']!==[]){
     throw new RuntimeException('An incomplete position must not fall back to an older event');
 }
-if(count((array)$partial['positions'])!==2 || $partial['positions']->{'test-1'}['contribution']!==null
-    || $partial['positions']->{'test-2'}!==['daily_return'=>null,'contribution'=>null]
-    || abs($partial['positions']->{'test-1'}['daily_return']-0.1)>1e-10){
-    throw new RuntimeException('Partial coverage must not substitute a smaller portfolio denominator');
+$first=$partial['positions']->{'test-1'};
+if(count((array)$partial['positions'])!==2 || $first['weight']!==1.0
+    || $partial['positions']->{'test-2'}!==['daily_return'=>null,'contribution'=>null,'weight'=>null]
+    || abs($first['contribution']-0.1)>1e-10 || abs($first['daily_return']-0.1)>1e-10){
+    throw new RuntimeException('The sole covered holding must retain its daily contribution at full weight');
 }
 echo "PASS weighted positions, historical cutoff, tied updates, watchlist, coverage and chart\n";
