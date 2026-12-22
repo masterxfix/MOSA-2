@@ -9,15 +9,15 @@
   <title>MOSA 2 · Marktdaten · Ladetest</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="assets/css/main.css?v=4a6096643209">
-  <link rel="stylesheet" href="assets/css/marktdaten-aufbau.css?v=2">
-  <script defer src="assets/js/marktdaten-aufbau.js?v=2"></script>
+  <link rel="stylesheet" href="assets/css/marktdaten-aufbau.css?v=3">
+  <script defer src="assets/js/marktdaten-aufbau.js?v=3"></script>
 </head>
 <body class="market-page shell-test" data-site-shell>
   <a class="skip-link" href="#inhalt">Zum Inhalt</a>
   <header>
     <div class="topbar wrap">
       <div class="brand"><span class="brand-symbol" aria-hidden="true">m</span><span>MOSA<sup class="brand-version">2</sup></span></div>
-      <div class="test-name">Marktdaten <span class="dot"></span> Ladetest <span class="stage" role="group" aria-label="Teststufe"><a href="?stufe=0" id="zero">0 · Gerüst</a><a href="marktdaten-aufbau.html" id="one">1 · Im Blick</a></span></div>
+      <div class="test-name">Marktdaten <span class="dot"></span> Ladetest <span class="stage" role="group" aria-label="Teststufe"><a href="?stufe=0" id="zero">0 · Gerüst</a><a href="?stufe=1" id="one">1 · Im Blick</a><a href="marktdaten-aufbau.html" id="two">2 · Depotbeiträge</a></span></div>
       <div class="test-actions">
         <details id="history">
           <summary>Messreihe</summary>
@@ -25,10 +25,10 @@
             <h2 id="history-title">Messreihe</h2>
             <p id="median">Noch keine Folgemessung</p>
             <table>
-              <thead><tr><th>Lauf</th><th>Antwort</th><th>Anzeige</th><th>Gerüst</th><th class="stage-one">Im Blick</th><th class="stage-one">Gesamt</th></tr></thead>
+              <thead><tr><th>Lauf</th><th>Antwort</th><th>Anzeige</th><th>Gerüst</th><th class="stage-one">Im Blick</th><th class="stage-two">Beiträge</th><th class="stage-one">Gesamt</th></tr></thead>
               <tbody id="results"></tbody>
             </table>
-            <p>Alle Zeiten in ms ab Seitenaufruf. <span class="stage-one">„Im Blick“ zeigt nur die Dauer des Moduls. </span>Der Median gilt für bis zu zehn gültige Wiederholungen je Stufe in diesem Tab. Der Start zählt separat.</p>
+            <p>Antwort, Anzeige, Gerüst und Gesamt in ms ab Seitenaufruf. <span class="stage-one">Die Modulzeiten laufen parallel und enthalten den jeweiligen Abruf. </span>Der Median gilt für bis zu zehn gültige Wiederholungen je Stufe in diesem Tab. Der Start zählt separat.</p>
             <p id="storage-note" hidden>Der Browser speichert hier keine Messreihe.</p>
             <button type="button" id="clear" disabled>Messreihe leeren</button>
           </section>
@@ -76,7 +76,7 @@
                   <tr id="time-vix"><th>Cboe VIX</th><td>–</td><td>–</td><td>–</td></tr>
                 </tbody>
               </table>
-              <p>Alle Zeiten in ms. Die drei Abrufe laufen parallel. Der Aufbau umfasst die Verarbeitung und den nächsten Bildaufbau.</p>
+              <p>Alle Zeiten in ms. Die drei Abrufe laufen parallel. <span class="stage-two">„Depot heute“ und die Beiträge teilen sich einen Abruf.</span> Der Aufbau umfasst die Verarbeitung und den nächsten Bildaufbau.</p>
             </div>
           </details>
         </div>
@@ -99,13 +99,31 @@
         </div>
       </aside>
 
-      <section class="depot-contributions" data-module="contributions" aria-labelledby="depot">
+      <section class="depot-contributions" data-module="contributions" data-depot-contributions aria-labelledby="depot">
         <div class="contributions-heading">
           <h2 class="eyebrow" id="depot">Depotbeiträge heute</h2>
-          <span class="units">€ Euro <i>·</i> Prozentpunkte</span>
+          <span class="units" id="depot-coverage">€ Euro <i>·</i> Prozentpunkte</span>
+          <details class="stage-two breakdown" id="depot-breakdown">
+            <summary title="Gemeinsamen Abruf und Aufbau der Liste anzeigen">Ladezeit <strong id="depot-time">–</strong></summary>
+            <div class="breakdown-body">
+              <table aria-label="Ladezeiten der Depotbeiträge in Millisekunden">
+                <thead><tr><th>Depot</th><th>Abruf</th><th>Aufbau</th><th>Dauer</th></tr></thead>
+                <tbody><tr id="time-depot"><th>Beiträge</th><td>–</td><td>–</td><td>–</td></tr></tbody>
+              </table>
+              <p>Alle Zeiten in ms. Die Liste nutzt denselben Abruf wie „Depot heute“. Der Aufbau umfasst das Laden des Moduls, soweit es nach dem Abruf noch aussteht, und die Darstellung bis zum nächsten Bildaufbau.</p>
+            </div>
+          </details>
+          <div class="contributions-switch" role="group" aria-label="Einheit der Depotbeiträge" hidden>
+            <button type="button" data-contribution-unit="eur" aria-pressed="true">€ Euro</button>
+            <button type="button" data-contribution-unit="points" aria-pressed="false">Prozentpunkte</button>
+          </div>
         </div>
-        <div class="contributions-plot" aria-hidden="true"></div>
-        <div class="contributions-totals"><span>Verlust</span><span>Gewinn</span></div>
+        <div class="contributions-plot" role="group" aria-label="Gewichteter Tagesbeitrag je Depotposition"></div>
+        <div class="contributions-totals" role="group" aria-label="Summe der bewerteten Tagesbeiträge">
+          <span>Verlust <strong class="stage-two" data-total="loss">–</strong></span>
+          <span>Gewinn <strong class="stage-two" data-total="gain">–</strong></span>
+        </div>
+        <p id="depot-note" class="contributions-detail stage-two" aria-live="polite" hidden></p>
       </section>
     </section>
 
@@ -140,7 +158,7 @@
       <span title="Vom Start der Navigation bis zum ersten Byte des HTML-Dokuments">Erste Antwort <strong id="response">–</strong></span>
       <span title="Erster sichtbarer Seiteninhalt laut Browser (First Contentful Paint)">Erste Anzeige <strong id="paint">–</strong></span>
       <span title="M2-Messung nach vollständigem Laden und der nächsten Gelegenheit zum Bildaufbau">Gerüst bereit <strong id="ready">–</strong></span>
-      <span class="stage-one" title="Vom Seitenaufruf bis zum letzten Teil von Im Blick">Gesamt <strong id="total">–</strong></span>
+      <span class="stage-one" title="Vom Seitenaufruf bis zum letzten aktiven Modul">Gesamt <strong id="total">–</strong></span>
     </div>
     <span class="footer-release">Datenabrufe <strong id="requests">–</strong></span>
   </footer>

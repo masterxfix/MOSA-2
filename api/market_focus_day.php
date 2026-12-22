@@ -10,15 +10,23 @@ use const Mosa2\ObservationRead\FIELDS;
 require_once __DIR__.'/observations_read.php';
 require_once __DIR__.'/current_read.php';
 
-/** Same daily valuation as the registered reader. Never send individual positions to the lab. */
-function summary(PDO $db,array $holdings,array $published,array $items,string $now): array {
+/** One valuation for both panels. Stage 1 retains the original minimal response. */
+function summary(PDO $db,array $holdings,array $published,array $items,string $now,bool $withContributions=false): array {
     $day=portfolioDay($db,$holdings,$published,$items,$now);
-    return ['total'=>$day['total'],'covered'=>$day['covered'],'return'=>$day['return']];
+    $result=['total'=>$day['total'],'covered'=>$day['covered'],'return'=>$day['return']];
+    if($withContributions && $day['euro_available']){
+        $result['euro_available']=true;
+        $result['positions']=$day['positions'];
+        $result['holdings']=array_values(array_map(static fn($asset)=>[
+            'isin'=>$asset['isin'],'name'=>$asset['name'],'asset_class'=>$asset['asset_class']
+        ],$holdings));
+    }
+    return $result;
 }
 
-function read(PDO $db,int $stale,string $now): array {
+function read(PDO $db,int $stale,string $now,bool $withContributions=false): array {
     checked($stale>=60 && $stale<=86400);
-    return readTransaction($db,static function()use($db,$stale,$now){
+    return readTransaction($db,static function()use($db,$stale,$now,$withContributions){
         $holdings=array_filter(registeredAssets($db),static fn($asset)=>$asset['tracking']!=='watch');
         $wanted=array_flip(array_column($holdings,'isin'));
         $published=\Mosa2\CurrentRead\published($db,$now,$stale);
@@ -34,7 +42,7 @@ function read(PDO $db,int $stale,string $now): array {
             $current=$entry['item']+['isin'=>$r['isin']]+sourceDetails($r['source_key']);
             $items[]=($observation['market_at']??'')>=($current['market_at']??'')?$observation:$current;
         }
-        return summary($db,$holdings,$published,$items,$now);
+        return summary($db,$holdings,$published,$items,$now,$withContributions);
     });
 }
 
@@ -60,7 +68,7 @@ if(realpath($_SERVER['SCRIPT_FILENAME']??'')===__FILE__){
             PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_TIMEOUT=>2]);
         unset($config['password']);
         $now=(new \DateTimeImmutable('now',new \DateTimeZone('UTC')))->format('Y-m-d H:i:s.u');
-        echo json_encode(read($db,$config['stale_seconds'],$now),JSON_THROW_ON_ERROR);
+        echo json_encode(read($db,$config['stale_seconds'],$now,($_GET['contributions']??null)==='1'),JSON_THROW_ON_ERROR);
     }catch(\Throwable){
         http_response_code(503);
         echo '{"status":"error"}';

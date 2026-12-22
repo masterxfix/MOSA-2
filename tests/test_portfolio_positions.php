@@ -121,3 +121,23 @@ foreach([$now,$prior] as $at){
         throw new RuntimeException('Focus day must match the portfolio and omit individual positions');
 }
 echo "PASS isolated focus day, coverage and minimal response\n";
+
+foreach($holdings as &$asset){
+    $asset['name']='Position '.$asset['isin'];
+    $asset['asset_class']='equity';
+}
+unset($asset);
+unset($_SERVER['REMOTE_USER']);
+if(isset(\Mosa2\FocusDay\summary($db,$holdings,$published,$items,$now,true)['positions']))
+    throw new RuntimeException('An opt-in must not bypass authentication');
+$_SERVER['HTTPS']='on';
+$_SERVER['REMOTE_USER']='fixture';
+$plain=\Mosa2\FocusDay\summary($db,$holdings,$published,$items,$now);
+$both=\Mosa2\FocusDay\summary($db,$holdings,$published,$items,$now,true);
+$reference=portfolioDay($db,$registered,$published,$items,$now);
+if(isset($plain['positions']) || count($both['holdings'])!==2 || array_keys($both['holdings'][0])!==['isin','name','asset_class']
+    || (array)$both['positions']!==(array)$reference['positions'] || $plain['covered']!==$both['covered']
+    || $both['covered']!==1 || $both['return']!==null || !isset($both['positions']->{'test-1'}['daily_eur'])
+    || isset($both['positions']->{'test-3'}) || isset($both['watch_returns']) || isset($both['history_key']))
+    throw new RuntimeException('Contributions must use the same snapshot with no watchlist, costs or chart data');
+echo "PASS shared day and depot contributions, minimal opt-in, no watchlist and authenticated euros\n";
