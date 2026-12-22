@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   activate:
-    if: github.repository == 'masterxfix/MOSA-2' && github.event.head_commit.message == 'M2 activate Nel availability on testsite'
+    if: github.repository == 'masterxfix/MOSA-2' && github.event.head_commit.message == 'M2 activate Nel with portable HEAD support'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

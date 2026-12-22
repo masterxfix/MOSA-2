@@ -3,19 +3,52 @@ declare(strict_types=1);
 namespace Mosa2\Availability;
 
 // Private CLI worker. Never accept a target from the browser or command line.
+const TARGET='https://nelhydrogen.com/media-center/';
+const AGENT='MOSA2-Availability/1.0';
+
+function retryDelay(string $header,int $now): int {
+    if(!preg_match('/^Retry-After:\\s*(.+)$/i',trim($header),$match))return 0;
+    $value=trim($match[1]);
+    return preg_match('/^[0-9]+$/D',$value)?min(2147483647,(int)$value):max(0,(int)strtotime($value)-$now);
+}
+
 function measure(): array {
-    $ch=curl_init('https://nelhydrogen.com/media-center/');
-    curl_setopt_array($ch,[
-        CURLOPT_NOBODY=>true, CURLOPT_FOLLOWLOCATION=>false,
-        CURLOPT_CONNECTTIMEOUT_MS=>6000, CURLOPT_TIMEOUT_MS=>8000,
-        CURLOPT_USERAGENT=>'MOSA2-Availability/1.0', CURLOPT_RETURNTRANSFER=>true
-    ]);
-    $ok=curl_exec($ch)!==false;
-    $code=$ok?(int)curl_getinfo($ch,CURLINFO_RESPONSE_CODE):0;
-    $retry=max(0,(int)curl_getinfo($ch,CURLINFO_RETRY_AFTER));
-    $ms=(int)round(curl_getinfo($ch,CURLINFO_TOTAL_TIME)*1000);
+    $start=microtime(true);
+    $code=$retry=0;
+    $timeout=false;
+    if(function_exists('curl_init')){
+        $ch=curl_init(TARGET);
+        curl_setopt_array($ch,[
+            CURLOPT_NOBODY=>true, CURLOPT_FOLLOWLOCATION=>false,
+            CURLOPT_CONNECTTIMEOUT_MS=>6000, CURLOPT_TIMEOUT_MS=>8000,
+            CURLOPT_USERAGENT=>AGENT, CURLOPT_RETURNTRANSFER=>true,
+            CURLOPT_HEADERFUNCTION=>static function($ch,string $line)use(&$retry):int{
+                $retry=max($retry,retryDelay($line,time()));
+                return strlen($line);
+            }
+        ]);
+        $ok=curl_exec($ch)!==false;
+        $timeout=curl_errno($ch)===CURLE_OPERATION_TIMEDOUT;
+        if($ok)$code=(int)curl_getinfo($ch,CURLINFO_RESPONSE_CODE);
+    }else{
+        $ctx=stream_context_create(['http'=>['method'=>'HEAD','timeout'=>8,
+            'ignore_errors'=>true,'follow_location'=>0,'user_agent'=>AGENT,
+            'header'=>"Connection: close\\r\\n"],'ssl'=>['verify_peer'=>true,'verify_peer_name'=>true]]);
+        $stream=@fopen(TARGET,'rb',false,$ctx);
+        if($stream){
+            $headers=stream_get_meta_data($stream)['wrapper_data']??[];
+            fclose($stream);
+            foreach($headers as $line){
+                if(preg_match('~^HTTP/\\S+ (\\d{3})~',$line,$m))$code=(int)$m[1];
+                $retry=max($retry,retryDelay($line,time()));
+            }
+        }
+        $ok=$code>0;
+        $timeout=!$ok && microtime(true)-$start>=8;
+    }
+    $ms=(int)round((microtime(true)-$start)*1000);
     $kind=match(true){
-        !$ok && curl_errno($ch)===CURLE_OPERATION_TIMEDOUT=>'timeout',
+        !$ok && $timeout=>'timeout',
         !$ok=>'connection',
         $code===200=>'ok',
         $code===429=>'limited',

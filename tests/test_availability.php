@@ -7,6 +7,9 @@ use function Mosa2\Health\snapshot;
 function expect(bool $ok,string $label): void {
     if(!$ok)throw new \RuntimeException($label);
 }
+expect(retryDelay('Retry-After: 600',100)===600,'relative retry');
+expect(retryDelay('retry-after: '.gmdate('D, d M Y H:i:s',700).' GMT',100)===600,'date retry');
+expect(retryDelay('Server: test',100)===0,'ignore unrelated headers');
 $base=sys_get_temp_dir().'/availability-'.bin2hex(random_bytes(6));
 $dir=$base.'/availability/data';
 mkdir($dir,0700,true);

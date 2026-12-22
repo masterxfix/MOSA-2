@@ -43,7 +43,7 @@ def main():
         require(binary.startswith('/'),'PHP path')
         def run(cmd,data=b''):
             return r.run(transport,cmd,data)
-        require(r.php(transport,binary,'echo json_encode(extension_loaded("curl") && defined("CURLINFO_RETRY_AFTER"));'),'PHP curl')
+        require(r.php(transport,binary,'echo json_encode(function_exists("curl_init") || (ini_get("allow_url_fopen") && in_array("https",stream_get_wrappers(),true)));'),'PHP HTTPS support')
         before=run(CRON)
         require(before.endswith(b'\n') and ROOT.encode() not in before and before.count(b'/m027/')==1,'schedule preflight')
         cmd=shlex.join(['/usr/bin/timeout','-k','2','50',binary,*r.remote.PHP_FLAGS,SCRIPT,'--run'])
