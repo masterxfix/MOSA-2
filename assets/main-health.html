@@ -31,14 +31,10 @@
       <div class="hm-stage" data-stage>
         <div data-module="health" data-label="Gesundheitsanzeigen">
           <section class="hm-deck" aria-label="Aktueller Systemzustand"></section>
-          <div class="hm-key">
-            <strong>Nel · Media Center</strong>
-            <span data-nel>Keine Messung</span>
-            <details data-nel-events hidden>
-              <summary>Abweichungen und Rückkehr zur Normalantwort</summary>
-              <ol></ol>
-            </details>
-          </div>
+          <section class="hm-press" aria-labelledby="press-heading">
+            <h2 id="press-heading">Pressemonitor <small>alle 30 s</small></h2>
+            <div data-press></div>
+          </section>
         </div>
         <div data-module="capacity" data-label="Kapazität &amp; Reserven">
           <section class="hc hm-storage" data-capacity aria-labelledby="hc-title">

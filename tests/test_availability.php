@@ -40,7 +40,18 @@ try{
     expect($read($at+840)['count']===0,'blocked is not down');
     for($i=0;$i<125;$i++)tick($dir,$at+4500+30*$i,$server);
     expect(count($read($at+8400)['events'])===10,'bounded view');
+    expect(array_keys(TARGETS)===\Mosa2\Health\PRESS_IDS,'same companies');
+    foreach(['rhm','ionq','drone','max'] as $id)
+        tick($dir,$at+8400,fn()=>response('ok',200),$id);
+    tick($dir,$at+8430,$server,'ionq');
+    tick($dir,$at+8430,fn()=>response('limited',429,600),'max');
+    tick($dir,$at+8460,$never,'max');
+    tick($dir,$at+8460,fn()=>response('ok',200),'ionq');
+    $all=snapshot($base,$at+8460,null)['press'];
+    expect(count($all)===5 && $all['nel']['count']>5 && $all['rhm']['events']===[] &&
+        count($all['ionq']['events'])===2 && $all['max']['next']===$at+9030,'independent state');
     file_put_contents($dir.'/nel.json','{');
+    expect(snapshot($base,$at+8460,null)['press']['ionq']['code']===200,'sibling still available');
     expect($read($at+8400)===null,'corrupt snapshot isolated');
     echo "PASS availability, timing, rate limits, failure isolation and recovery\n";
 }finally{

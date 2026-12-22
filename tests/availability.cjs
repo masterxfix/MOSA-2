@@ -4,7 +4,7 @@ const vm=require("node:vm");
 const fs=require("node:fs");
 const ctx={window:{}};
 vm.runInNewContext(fs.readFileSync("assets/js/health.js","utf8")
-  .replace("window.MosaHealth={mount};","window.status=nelStatus;window.signal=nelSignal;"),ctx);
+  .replace("window.MosaHealth={mount};","Object.assign(window,{status:pressStatus,signal:pressSignal,signals,aggregate});"),ctx);
 const status=ctx.window.status;
 const sample={at:100,next:0,count:0,kind:"ok",code:200,ms:205};
 assert.equal(status(null,100)[1],"Keine Messung");
@@ -23,3 +23,12 @@ assert.equal(signal(recovered,100,40).state,"ok");
 assert.equal(signal(recovered,176,40).state,"alert");
 assert.equal(signal({...sample,kind:"timeout",count:1},100,100).state,"alert");
 console.log("PASS Nel header, active, read, recovered, stale and unknown");
+
+const all=Object.fromEntries(["nel","rhm","ionq","drone","max"].map(id=>[id,sample]));
+const indicator=(data,seen={})=>ctx.window.aggregate(ctx.window.signals(data,100,id=>seen[id]||0));
+assert.equal(indicator(all),"ok");
+assert.equal(indicator({...all,max:null}),"unknown");
+assert.equal(indicator({...all,max:null,rhm:recovered}),"alert");
+assert.equal(indicator({...all,ionq:recovered,nel:recovered},{nel:40}),"alert");
+assert.equal(indicator({...all,ionq:recovered,nel:recovered},{nel:40,ionq:40}),"ok");
+console.log("PASS press indicator and independent acknowledgements");

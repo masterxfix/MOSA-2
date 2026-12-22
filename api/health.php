@@ -240,10 +240,17 @@ function venues(string $today,?array &$gaps=null):?array {
         });
     }catch(Throwable){return null;}
 }
-function nelSample(string $base,int $now):?array {
+const PRESS_IDS=['nel','rhm','ionq','drone','max'];
+function pressSamples(string $base,int $now):array {
+    $out=[];
+    foreach(PRESS_IDS as $id)$out[$id]=pressSample($base,$now,$id);
+    return $out;
+}
+function pressSample(string $base,int $now,string $id):?array {
+    if(!in_array($id,PRESS_IDS,true))return null;
     $nel=null;
     try{
-        $file=$base.'/availability/data/nel.json';
+        $file=$base.'/availability/data/'.$id.'.json';
         if(is_file($file) && filesize($file)<32768){
             $sample=load($file);
             foreach(['at','count','since','next','ms','code'] as $key)
@@ -268,7 +275,8 @@ function snapshot(string $base,int $now,?string $selection):array {
             throw new \InvalidArgumentException();
         return $out+['history'=>history($dir,$date,$now)];
     }
-    $out['nel']=nelSample($base,$now);
+    $out['press']=pressSamples($base,$now);
+    $out['nel']=$out['press']['nel'];
     $out['pulse']=pulse($base,$now);
     $out['recent']=recent($base,$now);
     $out['history']=$live?history($dir,$local,$now):null;
@@ -285,9 +293,14 @@ function serve():void {
             http_response_code(405);header('Allow: GET');echo '{"status":"error"}';return;
         }
         $base=dirname(__DIR__,2).'/private/mosa2-collector/periodic';
+        if($_GET===['press'=>'1']){
+            $now=time();
+            echo json_encode(['status'=>'ok','now'=>$now,'press'=>pressSamples($base,$now)],JSON_THROW_ON_ERROR);
+            return;
+        }
         if($_GET===['nel'=>'1']){
             $now=time();
-            echo json_encode(['status'=>'ok','now'=>$now,'nel'=>nelSample($base,$now)],JSON_THROW_ON_ERROR);
+            echo json_encode(['status'=>'ok','now'=>$now,'nel'=>pressSample($base,$now,'nel')],JSON_THROW_ON_ERROR);
             return;
         }
         if(array_diff(array_keys($_GET),['day']) || (isset($_GET['day']) && !is_string($_GET['day'])))

@@ -23,9 +23,12 @@ def serve(route):
     if parsed.hostname != "m2.test":
         route.abort()
     elif name == "api/health.php":
-        if parsed.query=="nel=1":
-            route.fulfill(json=dict(status="ok",now=200,nel=dict(at=196,kind="ok",code=200,ms=87,
-                count=0,next=0,events=[[160,"timeout",0,8000],[196,"ok",200,87]])))
+        if parsed.query=="press=1":
+            samples={key:dict(at=196,kind="ok",code=200,ms=87,count=0,next=0,events=[])
+                     for key in ["nel","rhm","ionq","drone","max"]}
+            for key in ["nel","ionq"]:
+                samples[key]["events"]=[[160,"timeout",0,5000],[196,"ok",200,87]]
+            route.fulfill(json=dict(status="ok",now=200,press=samples))
         elif mode == "fail":
             route.fulfill(status=503, json={})
         else:
@@ -53,7 +56,13 @@ with sync_playwright() as p:
     page.wait_for_selector('.nel-indicator[data-signal="alert"]')
     badge.click()
     assert "Zeitüberschreitung" in page.locator(".nel-dialog").inner_text()
-    page.locator("[data-seen]").click()
+    assert page.locator("[data-press] article").count()==5
+    assert page.locator(".press-list section").count()==5
+    assert page.locator("[data-seen]:visible").count()==2
+    page.locator("[data-seen]:visible").first.click()
+    assert badge.get_attribute("data-signal")=="alert"
+    page.locator("[data-seen]:visible").click()
+    print("PASS press monitor, 5 companies and separate read states")
     assert badge.get_attribute("data-signal")=="ok"
     page.keyboard.press("Escape")
     check_layout(page)

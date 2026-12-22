@@ -3,7 +3,13 @@ declare(strict_types=1);
 namespace Mosa2\Availability;
 
 // Private CLI worker. Never accept a target from the browser or command line.
-const TARGET='https://nelhydrogen.com/media-center/';
+const TARGETS=[
+    'nel'=>'https://nelhydrogen.com/media-center/',
+    'rhm'=>'https://www.rheinmetall.com/de/media/pressemitteilungen',
+    'ionq'=>'https://www.ionq.com/news',
+    'drone'=>'https://www.droneshield.com/media/press-releases/',
+    'max'=>'https://www.maxpowermining.com/news/'
+];
 const AGENT='MOSA2-Availability/1.0';
 
 function retryDelay(string $header,int $now): int {
@@ -12,15 +18,15 @@ function retryDelay(string $header,int $now): int {
     return preg_match('/^[0-9]+$/D',$value)?min(2147483647,(int)$value):max(0,(int)strtotime($value)-$now);
 }
 
-function measure(): array {
+function measure(string $id): array {
     $start=microtime(true);
     $code=$retry=0;
     $timeout=false;
     if(function_exists('curl_init')){
-        $ch=curl_init(TARGET);
+        $ch=curl_init(TARGETS[$id]);
         curl_setopt_array($ch,[
             CURLOPT_NOBODY=>true, CURLOPT_FOLLOWLOCATION=>false,
-            CURLOPT_CONNECTTIMEOUT_MS=>6000, CURLOPT_TIMEOUT_MS=>8000,
+            CURLOPT_CONNECTTIMEOUT_MS=>4500, CURLOPT_TIMEOUT_MS=>5000,
             CURLOPT_USERAGENT=>AGENT, CURLOPT_RETURNTRANSFER=>true,
             CURLOPT_HEADERFUNCTION=>static function($ch,string $line)use(&$retry):int{
                 $retry=max($retry,retryDelay($line,time()));
@@ -31,10 +37,10 @@ function measure(): array {
         $timeout=curl_errno($ch)===CURLE_OPERATION_TIMEDOUT;
         if($ok)$code=(int)curl_getinfo($ch,CURLINFO_RESPONSE_CODE);
     }else{
-        $ctx=stream_context_create(['http'=>['method'=>'HEAD','timeout'=>8,
+        $ctx=stream_context_create(['http'=>['method'=>'HEAD','timeout'=>5,
             'ignore_errors'=>true,'follow_location'=>0,'user_agent'=>AGENT,
             'header'=>"Connection: close\\r\\n"],'ssl'=>['verify_peer'=>true,'verify_peer_name'=>true]]);
-        $stream=@fopen(TARGET,'rb',false,$ctx);
+        $stream=@fopen(TARGETS[$id],'rb',false,$ctx);
         if($stream){
             $headers=stream_get_meta_data($stream)['wrapper_data']??[];
             fclose($stream);
@@ -44,7 +50,7 @@ function measure(): array {
             }
         }
         $ok=$code>0;
-        $timeout=!$ok && microtime(true)-$start>=8;
+        $timeout=!$ok && microtime(true)-$start>=5;
     }
     $ms=(int)round((microtime(true)-$start)*1000);
     $kind=match(true){
@@ -79,8 +85,9 @@ function advance(array $old, array $m, int $at): array {
         'kind'=>$kind,'code'=>$m['code'],'ms'=>$m['ms']];
 }
 
-function tick(string $dir, int $at, callable $probe): void {
-    $file=$dir.'/nel.json';
+function tick(string $dir, int $at, callable $probe, string $id='nel'): void {
+    if(!isset(TARGETS[$id]))throw new \InvalidArgumentException();
+    $file=$dir.'/'.$id.'.json';
     $old=is_file($file)?json_decode(file_get_contents($file),true,32,JSON_THROW_ON_ERROR):[];
     if($at<($old['next']??0) || $at-($old['at']??0)<28)return;
     $row=advance($old,$probe(),$at);
@@ -98,7 +105,17 @@ if(PHP_SAPI==='cli' && realpath($_SERVER['SCRIPT_FILENAME'])===__FILE__){
     if(!$lock)exit(1);
     if(!flock($lock,LOCK_EX|LOCK_NB))exit(0);
     $start=time();
-    tick($dir,$start,__NAMESPACE__.'\\measure');
-    time_sleep_until(max(microtime(true)+0.01,$start+30));
-    tick($dir,time(),__NAMESPACE__.'\\measure');
+    for($round=0;$round<2;$round++){
+        foreach(array_keys(TARGETS) as $i=>$id){
+            $due=$start+30*$round+6*$i;
+            if($due>microtime(true))time_sleep_until($due);
+            if(time()>$due+3)continue;
+            try{
+                tick($dir,time(),static fn()=>measure($id),$id);
+            }catch(\Throwable){
+                // A failed state write must not interrupt the other companies.
+                error_log('M2 press monitor failed: '.$id);
+            }
+        }
+    }
 }
