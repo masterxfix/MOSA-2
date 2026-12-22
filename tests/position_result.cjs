@@ -58,8 +58,8 @@ test("A single rounding to cents preserves losses, gains and a neutral zero",()=
   assert.equal(value(1,"1.005",1),1n);
   assert.equal(value(1,"0.995",1),-1n);
   assert.equal(value(1,"0.999",1),0n);
-  assert.equal(positionLabel(123456n),"Gewinn +1.234,56 € ↑");
-  assert.equal(positionLabel(-125n),"Verlust −1,25 € ↓");
+  assert.equal(positionLabel(123456n),"+1.234,56 € ↑");
+  assert.equal(positionLabel(-125n),"−1,25 € ↓");
   assert.equal(positionLabel(0n),"Unverändert 0,00 € →");
   assert.equal(positionLabel(null),null);
 });
@@ -97,7 +97,7 @@ test("Result tile follows the current quote, funds, missing facts and the depot 
     assert.doesNotMatch(grid.textContent,/PH2/);
     return grid.children.find(c=>c.children[0].textContent==="Positionseinsatz")?.children[1];
   };
-  assert.equal(paint("stock",11).textContent,"Gewinn +1,00 € ↑");
+  assert.equal(paint("stock",11).textContent,"+1,00 € ↑");
   const field=label=>panel.children[0].children.find(c=>c.children[0].textContent===label)?.children[1].textContent;
   assert.equal(field("KBV"),undefined);
   assert.equal(field("Schmerzgrenze"),"8,00 €");
@@ -124,5 +124,5 @@ test("Result tile follows the current quote, funds, missing facts and the depot 
   assert.equal(field("Schmerzgrenze"),undefined);
   assert.equal(field("KBV"),"—");
   assert.equal(field("Gewinnschwelle"),undefined);
-  assert.equal(paint("stock",10).textContent,"Verlust −2,00 € ↓");
+  assert.equal(paint("stock",10).textContent,"−2,00 € ↓");
 });

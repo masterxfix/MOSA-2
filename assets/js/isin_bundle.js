@@ -2592,7 +2592,7 @@ if(cents==null)return null;
 if(cents===0n)return "Unverändert 0,00 € →";
 const abs=cents<0n?-cents:cents;
 const euros=fixed(abs)+" €";
-return cents>0n?"Gewinn +"+euros+" ↑":"Verlust −"+euros+" ↓";
+return cents>0n?"+"+euros+" ↑":"−"+euros+" ↓";
 }
 module.exports={positionCents,positionLabel,positionMetrics,lossThreshold};
     },
