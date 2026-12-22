@@ -39,6 +39,10 @@ Der Schalter am Tagesvolumen speichert die Ansicht für alle ISINs unter `mosa2-
 
 Der Collector erzeugt im bestehenden Durchlauf versionierte Profile und Bewertungen in seinem privaten Ordner. Der registrierte Marktdatenabruf liefert die Bewertungen gemeinsam. Nur bei fehlerfreier Verarbeitung gilt die Antwortkennung für die nächsten Abrufe derselben Viertelstunde und Sitzungsmenge. Keine Sitzung und kein belastbarer Vergleich sind reguläre Ergebnisse. Fehlende oder beschädigte Bewertungen zählen als Fehler und werden beim nächsten Abruf erneut angefordert. Für Lasttests siehe [Volumenmessung](VOLUMENMESSUNG.md).
 
+### Wiederverwendung im Ladetest
+
+Stufe 2 lädt `assets/js/marktdaten-depot.js` erst nach dem Gerüst. Der Seitenbau verpackt dafür den Einstieg `assets/js/ladetest/depot.js` zusammen mit `contributions.js` und seinen Hilfsmodulen. Der Test übergibt den bereits geladenen Depotstand. Die reguläre ISIN-Ansicht und ihre Aktualisierung starten dabei nicht. Den Messablauf beschreibt [Marktdaten · Ladetest](M2_MARKTDATEN_AUFBAU.md).
+
 ### Stammdaten und Handelsplätze
 
 `config/market_metadata.json` bündelt optionale Kurzbezeichnungen und Logo-Präferenzen sowie belegte Referenzbörsen je ISIN. Der Seitenbau erzeugt `assets/js/isin/marketMetadata.js` und `api/market_reference_venues.php`. Beide Ausgaben werden mit `--check` geprüft. Bei Änderungen auch die betroffenen generierten Dateien veröffentlichen. Die Oberfläche benötigt keinen zusätzlichen Abruf. Ohne Eintrag gelten automatische Kürzung, Standardlogo und MIC als Ersatzname. Der Katalog beeinflusst weder Kursauswahl noch Bewertung.

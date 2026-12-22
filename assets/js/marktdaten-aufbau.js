@@ -1,17 +1,21 @@
 (() => {
   "use strict";
   // Separate histories contain only timings. Preserve the original stage-zero series.
-  const focus = new URLSearchParams(location.search).get("stufe") !== "0";
-  const key = focus ? "m2.ladetest.blick.v1" : "m2.ladetest.geruest.v1";
+  const requested = new URLSearchParams(location.search).get("stufe");
+  const stage = requested === "0" ? 0 : requested === "1" ? 1 : 2;
+  const focus = stage >= 1, depot = stage >= 2;
+  const key = ["m2.ladetest.geruest.v1","m2.ladetest.blick.v1","m2.ladetest.beitraege.v1"][stage];
   const byId = id => document.getElementById(id);
-  document.body.dataset.stage = focus ? "1" : "0";
-  byId(focus ? "one" : "zero").setAttribute("aria-current","page");
-  byId("history-title").textContent = focus ? "Messreihe · Im Blick" : "Messreihe · Gerüst";
+  document.body.dataset.stage = String(stage);
+  byId(["zero","one","two"][stage]).setAttribute("aria-current","page");
+  byId("history-title").textContent = "Messreihe · " + ["Gerüst","Im Blick","Im Blick + Depotbeiträge"][stage];
+  if (depot) byId("depot-coverage").hidden = true;
   const number = ms => Number.isFinite(ms) && ms >= 0 ? Math.round(ms) : null;
   const ms = value => value === null ? "–" : value + " ms";
   const navigation = performance.getEntriesByType("navigation")[0];
   const sample = {response: number(navigation?.responseStart), paint: null, ready: null};
   const valid = row => row && Number.isInteger(row.ready) && row.ready >= 0 &&
+    (!depot || (Number.isInteger(row.depot) && row.depot >= 0)) &&
     (!focus || [row.focus,row.total].every(value => Number.isInteger(value) && value >= 0)) &&
     [row.response, row.paint].every(value => value === null || (Number.isInteger(value) && value >= 0));
   let series = {initial:null, repeats:[]};
@@ -38,7 +42,7 @@
     rows.replaceChildren();
     function add(label, value) {
       const row = rows.insertRow();
-      for (const cell of [label, value.response, value.paint, value.ready, ...(focus ? [value.focus,value.total] : [])]) {
+      for (const cell of [label, value.response, value.paint, value.ready, ...(focus ? [value.focus] : []), ...(depot ? [value.depot] : []), ...(focus ? [value.total] : [])]) {
         row.insertCell().textContent = cell === null ? "–" : String(cell);
       }
     }
@@ -51,7 +55,8 @@
     };
     byId("median").textContent = n ?
       "Median aus " + n + (n===1 ? " Wiederholung" : " Wiederholungen") + " · Gerüst " + median("ready") +
-      (focus ? " · Im Blick " + median("focus") + " · Gesamt " + median("total") : "") :
+      (focus ? " · Im Blick " + median("focus") : "") + (depot ? " · Beiträge " + median("depot") : "") +
+      (focus ? " · Gesamt " + median("total") : "") :
       "Noch keine Folgemessung";
     byId("clear").disabled = !series.initial;
   }
@@ -94,7 +99,7 @@
   }
 
   const parts = [
-    {id:"day",name:"performance",url:"api/market_focus_day.php"},
+    {id:"day",name:"performance",url:"api/market_focus_day.php" + (depot ? "?contributions=1" : "")},
     {id:"fear",name:"sentiment",index:"fearGreed",url:"api/market_sentiment.php?history=1"},
     {id:"vix",name:"vix",index:"vix",url:"api/market_vix.php?history=1"}
   ];
@@ -104,49 +109,72 @@
     ["fetch","xmlhttprequest","beacon"].includes(entry.initiatorType) ||
     new URL(entry.name).pathname.startsWith("/api/"));
 
-  async function measure(part, view, signal) {
+  // One response and one JSON parse, even when two panels consume the depot.
+  function read(url, signal) {
+    const timing = {start:performance.now()};
+    timing.data = fetch(url,{credentials:"same-origin",cache:"no-store",signal,redirect:"error"})
+      .then(async response => {
+        if (!response.ok) throw Error("HTTP");
+        const text = await response.text();
+        timing.received = performance.now();
+        return JSON.parse(text);
+      });
+    return timing;
+  }
+
+  async function measure(part, request, view, signal) {
     const row = byId("time-"+part.id);
-    const start = performance.now();
-    let received, failed = false;
+    let failed = false;
     try {
-      const request = fetch(part.url,{credentials:"same-origin",cache:"no-store",signal,redirect:"error"})
-        .then(async response => {
-          if (!response.ok) throw Error("HTTP");
-          const text = await response.text();
-          received = performance.now();
-          return JSON.parse(text);
-        });
-      const [data,renderer] = await Promise.all([request,view]);
-      if (part.index) renderer.indicator(part.index,data);
+      const [data,renderer] = await Promise.all([request.data,view]);
+      if (part.id === "depot") renderer.contributions(data,controller);
+      else if (part.index) renderer.indicator(part.index,data);
       else renderer.day(data);
     } catch {
       failed = true;
       const section = document.querySelector('[data-module="'+part.name+'"]');
-      const target = section.querySelector(part.index ? ".ends" : "small");
-      if (target) target.textContent = signal.reason?.name === "TimeoutError" ? "Zeitüberschreitung" : "Daten fehlen";
+      const target = part.id === "depot" ? byId("depot-note") : section.querySelector(part.index ? ".ends" : "small");
+      if (target) {
+        target.hidden = false;
+        target.textContent = signal.reason?.name === "TimeoutError" ? "Zeitüberschreitung" : "Daten fehlen";
+      }
       row.dataset.invalid = "";
     }
     const end = await new Promise(afterFrame);
+    const {received,start} = request;
     row.cells[1].textContent = received === undefined ? "–" : number(received-start);
     row.cells[2].textContent = failed ? "–" : number(end-received);
     row.cells[3].textContent = failed ? "Fehler" : number(end-start);
     return {end,failed};
   }
 
-  async function loadFocus() {
+  async function loadModules() {
     const start = performance.now();
     const signal = AbortSignal.any([controller.signal,AbortSignal.timeout(4000)]);
+    const stopped = new Promise((_,reject) => signal.addEventListener("abort",() => reject(signal.reason),{once:true}));
+    const bounded = task => Promise.race([task,stopped]);
     const renderer = import("./marktdaten-blick.js?v=1");
     const indexes = Promise.all([renderer,script("assets/js/market_indicators.js?v=session-3"),
       script("assets/js/session_chart.js?v=8")]).then(([view]) => view);
-    // Bound a stalled script download too, even if the data already arrived.
-    const stopped = new Promise((_,reject) => signal.addEventListener("abort",() => reject(signal.reason),{once:true}));
-    const results = await Promise.all(parts.map(part =>
-      measure(part,Promise.race([part.index ? indexes : renderer,stopped]),signal)));
-    const end = Math.max(...results.map(row => row.end));
-    sample.focus = number(end-start);
-    sample.total = number(end);
-    byId("focus-time").textContent = ms(sample.focus);
+    const requests = parts.map(part => read(part.url,signal));
+    function finish(id,field,results) {
+      const end = Math.max(...results.map(row => row.end));
+      const failed = results.some(row => row.failed);
+      sample[field] = number(end-start);
+      byId(field+"-time").textContent = failed ? "Fehler" : ms(sample[field]);
+      if (failed) byId(id).dataset.invalid = "";
+      return {end,failed};
+    }
+    const modules = [Promise.all(parts.map((part,i) =>
+      measure(part,requests[i],bounded(part.index ? indexes : renderer),signal)))
+      .then(rows => finish("breakdown","focus",rows))];
+    if (depot) {
+      const view = bounded(import("./marktdaten-depot.js?v=1"));
+      modules.push(measure({id:"depot",name:"contributions"},requests[0],view,signal)
+        .then(row => finish("depot-breakdown","depot",[row])));
+    }
+    const results = await Promise.all(modules);
+    sample.total = number(Math.max(...results.map(row => row.end)));
     byId("total").textContent = ms(sample.total);
     return results.some(row => row.failed);
   }
@@ -157,19 +185,18 @@
     byId("response").textContent = ms(sample.response);
     byId("paint").textContent = ms(sample.paint);
     byId("ready").textContent = ms(sample.ready);
-    state.textContent = focus ? "Im Blick wird geladen …" : "Grundgerüst · Ohne Marktdaten";
-    const failed = focus && await loadFocus();
+    state.textContent = depot ? "Module werden geladen …" : focus ? "Im Blick wird geladen …" : "Grundgerüst · Ohne Marktdaten";
+    const failed = focus && await loadModules();
     const reads = dataReads();
     const expected = focus ? parts : [];
     const unexpected = reads.length !== expected.length ||
       expected.some(part => !reads.some(entry => entry.name === new URL(part.url,location.href).href));
     byId("requests").textContent = String(reads.length);
-    if (failed) byId("breakdown").dataset.invalid = "";
     if (hidden || document.hidden || failed || unexpected) {
       state.dataset.invalid = "";
       state.textContent = (failed ? "Modul unvollständig" : unexpected ? "Abrufzahl prüfen" : "Tab inaktiv") + " · nicht gewertet";
     } else {
-      if (focus) state.textContent = "Im Blick · bereit";
+      if (focus) state.textContent = depot ? "Beide Module bereit" : "Im Blick · bereit";
       if (!series.initial) series.initial = sample;
       else series.repeats = [...series.repeats, sample].slice(-10);
       stored = true;
@@ -189,7 +216,7 @@
     save();
     showSeries();
   });
-  const panels = [byId("history"),byId("breakdown")];
+  const panels = [byId("history"),byId("breakdown"),byId("depot-breakdown")];
   document.addEventListener("click", event => {
     for (const panel of panels) if (!panel.contains(event.target)) panel.open = false;
   });
