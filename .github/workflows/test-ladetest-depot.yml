@@ -6,7 +6,8 @@ on:
 permissions: {contents: read, actions: write}
 jobs:
   dispatch:
-    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.run_attempt == 1 && github.event.before == '0db23cb194981b9a6571bfa272b7ee5fb4f440ee' && github.event.head_commit.message == 'M2 Ladetest: genau den geprüften Stufe-2-Stand einmal an Testsite übergeben'
+    if: >-
+      github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.run_attempt == 1 && github.event.before == '8d666b72a851a9648816edaec448e46732d3cf12' && github.event.head_commit.message == 'M2 Ladetest · geprüfte Stufe 2 einmal an die Testsite übergeben'
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
