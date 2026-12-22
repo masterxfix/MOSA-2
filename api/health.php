@@ -240,6 +240,21 @@ function venues(string $today,?array &$gaps=null):?array {
         });
     }catch(Throwable){return null;}
 }
+function nelSample(string $base,int $now):?array {
+    $nel=null;
+    try{
+        $file=$base.'/availability/data/nel.json';
+        if(is_file($file) && filesize($file)<32768){
+            $sample=load($file);
+            foreach(['at','count','since','next','ms','code'] as $key)
+                check(is_int($sample[$key]??null) && $sample[$key]>=0);
+            check($sample['at']<=$now+2 && is_string($sample['kind']??null) && is_array($sample['events']??null));
+            $nel=array_intersect_key($sample,array_flip(['at','count','since','next','kind','ms','code']));
+            $nel['events']=array_slice($sample['events'],-10);
+        }
+    }catch(Throwable){$nel=null;}
+    return $nel;
+}
 function snapshot(string $base,int $now,?string $selection):array {
     $local=berlin($now)->setTime(0,0);
     $today=$local->format('Y-m-d');
@@ -253,18 +268,7 @@ function snapshot(string $base,int $now,?string $selection):array {
             throw new \InvalidArgumentException();
         return $out+['history'=>history($dir,$date,$now)];
     }
-    $out['nel']=null;
-    try{
-        $file=$base.'/availability/data/nel.json';
-        if(is_file($file) && filesize($file)<32768){
-            $sample=load($file);
-            foreach(['at','count','since','next','ms','code'] as $key)
-                check(is_int($sample[$key]??null) && $sample[$key]>=0);
-            check($sample['at']<=$now+2 && is_string($sample['kind']??null) && is_array($sample['events']??null));
-            $out['nel']=array_intersect_key($sample,array_flip(['at','count','since','next','kind','ms','code']));
-            $out['nel']['events']=array_slice($sample['events'],-10);
-        }
-    }catch(Throwable){$out['nel']=null;}
+    $out['nel']=nelSample($base,$now);
     $out['pulse']=pulse($base,$now);
     $out['recent']=recent($base,$now);
     $out['history']=$live?history($dir,$local,$now):null;
@@ -280,9 +284,14 @@ function serve():void {
         if(($_SERVER['REQUEST_METHOD']??'')!=='GET'){
             http_response_code(405);header('Allow: GET');echo '{"status":"error"}';return;
         }
+        $base=dirname(__DIR__,2).'/private/mosa2-collector/periodic';
+        if($_GET===['nel'=>'1']){
+            $now=time();
+            echo json_encode(['status'=>'ok','now'=>$now,'nel'=>nelSample($base,$now)],JSON_THROW_ON_ERROR);
+            return;
+        }
         if(array_diff(array_keys($_GET),['day']) || (isset($_GET['day']) && !is_string($_GET['day'])))
             throw new \InvalidArgumentException();
-        $base=dirname(__DIR__,2).'/private/mosa2-collector/periodic';
         $result=snapshot($base,time(),$_GET['day']??null);
         if(!isset($_GET['day'])){
             $codes=array_merge($result['probe']['reasons']??[],$result['history']['last']['reasons']??[]);

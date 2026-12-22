@@ -1,0 +1,42 @@
+name: M2 Nel header release
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m2-nel-header-once.yml']
+permissions: {contents: read}
+concurrency:
+  group: mosa-2-testsite
+  cancel-in-progress: false
+jobs:
+  activate:
+    if: github.repository == 'masterxfix/MOSA-2' && github.event.head_commit.message == 'M2 publish Nel header and optional desktop alerts'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {persist-credentials: false}
+      - name: Validate monitor and UI
+        run: |
+          php tests/test_availability.php
+          php tests/test_health.php
+          node tests/availability.cjs
+          node tests/health_layout.cjs
+          python3 scripts/check_doku.py
+          python3 scripts/build_pages.py --check
+          python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt playwright==1.56.0
+          python3 tests/health_browser.py
+      - name: Publish header and verify lightweight API
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+        run: PYTHONPATH=scripts python3 -B scripts/availability/header_release.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: encrypted-nel-web-backup
+          path: ${{ runner.temp }}/mosa2-web-backup.sealed.json
+          retention-days: 7

@@ -210,6 +210,125 @@
     return [tone,[state,time(n.at),state===label?"":label,n.code?"HTTP "+n.code:"",fmt(n.ms)+" ms"].filter(Boolean).join(" · ")];
   }
 
+  function nelSignal(n,now,seen) {
+    const [tone,label]=nelStatus(n,now);
+    const rows=(n?.events||[]).filter(r=>Array.isArray(r)&&Number.isSafeInteger(r[0]));
+    const fault=rows.findLast(r=>r[1]!=="ok");
+    const at=fault?.[0]||0;
+    const unread=at>seen;
+    const state=!n?"unknown":tone==="hm-green"&&!unread?"ok":"alert";
+    const detail=fault ? "Letzte Abweichung · "+nelDate(at)+" · "+(nelLabels[fault[1]]||"Unbekannt")+
+      (fault[2]?" · HTTP "+fault[2]:"") : "";
+    const recovery=rows.findLast(r=>r[1]==="ok"&&r[0]<at)?.[0]||0;
+    return {state,label,at,detail,unread,recovery};
+  }
+
+  function installNelIndicator(dot) {
+    const badge=document.createElement("button"), dialog=document.createElement("dialog");
+    badge.type="button";
+    badge.className="nel-indicator";
+    badge.setAttribute("aria-haspopup","dialog");
+    dot.replaceWith(badge);
+    dialog.className="nel-dialog";
+    dialog.setAttribute("aria-labelledby","nel-title");
+    dialog.innerHTML=`<form method="dialog"><button aria-label="Schließen">×</button></form>
+      <h2 id="nel-title">Nel · Media Center</h2>
+      <p data-current></p><p data-fault></p>
+      <button type="button" data-seen>Als gelesen markieren</button>
+      <hr><button type="button" data-alerts></button>
+      <p data-note role="status"></p><a href="gesundheitsmonitor.html">Zum Gesundheitsmonitor</a>`;
+    document.body.append(dialog);
+    const $=q=>dialog.querySelector(q);
+    const memory={};
+    function get(key){
+      try{return Number(localStorage.getItem("m2.nel."+key))||0;}catch{return memory[key]||0;}
+    }
+    function set(key,value){
+      memory[key]=value;
+      try{localStorage.setItem("m2.nel."+key,String(value));}catch{}
+    }
+    const supported=window.isSecureContext && "Notification" in window;
+    const enabled=()=>supported && Notification.permission==="granted" && get("enabled")===1;
+    let sample=null,now=0,last=0,timer,busy=false,shown=0;
+    const open=()=>{if(!dialog.open)dialog.showModal();};
+    function draw(){
+      const s=nelSignal(sample,now+Math.floor((performance.now()-last)/1000),get("seen"));
+      badge.dataset.signal=s.state;
+      badge.textContent=s.state==="alert"?"!":s.state==="unknown"?"?":"";
+      badge.title="Nel · Media Center · "+s.label+(s.unread?" · "+s.detail:"");
+      badge.setAttribute("aria-label",badge.title);
+      $("[data-current]").textContent=s.label;
+      $("[data-fault]").textContent=s.detail;
+      $("[data-seen]").hidden=!s.unread;
+      shown=s.at;
+      const toggle=$("[data-alerts]");
+      toggle.disabled=!supported||Notification.permission==="denied";
+      toggle.textContent=enabled()?"PC-Meldungen ausschalten":"PC-Meldungen einschalten";
+      $("[data-note]").textContent=!supported?"Desktopmeldungen sind hier nicht verfügbar.":
+        toggle.disabled?"Bitte Benachrichtigungen in den Website-Einstellungen erlauben.":
+        "Bei der ersten Abweichung, solange ein M2-Tab läuft. Im Hintergrund sind Verzögerungen möglich.";
+      return s;
+    }
+    function notify(s){
+      const sent=get("sent");
+      if(!enabled()||!s.unread||sent>=s.at||s.at<=get("since"))return;
+      // A continuing fault is one incident, even as the event list rolls over.
+      if(sent && s.recovery<=sent && !(get("normal")>sent && get("normal")<s.at))return;
+      try{
+        const msg=new Notification("M2 · Nel Media Center",{body:s.detail+
+          (sample.kind==="ok"?" · Wieder erreichbar":""),tag:"m2-nel"});
+        msg.onclick=()=>{window.focus();open();msg.close();};
+        set("sent",s.at);
+      }catch{$("[data-note]").textContent="Desktopmeldung konnte nicht angezeigt werden.";}
+    }
+    async function refresh(){
+      if(busy)return;
+      clearTimeout(timer);
+      busy=true;
+      try{
+        const response=await fetch("api/health.php?nel=1",{credentials:"same-origin",cache:"no-store",
+          redirect:"error",signal:AbortSignal.timeout(6000)});
+        if(!response.ok)throw Error();
+        const d=await response.json();
+        if(d.status!=="ok"||!Number.isInteger(d.now))throw Error();
+        sample=d.nel;now=d.now;last=performance.now();
+      }catch{sample=null;}
+      busy=false;
+      const s=draw();
+      if(sample){
+        if(sample.kind==="ok" && sample.at>get("normal"))set("normal",sample.at);
+        if(navigator.locks)navigator.locks.request("m2.nel.notify",()=>notify(s));
+        else notify(s);
+      }
+      timer=setTimeout(refresh,sample?((39-now%30)%30||30)*1000:30000);
+    }
+    badge.onclick=()=>{draw();open();};
+    $("a").onclick=()=>dialog.close();
+    $("[data-seen]").onclick=()=>{set("seen",Math.max(shown,get("seen")));draw();};
+    $("[data-alerts]").onclick=async()=>{
+      if(enabled())set("enabled",0);
+      else {
+        try{
+          if(await Notification.requestPermission()==="granted"){
+            set("since",now||Math.floor(Date.now()/1000));
+            set("sent",0);set("enabled",1);
+            const test=new Notification("M2 · Nel Media Center",{body:"PC-Meldungen sind aktiv.",tag:"m2-nel-test"});
+            test.onclick=()=>{window.focus();open();test.close();};
+          }
+        }catch{set("enabled",0);draw();$("[data-note]").textContent="PC-Meldungen konnten nicht aktiviert werden.";return;}
+      }
+      draw();
+    };
+    window.addEventListener("storage",e=>{if(e.key?.startsWith("m2.nel."))draw();});
+    document.addEventListener("visibilitychange",()=>{if(!document.hidden){draw();refresh();}});
+    window.addEventListener("pageshow",e=>{if(e.persisted)refresh();});
+    draw();refresh();
+  }
+  if(typeof document!=="undefined"){
+    const dot=document.querySelector(".project-label .dot");
+    if(dot)installNelIndicator(dot);
+  }
+
   function mount(main) {
     const $=q=>main.querySelector(q);
     const scope=new AbortController(), options={signal:scope.signal};

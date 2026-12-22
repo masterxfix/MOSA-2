@@ -23,7 +23,10 @@ def serve(route):
     if parsed.hostname != "m2.test":
         route.abort()
     elif name == "api/health.php":
-        if mode == "fail":
+        if parsed.query=="nel=1":
+            route.fulfill(json=dict(status="ok",now=200,nel=dict(at=196,kind="ok",code=200,ms=87,
+                count=0,next=0,events=[[160,"timeout",0,8000],[196,"ok",200,87]])))
+        elif mode == "fail":
             route.fulfill(status=503, json={})
         else:
             route.fulfill(json=fixture["past" if parsed.query == "day=2026-12-21" else mode])
@@ -46,6 +49,13 @@ with sync_playwright() as p:
     assert page.locator("[data-ticks] button").count() == 24
     assert page.locator(".hm-hours").count() == 1
     assert page.locator(".hs-table").count() == 5
+    badge=page.locator(".nel-indicator")
+    page.wait_for_selector('.nel-indicator[data-signal="alert"]')
+    badge.click()
+    assert "Zeitüberschreitung" in page.locator(".nel-dialog").inner_text()
+    page.locator("[data-seen]").click()
+    assert badge.get_attribute("data-signal")=="ok"
+    page.keyboard.press("Escape")
     check_layout(page)
     probe = fixture["ready"]["probe"]
     missing = dict(probe, warning=True, reasons=["missing", "projection"], matched=24)

@@ -4,7 +4,7 @@ const vm=require("node:vm");
 const fs=require("node:fs");
 const ctx={window:{}};
 vm.runInNewContext(fs.readFileSync("assets/js/health.js","utf8")
-  .replace("window.MosaHealth={mount};","window.status=nelStatus;"),ctx);
+  .replace("window.MosaHealth={mount};","window.status=nelStatus;window.signal=nelSignal;"),ctx);
 const status=ctx.window.status;
 const sample={at:100,next:0,count:0,kind:"ok",code:200,ms:205};
 assert.equal(status(null,100)[1],"Keine Messung");
@@ -14,3 +14,12 @@ assert.match(status({...sample,count:1,kind:"timeout",code:0},120)[1],/Einzelabw
 assert.equal(status({...sample,count:2,kind:"server",since:70,code:503},120)[0],"hm-bad");
 assert.match(status({...sample,kind:"limited",code:429,next:400},200)[1],/Pause bis.*Gedrosselt/);
 console.log("PASS Nel display, stale, paused and outage states");
+const signal=ctx.window.signal;
+const recovered={...sample,events:[[40,"server",503,100],[70,"ok",200,110]]};
+assert.equal(signal(null,100,0).state,"unknown");
+assert.equal(signal(sample,100,0).state,"ok");
+assert.equal(signal(recovered,100,0).state,"alert");
+assert.equal(signal(recovered,100,40).state,"ok");
+assert.equal(signal(recovered,176,40).state,"alert");
+assert.equal(signal({...sample,kind:"timeout",count:1},100,100).state,"alert");
+console.log("PASS Nel header, active, read, recovered, stale and unknown");

@@ -339,3 +339,26 @@
 
 .hm-reasons { list-style:none; margin:-5px 0 17px; padding:0 12px; border-left:2px solid var(--hm-amber); font-size:.83rem; color:var(--text); line-height:1.55; overflow-wrap:anywhere; }
 .hm-reasons[data-state="bad"] { border-color:var(--loss); }
+
+.project-label .nel-indicator {
+  display:inline-grid; place-items:center; vertical-align:middle; margin:0 6px;
+  width:24px; height:24px; border:0; border-radius:50%; padding:0;
+  background:transparent; color:var(--muted); font:700 13px/1 var(--display); cursor:pointer;
+}
+.nel-indicator[data-signal=ok]::after {
+  content:""; width:9px; height:9px; border-radius:50%; background:var(--gain);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--gain) 15%,transparent);
+}
+.project-label .nel-indicator[data-signal=alert] { background:#f4c652; color:#272316; border:3px solid var(--bg); }
+.project-label .nel-indicator:hover { outline:1px solid var(--muted); }
+.nel-dialog { margin:auto; width:min(385px,92vw); background:var(--surface); color:var(--text);
+  border:1px solid var(--line); padding:22px; border-radius:14px; font-size:.87rem; line-height:1.55; }
+.nel-dialog::backdrop { background:#0007; }
+.nel-dialog h2 { font-size:1.05rem; }
+.nel-dialog p { margin:12px 0; color:var(--muted); }
+.nel-dialog button { color:var(--text); background:var(--bg); border:1px solid var(--line);
+  padding:6px 12px; border-radius:7px; cursor:pointer; font:inherit; }
+.nel-dialog form { float:right; }
+.nel-dialog form button { padding:0 8px; font-size:1.1rem; }
+.nel-dialog hr { border:0; border-top:1px solid var(--line); margin:18px 0; }
+.nel-dialog a { color:var(--accent); text-decoration:underline; }
