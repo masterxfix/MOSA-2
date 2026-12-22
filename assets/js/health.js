@@ -195,6 +195,21 @@
       <div class="hm-hours">${schedule}</div></div>`;
   }
 
+  const nelLabels={ok:"Erreichbar",server:"Serverfehler",connection:"Verbindungsfehler",
+    timeout:"Zeitüberschreitung",limited:"Gedrosselt",blocked:"Zugriff gesperrt",
+    unsupported:"HEAD nicht unterstützt",redirect:"Weiterleitung",unexpected:"Ungewöhnliche Antwort"};
+  const nelDate=at=>new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",
+    day:"2-digit",month:"2-digit"}).format(at*1000)+" "+time(at);
+  function nelStatus(n,now) {
+    if(!n)return ["","Keine Messung"];
+    const paused=n.next>now, stale=now-Math.max(n.at,n.next)>75;
+    const label=nelLabels[n.kind]||"Unbekannt";
+    const state=stale?"Messung veraltet":paused?"Pause bis "+nelDate(n.next):
+      n.count>=2?"Störung seit "+nelDate(n.since):n.count===1?"Einzelabweichung":label;
+    const tone=stale||paused?"hm-warn":n.count>=2?"hm-bad":n.kind==="ok"?"hm-green":"hm-warn";
+    return [tone,[state,time(n.at),state===label?"":label,n.code?"HTTP "+n.code:"",fmt(n.ms)+" ms"].filter(Boolean).join(" · ")];
+  }
+
   function mount(main) {
     const $=q=>main.querySelector(q);
     const scope=new AbortController(), options={signal:scope.signal};
@@ -292,10 +307,29 @@
       setStatus(...status(d));
       $("[data-clock]").textContent="Stand · "+date(d.today)+" · "+time(d.now)+" Berlin";
       $(".hm-deck").innerHTML=deck(d);
+      const nel=$("[data-nel]");
+      function updateNel(now){
+        if(!nel)return;
+        const [tone,label]=nelStatus(d.nel,now);
+        if(nel.textContent!==label){nel.className=tone;nel.textContent=label;}
+      }
+      updateNel(d.now);
+      const events=$("[data-nel-events]");
+      if(events){
+        const rows=(d.nel?.events||[]).filter(r=>Array.isArray(r)&&Number.isSafeInteger(r[0])&&Math.abs(r[0])<1e11);
+        events.hidden=!rows.length;
+        events.querySelector("ol").replaceChildren(...rows.reverse().map(([at,kind,code,ms])=>{
+          const li=document.createElement("li");
+          li.textContent=[nelDate(at),nelLabels[kind]||"Unbekannt",code?"HTTP "+code:"",fmt(ms)+" ms"].filter(Boolean).join(" · ");
+          return li;
+        }));
+      }
       // Advance the last known age with monotonic time only. No extra requests.
       clearInterval(ageTimer);
       const received=performance.now();
-      if(d.pulse && !document.hidden)ageTimer=setInterval(()=>{
+      if(!document.hidden)ageTimer=setInterval(()=>{
+        updateNel(d.now+Math.floor((performance.now()-received)/1000));
+        if(!d.pulse)return;
         const age=d.pulse.age+Math.floor((performance.now()-received)/1000);
         $(".hm-meter").outerHTML=pulseMeter(d.pulse,age);
         if(age>180 && notice.hidden)setStatus(...status({...d,now:d.now+age-d.pulse.age,pulse:{...d.pulse,age}}));
@@ -336,7 +370,9 @@
     function schedule() {
       clearTimeout(timer);
       if(scope.signal.aborted||document.hidden)return;
-      const delay=last && notice.hidden ? (60+36-last.now%60)%60||60 : 30;
+      const period=last?.nel?30:60;
+      const offset=last?.nel?9:36;
+      const delay=last && notice.hidden ? (period+offset-last.now%period)%period||period : 30;
       timer=setTimeout(refresh,delay*1000);
     }
     let pending;

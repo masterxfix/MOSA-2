@@ -253,6 +253,18 @@ function snapshot(string $base,int $now,?string $selection):array {
             throw new \InvalidArgumentException();
         return $out+['history'=>history($dir,$date,$now)];
     }
+    $out['nel']=null;
+    try{
+        $file=$base.'/availability/data/nel.json';
+        if(is_file($file) && filesize($file)<32768){
+            $sample=load($file);
+            foreach(['at','count','since','next','ms','code'] as $key)
+                check(is_int($sample[$key]??null) && $sample[$key]>=0);
+            check($sample['at']<=$now+2 && is_string($sample['kind']??null) && is_array($sample['events']??null));
+            $out['nel']=array_intersect_key($sample,array_flip(['at','count','since','next','kind','ms','code']));
+            $out['nel']['events']=array_slice($sample['events'],-10);
+        }
+    }catch(Throwable){$out['nel']=null;}
     $out['pulse']=pulse($base,$now);
     $out['recent']=recent($base,$now);
     $out['history']=$live?history($dir,$local,$now):null;
