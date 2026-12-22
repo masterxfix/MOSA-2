@@ -1094,6 +1094,9 @@ function createContributions({ store, root, scope, listeners }) {
 const { registeredAssets } = store;
 const contributions=root.querySelector("[data-depot-contributions]");
 const plot=contributions?.querySelector(".contributions-plot");
+const totals=contributions?.querySelector(".contributions-totals");
+const loss=totals?.querySelector('[data-total="loss"]');
+const gain=totals?.querySelector('[data-total="gain"]');
 const contributionDetail=contributions?.querySelector(".contributions-detail");
 const contributionHeading=contributions?.querySelector("h2");
 const contributionUnit=contributions?.querySelector(".contributions-heading span");
@@ -1114,6 +1117,30 @@ const weightFormat=new Intl.NumberFormat("de-DE",{style:"percent",maximumFractio
 const pointFormat=new Intl.NumberFormat("de-DE",{minimumFractionDigits:3,maximumFractionDigits:3,signDisplay:"exceptZero"});
 const contributionButtons=new Map();
 let selectedContribution=null;
+function paintTotals(entries,watched,euro){
+if(!totals)return;
+totals.hidden=watched || !entries.length;
+if(totals.hidden)return;
+let negative=0,positive=0,hasValue=false,estimatedLoss=false,estimatedGain=false;
+for(const [,position] of entries){
+const value=euro?position.daily_eur:position.contribution;
+if(!Number.isFinite(value))continue;
+hasValue=true;
+// Euro rows are already rounded to cents. Keep weights unrounded until display.
+const amount=euro?Math.round(value*100):value*100;
+if(amount<0){
+negative+=amount;
+estimatedLoss ||= !!position.estimated;
+}else if(amount>0){
+positive+=amount;
+estimatedGain ||= !!position.estimated;
+}
+}
+const format=(sum,estimated)=>!hasValue?"—":(estimated?"≈ ":"")+
+(euro?euroFormat.format(sum/100)+euroSuffix:pointFormat.format(sum)+" Pp.");
+loss.textContent=format(negative,estimatedLoss);
+gain.textContent=format(positive,estimatedGain);
+}
 function showContribution(isin){
 contributionButtons.get(selectedContribution)?.setAttribute("aria-pressed","false");
 selectedContribution=isin;
@@ -1222,6 +1249,7 @@ button.remove();
 contributionButtons.delete(isin);
 }
 contributionDetail.hidden=entries.length>0;
+paintTotals(entries,watched,euro);
 if(!entries.length){
 lastContributions = signature;
 contributionDetail.textContent=watched?"Keine beobachteten Wertpapiere.":day?.total===0?"Keine Depotpositionen.":"Depotbeiträge derzeit nicht verfügbar.";

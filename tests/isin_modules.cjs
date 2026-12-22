@@ -196,11 +196,14 @@ test("Euro first, stable preference, live amounts, no unit switch for watched in
     return node;
   }};
   const store=createStore(),panel=new E(),root=new E(),plot=new E(),chooser=new E(),unit=new E();
+  const totals=new E(),loss=new E(),gain=new E();
+  totals.map={'[data-total="loss"]':loss,'[data-total="gain"]':gain};
+  const sums=()=>[loss.textContent,gain.textContent];
   const controls=["eur","points"].map(u=>{const el=new E();el.dataset.contributionUnit=u;return el;});
   chooser.querySelectorAll=()=>controls;
   root.map={"[data-depot-contributions]":panel};
   panel.map={".contributions-plot":plot,".contributions-detail":new E(),"h2":new E(),
-    ".contributions-heading span":unit,".contributions-switch":chooser};
+    ".contributions-heading span":unit,".contributions-switch":chooser,".contributions-totals":totals};
   store.storedStatus="ok";
   store.registeredAssets.set("W",{isin:"W",tracking:"watch",name:"Watched"});
   const a={daily_return:.03,weight:1,contribution:.03,daily_eur:1234.56};
@@ -215,10 +218,13 @@ test("Euro first, stable preference, live amounts, no unit switch for watched in
   assert.equal(amount(),"+1.234,56 €");
   assert.equal(amount(1),"—");
   assert.equal(amount(2),"0,00 €");
+  assert.equal(totals.hidden,false);
+  assert.deepEqual(sums(),["0,00 €","+1.234,56 €"]);
   assert.match(plot.children[0].title,/3,000 Pp/);
   const share=plot.children[0].style["--contribution-share"];
   controls[1].events.click();
   assert.equal(amount(),"+3,000");
+  assert.deepEqual(sums(),["0,000 Pp.","+3,000 Pp."]);
   assert.equal(plot.children[0].style["--contribution-share"],share);
   assert.match(plot.children[0].title,/1.234,56 €/);
   view=mount();render();
@@ -228,16 +234,38 @@ test("Euro first, stable preference, live amounts, no unit switch for watched in
   window.MosaRollingNumber={number(el,value,old){assert.equal(old,"+1.234,56");assert.equal(value,"+1.234,57");el.textContent=value;}};
   a.daily_eur=1234.57;render();
   assert.equal(amount(),"+1.234,57 €");
+  assert.deepEqual(sums(),["0,00 €","+1.234,57 €"]);
   a.daily_eur=-3;a.estimated=true;a.contribution=-.02;render();
   assert.equal(amount(),"≈ -3,00 €");
+  assert.deepEqual(sums(),["≈ -3,00 €","0,00 €"]);
   assert.equal(plot.children[0].dataset.direction,"down");
   assert.match(plot.children[0].title,/geschätzt/);
   store.watchFilter="watch";render();
+  assert.equal(totals.hidden,true);
   assert.equal(chooser.hidden,true);assert.match(amount(),/%/);assert.doesNotMatch(amount(),/€/);
   store.watchFilter="depot";render();
+  assert.equal(totals.hidden,false);
   assert.equal(chooser.hidden,false);assert.equal(amount(),"≈ -3,00 €");
   store.portfolioDay.euro_available=false;delete a.daily_eur;render();
   assert.equal(chooser.hidden,true);assert.equal(amount(),"-2,000");
+  assert.deepEqual(sums(),["≈ -2,000 Pp.","0,000 Pp."]);
+
+  delete window.MosaRollingNumber;
+  store.portfolioDay={euro_available:true,total:5,covered:4,positions:{
+    A:{daily_eur:-1.25,contribution:-.004},B:{daily_eur:.1,contribution:.000004},
+    C:{daily_eur:-.07,contribution:-.001,estimated:true},D:{daily_eur:.2,contribution:.000004},
+    E:{daily_eur:null,contribution:null}
+  }};
+  render();
+  assert.deepEqual(sums(),["≈ -1,32 €","+0,30 €"]);
+  controls[1].events.click();
+  assert.deepEqual(sums(),["≈ -0,500 Pp.","+0,001 Pp."]);
+  store.portfolioDay={total:1,covered:0,positions:{A:{contribution:null}}};render();
+  assert.deepEqual(sums(),["—","—"]);
+  store.portfolioDay={total:1,covered:1,positions:{A:{contribution:0}}};render();
+  assert.deepEqual(sums(),["0,000 Pp.","0,000 Pp."]);
+  store.portfolioDay=null;render();
+  assert.equal(totals.hidden,true);
 });
 
 test("Contribution scaling follows the displayed set and skips identical writes", t => {

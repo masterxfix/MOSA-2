@@ -128,11 +128,13 @@ Der gespeicherte EUR-Kurs und seine Historie bleiben getrennt. Nur sie liefern K
 
 Prüfungen mit `node --test tests/market_clock.cjs tests/quote_source.cjs`, `node tests/isin_automation_browser_check.cjs`, `php tests/test_market_clock.php` und `php tests/test_market_euro_scope.php`.
 
-### Depotbeiträge heute · 21.12.2026
+### Depotbeiträge heute · 22.12.2026
 
 `portfolioDay` gewichtet nur Depotpositionen mit ermittelbarer Stückzahl, heutigem EUR-Kurs und letztem gültigen EUR-Kurs vor Berliner Tagesbeginn. Die Basis ist die Summe ihrer vorherigen Positionswerte. Gewicht = vorheriger Positionswert / Basis. Beitrag in Prozentpunkten = 100 × Stückzahl × Kursdifferenz / Basis. Die erste Position erhält 100 % Gewicht. Ein unveränderter Kurs zählt mit, fehlende Werte bleiben offen. Jeder neue Stand berechnet alle Gewichte neu, ohne weitere Abfragen.
 
 Bei angemeldeten HTTPS-Aufrufen liefert `portfolioDay` außerdem `daily_eur` als Tagesbeitrag (Bestand × Kursdifferenz in Euro, auf Cent gerundet). Beim ersten Aufruf steht die Anzeige auf Euro. Der Umschalter speichert nur die Wahl in `m2.depot.contributions.unit`. Bei fehlender Mengenmeldung steht ≈ vor geschätzten Beträgen. Der Wechsel löst keine Abfrage aus. Kursänderungen beziehen sich auf den aktuell gespeicherten Bestand, ohne untertägige Käufe oder Verkäufe als Zahlungsflüsse abzubilden. Fehlende Kurse bleiben offen.
+
+Die Summenzeile im Depot addiert Verluste links und Gewinne rechts aus denselben Positionen wie die Liste. Eurobeträge werden in ganzen Cent addiert, gewichtete Beiträge erst nach der Addition auf drei Nachkommastellen in Prozentpunkten gerundet. ≈ gilt je Seite mit geschätztem Beitrag. Ohne bewertbare Position stehen zwei Striche, bei bewerteten Positionen ohne Verlust oder ohne Gewinn auf der jeweiligen Seite null. Weder zusätzliche Abfragen noch Speicherung der Summen. Bei „Beobachtet“ entfällt die Zeile.
 
 `contributions.js` zeigt bei Teilabdeckung die Anzahl bewerteter Positionen und je Titel das Gewicht im Tooltip. Gesamtrendite und Tageskurve bleiben bis zur vollständigen Bewertung offen. Beobachtete Titel bleiben getrennt. Prüfungen mit `php tests/test_depot_contributions.php` und `node --test tests/isin_modules.cjs`.
 
