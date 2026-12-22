@@ -6,14 +6,14 @@ const vm = require("node:vm");
 const read = file => fs.readFileSync(__dirname + "/../" + file,"utf8");
 const html = read("marktdaten-aufbau.html");
 const js = read("assets/js/marktdaten-aufbau.js");
-test("only the three intended endpoints are allowed and the other sectors stay empty", () => {
-  const endpoints = ["focus_day","sentiment","vix"].map(name=>"https://mosa2-test.scharwerk.de/api/market_"+name+".php");
+test("only the four intended endpoints are allowed and the other sectors stay empty", () => {
+  const endpoints = ["focus_day","sentiment","vix","focus_volume"].map(name=>"https://mosa2-test.scharwerk.de/api/market_"+name+".php");
   assert.equal(html.match(/connect-src ([^;]+)/)[1],endpoints.join(" "));
   assert.doesNotMatch(read("api/market_focus_day.php"),/dailyCourses|registeredRatings|INSERT INTO|UPDATE |DELETE FROM/);
   assert.match(read("api/market_focus_day.php"),/canShowHoldings\(\)/);
   const resources = html.replace(/<nav\b[\s\S]*?<\/nav>/, "");
   assert.deepEqual([...resources.matchAll(/(?:src|href)="([^"]+)"/g)].map(m=>m[1].split("?v=")[0]),[
-    "data:,","assets/css/main.css","assets/css/marktdaten-aufbau.css","assets/js/marktdaten-aufbau.js","#inhalt","?stufe=0","?stufe=1","marktdaten-aufbau.html"
+    "data:,","assets/css/main.css","assets/css/marktdaten-aufbau.css","assets/js/marktdaten-aufbau.js","#inhalt","?stufe=0","?stufe=1","?stufe=2","marktdaten-aufbau.html"
   ]);
   assert.doesNotMatch(html,/<(?:form|iframe|img|object)\b|setInterval/i);
   assert.doesNotMatch(js,/\bnew (XMLHttpRequest|Worker|WebSocket)|\bsendBeacon\s*\(|setInterval|localStorage/);
@@ -107,7 +107,7 @@ test("metrics survive blocked storage",()=>{
 });
 
 // Run the actual timing controller with deterministic fetch, paint and script barriers.
-async function focusRun({fail=false,hidden=false,depot=false,broken=false,dayError=false}={}) {
+async function focusRun({fail=false,hidden=false,depot=false,broken=false,dayError=false,volume=false,volumeError=false}={}) {
   const events={},nodes={},frames=[],messages=[],requests=[],resources=[],shown=[];
   const storage=memory(), origin="https://mosa2-test.scharwerk.de/";
   const on=(name,fn)=>{events[name]=fn;};
@@ -127,11 +127,12 @@ async function focusRun({fail=false,hidden=false,depot=false,broken=false,dayErr
     document:{body:{dataset:{}},hidden:false,addEventListener:on,getElementById:id=>nodes[id],
       createElement:()=>({}),head:{append:script=>script.onload()},
       querySelector:()=>({querySelector:()=>({})})},
-    location:{search:depot?"":"?stufe=1",href:origin+"marktdaten-aufbau.html"},sessionStorage:storage,
+    location:{search:volume?"":depot?"?stufe=2":"?stufe=1",href:origin+"marktdaten-aufbau.html"},sessionStorage:storage,
     URL,URLSearchParams,AbortController,AbortSignal,
     performance:{getEntriesByType:type=>type==="resource"?resources:[],now:()=>now},
     requestAnimationFrame:cb=>frames.push(cb),
     MessageChannel:class{port1={close(){}};port2={postMessage:()=>messages.push(()=>this.port1.onmessage()),close(){}};},
+    mockVolume:Promise.resolve({volume:()=>shown.push("volume")}),
     mockDepot:new Promise(resolve=>{unpack=resolve;}),
     mockRenderer:Promise.resolve({day:()=>shown.push("day"),indicator:name=>shown.push(name)}),
     fetch:url=>new Promise(resolve=>requests.push({url,answer(ok=true){
@@ -140,12 +141,13 @@ async function focusRun({fail=false,hidden=false,depot=false,broken=false,dayErr
     }}))};
   context.window=context;
   vm.runInNewContext(js.replace('import("./marktdaten-blick.js?v=1")','mockRenderer')
+    .replace('import("./marktdaten-volumen.js?v=1")','mockVolume')
     .replace('import("./marktdaten-depot.js?v=1")','mockDepot'),context);
   events.load();
   assert.equal(requests.length,0);
   await frame(100);
   assert.equal(nodes.ready.textContent,"100 ms");
-  assert.deepEqual(requests.map(r=>r.url),["api/market_focus_day.php"+(depot?"?contributions=1":""),"api/market_sentiment.php?history=1","api/market_vix.php?history=1"]);
+  assert.deepEqual(requests.map(r=>r.url),["api/market_focus_day.php"+(depot?"?contributions=1":""),"api/market_sentiment.php?history=1","api/market_vix.php?history=1",...(volume?["api/market_focus_volume.php"]:[])]);
   if(hidden){
     context.document.hidden=true;events.visibilitychange();context.document.hidden=false;
   }
@@ -175,8 +177,19 @@ async function focusRun({fail=false,hidden=false,depot=false,broken=false,dayErr
       assert.deepEqual(nodes["time-depot"].cells.slice(1).map(c=>c.textContent),[110,40,150]);
     }
   }
-  assert.equal(nodes.total.textContent,depot&&!dayError?"250 ms":"225 ms");
-  assert.equal(nodes.requests.textContent,"3");
+  if(volume) {
+    assert.equal(nodes.total.textContent,undefined);
+    assert.equal(nodes["depot-time"].textContent,"150 ms");
+    now=300;requests[3].answer(!volumeError);await flush();
+    await frame(320);
+    assert.equal(nodes["volume-time"].textContent,volumeError?"Fehler":"220 ms");
+    if (!volumeError) {
+      assert.equal(shown.at(-1),"volume");
+      assert.deepEqual(nodes["time-volume"].cells.slice(1).map(c=>c.textContent),[200,20,220]);
+    }
+  }
+  assert.equal(nodes.total.textContent,volume?"320 ms":depot&&!dayError?"250 ms":"225 ms");
+  assert.equal(nodes.requests.textContent,volume?"4":"3");
   assert.equal(nodes.repeat.disabled,false);
   return {nodes,storage};
 }
@@ -231,4 +244,37 @@ test("stage two shares the day response, keeps the two clocks and only stores ti
   assert.equal(unavailable.storage.value,null);
   const view=await import("../assets/js/marktdaten-depot.js");
   assert.throws(()=>view.contributions({total:1,covered:1,holdings:[],positions:{},euro_available:true}),/Depotdaten fehlen/);
+});
+
+test("stage three keeps the previous modules independent and counts the volume batch once",async()=>{
+  const {storage,nodes}=await focusRun({depot:true,volume:true});
+  assert.deepEqual(JSON.parse(storage.value).initial,{response:null,paint:null,ready:100,focus:125,depot:150,volume:220,total:320});
+  assert.match(nodes.state.textContent,/Drei Module bereit/);
+  const failed=await focusRun({depot:true,volume:true,volumeError:true});
+  assert.equal(failed.storage.value,null);
+  assert.equal(failed.nodes["volume-note"].textContent,"Daten fehlen");
+  assert.equal(failed.nodes["focus-time"].textContent,"125 ms");
+  assert.equal(failed.nodes["depot-time"].textContent,"150 ms");
+  const api=read("api/market_focus_volume.php");
+  assert.match(api,/canShowHoldings\(\)/);
+  assert.match(api,/readTransaction\(/);
+  assert.match(api,/registeredRatings.*\$assets,'',true/);
+  assert.doesNotMatch(api,/dailyCourses|portfolioDay|INSERT INTO|UPDATE |DELETE FROM/);
+});
+test("volume module applies M2 coverage rules, ring median and five-minute arrows",async()=>{
+  const {volumeModel}=await import("../assets/js/marktdaten-volumen.js");
+  const members=[0,1,2,3].map(i=>({isin:"DE000000000"+i,name:"Titel "+i,asset_class:"equity",has_session_volume:i!==3}));
+  const time=Date.parse("2026-12-22T11:30:00Z")/1000;
+  const items=Object.fromEntries(members.slice(0,3).map(({isin},i)=>[isin,{pieces:100,coveredPieces:100,delayed:i===2,
+    rating:{days:4,until:"12:15",venues:["XETR"],level:["high","low","normal"][i],percent:[130,60,101][i]}}]));
+  const batch={status:"ok",errors:0,as_of:time,members,items,
+    group:{reported:300,total:4,known:3,levels:Object.fromEntries(members.map(m=>[m.isin,"unknown"]))},
+    trends:{[members[0].isin]:{market_at:new Date(time*1000).toISOString(),price:105,history:[[time-300,100]]}}};
+  const {group,arrows}=volumeModel(batch);
+  assert.equal(group.distribution.count,2);
+  assert.equal(group.distribution.median.percent,"95 %");
+  assert.equal(arrows.get(members[0].isin).arrow,"↑");
+  assert.equal(arrows.get(members[1].isin).arrow,"—");
+  assert.throws(()=>volumeModel({...batch,errors:1}));
+  assert.throws(()=>volumeModel({...batch,members:members.slice(0,2)}));
 });

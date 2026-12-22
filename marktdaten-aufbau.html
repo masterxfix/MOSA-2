@@ -5,19 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <meta name="color-scheme" content="dark">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src https://mosa2-test.scharwerk.de/api/market_focus_day.php https://mosa2-test.scharwerk.de/api/market_sentiment.php https://mosa2-test.scharwerk.de/api/market_vix.php; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src https://mosa2-test.scharwerk.de/api/market_focus_day.php https://mosa2-test.scharwerk.de/api/market_sentiment.php https://mosa2-test.scharwerk.de/api/market_vix.php https://mosa2-test.scharwerk.de/api/market_focus_volume.php; base-uri 'none'; form-action 'none'">
   <title>MOSA 2 · Marktdaten · Ladetest</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="assets/css/main.css?v=4a6096643209">
-  <link rel="stylesheet" href="assets/css/marktdaten-aufbau.css?v=3">
-  <script defer src="assets/js/marktdaten-aufbau.js?v=3"></script>
+  <link rel="stylesheet" href="assets/css/marktdaten-aufbau.css?v=4">
+  <script defer src="assets/js/marktdaten-aufbau.js?v=4"></script>
 </head>
 <body class="market-page shell-test" data-site-shell>
   <a class="skip-link" href="#inhalt">Zum Inhalt</a>
   <header>
     <div class="topbar wrap">
       <div class="brand"><span class="brand-symbol" aria-hidden="true">m</span><span>MOSA<sup class="brand-version">2</sup></span></div>
-      <div class="test-name">Marktdaten <span class="dot"></span> Ladetest <span class="stage" role="group" aria-label="Teststufe"><a href="?stufe=0" id="zero">0 · Gerüst</a><a href="?stufe=1" id="one">1 · Im Blick</a><a href="marktdaten-aufbau.html" id="two">2 · Depotbeiträge</a></span></div>
+      <div class="test-name">Marktdaten <span class="dot"></span> Ladetest <span class="stage" role="group" aria-label="Teststufe"><a href="?stufe=0" id="zero">0 · Gerüst</a><a href="?stufe=1" id="one">1 · Im Blick</a><a href="?stufe=2" id="two">2 · Depotbeiträge</a><a href="marktdaten-aufbau.html" id="three">3 · Volumen</a></span></div>
       <div class="test-actions">
         <details id="history">
           <summary>Messreihe</summary>
@@ -25,7 +25,7 @@
             <h2 id="history-title">Messreihe</h2>
             <p id="median">Noch keine Folgemessung</p>
             <table>
-              <thead><tr><th>Lauf</th><th>Antwort</th><th>Anzeige</th><th>Gerüst</th><th class="stage-one">Im Blick</th><th class="stage-two">Beiträge</th><th class="stage-one">Gesamt</th></tr></thead>
+              <thead><tr><th>Lauf</th><th>Antwort</th><th>Anzeige</th><th>Gerüst</th><th class="stage-one">Im Blick</th><th class="stage-two">Beiträge</th><th class="stage-three">Volumen</th><th class="stage-one">Gesamt</th></tr></thead>
               <tbody id="results"></tbody>
             </table>
             <p>Antwort, Anzeige, Gerüst und Gesamt in ms ab Seitenaufruf. <span class="stage-one">Die Modulzeiten laufen parallel und enthalten den jeweiligen Abruf. </span>Der Median gilt für bis zu zehn gültige Wiederholungen je Stufe in diesem Tab. Der Start zählt separat.</p>
@@ -50,8 +50,22 @@
   <main id="inhalt" class="wrap">
     <section class="hero home-hero market-hero" aria-label="Markt und Depot">
       <section class="market-focus" data-module="volume" aria-labelledby="markt-titel">
-        <p class="eyebrow">Handelsvolumen · Ohne Beobachtete</p>
+        <div class="volume-heading">
+          <p class="eyebrow">Handelsvolumen · Ohne Beobachtete<span class="stage-three"> · Pfeile: Kurs 5 Min.</span></p>
+          <details class="stage-three breakdown" id="volume-breakdown">
+            <summary title="Abruf und Aufbau des Volumenvergleichs anzeigen">Ladezeit <strong id="volume-time">–</strong></summary>
+            <div class="breakdown-body">
+              <table aria-label="Ladezeiten des Volumenvergleichs in Millisekunden">
+                <thead><tr><th>Volumen</th><th>Abruf</th><th>Aufbau</th><th>Dauer</th></tr></thead>
+                <tbody><tr id="time-volume"><th>Vergleich</th><td>–</td><td>–</td><td>–</td></tr></tbody>
+              </table>
+              <p>Alle Zeiten in ms. Ein Abruf liefert die Volumendaten und die Kursvergleiche für die Pfeile. Der Aufbau umfasst die Verarbeitung bis zum ersten Bild mit Ring und Beschriftung.</p>
+            </div>
+          </details>
+        </div>
         <h1 id="markt-titel">Volumen im Vergleich</h1>
+        <p class="focus-note" id="volume-note" hidden></p>
+        <div id="volume-body" data-focus-body>
         <div class="volume-sketch">
           <div class="volume-labels">
             <div class="volume-pair">Heute gemeldet</div>
@@ -59,6 +73,7 @@
             <div class="volume-pair">Vergleichszeiten</div>
           </div>
           <div class="ring-outline" aria-hidden="true"></div>
+        </div>
         </div>
       </section>
 

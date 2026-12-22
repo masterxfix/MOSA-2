@@ -41,7 +41,7 @@ Der Collector erzeugt im bestehenden Durchlauf versionierte Profile und Bewertun
 
 ### Wiederverwendung im Ladetest
 
-Stufe 2 lädt `assets/js/marktdaten-depot.js` erst nach dem Gerüst. Der Seitenbau verpackt dafür den Einstieg `assets/js/ladetest/depot.js` zusammen mit `contributions.js` und seinen Hilfsmodulen. Der Test übergibt den bereits geladenen Depotstand. Die reguläre ISIN-Ansicht und ihre Aktualisierung starten dabei nicht. Den Messablauf beschreibt [Marktdaten · Ladetest](M2_MARKTDATEN_AUFBAU.md).
+Stufe 2 lädt `assets/js/marktdaten-depot.js` erst nach dem Gerüst. Der Seitenbau verpackt dafür den Einstieg `assets/js/ladetest/depot.js` zusammen mit `contributions.js` und seinen Hilfsmodulen. Der Test übergibt den bereits geladenen Depotstand. Die reguläre ISIN-Ansicht und ihre Aktualisierung starten dabei nicht. Stufe 3 lädt zusätzlich `assets/js/marktdaten-volumen.js` aus `ladetest/volumen.js` mit dem ursprünglichen Ring aus `volume.js` und der Kursrichtung aus `impulse.js`. Den Messablauf beschreibt [Marktdaten · Ladetest](M2_MARKTDATEN_AUFBAU.md).
 
 ### Stammdaten und Handelsplätze
 
