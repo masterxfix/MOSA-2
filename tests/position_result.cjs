@@ -94,6 +94,11 @@ test("Result tile follows the current quote, funds, missing facts and the depot 
   const paint=(isin,price,fundamentals=facts)=>{
     paintFocusFacts({isin,fundamentals},{price,currency:"EUR"});
     const grid=panel.children[0];
+    if(isin!=="watch"){
+      const labels=grid.children.map(c=>c.children[0].textContent);
+      const start=labels.indexOf("Bestand");
+      assert.deepEqual(labels.slice(start,start+4),["Bestand","Gesamteinsatz","Ø Kaufpreis","Positionseinsatz"]);
+    }
     assert.doesNotMatch(grid.textContent,/PH2/);
     return grid.children.find(c=>c.children[0].textContent==="Positionseinsatz")?.children[1];
   };

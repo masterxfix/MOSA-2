@@ -116,14 +116,11 @@ function createFacts({ store, root, trendBalance }) {
       tile("Schmerzgrenze",limit?.value,limit,limit?.hint??"Bestand, Einsatz oder Verlustbudget fehlt",null,null,true);
     }
     tile("Bestand",quantity?fmt(quantity.value,6)+" Stück":null,quantity);
-    const metrics=inDepot?positionMetrics(quantity,quote,invested):null;
-    if(metrics){
-      const {cents}=metrics;
-      const hint=cents==null?"Bestand, EUR-Kurs oder Gesamteinsatz fehlt":
-        "Offenes Ergebnis · "+fmt(quantity.value,6)+" Stück × "+fmt(quote.price,10)+" € − "+
-        fmt(invested.value,2)+" € Gesamteinsatz";
-      tile("Positionseinsatz",positionLabel(cents),null,hint,null,cents);
+    function showTotal() {
+      const total = invested?Number(invested.value).toLocaleString("de-DE", {style:"currency", currency:invested.currency}):null;
+      tile("Gesamteinsatz",total,invested);
     }
+    if(inDepot)showTotal();
     const purchase = facts.position_average_purchase;
     const purchasePrice=Number(purchase?.value);
     const currentPrice=Number(quote?.price);
@@ -131,9 +128,14 @@ function createFacts({ store, root, trendBalance }) {
       Number.isFinite(purchasePrice) && purchasePrice>0 && Number.isFinite(currentPrice) && currentPrice>0
       ? (currentPrice-purchasePrice)/purchasePrice : null;
     tile("Ø Kaufpreis",purchase?money(purchase.value,purchase.currency):null,purchase,"",purchaseChange);
-    if (invested || inDepot) {
-      const total = invested?Number(invested.value).toLocaleString("de-DE", {style:"currency", currency:invested.currency}):null;
-      tile("Gesamteinsatz",total,invested);
+    if(!inDepot && invested)showTotal();
+    const metrics=inDepot?positionMetrics(quantity,quote,invested):null;
+    if(metrics){
+      const {cents}=metrics;
+      const hint=cents==null?"Bestand, EUR-Kurs oder Gesamteinsatz fehlt":
+        "Offenes Ergebnis · "+fmt(quantity.value,6)+" Stück × "+fmt(quote.price,10)+" € − "+
+        fmt(invested.value,2)+" € Gesamteinsatz";
+      tile("Positionseinsatz",positionLabel(cents),null,hint,null,cents);
     }
     if(metrics){
       const metric=(label,value,hint)=>tile(label,value,null,hint,null,null,true);
