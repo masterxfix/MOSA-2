@@ -1,0 +1,147 @@
+name: M2 private position verification
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m2-private-position-once.yml']
+permissions:
+  contents: read
+concurrency:
+  group: m2-private-position-once
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.before == '3b1e543a4ec801ad0b11498670a3d49aacde35ee' && github.event.head_commit.message == 'M2 verify private position baseline for one reconciliation'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Confirm exact scope and main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git rev-parse HEAD^)" = "3b1e543a4ec801ad0b11498670a3d49aacde35ee"
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/m2-private-position-once.yml"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: Load pinned testsite dependencies
+        run: python3 -m pip install --disable-pip-version-check -q -r scripts/requirements-deploy.txt
+      - name: M2 testsite private holdings check
+        env:
+          PYTHONPATH: scripts
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+        run: |
+          python3 - <<'PY'
+          import json, os, paramiko, subprocess, time
+          import market_release_check as r
+          from pathlib import Path
+          php=r"""
+          $root='/var/www/vhosts/web213.server10.configcenter.info';
+          $file=$root.'/private/mosa2-collector/periodic/state/.m2-position-3b1e543a4ec801ad-private';
+          function must($v,$name){if(!$v)throw new LogicException($name);}
+          function dbOpen($write=false) {
+              global $root;
+              $cfg=require $root.'/mosa2-market-'.($write?'write':'read').'-private/access.php';
+              $db=new PDO($cfg['dsn'],$cfg['user'],$cfg['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false]);
+              unset($cfg);
+              must($db->query("SELECT DATABASE()")->fetchColumn()==='h29077_mosa2_test','db_target');
+              $db->exec("SET SESSION innodb_lock_wait_timeout=3");
+              if(!$write)$db->exec("SET TRANSACTION READ ONLY");
+              $db->beginTransaction();
+              return $db;
+          }
+          function inventory($db,$lock=false){
+              $sql="SELECT i.normalized_value isin,a.entity_id asset,a.asset_class kind,
+                  (SELECT ev.metadata_json->>'$.state' FROM m2_events ev
+                  WHERE ev.entity_id=a.entity_id AND ev.event_type='market_tracking'
+                  ORDER BY ev.occurred_at DESC,ev.id DESC LIMIT 1) tracking
+                  FROM m2_asset_identifiers i
+                  JOIN m2_assets a ON a.entity_id=i.asset_id AND a.status='active'
+                  JOIN m2_entities e ON e.id=a.entity_id AND e.entity_type='asset' AND e.status='active'
+                  WHERE i.identifier_type='isin' AND i.scope_key='' AND i.is_primary=1
+                    AND (i.valid_from IS NULL OR i.valid_from<=UTC_TIMESTAMP(6)) AND i.valid_to IS NULL
+                  ORDER BY i.normalized_value";
+              $rows=$db->query($sql.($lock?" FOR UPDATE":""))->fetchAll();
+              must(count($rows)===27&&count(array_unique(array_column($rows,'asset')))===27&&count(array_unique(array_column($rows,'isin')))===27,'unique_registered');
+              $depot=$watch=[];
+              foreach($rows as $item){
+                  if($item['tracking']==='watch')$watch[$item['isin']]=$item;
+                  else $depot[$item['isin']]=$item;
+              }
+              must(count($depot)===14&&count($watch)===13,'account_scope');
+              $q=$db->query("SELECT id,entity_id,event_type,occurred_at,metadata_json FROM m2_events
+                  WHERE event_type IN ('position_quantity','position_total_invested','position_average_purchase','market_tracking')
+                  ORDER BY occurred_at,id");
+              $current=[];$history=[];$latest=[];$protected=[];$all=[];
+              $allowed=array_column($depot,'isin','asset');
+              foreach($q as $r){
+                  $all[]=$r;
+                  if(in_array($r['event_type'],['position_average_purchase','position_total_invested'],true)&&isset($allowed[$r['entity_id']])){
+                      $m=json_decode($r['metadata_json'],true,16,JSON_THROW_ON_ERROR);
+                      must(($m['currency']??null)==='EUR'&&is_numeric($m['value']??null),'euro');
+                      $current[$allowed[$r['entity_id']]][$r['event_type']]=(string)$m['value'];
+                      continue;
+                  }
+                  if($r['event_type']==='position_quantity'&&isset($allowed[$r['entity_id']])){
+                      $history[]=$r;
+                      $m=json_decode($r['metadata_json'],true,16,JSON_THROW_ON_ERROR);
+                      must(($m['unit']??null)==='pieces'&&is_numeric($m['value']??null),'quantity_metadata');
+                      $latest[$allowed[$r['entity_id']]]=(string)$m['value'];
+                  }else $protected[]=$r;
+              }
+              ksort($latest);
+              return compact('current','depot','watch','history','latest','protected','all');
+          }
+          function digest($s){return hash('sha256',serialize([$s['depot'],$s['watch'],$s['all']]));}
+          function failClosed($e,$step){
+              $why=get_class($e)===LogicException::class?$e->getMessage():($e instanceof PDOException?'db_'.($e->errorInfo[1]??'connect'):get_class($e));
+              echo json_encode(['error'=>$step.'_'.$why]);
+          }
+          $step='read';
+          try {
+              $db=dbOpen();
+              $state=inventory($db);$db->rollBack();
+              must(count($state['latest'])===14&&count($state['current'])===14&&array_sum(array_map('count',$state['current']))===28,'current_quantity_count');
+              $step='crypto';
+              must(function_exists('sodium_crypto_box_seal_open'),'sodium');
+              umask(0077);
+              if(is_file($file)){
+                  must(!is_link($file)&&!(fileperms($file)&0077)&&time()-filemtime($file)<3600,'state');
+                  $stored=json_decode(file_get_contents($file),true,4,JSON_THROW_ON_ERROR);
+                  must($stored['baseline']===digest($state),'baseline');
+                  $key=base64_decode($stored['key'],true);
+              }else{
+                  $key=sodium_crypto_box_keypair();
+                  $encoded=json_encode(['key'=>base64_encode($key),'baseline'=>digest($state)],JSON_THROW_ON_ERROR);
+                  $fp=fopen($file,'xb');must($fp!==false,'temporary');
+                  must(fwrite($fp,$encoded)===strlen($encoded)&&fclose($fp)&&!(fileperms($file)&0077),'save');
+              }
+              $public=base64_encode(sodium_crypto_box_publickey($key));
+              echo json_encode(['scope_verified'=>true,'publicKey'=>$public]);
+          }catch(Throwable $e){failClosed($e,$step);}
+          """
+          subprocess.run(["php","-l"],input=("<?php\n"+php).encode(),check=True)
+          values={}
+          def execute():
+              with r.ssh.ssh_client(r.testsite.configuration(),{},paramiko) as session:
+                  binary,_=r.remote.capability(session)
+                  return r.php(session,binary,php,**values)
+          for attempt in range(3):
+              try:
+                  result=execute()
+                  break
+              except (TimeoutError, EOFError, paramiko.SSHException):
+                  if attempt==2: raise
+                  time.sleep(4)
+          if "error" in result:
+              print("M2FAIL",result["error"],flush=True)
+              raise SystemExit(1)
+          print("M2CHECK",json.dumps(result,separators=(",",":")),flush=True)
+          PY
