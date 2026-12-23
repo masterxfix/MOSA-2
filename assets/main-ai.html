@@ -1,15 +1,65 @@
-<main id="inhalt" class="wrap ai-dashboard">
-  <div class="ai-intro"><div><p class="ai-kicker">AI / M2</p><h1>KI-Kontrollzentrum</h1></div><p class="ai-preview">Layoutvorschau · Alle Einträge sind Beispiele</p></div>
-  <div class="ai-agents">
-    <article class="ai-card ai-codex"><div class="ai-agent-title"><span class="ai-mark" aria-hidden="true">›_</span><div><h2>Codex</h2><p>Entwicklung &amp; Betrieb</p></div></div>
-      <dl><dt>Beispielauftrag</dt><dd>Kursauswahl im Collector prüfen</dd><dt>Arbeitsschritt</dt><dd>Marktzeitpunkte vergleichen</dd><dt>Erwarteter Nachweis</dt><dd>Quellvergleich je ISIN</dd></dl></article>
-    <article class="ai-card ai-nova"><div class="ai-agent-title"><span class="ai-mark" aria-hidden="true">✧</span><div><h2>Nova</h2><p>Analyse &amp; Einordnung</p></div></div>
-      <dl><dt>Beispielauftrag</dt><dd>Kursabweichung einordnen</dd><dt>Analysegrundlage</dt><dd>Handelsplatz, Kursart und Datenalter</dd><dt>Erwartetes Ergebnis</dt><dd>Kurzbefund mit Quellenbeleg</dd></dl></article>
+<main id="inhalt" class="wrap m03">
+  <link rel="stylesheet" href="assets/css/ai-lab.css?v=1">
+  <header>
+    <div><small>M03.1  /  AI-LABOR</small><h1>Nutzung &amp; Kontingente</h1></div>
+    <p>Bildschirmwerte vom <time datetime="2026-12-23">23.12.2026</time> · Kein Live-Abruf</p>
+  </header>
+  <div class="instruments">
+    <section>
+      <h2>ChatGPT &amp; Codex <span>Gemeinsamer Wochenvorrat</span></h2>
+      <div class="readout">
+        <svg viewBox="0 0 220 140" aria-label="71 Prozent des Wochenkontingents übrig" role="img">
+          <path d="M18 106a92 92 0 0 1 184 0" pathLength="100" stroke="var(--line)" stroke-width="12" fill="none"/>
+          <path class="sweep" d="M18 106a92 92 0 0 1 184 0" pathLength="100" stroke="currentColor" stroke-width="12" stroke-dasharray="71 100" fill="none"/>
+          <path d="M18 106a92 92 0 0 1 184 0" pathLength="100" stroke="var(--bg)" stroke-width="14" stroke-dasharray=".55 1.45" fill="none"/>
+          <text x="110" y="89" font-size="38" font-weight="600">71 %</text>
+          <text x="110" y="110">übrig</text><text x="18" y="128">0</text><text x="202" y="128">100</text>
+        </svg>
+        <dl><dt>Plan</dt><dd>Pro 100 · 103 €/Monat</dd>
+          <dt>Bis zum Wochenwechsel</dt><dd>3 Tage 21 Std.</dd>
+          <dt>Voller Reset verfügbar</dt><dd>1 · bis 26.12., 07:25 MEZ</dd>
+          <dt>Credits</dt><dd>0</dd></dl>
+      </div>
+      <p>Der Reset verfällt unabhängig vom Wochenwechsel.</p>
+    </section>
+    <section>
+      <h2>Aktivität <span>17.–23. Dezember</span></h2>
+      <div class="counts"><div><strong>2.111</strong> Nachrichten · 7 Tage</div><div><strong>2.617</strong> Plugin-Aufrufe · 30 Tage</div></div>
+      <div class="bar"><i></i></div>
+      <div class="ends"><b>Chats 96,7 %</b><span>Unbekannt 3,3 %</span></div>
+      <p>Die Anteile beziehen sich auf die Nutzung in sieben Tagen. Die Zuordnung zu Modellen und Aufgaben ist offen.</p>
+    </section>
+    <section>
+      <h2>OpenAI API <span>Separates Budget · USD</span></h2>
+      <dl><dt>Token · 17.–23.12.</dt><dd>30.939</dd>
+        <dt>Anfragen im Zeitraum</dt><dd>25</dd><dt>Kosten im Zeitraum</dt><dd>0,01 $</dd>
+      </dl>
+      <div class="ends"><b>Organisationsbudget</b><span>0,09 $ / 10,00 $</span></div>
+      <div class="bar budget"><i></i></div>
+      <p>Warnungen bei 8 und 10 $. Anfragen laufen auch über dem Budget weiter.</p>
+    </section>
   </div>
-  <div class="ai-lower"><section class="ai-card"><h2>Aktivitätsverlauf</h2><p class="ai-sub">Beispiel einer Zusammenarbeit zur Kursqualität</p>
-    <ol class="ai-log"><li><time>10:24</time><b>Nova</b><span>Befund für die Kursansicht zusammengefasst</span></li><li><time>10:18</time><b>Codex</b><span>Marktzeitpunkte zur Analyse übergeben</span></li><li><time>10:12</time><b>Codex</b><span>Prüfung der Kursquellen begonnen</span></li></ol></section>
-    <section class="ai-card"><h2>Prüfung &amp; Übergabe</h2><p class="ai-sub">Mögliche Nachweise je M2-Auftrag</p>
-      <details><summary>Test &amp; Deployment</summary><p>Testlauf, Commit und Auslieferung auf die M2-Testseite.</p></details>
-      <details><summary>Sichtprüfung in Chrome</summary><p>Geprüfte Ansicht, gemessene Ladezeit und offene Darstellungsfehler.</p></details>
-      <details><summary>Offene Rückfrage</summary><p>Beispiel für Frank: Soll die Kursansicht einen verzögerten Handelsplatz deutlicher kennzeichnen?</p></details></section></div>
+  <section class="probes">
+    <h2>Was lässt sich auslesen? <span>Zeile öffnen für den Prüfweg</span></h2>
+    <div class="filters">
+      <label><input type="radio" name="probe" value="all" checked>Alle</label>
+      <label><input type="radio" name="probe" value="sim">Simulation</label>
+      <label><input type="radio" name="probe" value="open">Abruf offen</label>
+      <label><input type="radio" name="probe" value="ref">Nur Anzeige</label>
+    </div>
+    <details class="sim"><summary><b>01　Wochenfenster</b><span>10.080 Minuten an erster oder zweiter Stelle → 71 % frei</span><em>Simulation</em></summary>
+      <p>Testdaten mit 29 % Verbrauch. Ein 300-Minuten-Fenster darf das Wochenfenster nicht verdrängen. Fehlt es oder gibt es zwei Kandidaten, bleibt der Wert offen.</p></details>
+    <details class="sim"><summary><b>02　Zeitabgleich</b><span>28 % genutzt um 00:00 UTC · 71 % frei im späteren Stand</span><em>Simulation</em></summary>
+      <p>20.–27.12. · 26,8 % Chats + 1,2 % unbekannt ergeben 72 % Rest am 23.12. um 01:00 MEZ. Die Übersicht zeigt 71 % und einen Verlauf bis 07:00. Nur zeitgleiche Werte desselben Fensters vergleichen.</p></details>
+    <details class="open"><summary><b>03　Kontingent &amp; Reset</b><span>Fenster, Verbrauch, nächste Rücksetzung und verfügbare Resets</span><em>Abruf offen</em></summary>
+      <p>Codex App Server · account/rateLimits/read. Beim nächsten lokalen Test die Anzeige zeitgleich festhalten. Ablauf des Reset-Guthabens und reguläre Rücksetzung einzeln prüfen. Kein Reset wird ausgelöst.</p></details>
+    <details class="open"><summary><b>04　Token pro Tag</b><span>Welche Tage und Summen liefert das Konto?</span><em>Abruf offen</em></summary>
+      <p>Codex App Server · account/usage/read. Tageswerte und Gesamtsumme getrennt prüfen. Fehlende Tage bleiben Lücken. Aus Tokenzahlen lässt sich hier kein Prozentsatz des Wochenlimits ableiten.</p></details>
+    <details class="ref"><summary><b>05　Modelle &amp; Tools</b><span>Nachrichten, Funktionsanteile und Plugin-Aufrufe</span><em>Nur Anzeige</em></summary>
+      <p>Die ChatGPT-Analyse zeigt unterschiedliche Zeiträume. Ob M2 diese Angaben automatisch erhalten kann, ist ungeklärt. Chattitel und Inhalte bleiben außen vor.</p></details>
+    <details class="ref"><summary><b>06　API &amp; Modelllimits</b><span>Ausgaben, Anfragen, Token und Grenzwerte pro Modell</span><em>Nur Anzeige</em></summary>
+      <p>Plattform · Beispiel gpt-5.6-luna im Tarif Build mit 2.000.000 Token und 5.000 Anfragen pro Minute. Limits beschreiben Kapazität. Die Organisationswerte lassen sich bislang keinem einzelnen NOVA-Auftrag zuordnen.</p></details>
+    <details class="sim"><summary><b>07　Keine Sitzung</b><span>Ohne Anmeldung bleibt die Live-Auswertung offen</span><em>Simulation</em></summary>
+      <p>Im isolierten Test verlangten beide Lesemethoden eine Anmeldung. Bei fehlenden Daten darf die Anzeige weder 0 % noch einen alten Wert als aktuell melden.</p></details>
+  </section>
 </main>
