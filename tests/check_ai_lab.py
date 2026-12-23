@@ -11,6 +11,21 @@ def weekly_remaining(*windows):
     return None
 
 class Lab(unittest.TestCase):
+    def test_model_totals(self):
+        import re
+        page = (ROOT/'assets/main-ai.html').read_text()
+        for metric, expected, first in [('tokens',14548666808-1424819756-12868334,'gpt-6.1-sol'),('contexts',21281,'codex-auto-review')]:
+            section = page.split(f'class="ranking {metric}">')[1].split('</ol>')[0]
+            values = list(map(int,re.findall(r'value="(\d+)"',section)))
+            self.assertEqual(len(values),12)
+            self.assertEqual(values,sorted(values,reverse=True))
+            self.assertEqual(sum(values),expected)
+            self.assertIn(first,section.split('</li>')[0])
+        last_ten = [55001048,114761371,204755898,107101501,162465139,43811360,253008162,169417741,255461211,153978321]
+        common = 14784865834 - sum(last_ten)
+        for value in (common,14548666808-common):
+            self.assertIn(f"{value:,}".replace(",", "."),page)
+
     def test_windows(self):
         week, short = (10080, 29), (300, 85)
         for pair in [(week, short), (short, week), (week,)]:
