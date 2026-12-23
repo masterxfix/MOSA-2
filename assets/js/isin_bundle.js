@@ -344,7 +344,10 @@ return null;
 const key = JSON.stringify([isin, quote.market_at, quote.source, quote.unit, quote.currency, quote.price]);
 // A checkpoint can fall between quotes. Recheck it once on a later server snapshot.
 const saved=recent?.request.ranges?.week?.forecast;
-const pending=saved?.stats?.next??saved?.targets?.find(t=>t.actual===undefined)?.time;
+const trials=saved?.trials;
+const pending=Math.min(...[saved?.stats?.next,saved?.targets?.find(t=>t.actual===undefined)?.time,
+trials?.manual?.actual===undefined?trials?.manual?.time:null,
+trials?.rows?.find(r=>r.actual===undefined)?.time].filter(t=>t>0));
 const due=weekly && pending>0 && pending*1000<=asOf && recent.request.asOf<pending*1000;
 if (!due && current?.key === key && (!weekly || current.weekly)) return current;
 if (!due && recent?.quote === quote && recent.request.key === key && !recent.request.error && (!weekly || recent.request.weekly)) {
@@ -573,6 +576,68 @@ details.append(node("p","","Modell 1 · Bis zu 52 Wochen. Für den Direktverglei
 if(stats.partial)details.append(node("p","","Ein Wochenstand ist nicht verfügbar. Die Auswertung ist unvollständig."));
 return details;
 }
+function trialPanel(node,trials){
+const box=node("details","fan-trials");
+if(!trials?.manual){
+box.append(node("summary","","PNE · Modellvergleich derzeit nicht verfügbar"));
+return box;
+}
+const {manual,rows}=trials;
+const scored=rows.filter(r=>r.actual);
+const euro=v=>amount.format(v)+" €";
+const stamp=t=>date.format(t*1000)+" · "+clock.format(t*1000).slice(0,5);
+const state=r=>r.actual?"Ist "+euro(r.actual[1])+" um "+clock.format(r.actual[0]*1000):
+r.actual===null?"Ohne zeitnahen Kurs":"offen";
+const current=rows.at(-1)||manual;
+const sum=node("summary","");
+sum.append(node("strong","","PNE · A/B/C"),node("span","",stamp(current.time)+" · "+(current===manual?"NOVA ":"C ")+euro(current.target)),
+node("span","",state(current)));
+box.append(sum);
+function table(title,lines){
+const t=node("table","fan-table");
+t.append(node("caption","",title));
+const body=node("tbody","");
+for(const line of [["Modell","A · Referenz","B · M2","C"],...lines]){
+const tr=node("tr","");
+line.forEach((v,i)=>tr.append(node(i?"td":"th","",v)));
+body.append(tr);
+}
+t.append(body);box.append(t);
+}
+function report(title,group,r){
+const n=group.length;
+const metric=(key,i)=>percent.format(group.reduce((s,x)=>s+Number(x[key][i]),0)/n);
+const lines=[];
+if(r){
+const range=i=>r.bands[i].map(v=>amount.format(v)).join("–");
+lines.push(["Ziel €",amount.format(r.base),amount.format(r.base),amount.format(r.target)],
+["Band €","—",range(0),range(2)],["Außen €","—",range(1),"—"]);
+}
+if(n){
+for(const [label,key] of [["Ø abs. Fehler","errors"],["Richtung richtig","correct"]]){
+lines.push([label,metric(key,0),metric(key,0),metric(key,1)]);
+}
+lines.push(["Bandtreffer","—",metric("hits",0),metric("hits",2)],
+["Ø Breite","—",metric("widths",0),metric("widths",2)],
+["Außen getroffen","—",metric("hits",1),"—"],["Ø Außenbreite","—",metric("widths",1),"—"]);
+}
+table(title,lines);
+}
+const single=(r,name)=>{
+report(name+" · "+stamp(r.issued)+" → "+stamp(r.time),r.actual?[r]:[],r);
+box.append(node("p","",state(r)+" · Basis "+euro(r.base)+" · Richtung C "+
+(r.target>r.base?"↑":r.target<r.base?"↓":"→")));
+};
+if(rows.length)single(current,"C · Impuls v1");
+single(manual,"C · NOVA persönlich · B gerundet");
+const missing=rows.filter(r=>r.actual===null).length;
+box.append(node("p","","Impuls v1 · "+scored.length+" gewertet · "+missing+" ohne Kurs · "+
+(rows.length-scored.length-missing)+" offen. Erste Auswertungen nach 10, 30, 50 und 100 Fällen."));
+if(scored.length)report("Alle gewerteten Versuche",scored);
+for(const n of [10,30,50,100])if(scored.length>=n)report("Erste "+n+" Fälle",scored.slice(0,n));
+box.append(node("p","","A und B erwarten unveränderte Kurse. C nutzt ein Viertel des logarithmischen Stundenimpulses, begrenzt auf die halbe Tagesschwankung. NOVA bleibt separat. Prüfung am nächsten Handelstag zur Startzeit in Berlin mit höchstens 15 Minuten altem Kurs. Fehler relativ zum Istkurs, Breite relativ zur Basis."));
+return box;
+}
 function forecastPanel(body,node,data,source){
 const old=body.querySelector(".course-forecast");
 if(!source){old?.remove();return;}
@@ -583,6 +648,7 @@ if(panel.dataset.key===key&&panel.firstElementChild)return;
 const same=panel.dataset.isin===source.isin;
 const methodOpen=same&&panel.querySelector(".fan-method")?.open;
 const directionOpen=same&&panel.querySelector("details.fan-direction")?.open;
+const trialOpen=same&&panel.querySelector(".fan-trials")?.open;
 const statsOpen=same&&panel.querySelector(".fan-stats")?.open;
 panel.dataset.key=key;
 panel.dataset.isin=source.isin;
@@ -592,6 +658,11 @@ const method=panel.querySelector(".fan-method");
 if(method&&methodOpen)method.open=true;
 const direction=panel.querySelector("details.fan-direction");
 if(direction&&directionOpen)direction.open=true;
+if(source.trials!==undefined){
+const trial=trialPanel(node,source.trials);
+if(trialOpen)trial.open=true;
+panel.append(trial);
+}
 const stats=statsPanel(node,source.stats);
 if(stats){
 if(statsOpen)stats.open=true;

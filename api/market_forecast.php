@@ -368,12 +368,96 @@ function direction(array $fan,array $days,int $now,string $dir):array {
     return ['status'=>'fixed','issued'=>$issued,'quote'=>$quote,'rows'=>$verified]+$id;
 }
 
+// A/B/C share the same EUR observation and checkpoint. The manual pilot is its own cohort.
+function nextSession(Date $day):?Date {
+    for($i=0;$i<10;$i++){
+        $day=$day->modify('+1 day');
+        $session=germanSession($day->format('Y-m-d'));
+        if($session===null)return null;
+        if($session)return $day;
+    }
+    return null;
+}
+
+function dailyTrial(array $days,Date $now):?array {
+    $day=$now->format('Y-m-d');
+    if(!germanSession($day)||$now->format('Hi')<'1000'||$now->format('Hi')>'1729')return null;
+    $next=nextSession($now);
+    if(!$next)return null;
+    $points=$days[$day]??[];
+    $quote=atOrBefore($points,$now->getTimestamp());
+    if(!$quote||$quote[0]<$now->getTimestamp()-300)return null;
+    $past=atOrBefore($points,$quote[0]-3600);
+    $history=history($days,$now);
+    if(!$past||!$history||$history['missing'])return null;
+    $prices=$history['prices'];
+    $sum=0;
+    for($i=1;$i<10;$i++)$sum+=log($prices[$i-1]/$prices[$i])**2;
+    $sigma=sqrt($sum/9);
+    if(!is_finite($sigma)||$sigma<=0)return null;
+    $base=$quote[1];
+    $shift=max(-$sigma/2,min($sigma/2,log($base/$past[1])/4));
+    $target=$base*exp($shift);
+    return ['version'=>'impulse-v1','issued'=>$now->getTimestamp(),'quote'=>$quote,'past'=>$past,
+        'time'=>$next->getTimestamp(),'base'=>$base,'target'=>$target,
+        'bands'=>[[$base*exp(-$sigma),$base*exp($sigma)],[$base*exp(-2*$sigma),$base*exp(2*$sigma)],
+            [$target*exp(-$sigma/2),$target*exp($sigma/2)]]];
+}
+
+function trialResult(array $row,array $days,int $now):array {
+    $time=$row['time'];
+    if($time>$now)return $row;
+    $actual=atOrBefore($days[berlin($time)->format('Y-m-d')]??[],$time);
+    $row['actual']=$actual;
+    if(!$actual)return $row;
+    $price=$actual[1];
+    $row['errors']=[abs($row['base']-$price)/$price,abs($row['target']-$price)/$price];
+    $side=$price<=>$row['base'];
+    $row['correct']=[$side===0,$side===($row['target']<=>$row['base'])];
+    foreach($row['bands'] as [$lo,$hi]){
+        $row['hits'][]=$lo<=$price&&$price<=$hi;
+        $row['widths'][]=($hi-$lo)/$row['base'];
+    }
+    return $row;
+}
+
+function trials(array $days,int $now,string $dir):array {
+    $date=berlin($now);
+    $start=(new Date('2026-12-23 14:43',new Zone('Europe/Berlin')));
+    if($date<$start)return [];
+    $manual=trialResult(['version'=>'manual','issued'=>$start->getTimestamp(),
+        'time'=>$start->modify('+5 days')->getTimestamp(),'base'=>4.565,'target'=>4.585,
+        'bands'=>[[4.4609,4.6715],[4.3592,4.7805],[4.525,4.645]]],$days,$now);
+    if(is_link($dir)||!is_dir($dir)||(fileperms($dir)&0077)!==0)throw new RuntimeException('directory');
+    $prefix=$dir.'/'.PILOTS[0].'-impulse-v1-';
+    $file=$prefix.$date->format('Y-m-d').'.json';
+    if($date->format('Y-m-d')>'2026-12-23'&&!file_exists($file)&&!is_link($file)){
+        $new=dailyTrial($days,$date);
+        if($new)publishOnce($file,$new);
+    }
+    $rows=[];
+    foreach(glob($prefix.'????-??-??.json')?:[] as $path){
+        $row=privateRecord($path);
+        if($row['version']!=='impulse-v1'||$row['issued']>$now||$row['time']<=$row['issued']
+            ||$row['base']<=0||$row['target']<=0||count($row['bands'])!==3)throw new RuntimeException('trial');
+        $rows[]=trialResult($row,$days,$now);
+    }
+    return ['manual'=>$manual,'rows'=>$rows];
+}
+
 // Opening either pilot's week evaluates both independently, without a new provider call.
 function experiment(string $isin,array $series,int $now,string $dir):array {
     if(!in_array($isin,PILOTS,true))return ['status'=>'unavailable'];
     $current=[];
     foreach(PILOTS as $id)$current[$id]=read($series[$id]??[],$now,$dir,$id);
     $result=$current[$isin]+['isin'=>$isin];
+    if($isin===PILOTS[0]){
+        try{
+            $result['trials']=trials($series[$isin]??[],$now,$dir);
+        }catch(\Throwable){
+            $result['trials']=null;
+        }
+    }
     if($isin===PILOTS[0]&&$result['status']==='fixed'){
         try{
             $result['direction']=direction($result,$series[$isin]??[],$now,$dir);

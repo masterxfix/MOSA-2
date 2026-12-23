@@ -191,3 +191,30 @@ try{
     if(is_dir($dir))rmdir($dir);
 }
 echo "PASS direction: vintage, calendar, replay, independent immutable result and missing data\n";
+
+$checkpoint=when('2026-12-28 14:43');
+$trialDir=sys_get_temp_dir().'/pne-'.bin2hex(random_bytes(6));
+mkdir($trialDir,0700);
+try{
+    $points=['2026-12-28'=>[[$checkpoint-901,4.55],[$checkpoint+1,4.99]]];
+    $getTrial=fn($series,$at)=>\Mosa2\MarketForecast\trials($series,$at,$trialDir);
+    checkFan(!isset($getTrial($points,$checkpoint-1)['manual']['errors']),'no early result');
+    checkFan($getTrial($points,$checkpoint+60)['manual']['actual']===null,'no stale or later quote');
+    $points['2026-12-28']=[[$checkpoint-900,4.585],[$checkpoint+1,4.99]];
+    $m=$getTrial($points,$checkpoint+60)['manual'];
+    checkFan($m['correct']===[false,true]&&$m['errors'][1]==0&&$m['hits']===[true,true,true],'manual comparison');
+    $series=[];
+    foreach([14,15,16,17,18,21,22,23,28,29] as $n){
+        $day='2026-12-'.$n;
+        $series[$day]=[[when($day.' 22:00'),4+$n/100]];
+    }
+    $t=when('2026-12-30 12:00');
+    $series['2026-12-30']=[[$t-3600,4.4],[$t,4.5]];
+    $trial=$getTrial($series,$t)['rows'][0];
+    checkFan($trial['time']===when('2027-01-04 12:00')&&$trial['target']>4.5,'session rollover');
+    $series['2026-12-30'][]=[$t+30,4.6];
+    checkFan($trial===$getTrial($series,$t+30)['rows'][0],'daily freeze');
+}finally{
+    foreach(glob($trialDir.'/*') as $path)unlink($path);
+    rmdir($trialDir);
+}

@@ -1243,6 +1243,8 @@ m2-timeline { display: block; container-type: inline-size; }
 .course-forecast summary span { white-space:nowrap; margin-left:.9rem; display:inline-block; }
 .course-forecast p { margin:.48rem 0; max-width:76ch; }
 .fan-progress { color:var(--text); font-weight:500; }
+.fan-trials { margin-top:.4rem; min-width:0; overflow-x:auto; }
+.fan-trials .fan-table :is(td,th) { white-space:normal; overflow-wrap:anywhere; }
 .fan-stats { margin-top:.4rem; }
 .fan-direction { margin-top:.46rem; }
 .fan-call { display:grid; grid-template-columns:4.7rem 9rem 9rem max-content 1fr; align-items:baseline; gap:.1rem .7rem; }

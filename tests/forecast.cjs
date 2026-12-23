@@ -161,3 +161,14 @@ test("Directional replay is separate, labelled, and never obscures actual prices
   assert.match(empty.textContent,/Weniger als fünf/);
   assert.doesNotMatch(empty.textContent,/↑|↓/);
 });
+
+test("PNE keeps manual forecast separate from impulse milestones",()=>{
+  const body=new E();
+  const manual={base:4.565,target:4.585,issued:start,time:start+day,bands:[[4,5],[3,6],[4.5,4.6]]};
+  const item={...manual,actual:[start+day,4.585],errors:[.01,0],correct:[false,true],hits:[true,true,true],widths:[.1,.2,.05]};
+  forecastPanel(body,node,data,{...data,trials:{manual,rows:Array(9).fill(item)}});
+  assert.match(body.textContent,/4,585/);
+  assert.doesNotMatch(body.textContent,/Erste 10 Fälle/);
+  forecastPanel(body,node,data,{...data,trials:{manual,rows:Array(10).fill(item)}});
+  assert.match(body.textContent,/Erste 10 Fälle/);
+});
