@@ -57,8 +57,7 @@ try{
             if($asset["asset_class"]==="equity" && isset($venues[$asset["isin"]]))
                 $result["registered"][$i]["reference_venue"]=$venues[$asset["isin"]];
             elseif($asset["asset_class"]==="equity")$unreviewed[]=$asset["isin"];
-            if($asset["asset_class"]!=="equity" || preg_match("/\\b(?:ADR|GDR|ADS|depositary|depository|Hinterlegungsschein)\\b/iu",$asset["name"]))continue;
-            $country=fixlabMosaMarketIdentityCountryCode($asset["isin"]);
+            $country=\Mosa2\ObservationRead\isinFlagCountry($asset);
             if($country!==null)$result["registered"][$i]["isin_country"]=$country;
         }
         require_once __DIR__."/market_listing_hints.php";
