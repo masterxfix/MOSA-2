@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.before == '828239116123a3b0bc6c0f6cd85648653344598f' && github.event.head_commit.message == 'M2 verify private position baseline for one reconciliation'
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.before == '733b58fbcc42d78eafdc30d88b58e2cd3c934200' && github.event.head_commit.message == 'M2 reconcile a private position and verify its event history'
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     steps:
@@ -23,11 +23,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          test "$(git rev-parse HEAD^)" = "828239116123a3b0bc6c0f6cd85648653344598f"
+          test "$(git rev-parse HEAD^)" = "733b58fbcc42d78eafdc30d88b58e2cd3c934200"
           test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/m2-private-position-once.yml"
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
       - name: Load pinned testsite dependencies
         run: python3 -m pip install --disable-pip-version-check -q -r scripts/requirements-deploy.txt
+      - name: Fetch encrypted one time envelope
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/964d1b5d6cb908f4c896974f3bbf388dcae8d4f8" --jq .content | base64 -d > "$RUNNER_TEMP/receipt.sealed"
+          test "$(git hash-object "$RUNNER_TEMP/receipt.sealed")" = "964d1b5d6cb908f4c896974f3bbf388dcae8d4f8"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
       - name: M2 testsite private holdings check
         env:
           PYTHONPATH: scripts
@@ -104,42 +112,108 @@ jobs:
               $why=get_class($e)===LogicException::class?$e->getMessage():($e instanceof PDOException?'db_'.($e->errorInfo[1]??'connect'):get_class($e));
               echo json_encode(['error'=>$step.'_'.$why]);
           }
-          $step='read';
-          try {
-              $db=dbOpen();
-              $state=inventory($db);$db->rollBack();
-              must(count($state['latest'])===count($state['depot'])&&count($state['current'])===count($state['depot'])&&array_sum(array_map('count',$state['current']))===2*count($state['depot']),'current_quantity_count');
-              $step='crypto';
-              must(function_exists('sodium_crypto_box_seal_open'),'sodium');
-              umask(0077);
-              if(is_file($file)){
-                  must(!is_link($file)&&!(fileperms($file)&0077)&&time()-filemtime($file)<3600,'state');
-                  $stored=json_decode(file_get_contents($file),true,4,JSON_THROW_ON_ERROR);
-                  must($stored['baseline']===digest($state),'baseline');
-                  $key=base64_decode($stored['key'],true);
-              }else{
-                  $key=sodium_crypto_box_keypair();
-                  $encoded=json_encode(['key'=>base64_encode($key),'baseline'=>digest($state)],JSON_THROW_ON_ERROR);
-                  $fp=fopen($file,'xb');must($fp!==false,'temporary');
-                  must(fwrite($fp,$encoded)===strlen($encoded)&&fclose($fp)&&!(fileperms($file)&0077),'save');
+          function money($cents) {
+              return intdiv($cents,100).'.'.str_pad((string)($cents%100),2,'0',STR_PAD_LEFT);
+          }
+          function verifyChange($old,$new,$isin,$rows,$at){
+              must($old['depot']===$new['depot']&&$old['watch']===$new['watch'],'register_changed');
+              $asset=$old['depot'][$isin]['asset'];
+              $all=array_column($new['all'],null,'id');
+              foreach($old['all'] as $r){
+                  must(($all[$r['id']]??null)===$r,'history_changed');
+                  unset($all[$r['id']]);
               }
-              $public=base64_encode(sodium_crypto_box_publickey($key));
-              echo json_encode(['scope_verified'=>true,'publicKey'=>$public]);
-          }catch(Throwable $e){failClosed($e,$step);}
+              must(count($all)===3,'event_count');
+              $expected=$rows;
+              foreach($all as $r){
+                  $type=$r['event_type'];
+                  must($r['entity_id']===$asset&&isset($expected[$type])&&substr($r['occurred_at'],0,19)===substr($at,0,19),'event_scope');
+                  $meta=json_decode($r['metadata_json'],true,16,JSON_THROW_ON_ERROR);
+                  must($meta==$expected[$type],'event_data');
+                  unset($expected[$type]);
+              }
+              must(!$expected,'missing');
+              $current=$old['current'];
+              $current[$isin]['position_total_invested']=$rows['position_total_invested']['value'];
+              $current[$isin]['position_average_purchase']=$rows['position_average_purchase']['value'];
+              $latest=$old['latest'];
+              $latest[$isin]=$rows['position_quantity']['value'];
+              must($current==$new['current']&&$latest===$new['latest'],'readback');
+          }
+          $step='opening';
+          try{
+              must(is_file($file)&&!is_link($file)&&!(fileperms($file)&0077)&&time()-filemtime($file)<3600,'state');
+              $stored=json_decode(file_get_contents($file),true,4,JSON_THROW_ON_ERROR);
+              $secret=base64_decode($stored['key'],true);
+              $plain=sodium_crypto_box_seal_open(base64_decode($mosa_input['sealed'],true),$secret);
+              sodium_memzero($secret);
+              must(is_string($plain),'envelope');
+              $p=json_decode($plain,true,8,JSON_THROW_ON_ERROR);
+              sodium_memzero($plain);
+              must($p['purpose']==='m2-existing-position-purchase','purpose');
+              foreach(['qty','price','amount','units','old_units','old_cost','cost','basis'] as $k){
+                  must(is_int($p[$k])&&$p[$k]>0&&$p[$k]<10000000000,'value');
+              }
+              must($p['old_units']+$p['qty']===$p['units']&&$p['price']*$p['qty']===$p['amount'],'purchase');
+              must($p['old_cost']+$p['amount']===$p['cost']&&$p['basis']<=$p['cost'],'total');
+              must(number_format($p['basis']/100/$p['units'],10,'.','')===$p['avg'],'average');
+              must(number_format(($p['basis']-$p['amount'])/100/$p['old_units'],4,'.','')===$p['old_price'],'prior_average');
+              must(preg_match('/^[A-Z0-9]{2,12}$/D',$p['venue']),'venue');
+              $at=$p['at'];
+              $when=DateTimeImmutable::createFromFormat('!Y-m-d H:i:s.u',$at,new DateTimeZone('UTC'));
+              must($when&&$when->format('Y-m-d H:i:s.u')===$at&&$when->getTimestamp()<=time()&&$when->getTimestamp()>time()-86400,'time');
+              $step='scope';
+              $db=dbOpen(true);
+              $before=inventory($db,true);
+              must(hash_equals($stored['baseline'],digest($before)),'conflict');
+              $id=$p['isin'];
+              must(isset($before['depot'][$id])&&!isset($before['watch'][$id]),'holding');
+              $item=$before['depot'][$id];
+              must(in_array($item['tracking'],[null,'portfolio'],true)&&$item['kind']==='equity','class');
+              must((float)$before['latest'][$id]===(float)$p['old_units'],'units');
+              $old=$before['current'][$id];
+              must((float)$old['position_total_invested']===(float)money($p['old_cost']),'old_cost');
+              must(number_format((float)$old['position_average_purchase'],4,'.','')===$p['old_price'],'old_avg');
+              foreach($before['all'] as $event){
+                  if($event['entity_id']===$item['asset'])must($event['occurred_at']<$at,'newer_event');
+              }
+              $eur=['currency'=>'EUR','origin'=>'manual_update'];
+              $rows=[
+                  'position_quantity'=>['value'=>(string)$p['units'],'unit'=>'pieces','origin'=>'manual_update',
+                      'purchase'=>['pieces'=>(string)$p['qty'],'price'=>money($p['price']),'amount'=>money($p['amount']),'currency'=>'EUR','venue'=>$p['venue']]],
+                  'position_average_purchase'=>['value'=>$p['avg']]+$eur,
+                  'position_total_invested'=>['value'=>money($p['cost']),'purchase_value'=>money($p['basis'])]+$eur
+              ];
+              $step='insert';
+              $stmt=$db->prepare("INSERT INTO m2_events(event_type,entity_id,occurred_at,observed_at,created_at,metadata_json)
+                  VALUES(?,?,?,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),?)");
+              foreach($rows as $type=>$meta){
+                  $stmt->execute([$type,$item['asset'],$at,json_encode($meta,JSON_THROW_ON_ERROR)]);
+                  must($stmt->rowCount()===1,'insert_count');
+              }
+              $step='check';
+              verifyChange($before,inventory($db),$id,$rows,$at);
+              $step='commit';
+              must($db->commit(),'commit');
+              $step='post_commit_read';
+              $read=dbOpen();
+              verifyChange($before,inventory($read),$id,$rows,$at);
+              $read->rollBack();
+              $step='cleanup';
+              must(unlink($file),'unlink');
+              echo json_encode(['position_verified'=>true,'three_events_verified'=>true,'others_unchanged'=>true,'history_preserved'=>true,'key_removed'=>true]);
+          }catch(Throwable $e){
+              if(isset($db)&&$db->inTransaction())$db->rollBack();
+              failClosed($e,$step);
+          }
           """
           subprocess.run(["php","-l"],input=("<?php\n"+php).encode(),check=True)
-          values={}
+          values={"sealed":(Path(os.environ["RUNNER_TEMP"])/"receipt.sealed").read_text()}
           def execute():
               with r.ssh.ssh_client(r.testsite.configuration(),{},paramiko) as session:
                   binary,_=r.remote.capability(session)
                   return r.php(session,binary,php,**values)
-          for attempt in range(3):
-              try:
-                  result=execute()
-                  break
-              except (TimeoutError, EOFError, paramiko.SSHException):
-                  if attempt==2: raise
-                  time.sleep(4)
+          result=execute()
           if "error" in result:
               print("M2FAIL",result["error"],flush=True)
               raise SystemExit(1)
