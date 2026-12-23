@@ -164,6 +164,7 @@ def summarize(day, samples, now, observed=None, stored=None):
     expected = max(0, (ceiling-start)//60)
     rows = [minutes[k] for k in sorted(minutes)]
     reports, ticks, issues = {}, {}, Counter()
+    transitions = []
     readers, ages = [], []
     opening, all_ages, feed_lags = [], [], []
     us = us_day(day.isoformat())
@@ -174,6 +175,9 @@ def summarize(day, samples, now, observed=None, stored=None):
         issues.update(row['problems'])
         if row.get('event'):
             issues['event_'+row['event']] += 1
+            if len(transitions)<12 and row["event"] in ("warning","recovery"):
+                transitions.append(dict(at=datetime.fromtimestamp(row['time'],BERLIN).strftime('%H:%M %z'),
+                                        event=row['event'], reasons=row['problems']))
         beat = row.get("heartbeat")
         if beat:
             reports[beat['start']] = beat
@@ -229,6 +233,7 @@ def summarize(day, samples, now, observed=None, stored=None):
                 us_session=us, us_reader_p95_ms=window.get("reader_p95_ms"), us_venue_pairs=window.get("venue_pairs",0),
                 us_volume_lag_p95_s=window.get("snapshot_lag_p95_s"), coverage=dict(coverage), issues=dict(issues),
                 complete=bool(valid and stop<=ceiling and rows and not any(issues.values())))
+    report["first_transitions"]=transitions
     report.update(diagnostics(rows))
     report.update(fault_counts(ticks.values()))
     report["http_periods"] = http_periods(ticks)
@@ -369,6 +374,9 @@ def publish_window(f, day, window):
 def publish_checks(f,r):
     m = r["minute_check"]
     print(f'\n#### Minuten bis {m["through"] or "Tagesbeginn"}\n',file=f)
+    for event in r.get("first_transitions",[]):
+        label = "Warnung" if event["event"]=="warning" else "Entwarnung"
+        print(f'- {event["at"]} · {label} {", ".join(event["reasons"])}',file=f)
     print(f'{m["missing"]} fehlende Messungen · {m["no_start"]} Minuten ohne protokollierten Start · '
           f'{m["both"]} Minuten ohne beides · {m["extra_starts"]} zusätzliche Starts',file=f)
     if m.get("awaiting"):

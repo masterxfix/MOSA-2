@@ -104,6 +104,17 @@ class Watch(unittest.TestCase):
         self.path.unlink()
         self.assertEqual(sample(), "alarm")
 
+    def test_december_gap_and_persistent_warning_boundary(self):
+        # Replay the 22 December maximum heartbeat age, then an isolated
+        # absence. The second probe after the boundary must not alert twice.
+        self.path.write_bytes(self.raw)
+        for age,event in [(105,None),(180,None),(181,"alarm"),(241,None)]:
+            self.assertEqual(check(self.path,self.db,self.now+timedelta(seconds=age))[2],event)
+        latest=self.now+timedelta(seconds=300)
+        self.path.write_text(json.dumps(dict(self.report,utc=latest.isoformat())))
+        self.assertEqual(check(self.path,self.db,latest)[2],"recovered")
+        self.assertIsNone(check(self.path,self.db,latest)[2])
+
     def test_bad_report_cannot_clear_alarm(self):
         check(self.path, self.db, self.now)
         for raw in [b"{", b"[]", b"{}", b"x" * (MAX_BYTES+1)] + [

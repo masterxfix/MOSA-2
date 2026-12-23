@@ -27,6 +27,7 @@ class OperationsTest(unittest.TestCase):
         self.assertEqual((result['http_error_pct'],result['failed'],result['unavailable']),(25,0,2))
         self.assertEqual(result['age_today_p95_s'],15)
         self.assertEqual(result['issues']['event_warning'],1)
+        self.assertEqual(result['first_transitions'],[dict(at="00:03 +0100",event="warning",reasons=["trial_180s"])])
         self.assertFalse(result['complete'])
         self.assertEqual(result['tick_gap_max_s'],120)
         with self.assertRaises(RuntimeError):

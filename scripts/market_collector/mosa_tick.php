@@ -281,6 +281,7 @@ function acquire(PDO $db,array $registry,string $isin,string $assetClass,array &
         ),
         'offers'=>$offers,
         'identity'=>\Mosa2\MarketSources\identityEvidence($lab,$isin,$registry),
+        'frankfurt_received'=>$captured['boerse_frankfurt_trade']??null,
         'evidence'=>array_intersect_key($lab,array_flip(['instrument','raw_responses'])),
     ];
 }
@@ -525,7 +526,7 @@ function main(): void {
                 // Schema 7 adds independently verified network tables; market writer stays schema 6.
                 'state_contract'=>['schema_version'=>6,'allow_current'=>true,'additive_schema_7'=>true,'allow_market_details'=>true,'allow_session_volumes'=>true],
             ];
-            $items=[];$unavailable=[];$requests=[];
+            $items=[];$unavailable=[];$requests=[];$receipts=[];
             $tick=['release'=>basename($project),'start'=>gmdate('c'),'items'=>[]];
             foreach ($due as $isin=>$asset) {
                 $offset=count($requests);
@@ -560,6 +561,10 @@ function main(): void {
                     try{
                         $items[$isin]['responses']=\Mosa2\MarketFiles\responseDocuments($db,$periodic.'/state/market-evidence',
                             $asset['id'],$isin,$registry,$acquired['evidence']??[]);
+                        // Only accept the transport timestamp after successful evidence storage.
+                        $receipts[$isin]=\Mosa2\SessionClose\frankfurtReceipt($isin,
+                            $acquired['frankfurt_received']??null,
+                            $acquired['evidence']['raw_responses']['boerse_frankfurt_trade']??[]);
                     }catch(Throwable $e){$items[$isin]['responses']='market_evidence_failed';}
                 } catch (Throwable $error) {
                     $code=$error->getMessage();
@@ -598,7 +603,8 @@ function main(): void {
             foreach (array_keys($items) as $isin) {
                 try {
                     $sessions=\Mosa2\DayVolume\persistSession($db,$periodic.'/state/market-evidence',
-                        $volumeTime,(string)$registered[$isin]['id'],$isin,'Mosa2\\SessionClose\\confirmed');
+                        $volumeTime,(string)$registered[$isin]['id'],$isin,
+                        \Mosa2\SessionClose\withReceipt($receipts[$isin]??null));
                     if ($sessions) $ratingRows[$isin]=$sessions;
                     $items[$isin]['volume_status']='stored';
                 } catch (Throwable $error) {

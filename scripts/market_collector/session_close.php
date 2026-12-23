@@ -127,24 +127,73 @@ function remember(string $folder,string $feed,array $result,DateTimeImmutable $n
     publishVolume(path($folder,$feed),$prior);
 }
 
+// The evidence archive deduplicates payloads. Its first stored time cannot tell
+// whether a later, byte-identical reply actually arrived on the wire.
+function frankfurtReceipt(string $isin,?string $stamp,array $response):?array {
+    if (!$stamp || ($response['http_status']??null)!==200 || !is_string($response['body']??null)) return null;
+    $at=DateTimeImmutable::createFromFormat('!Y-m-d H:i:s.u',$stamp,new DateTimeZone('UTC'));
+    if (!$at || $at->format('Y-m-d H:i:s.u')!==$stamp || !eligible('XFRA',$at)) return null;
+    $payload=json_decode($response['body'],true);
+    if (!is_array($payload) || isset($payload['error'])) return null;
+    $doc=['request'=>'boerse_frankfurt_trade','isin'=>$isin,'evidence'=>$payload];
+    $v=\Mosa2\DayVolume\pieces($doc,$isin,$at->setTimezone(new DateTimeZone('Europe/Berlin')),$at);
+    return $v ? ['isin'=>$isin]+$v : null;
+}
+
+function withReceipt(?array $receipt):\Closure {
+    return static function(string $folder,DateTimeImmutable $now,string $asset,string $isin,array &$v,array $trades) use ($receipt):bool {
+        if ($v['mic']!=='XFRA') return confirmed($folder,$now,$asset,$isin,$v,$trades);
+        if (!eligible('XFRA',$now) || $v['source']!=='boerse_frankfurt_api'
+            || $v['kind']!=='cumulative_session_snapshot') return false;
+        $day=$now->setTimezone(new DateTimeZone('Europe/Berlin'));
+        $seen=new DateTimeImmutable($v['observed_at']);
+        if ($v['session_date']!==$day->format('Y-m-d') || $seen>$now
+            || $seen->setTimezone($day->getTimezone())->format('Y-m-d')!==$v['session_date']) return false;
+
+        // A single bounded proof per asset. Never reuse the old, second-resolution proof.
+        $key='xfra-receipt-v2-'.$asset.'-'.$isin;
+        $prior=state($folder,$key);
+        $value=[$v['session_date'],$v['market_at'],$v['pieces']];
+        $same=($prior['value']??null)===$value;
+        $at=null;
+        if ($receipt!==null) {
+            if ($receipt['isin']!==$isin || $receipt['session_date']!==$v['session_date']) return false;
+            $at=new DateTimeImmutable($receipt['observed_at']);
+            if ($at>$now || !eligible('XFRA',$at)) return false;
+        }
+        if (!$v['pieces'] || ($receipt && [$receipt['market_at'],$receipt['pieces']]!==[$v['market_at'],$v['pieces']])) {
+            if ($prior) publishVolume(path($folder,$key),[]);
+            return false;
+        }
+        $first=$same ? ($prior['first_us']??null) : null;
+        $last=$same ? ($prior['second_us']??null) : null;
+        $lower=(int)$day->setTime(22,30)->format('Uu');
+        $upper=(int)$now->format('Uu');
+        if (!is_int($first) || $first<$lower || $first>$upper) {
+            if ($at) publishVolume(path($folder,$key),['value'=>$value,'first_us'=>(int)$at->format('Uu')]);
+            elseif ($prior) publishVolume(path($folder,$key),[]);
+            return false;
+        }
+        if (!is_int($last) || $last>$upper || $last-$first<60000000) {
+            if (!$at || (int)$at->format('Uu')-$first<60000000) return false;
+            $last=(int)$at->format('Uu');
+            publishVolume(path($folder,$key),['value'=>$value,'first_us'=>$first,'second_us'=>$last]);
+        }
+        // Never project a final balance back to an earlier intraday cutoff.
+        if ($last>(int)$seen->format('Uu')) {
+            $v['observed_at']=gmdate('Y-m-d\TH:i:s',intdiv($last,1000000)).sprintf('.%06dZ',$last%1000000);
+        }
+        return true;
+    };
+}
+
 function confirmed(string $folder,DateTimeImmutable $now,string $asset,string $isin,array $v,array $trades):bool {
     $mic=$v['mic'];
     $local=$now->setTimezone(new DateTimeZone('Europe/Berlin'));
     if (!eligible($mic,$local) || $v['session_date']!==$local->format('Y-m-d') || !$v['pieces']) return false;
     $seen=new DateTimeImmutable($v['observed_at']);
     if ($seen>$now || $seen->setTimezone($local->getTimezone())->format('Y-m-d')!==$v['session_date']) return false;
-    if ($mic==='XFRA' && $v['source']==='boerse_frankfurt_api' && $v['kind']==='cumulative_session_snapshot') {
-        // Require two separately collected post-session turnover reports.
-        if (!eligible($mic,$seen)) return false;
-        $key='snapshot-'.$asset.'-'.$isin.'-'.$mic;
-        $prior=state($folder,$key);
-        $value=[$v['session_date'],$v['market_at'],$v['pieces']];
-        if (($prior['value']??null)!==$value) {
-            publishVolume(path($folder,$key),['value'=>$value,'first'=>$seen->getTimestamp()]);
-            return false;
-        }
-        return $seen->getTimestamp()-$prior['first']>=60;
-    }
+    // A snapshot read from disk alone cannot supply fresh XFRA receipts.
     if (!$trades || $v['kind']!=='archived_trades_sum') return false;
     if (feedFor('deutsche_boerse_delayed',$mic)!==null && $v['source']==='deutsche_boerse_delayed') {
         $stream=state($folder,feedFor('deutsche_boerse_delayed',$mic).'-posttrade');

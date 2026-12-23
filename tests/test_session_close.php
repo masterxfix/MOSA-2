@@ -43,12 +43,39 @@ try {
     expect(!confirmed($folder,$now->modify('+1 day'),'1',$isin,$v,$ledger),'wrong date');
     $late=$now->setTime(22,45);
     $snap=['mic'=>'XFRA','source'=>'boerse_frankfurt_api','kind'=>'cumulative_session_snapshot','observed_at'=>'2026-12-15T21:32:00Z']+$v;
-    expect(!confirmed($folder,$late,'1',$isin,$snap,[]),'first report');
-    expect(!confirmed($folder,$late,'1',$isin,$snap,[]),'duplicate report');
-    $snap['observed_at']='2026-12-15T21:36:00Z';
-    expect(confirmed($folder,$late,'1',$isin,$snap,[]),'two post-session reports');
+    $body=['isin'=>$isin,'mic'=>'XFRA','timestampLastPrice'=>$snap['market_at'],'turnoverInPieces'=>150];
+    $receive=static fn($time,$status=200,$changes=[])=>frankfurtReceipt($isin,'2026-12-15 '.$time,
+        ['http_status'=>$status,'body'=>json_encode($changes+$body)]);
+    expect(!$receive('21:29:59.999999') && !$receive('21:35:00.000000',500),'early or failed response');
+    expect(!$receive('21:35:00.000000',200,['isin'=>'other']),'identity');
+    expect(!$receive('21:35:00.000000',200,['mic'=>'XETA']),'venue');
+    expect(!$receive('21:35:00.000000',200,['timestampLastPrice'=>'2026-12-15T21:40:00Z']),'future trade');
+    $snap['observed_at']='2026-12-15T19:00:00Z';
+    $check=static function($receipt, $asset='1') use($folder,$late,$isin,&$snap) {
+        return withReceipt($receipt)($folder,$late,$asset,$isin,$snap,[]);
+    };
+    $one=$receive('21:30:00.500000');
+    expect($one!==null && !$check($one),'first post-session report');
+    expect(!$check($one) && !$check(null),'no replay or archive-only confirmation');
+    expect(!$check($receive('21:31:00.499999')),'59.999999 seconds');
+    expect(!$check($receive('21:46:00.000000')),'future receipt');
+    expect(!$check($receive('21:31:00.500000'),'2'),'separate assets');
+    expect($check($receive('21:31:00.500000')),'identical payload, real receipt 60 seconds later');
+    expect($snap['observed_at']==='2026-12-15T21:31:00.500000Z','no retroactive final');
+    $snap['observed_at']='2026-12-15T19:00:00Z';
+    expect($check(null) && $snap['observed_at']==='2026-12-15T21:31:00.500000Z','persisted pair after restart');
+    expect(!$check($receive('21:35:00.000000',200,['turnoverInPieces'=>151])),'archive mismatch');
+    expect(!$check(null),'correction revokes proof');
     $snap['pieces']++;
-    expect(!confirmed($folder,$late,'1',$isin,$snap,[]),'revoke corrected close');
+    expect(!$check($receive('21:36:00.000000',200,['turnoverInPieces'=>151])),'recheck corrected close');
+    expect($check($receive('21:38:00.000000',200,['turnoverInPieces'=>151])),'corrected pair');
+    $snap['market_at']='2026-12-15T18:00:00Z';
+    expect(!$check(null),'market time changed');
+    expect(!confirmed($folder,$late,'1',$isin,$snap,[]),'archive is not a wire response');
+    $summer=frankfurtReceipt($isin,'2026-07-02 20:30:00.000000',
+        ['http_status'=>200,'body'=>json_encode(['timestampLastPrice'=>'2026-07-02T18:00:00Z']+$body)]);
+    expect($summer!==null,'summer 22:30 Berlin');
+    echo "PASS XFRA duplicate payload, real transport times, cutoff, corrections, restart and isolation\n";
     foreach (['2026-12-15','2026-07-02'] as $date) {
         $end=new DateTimeImmutable($date.' 22:45',$tz);
         $series=$broken=[];
