@@ -410,6 +410,9 @@ def publish_checks(f,r):
                   f'{v.get("daily",0)} | {v.get("repeat",0)} | {v.get("changed",0)} | '
                   f'{v.get("different",0)} | {v.get("absent_last",0)+v.get("absent_db",0)} |',file=f)
         for mic,v in c["venues"].items():
+            if v.get("daily_new_registration"):
+                print(f'\n{mic} · {v["daily_new_registration"]} Tageswerte erst nach dem Tageswechsel '
+                      'für neu registrierte Titel geladen. Im Abschluss des Vortags nicht enthalten.',file=f)
             if v.get("invalid_samples") or v.get("reopened") or v.get("unverified"):
                 print(f'\n{mic} · Ungültige Stichproben {v.get("invalid_samples",0)} · '
                       f'Wieder offen {v.get("reopened",0)} · Unbestätigter Profilabgleich {v.get("unverified",0)}',file=f)

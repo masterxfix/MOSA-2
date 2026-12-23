@@ -323,6 +323,25 @@ class OperationsTest(unittest.TestCase):
         self.assertEqual(m["blocked_quarters"][::4],["02:00 +0200","02:00 +0100"])
         self.assertEqual(len(m["details"]),32)
 
+    def test_only_new_assets_can_backfill_missing_hk_day_bars(self):
+        from m027.reconciliation import closing
+        start=midnight(date(2026,12,22))
+        end=start+86400
+        row=self.row(end-35)
+        value=["complete",start+3600,end+500,40,False,end+300]
+        def result(rows, mic="XHKG"):
+            return closing(rows,start,end,end,{"private-id":{mic:value}})
+        ok=result([row])
+        self.assertEqual(ok["venues"]["XHKG"],{"daily_new_registration":1})
+        self.assertFalse(ok["review_needed"])
+        self.assertTrue(result([])["review_needed"])
+        self.assertTrue(result([row],"XFRA")["review_needed"])
+        old=self.row(end-95)
+        old["db"]["volumes"]={"private-id":{"XHKG":["complete",start+3600,end-200,40]}}
+        self.assertTrue(result([old,row])["review_needed"])
+        for value[5] in (end-10, end+501, False, None):
+            self.assertTrue(result([row])["review_needed"])
+
     def test_frankfurt_partial_receipts(self):
         from m027.reconciliation import closing
         for day in [date(2026,12,22),date(2026,7,2)]:

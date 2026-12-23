@@ -73,7 +73,7 @@ if($today->modify('-1 day')->format('Y-m-d')!==$day)exit(4);
 require_once $base.'/mosa2-test.scharwerk.de/api/market_volume_batch.php';
 $folder=$base.'/private/mosa2-collector/periodic/state/market-evidence';
 if(realpath($folder.'/volume-profiles')!==$folder.'/volume-profiles')exit(5);
-$q=$db->prepare("SELECT i.normalized_value isin,v.asset_id,v.venue,v.session_date,v.source_id,
+$q=$db->prepare("SELECT i.normalized_value isin,a.created_at registered,v.asset_id,v.venue,v.session_date,v.source_id,
     v.coverage,v.market_at,v.observed_at,v.pieces,v.basis
     FROM m2_market_session_volumes v
     JOIN m2_asset_identifiers i ON i.asset_id=v.asset_id AND i.identifier_type='isin'
@@ -91,7 +91,8 @@ foreach($q as $r){
     $seen=strtotime($r['observed_at'].' UTC');
     if($market===false || $seen===false)exit(7);
     $profile=\Mosa2\DayVolume\preparedBins($folder,$r);
-    $out[$isin][$mic]=[$r['coverage'],$market,$seen,(int)$r['pieces'],$profile!==null];
+    $registered=strtotime($r['registered'].' UTC');
+    $out[$isin][$mic]=[$r['coverage'],$market,$seen,(int)$r['pieces'],$profile!==null,$registered];
 }
 $db->rollBack();
 echo json_encode((object)$out,JSON_THROW_ON_ERROR);
@@ -158,6 +159,16 @@ def closing(rows, start, stop, ceiling, stored=None):
     for pair in seen | reference.keys():
         c = group(pair)
         if pair not in latest:
+            # A newly registered asset can import prior HK daily bars. Do not
+            # mark a missing terminal sample, vanished position or unrelated
+            # later correction as a registration. Never count backfills as closes.
+            ref = reference.get(pair)
+            if (terminal is not None and ceiling == stop and pair not in seen and ref
+                    and len(ref) >= 6 and type(ref[5]) is int and stop <= ref[5] <= ref[2]
+                    and daily_only(pair[1],ref[0],ref[1]) and start <= ref[1] < stop
+                    and type(ref[3]) is int and ref[3] >= 0):
+                c["daily_new_registration"] += 1
+                continue
             c["absent_last"] += 1
             continue
         value = latest[pair]
