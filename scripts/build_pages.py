@@ -120,7 +120,8 @@ def render(filename, quote_version):
                             + '<span aria-hidden="true">›</span>' + links[pos+1].strip() + '</span>']
     # The diagnostic lab is a separate full-page destination, not a fourth SPA Main fragment.
     # Use one header anchor across all built pages.
-    nav = "\n".join(links + ['      <a href="anbieter-labor.html">Anbieter-Datenlabor</a>'])
+    nav = "\n".join(links + ['      <a href="anbieter-labor.html">Anbieter-Datenlabor</a>',
+                             '      <a href="designstudie.html">DesignStudie</a>'])
     brand = "#inhalt" if key == "overview" else "./"
     stored = " data-isin-stored-quotes" if key == "market" else ""
     scripts = ['codex_status.js?v=20261110', 'nova_status.js?v=nova-status-1', 'reader_status.js?v=reader-status-2',
