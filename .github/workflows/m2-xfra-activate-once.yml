@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   activate:
-    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.before == '5fb440d5f10919e42dc763f2ef2f5d2dd36b5ac4' && github.event.head_commit.message == 'M2 activate verified Frankfurt receipts in the existing test collector'
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.before == '080ff275bfbf11c89565ff708da058bd4c95dbc4' && github.event.head_commit.message == 'M2 qualify Frankfurt receipts against the preserved collector baseline'
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     steps:
@@ -92,6 +92,9 @@ jobs:
                       old=subprocess.check_output(["git","show",pin+":"+name])
                       with sftp.open(prefix+pin+"/"+name,"rb") as f:
                           remote=f.read(524288)
+                      if name=='api/observations_read.php':
+                          # 93d654a changed only the archive reader, preserving 69f1ab8 here.
+                          old=subprocess.check_output(['git','show','69f1ab8916c6ba3ea6e6acf5dea0c59f19375d81:'+name])
                       if name=='api/market_day_volume.php' and remote.count(newfn)==1 and digest(remote.replace(newfn,oldfn))=='05c3830aa5e1f1138b0ae7379874cc7eb3b7044d264fc37d65a31bcdf1168cfa':
                           old=remote
                       if name=='api/market_volume_batch.php' and digest(remote)=='69c23c993faf9d5ce30320340e7b1aa459d7e4faf81ca94f4049c549e89f302b':
