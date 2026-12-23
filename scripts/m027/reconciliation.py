@@ -110,6 +110,11 @@ def closing(rows, start, stop, ceiling, stored=None):
     """One cumulative balance per day/title/venue. Never sum successive snapshots."""
     seen, confirmed = set(), {}
     counts = defaultdict(Counter)
+    # Journal timestamps are persisted observations, not a count of HTTP calls.
+    # A repeated row is never a second receipt. Reset on a changed balance.
+    cutoff = int(datetime.fromtimestamp(start, BERLIN).replace(hour=22, minute=30).timestamp())
+    frankfurt = {}
+    partial = Counter()
     def group(pair):
         mic = pair[1]
         return counts[mic if mic in VENUES else "other"]
@@ -127,6 +132,14 @@ def closing(rows, start, stop, ceiling, stored=None):
         for pair, value in book.items():
             seen.add(pair)
             state = kind(pair,value,row["time"])
+            if pair[1] == "XFRA" and row["time"] >= cutoff:
+                if state == "invalid" or not value[3] or value[2] < cutoff:
+                    frankfurt.pop(pair, None)
+                else:
+                    balance = (value[1], value[3])
+                    old = frankfurt.get(pair)
+                    if not old or old[0] != balance or value[2] < old[1]:
+                        frankfurt[pair] = (balance, value[2])
             if state == "invalid":
                 group(pair)["invalid_samples"] += 1
             if state == "complete":
@@ -150,6 +163,15 @@ def closing(rows, start, stop, ceiling, stored=None):
         value = latest[pair]
         state = kind(pair,value,last["time"])
         c[state] += 1
+        if pair[1] == "XFRA" and state == "partial" and ceiling > cutoff:
+            if not value[3]:
+                partial["zero"] += 1
+            elif value[2] < cutoff:
+                partial["before_cutoff"] += 1
+            elif value[2] - frankfurt[pair][1] < 60:
+                partial["no_second_60s"] += 1
+            else:
+                partial["two_seen_60s"] += 1
         if stored is None:
             continue
         ref = reference.get(pair)
@@ -171,7 +193,8 @@ def closing(rows, start, stop, ceiling, stored=None):
         v.get(key) for v in counts.values() for key in
         ("different","unverified","absent_db","absent_last","reopened","changed","invalid_samples"))
     return dict(closed=ceiling == stop, compared=stored is not None and terminal is not None, review_needed=review,
-                last_present=terminal is not None, venues={k:dict(v) for k,v in sorted(counts.items())})
+                last_present=terminal is not None, venues={k:dict(v) for k,v in sorted(counts.items())},
+                xfra_partial=dict(partial))
 
 # Compare up to six missing minutes per day with the independent receipt
 # index. A payload is evidence of activity, not proof of a complete run.

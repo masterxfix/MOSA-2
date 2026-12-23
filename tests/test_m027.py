@@ -322,6 +322,22 @@ class OperationsTest(unittest.TestCase):
         self.assertEqual(m["blocked_quarters"][::4],["02:00 +0200","02:00 +0100"])
         self.assertEqual(len(m["details"]),32)
 
+    def test_frankfurt_partial_receipts(self):
+        from m027.reconciliation import closing
+        for day in [date(2026,12,22),date(2026,7,2)]:
+            end=midnight(day)+86400
+            cutoff=end-5400
+            a,b=[self.row(end-60*i+25) for i in [3,1]]
+            def at(offset, qty=80):
+                return ["partial",cutoff-7200,cutoff+offset,qty]
+            for i,row in enumerate([a,b]):
+                row["db"]["volumes"]={str(k):{"XFRA":v} for k,v in enumerate(
+                    [at(-1),at(0),at(i*60),at(i*59),at(i*120,80+i),at(0,0)])}
+            result=closing([a,b],end-86400,end,end)
+            self.assertEqual(result["xfra_partial"],dict(before_cutoff=1,no_second_60s=3,two_seen_60s=1,zero=1))
+            self.assertEqual(result["venues"]["XFRA"],{"partial":6})
+            self.assertFalse(closing([a],end-86400,end,end)["xfra_partial"])
+
     def test_close_repeated_balances_and_late_corrections(self):
         from m027.reconciliation import closing
         from m027.review import publish_checks

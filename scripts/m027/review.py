@@ -4,6 +4,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 import base64
+import hashlib
 import json
 import math
 import os
@@ -382,6 +383,12 @@ def publish_checks(f,r):
     if m["blocked_quarters"]:
         print('Zeitvergleich offen ab Viertelstundenbeginn (Berlin) · '+', '.join(m["blocked_quarters"]),file=f)
     c = r["closing"]
+    if c.get("xfra_partial"):
+        x = c["xfra_partial"]
+        print(f'\nFrankfurt · Teilstände nach Erfassungszeit im Journal. Vor 22:30 zuletzt erfasst '
+              f'{x.get("before_cutoff",0)} · ab 22:30 ohne zweiten Zeitstempel im Abstand von mindestens '
+              f'60 s {x.get("no_second_60s",0)} · mit zweitem Zeitstempel {x.get("two_seen_60s",0)} · '
+              f'ohne Umsatz {x.get("zero",0)}. Abrufe mit identischem Inhalt sind im Archiv nicht einzeln zählbar.',file=f)
     label = "Abgleich mit dem Vortagsbestand" if c["compared"] else "Kein Schlussabgleich"
     print(f'\n#### {label}\n',file=f)
     if not c["last_present"]:
@@ -481,14 +488,17 @@ def main():
                 stage="schedule"
                 cron=r.run(transport,CRON)
                 observers=active(cron,LABEL)
-                require(len(active(cron,MARKET))==1 and len(observers)==1 and observers[0].split()[:5]==[b'*']*5,
+                market,=active(cron,MARKET)
+                require(market.split()[:5]==[b'*']*5 and len(observers)==1 and observers[0].split()[:5]==[b'*']*5,
                         "unexpected schedule")
                 script,=re.findall(re.escape(ROOT)+r"/[0-9a-f]{40}/monitor\.php",observers[0].decode())
                 stage="php"
                 binary,_=r.remote.capability(transport)
                 stage="observer"
                 with r.paramiko.SFTPClient.from_transport(transport) as fs:
-                    require(read_file(fs,script)==(TOP/'scripts/m027/monitor.php').read_bytes(),"observer revision mismatch")
+                    live=read_file(fs,script)
+                    require(live==(TOP/'scripts/m027/monitor.php').read_bytes(),"observer revision mismatch")
+                    print("M027_SCHEDULE minute collector=1 observer=1 observer_sha256",hashlib.sha256(live).hexdigest())
                     if rows is None:
                         stage="health"
                         h=snapshot(r,transport,binary,ROOT+"/data")
