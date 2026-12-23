@@ -30,6 +30,11 @@ with sync_playwright() as pw:
         print(w,ms,flush=True)
         assert int(re.sub(r"\D","",ms)) < 2000
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
+        boxes = page.locator("#sessions button").evaluate_all(
+            "(items)=>items.map(b=>[b.getBoundingClientRect().left,b.getBoundingClientRect().right])")
+        assert all(a[1] < b[0] for a,b in zip(boxes,boxes[1:])), boxes
+        if w in (2560,1920,1440):
+            assert page.evaluate('document.querySelector(".detail").getBoundingClientRect().bottom <= innerHeight')
         assert page.locator('#stocks button').count()==6
         assert page.locator('.port').count()==3
         assert page.locator('#rings button').count()==3

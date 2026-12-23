@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   release:
-    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.head_commit.message == 'M2 DesignStudie mit simuliertem Handelstag auf der Testseite' && github.event.before == '3cc65beb1273da0c3f25abd75e43c191cad0ca01'
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && startsWith(github.event.head_commit.message, 'M2 DesignStudie kompakter auf Desktop und Mobilgeräten') && github.event.before == '161397085ec7dd15740258def7e73eff8ebf36e5'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -30,7 +30,7 @@ jobs:
           import os, subprocess
           paths = set(subprocess.check_output(['git','diff','--name-only','HEAD^','HEAD'],text=True).splitlines())
           assert subprocess.check_output(['git','rev-parse','HEAD^'],text=True).strip() == os.environ['BASE']
-          assert paths == set(["assets/css/oxanium-OFL.txt","assets/css/oxanium.woff","assets/css/designstudie.css","assets/js/design-land.js","assets/js/design-globe.js","assets/js/designstudie.js","designstudie.html","assets/main-doku.html","assets/main-overview.html","ai.html","doku.html","gesundheitsmonitor.html","home.html","marktdaten.html","wochenanalyse.html","index.html","scripts/build_pages.py","tests/check_designstudie.py",".github/workflows/m2-designstudie-once.yml"]), paths
+          assert paths == set(["assets/css/designstudie.css","assets/js/design-globe.js","designstudie.html","tests/check_designstudie.py",".github/workflows/m2-designstudie-once.yml"]), paths
           PY
           python3 -B scripts/build_pages.py
           git diff --exit-code --stat
@@ -58,7 +58,7 @@ jobs:
           MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
           MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
           MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
-          MOSA_TEST_SFTP_FILES: '["assets/css/oxanium-OFL.txt","assets/css/oxanium.woff","assets/css/designstudie.css","assets/js/design-land.js","assets/js/design-globe.js","assets/js/designstudie.js","designstudie.html","assets/main-doku.html","assets/main-overview.html","ai.html","doku.html","gesundheitsmonitor.html","home.html","marktdaten.html","wochenanalyse.html","index.html"]'
+          MOSA_TEST_SFTP_FILES: '["assets/css/designstudie.css","assets/js/design-globe.js","designstudie.html"]'
           TEST_OPERATION: deploy
         run: |
           for attempt in 1 2 3; do
@@ -86,7 +86,7 @@ jobs:
           MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
           MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
           MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
-          MOSA_TEST_SFTP_FILES: '["assets/css/oxanium-OFL.txt","assets/css/oxanium.woff","assets/css/designstudie.css","assets/js/design-land.js","assets/js/design-globe.js","assets/js/designstudie.js","designstudie.html","assets/main-doku.html","assets/main-overview.html","ai.html","doku.html","gesundheitsmonitor.html","home.html","marktdaten.html","wochenanalyse.html","index.html"]'
+          MOSA_TEST_SFTP_FILES: '["assets/css/designstudie.css","assets/js/design-globe.js","designstudie.html"]'
           TEST_OPERATION: deploy
         run: |
           set -euo pipefail

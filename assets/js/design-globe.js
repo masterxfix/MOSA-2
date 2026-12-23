@@ -158,7 +158,9 @@ function mountStudyGlobe(places, choose) {
       const ex=x*9,ey=y*6.5,side=x>50?-1:1;
       const col=on?"#ffce83":"#83ecf6";
       ctx.beginPath();ctx.moveTo(px,py);
-      ctx.lineTo(ex+side*160,ey);ctx.lineTo(ex,ey);stroke(col,1.3);
+      // Route the Frankfurt leader above New York on the initial Atlantic view.
+      const bend = i===1 ? Math.max(ex+160,px-78) : ex+side*160;
+      ctx.lineTo(bend,ey);ctx.lineTo(ex,ey);stroke(col,1.3);
       arc(15,0,360,px,py);fill("#09212ccc");stroke(col,1.25);
       arc(9,0,360,px,py);stroke(col,1);
       ctx.shadowColor=col;ctx.shadowBlur=12;

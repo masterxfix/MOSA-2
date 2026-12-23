@@ -150,9 +150,28 @@ h2 span{order:1;font-size:.81em}
 .split span+span{border-color:var(--loss)}
 footer{justify-content:space-between;padding:1.2em 0;font-size:var(--small)}
 footer a{color:var(--cyan)}
-@media(min-width:1200px) and (min-height:850px){
- .deck{min-height:min(49vh,33vw,730px)}
- .chart{min-height:min(14vh,10vw,210px)}
+/* Keep all three instrument bands in view on wide desktop monitors. */
+@media(min-width:1160px){
+ header{height:clamp(54px,6vh,85px)}
+ .deck{margin-block:clamp(12px,1.35vh,26px)}
+ .sphere{width:min(100%,max(565px,72vh))}
+ .replay{padding-block:.56em}
+ .detail{padding-block:.74em;margin-top:clamp(12px,1.35vh,26px)}
+ .chart{min-height:8em}
+ #gauge{width:42%}
+ footer{padding-block:.58em}
+}
+@media(min-width:1160px) and (min-aspect-ratio:17/10){
+ :root{font-size:clamp(14px,min(1vw,1.63vh),21px)}
+ .portfolio,.watch{padding-block:.6em}
+ .watch button{min-height:3.85em}
+ .readout{margin-top:.31em}
+ .limits{padding-block:.58em .8em}
+ .rings{margin-top:.64em}
+ .chart{min-height:7.55em}
+ #gauge{max-width:15vh}
+ #name{margin-top:.55em}
+ .quote #change{margin-bottom:.8em}
 }
 @media(max-width:1150px){
  .deck,.detail{grid-template-columns:28fr 44fr 28fr}
@@ -227,18 +246,18 @@ footer a{color:var(--cyan)}
  .split{max-width:55%}
  .latency{display:none}
  .hint{font-size:10px}
- #sessions button{font-size:10px}
+ #sessions button{font-size:11px;line-height:1.24}
  .marks span:nth-child(even){display:none}
+ #sessions b{display:block;margin:0}
+ .track{height:5.25em}
  .port{font-size:clamp(10px,2.8vw,13px);padding:.38em .46em}
  .port b{font-size:10px}
  footer{font-size:10px}
 }
 @media(max-width:390px){
+ #sessions button{font-size:10px;padding-inline:0}
  nav{gap:5px}.icon{width:2em;height:2.2em}
  h1{font-size:.85em}.brand{font-size:.97em}
- #sessions b{display:block;margin:0}
- .track{height:5em}
- #sessions button:nth-child(2){left:37%!important}
  .traceHead{gap:.35em}
  #modes button{padding:.45em .54em}
  .quote #change{display:grid;text-align:right;font-size:.86em;gap:0}
