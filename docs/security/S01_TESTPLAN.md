@@ -2,7 +2,7 @@
 
 Stand 24.12.2026 · Version 1.0 · Grundlage [S01-Zugriffsregeln](README.md#s01--zugriffsregeln-für-den-alltagstest)
 
-**Nächster Schritt: A01.** Noch kein M2-Test durchgeführt. Die MOSA-Versuche sind Vergleichswerte. Sie zählen nicht als M2-Abnahme. Die WebAuthn-Prüfung mit eingesteckter Karte ist offen.
+**Nächster Schritt: A02.** A01 bestanden (1 von 30). Die MOSA-Versuche sind Vergleichswerte. Sie zählen nicht als M2-Abnahme. Die WebAuthn-Prüfung mit eingesteckter Karte ist offen.
 
 ## So arbeiten wir
 
@@ -15,7 +15,7 @@ Stand 24.12.2026 · Version 1.0 · Grundlage [S01-Zugriffsregeln](README.md#s01-
 
 [Projektüberblick](https://mosa2-test.scharwerk.de/) in Chrome im Vordergrund lassen. [Leseranzeige](../../assets/js/reader_status.js) fragt den Zustand des Geräts etwa alle fünf Sekunden ab. Bei jedem Wechsel bis zu zwei Abfragen beobachten. Bei fehlender lokaler Berechtigung erst den Hinweis dokumentieren und Frank entscheiden lassen.
 
-- [ ] **A01** Leser angeschlossen, Karte entfernt. M2 öffnen und Symboltext prüfen. Soll „Lesegerät einsatzbereit“. Bei ausstehender Berechtigung A01 nach Bestätigung wiederholen.
+- [x] **A01** Leser angeschlossen, Karte entfernt. M2 öffnen und Symboltext prüfen. Soll „Lesegerät einsatzbereit“. Bei ausstehender Berechtigung A01 nach Bestätigung wiederholen.
 - [ ] **A02** Ohne Karte den Leser abziehen. Soll „Lesegerät nicht verbunden oder nicht erreichbar“. Zeitpunkt der Änderung notieren.
 - [ ] **A03** Leser erneut anschließen. Soll automatische Rückkehr zu „Lesegerät einsatzbereit“ ohne Neuladen.
 - [ ] **A04** M2-Tab wechseln und zurückkehren. Soll erneute Statusprüfung im sichtbaren Tab. Ein unbekannter Zustand darf keine Freigabe erteilen.
@@ -73,4 +73,4 @@ Eine Zeile je Versuch. Ergebnisse sind „bestanden“, „abweichend“ oder �
 
 | ID / Lauf | Datum und Uhrzeit | M2-Version | Beobachtung und Messzeit | Ergebnis | Nächster Schritt |
 | --- | --- | --- | --- | --- | --- |
-| A01 / 1 | — | — | Noch nicht gestartet | offen | Leserstatus prüfen |
+| A01 / 1 | 24.12.2026 · 09:27:35 und 09:27:44 MEZ | M2-Testseite · Projektüberblick | Beide Ablesungen „Lesegerät einsatzbereit“. Karte laut Testaufbau entfernt. Die Anzeige prüft nur den Leser. | bestanden | A02 · Leser abziehen |
