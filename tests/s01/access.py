@@ -84,6 +84,13 @@ with sync_playwright() as pw:
     post(ctx,'finish',409,credential=pending)
     assert post(ctx,'status')['level']=='S0'
     print('Session isolation, single use and cancellation PASS')
+    import os
+    if os.getenv('S01_FIXTURE_SEED'):
+        from device_binding import verify_binding
+        verify_binding(ctx,other,post,signed)
+    else:
+        post(ctx,'viewFixture',409)
+        print('No device authority configured: S2/S3 unavailable PASS')
     other.close()
     check('reset','Testzuordnung')
     expect(page.locator('#login')).to_be_disabled()

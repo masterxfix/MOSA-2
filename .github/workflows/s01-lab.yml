@@ -5,6 +5,7 @@ on:
     paths:
       - 'tests/s01/**'
       - 'api/s01/session.php'
+      - 'api/s01/Presence.php'
       - 'scripts/s01/windows_login.hpp'
       - '.github/workflows/s01-lab.yml'
 permissions: {contents: read}
@@ -32,3 +33,8 @@ jobs:
           S01_CI=1 php -S localhost:8176 &
           trap 'kill $!' EXIT
           python3 -B tests/s01/access.py
+
+          kill "$!"
+          wait "$!" || true
+          trap - EXIT
+          python3 -B tests/s01/run_bound_lab.py

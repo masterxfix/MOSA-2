@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 // Ephemeral lab identity only. No account data, broker APIs or M2 access tokens.
+use M2\S01\Presence;
 use lbuchs\WebAuthn\WebAuthn;
 
 ini_set('display_errors', '0');
@@ -42,10 +43,26 @@ function unpack64(string $s): string {
     return $v;
 }
 if (isset($_SESSION['end']) && $_SESSION['end']<=time()) clearLab();
+// The only device authority is a disposable fixture in the loopback CI server.
+$fixture = $demo ? getenv('S01_FIXTURE_DEVICE') : false;
+$binding = $demo && is_string($fixture) && preg_match('/^[0-9a-f]{64}$/D',$fixture)===1;
+if ($binding) require_once __DIR__.'/Presence.php';
 try {
     $in=json_decode(file_get_contents('php://input',false,null,0,32769),true,12,JSON_THROW_ON_ERROR);
     $op=$in['op'] ?? '';
+    if ($binding && in_array($op,['presence','viewFixture','removed'],true)) {
+        if ($op==='removed') Presence::revoke($_SESSION);
+        if ($op==='presence') Presence::accept($_SESSION,$in['proof'] ?? [],
+            hex2bin($fixture),hash('sha256','fixture-reader'));
+        $level=Presence::level($_SESSION);
+        $fields=[];
+        if ($level>=1) $fields[]='synthetic_market';
+        if ($level>=2) $fields[]='synthetic_portfolio';
+        if ($level>=3) $fields[]='synthetic_journal';
+        respond(['level'=>'S'.$level,'fields'=>$fields,'nonce'=>$_SESSION['presence']['nonce']??null]);
+    }
     if ($op==='status') report('status');
+    unset($_SESSION['presence']);
     if ($op==='reset') { clearLab(); report('reset'); }
     if ($op==='cancel' || $op==='lock') {
         unset($_SESSION['pending'],$_SESSION['until']);
@@ -95,8 +112,14 @@ try {
     if (!session_regenerate_id(true)) throw new RuntimeException();
     $_SESSION['key']['count']=$wa->getSignatureCounter();
     $_SESSION['until']=min(time()+60,$_SESSION['end']);
+    if ($binding && $kind==='nativeLogin') {
+        Presence::start($_SESSION,$id,hash('sha256',unpack64($response['signature']),true));
+        respond(['event'=>'verified','registered'=>true,'level'=>'S1','registeredUntil'=>$_SESSION['end'],
+            'nonce'=>$_SESSION['presence']['nonce']??null]);
+    }
     report('verified');
 } catch (Throwable $e) {
+    unset($_SESSION['presence']);
     unset($_SESSION['pending'],$_SESSION['until']);
     respond(['error'=>'verification'],400);
 }
