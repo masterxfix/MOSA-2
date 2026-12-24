@@ -49,7 +49,7 @@ MOSA 2 soll nicht nur erkennen, **dass** die FIDO-Karte vorhanden ist, sondern a
 - **Karte aufgelegt** – kontaktlose Nutzung am Leser;
 - **Karte steckt im Kartenleser** – gesteckte/kontaktbehaftete Nutzung.
 
-Diese beiden Zustände müssen technisch eindeutig erfasst und in MOSA 2 getrennt dargestellt werden. Ob daraus später unterschiedliche Berechtigungs- oder Freigabestufen entstehen, wird ausdrücklich als eigene Sicherheitsregel festgelegt und nicht implizit angenommen.
+Diese beiden Zustände müssen technisch eindeutig erfasst und in MOSA 2 getrennt dargestellt werden. Die Zuordnung zu den Berechtigungsstufen beschreibt S01.
 
 ### Endziel
 
@@ -68,6 +68,43 @@ Berechtigungen / Step-up für kritische Aktionen
 ```
 
 Die Stufen werden einzeln umgesetzt, geprüft und dokumentiert. Keine spätere Stufe darf eine bereits wirksame Schutzebene unbeabsichtigt schwächen.
+
+## S01 – Zugriffsregeln für den Alltagstest
+
+**Version 1.0 · 24.12.2026 · Konzept angenommen, noch nicht aktiviert.** S01 wird parallel zu M02 vorbereitet. Der bestehende Zugang bleibt bis zur gesonderten Abnahme erhalten.
+
+| Stufe | Voraussetzung | Erlaubter Umfang |
+| --- | --- | --- |
+| S0 · Gesperrt | Keine gültige Sitzung | Nur Anmeldung und gesicherte Wiederherstellung |
+| S1 · Beobachten | Angemeldet, ohne erweiterte Freigabe | Marktdaten, Charts, Volumen, Handelsdruck, Nachrichten, bereinigter Gesundheitsmonitor und allgemeine Prognosen |
+| S2 · Analysieren | Karte aufgelegt und für S2 authentifiziert | Zusätzlich Depotzusammensetzung, Stückzahlen, Kaufpreise, Depotwert, Gewinn und Verlust, Gewichtung, Schmerzgrenzen und persönliche Analysen |
+| S3 · Verwalten | Karte eingesteckt und für S3 authentifiziert | Zusätzlich Tagesgeld, Gesamtvermögen, Transaktionen, Steuern, manueller SC-Leseabgleich und Korrekturen in M2 |
+| S4 · Administrieren | S3 und frische WebAuthn-Benutzerverifikation für die konkrete Aktion | Einmalig z. B. eine Ersatzkarte registrieren oder eine bestimmte Berechtigung ändern. Danach höchstens S3 |
+
+SC bleibt in allen Stufen ausschließlich lesend. Wertpapierhandel ist ausgeschlossen. Der automatische SC-Depotabgleich bleibt offen. S3 beschreibt die spätere Berechtigung und erteilt keine Freigabe zur produktiven SC-Integration.
+
+### Übergänge und Anzeige
+
+- Die Anmeldung erfolgt im Zielbetrieb per FIDO2. Der Server prüft jede geschützte Anfrage. S1 erhält auch über Diagramme, Sortierung, APIs oder Diagnosen keine persönlichen Depotinformationen.
+- Leserstatus und WebAuthn müssen vertrauenswürdig derselben Sitzung, demselben Gerät und derselben Karte zugeordnet sein. Die Positionsmeldung allein erteilt keine Rechte. Bei ungeklärter Zuordnung bleibt höchstens S1. Jede Erhöhung erfordert eine bewusste Bestätigung.
+- Beim Entfernen oder Wechsel der Karte erweiterte Rechte widerrufen, sensible Dialoge schließen, persönliche Daten aus allen Tabs der Sitzung entfernen und weitere persönliche KI-Abrufe stoppen. Ziel bei Entfernung unter einer Sekunde. Nach erneutem Auflegen keine automatische Wiederfreigabe.
+- Bei Leserausfall oder veraltetem Status nach kurzer, noch festzulegender Frist auf S1 zurückfallen. Bei Sitzungsende auf S0. Geräte getrennt behandeln. „Alles sperren“ widerruft sämtliche Sitzungen.
+- Kopfzeile mit Leser-Symbol, Stufentext und dezenter 1-px-Linie. Weiß für S1, Blau für S2, Grün für S3, Orange für S4, Rot für Störung. Detailansicht mit Kartenposition, letzter Authentifizierung, Rechten, KI-Freigaben, Sitzungen und Sperrschalter.
+
+### NOVA, Codex und Hintergrunddienste
+
+- Eigene Rechte je Dienst. NOVA darf ab S1 allgemeine Märkte, ab S2 das persönliche Depot und ab S3 Handelsverhalten und Gesamtvermögen analysieren. Nur im ausdrücklich eingeräumten Umfang.
+- Codex darf ab S1 bereinigte technische Diagnosen lesen. Persönliche Depotdaten frühestens ab S3 und nur nach separater Freigabe. Sensible Änderungen nur einzeln mit S4. Unabhängige externe Verbindungen liegen außerhalb der M2-Sperre.
+- Kurse, Volumen, Community, Presse, Systemüberwachung, allgemeine Prognosen und Sicherungen laufen mit eigenen begrenzten Dienstrechten unabhängig von der Karte. Sicherheitsereignisse ohne Geheimnisse und Finanzinhalte protokollieren.
+
+### Nachweise und Alltagstest
+
+Im ursprünglichen MOSA wurden die Folge ohne Karte → aufgelegt → entfernt → eingesteckt → entfernt und die NFC-Freigabe beobachtet. Die Kontaktposition wurde erkannt. Eine eigene WebAuthn-Anmeldung über Kontakt wurde nicht bestätigt. Für M2 stehen die Tests aus.
+
+1. Im isolierten Labor mit Testdaten zuerst die geplante Stufe anzeigen. Bestehende Schutzmaßnahmen beibehalten.
+2. NFC und Kontakt jeweils aus gesperrtem Zustand prüfen. Kartenwechsel, Entfernen, Leserausfall, Sitzungsablauf, parallele Tabs und getrennte Geräte testen. Die Sperre auch bei direkten Datenabrufen nachweisen.
+3. Einmalfreigabe, KI-Rechte, „Alles sperren“, Ersatzkarte und Wiederherstellung vor dem Alltagstest prüfen.
+4. Im Alltag je Situation erwartete und tatsächliche Stufe, Sperrzeit und unnötige Rückfragen festhalten. Änderungen mit Datum und Versionsnummer dokumentieren.
 
 ## Vertraulichkeitsgrenze für lokale Daten
 
@@ -146,7 +183,7 @@ Für besonders sensible Vorgänge kann eine erneute FIDO-Bestätigung erforderli
 - Sicherheits- oder KI-Berechtigungen ändern;
 - wichtige Daten löschen;
 - kritische Systemkonfiguration ändern;
-- später eventuell Finanzaktionen freigeben.
+- sensible M2-Einstellungen bestätigen. Wertpapierhandel bleibt ausgeschlossen.
 
 ## KI und Sicherheit
 
@@ -175,8 +212,8 @@ Alle sicherheitsrelevanten und autonomen Aktionen müssen nachvollziehbar protok
 - konkrete Backup-FIDO-Strategie;
 - sicherer Fernzugang;
 - Break-Glass-/Recovery-Verfahren;
-- Session-Laufzeiten und automatische Sperren;
-- welche Aktionen eine erneute FIDO-Bestätigung verlangen;
-- spätere Rollen und KI-Berechtigungsstufen.
+- Sitzungsdauer und Frist bei ausbleibendem Leserstatus;
+- vollständige Liste der Einzelaktionen für S4;
+- technische Durchsetzung der Dienstrechte und Entscheidung zum automatischen SC-Abgleich.
 
 Diese Punkte werden vor Umsetzung der produktiven MOSA-2-Authentifizierung verbindlich festgelegt.
