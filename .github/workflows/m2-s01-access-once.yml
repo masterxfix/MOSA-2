@@ -9,20 +9,17 @@ concurrency:
   cancel-in-progress: false
 jobs:
   activate:
-    if: github.repository == 'masterxfix/MOSA-2' && github.event.head_commit.message == 'M2 S01 publish verified tap and inserted journal to testsite'
+    if: github.repository == 'masterxfix/MOSA-2' && github.event.head_commit.message == 'M2 S01 prepare isolated AI test association'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with: {persist-credentials: false, fetch-depth: 9}
-      - name: Check documentation and generated pages
+      - name: Check isolated association page
         run: |
-          python3 -B scripts/build_pages.py
-          python3 -B scripts/build_pages.py --check
-          python3 -B scripts/check_doku.py
-          git diff --exit-code -- assets/main-doku.html doku.html
+          php -l api/s01/ai.php
           python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
-      - name: Publish verified lab and docs with backup and readback
+      - name: Prepare one test association with backup and readback
         env:
           MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
           MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
@@ -30,7 +27,7 @@ jobs:
           MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
           MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
           MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
-        run: PYTHONPATH=scripts python3 -B scripts/s01/tap_release.py
+        run: PYTHONPATH=scripts python3 -B scripts/s01/ai_release.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
