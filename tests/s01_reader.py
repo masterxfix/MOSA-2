@@ -27,3 +27,31 @@ with m.LocalServer((m.HOST, 0), m.Handler) as server, patch.object(m, "PORT", se
     finally:
         server.shutdown()
 print("S01 PC/SC mapping and local HTTP OK")
+
+# Simulate a reader reporting PRESENT + UNPOWERED before the shared connection.
+from unittest.mock import Mock
+for atr, expected in m.CARDS.items():
+    lib = Mock()
+    lib.SCardEstablishContext.return_value = 0
+    def waiting(context, timeout, info, count):
+        info._obj.event = 0x422
+        return 0
+    lib.SCardGetStatusChangeW.side_effect = waiting
+    lib.SCardConnectW.return_value = 0
+    def online(handle, reader, length, state, protocol, data, size):
+        data[:len(atr)] = atr
+        size._obj.value = len(atr)
+        return 0
+    lib.SCardStatusW.side_effect = online
+    with patch.object(m.c, "WinDLL", create=True, return_value=lib):
+        assert m.state() == expected
+        lib.SCardDisconnect.assert_called_once()
+        lib.SCardReleaseContext.assert_called_once()
+        lib.SCardStatusW.side_effect = None
+        lib.SCardStatusW.return_value = 1
+        assert m.state() == "unavailable"
+        assert lib.SCardDisconnect.call_count == 2
+        lib.SCardConnectW.return_value = 0x8010000C
+        assert m.state() == "no_card"
+        assert lib.SCardDisconnect.call_count == 2
+print("S01 shared status fallback OK")

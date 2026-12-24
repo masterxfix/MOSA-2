@@ -33,6 +33,24 @@ def classify(flags, atr):
     return "unavailable"
 
 
+def connected_state(pcsc, context):
+    # Some readers power down while idle. Request shared access only long
+    # enough to read the current ATR. No APDU, PIN, reset or authentication.
+    handle, protocol = c.c_size_t(), c.c_uint32()
+    result = pcsc.SCardConnectW(context, c.c_wchar_p(READER), 2, 3,
+                               c.byref(handle), c.byref(protocol))
+    if result:
+        return "no_card" if result & 0xffffffff == 0x8010000C else "unavailable"
+    try:
+        name, atr = c.create_unicode_buffer(512), (c.c_ubyte * 36)()
+        length, size = c.c_uint32(len(name)), c.c_uint32(len(atr))
+        if pcsc.SCardStatusW(handle, name, c.byref(length), None, None, atr, c.byref(size)):
+            return "unavailable"
+        return CARDS.get(bytes(atr[:size.value]), "other_card")
+    finally:
+        pcsc.SCardDisconnect(handle, 0)  # SCARD_LEAVE_CARD
+
+
 def state():
     pcsc = c.WinDLL("winscard.dll", winmode=0x800)
     context = c.c_size_t()
@@ -41,8 +59,11 @@ def state():
     try:
         info = ReaderState(reader=READER)
         if pcsc.SCardGetStatusChangeW(context, 250, c.byref(info), 1):
-            return "unavailable"
-        return classify(info.event, bytes(info.atr[:info.size]))
+            return connected_state(pcsc, context)
+        status = classify(info.event, bytes(info.atr[:info.size]))
+        if status in ("unavailable", "other_card") and info.event & 0x20:
+            return connected_state(pcsc, context)
+        return status
     finally:
         pcsc.SCardReleaseContext(context)
 
@@ -98,7 +119,7 @@ if __name__ == "__main__":
     if os.name != "nt":
         raise SystemExit("Windows erforderlich.")
     with LocalServer((HOST, PORT), Handler) as server:
-        print("M2 Kartenanzeige aktiv. Fenster offen lassen. Ende mit Strg+C.", flush=True)
+        print("M2 Kartenanzeige B02 aktiv. Fenster offen lassen. Ende mit Strg+C.", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
