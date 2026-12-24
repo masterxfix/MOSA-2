@@ -1,10 +1,10 @@
 # S01 · Testplan für den M2-Zugang
 
-Stand 24.12.2026 · Version 1.1 · Grundlage [S01-Zugriffsregeln](README.md#s01--zugriffsregeln-für-den-alltagstest)
+Stand 24.12.2026 · Version 1.2 · Grundlage [S01-Zugriffsregeln](README.md#s01--zugriffsregeln-für-den-alltagstest)
 
 **A01–B06 und C01 abgeschlossen (11/30).** A01–B05 mit Leser, B06 mit simuliertem Ausfall und automatischer Wiederverbindung. Keine weitere manuelle Wiederholung der Kartenfolge. C01 im [Zugangslabor](https://mosa2-test.scharwerk.de/s01-labor.html) mit manuellem Dialogabbruch bestätigt. Simulationen für C bis F sind separat dokumentiert. Die Freigabe für persönliche Daten bleibt offen.
 
-**Nächste Voraussetzung:** Testschlüssel im geschützten Zugangslabor registrieren (maximal S1), danach, verifizierbare Zuordnung von Karte, Gerät und Sitzung sowie serverseitige Durchsetzung der Rechte. Das Symbol erteilt keine Berechtigung. Die Kontaktposition wurde erkannt, eine WebAuthn-Anmeldung per Kontakt am cyberJack wurde nicht nachgewiesen.
+**C02 teilweise geprüft.** Registrierung, WebAuthn-Anmeldung bis S1 und automatische Sperre bei aufgelegter Karte live bestätigt. Für S2 fehlen die verifizierbare Zuordnung von Karte, Gerät und Sitzung sowie die serverseitige Durchsetzung der Rechte. Das Symbol erteilt keine Berechtigung. Die Kontaktposition wurde erkannt, eine WebAuthn-Anmeldung per Kontakt am cyberJack wurde nicht nachgewiesen.
 
 ## So arbeiten wir
 
@@ -126,3 +126,4 @@ Eine Zeile je Versuch. Ergebnisse sind „bestanden“, „abweichend“ oder �
 | B05 / 3 | 24.12.2026 · 10:09:42 und 10:09:50 MEZ | M2-Testseite · Helfer 66bf78d | Nach Herausziehen zweimal „Lesegerät einsatzbereit · Keine Karte“ (no_card). | bestanden | Manuelle Runde abgeschlossen. B04-Zwischenstatus und B06 offen. |
 | B06 | 24.12.2026 · 10:14–10:16 MEZ | M2-Testseite · a90a3b1 und Browserlabor | Ausfall von Leser und Helfer aus NFC und Kontakt simuliert. Fehleranzeige, keine alte Position und automatische Rückkehr zum Leerzustand ohne Klick. Keine Rechtevergabe durch die Anzeige. | bestanden (Simulation) | Abschnitt B abgeschlossen |
 | C01 | 24.12.2026 · Kontrollstand 10:34 MEZ | M2-Zugangslabor · [e21655d](https://github.com/masterxfix/MOSA-2/actions/runs/51555274228) | Start S0, Leser leer. Nach manuellem Dialogabbruch „Anfrage beendet. Der Server bestätigt S0.“ 13.175 ms inklusive Bedienung. Anmeldung weiter deaktiviert. | bestanden | Testschlüssel registrieren. C02 bleibt bis zum Nachweis der Bindung und S2 offen. |
+| C02 · Teilprüfung | 24.12.2026 · 10:41:43–10:42:28 MEZ | M2-Zugangslabor · e21655d | Registrierung bestätigt, zunächst S0. Nach WebAuthn-Anmeldung S1 und separat NFC angezeigt. Um 10:42:18 noch S1, um 10:42:28 S0 vom Server bestätigt, NFC weiterhin angezeigt. Genaue Anmeldedauer nicht gemessen. | S1 und automatische Sperre bestanden, S2 offen | Verifizierbare Bindung vor der Rechteerhöhung implementieren. |
