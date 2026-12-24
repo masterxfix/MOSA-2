@@ -23,9 +23,9 @@ def rollout(transport,config):
         old={k:base64.b64decode(contents[k]) for k in contents}
         def merge(path,data):
             if path not in ('assets/main-doku.html','doku.html'):
-                require(old.get(path) in (data,subprocess.check_output(['git','show','HEAD^:'+path])))
+                require(old.get(path) in (data,subprocess.check_output(['git','show','af2036099253756aed208004ea335b7d1122fb8c:'+path])))
                 return data
-            before=subprocess.check_output(['git','show','HEAD^:'+path])
+            before=subprocess.check_output(['git','show','af2036099253756aed208004ea335b7d1122fb8c:'+path])
             if old[path] in (before,data):
                 return data
             # Apply only the reviewed edits on top of existing test-site variants.

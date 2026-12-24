@@ -8,8 +8,8 @@ with sync_playwright() as pw:
     page.on("response", lambda r: print(r.status) if r.url.endswith('session.php') else None)
     cdp=ctx.new_cdp_session(page)
     cdp.send('WebAuthn.enable')
-    cdp.send('WebAuthn.addVirtualAuthenticator',{'options':dict(protocol='ctap2',transport='usb',
-        hasUserVerification=True,isUserVerified=True,automaticPresenceSimulation=True)})
+    device=cdp.send('WebAuthn.addVirtualAuthenticator',{'options':dict(protocol='ctap2',transport='usb',
+        hasUserVerification=True,isUserVerified=True,automaticPresenceSimulation=False)})['authenticatorId']
     page.add_init_script("""const realGet=navigator.credentials.get.bind(navigator.credentials);
     navigator.credentials.get=opts=>{
       navigator.credentials.get=realGet;
@@ -27,6 +27,7 @@ with sync_playwright() as pw:
     check(None,'Sitzungsstatus')
     check('cancelTest','Anfrage beendet')
     assert page.evaluate('window.aborted')=='AbortError'
+    cdp.send('WebAuthn.setAutomaticPresenceSimulation',{'authenticatorId':device,'enabled':True})
     check('enroll','Testschlüssel registriert')
     check('login','Signatur bestätigt','S1')
     expect(page.locator('#lastLogin')).to_contain_text('Signatur bestätigt · S1')
