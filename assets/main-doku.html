@@ -270,6 +270,7 @@
     <p>Der Depotwert summiert Stückzahl mal Kurs. Tagesänderung und Depotbeitrag beziehen sich auf den ersten Kurs um 02:30 Uhr. Die drei offenen Ringe zeigen den aktuellen Anteil am Depot je Region. Der große Ring zeigt den Kaufanteil am Stückvolumen der letzten drei verfügbaren Fünf-Minuten-Intervalle, am Anfang entsprechend weniger. Die Balken unter der Kurslinie zeigen die Stückzahl je Intervall in der Farbe der stärkeren Seite. Umsatz ist die Summe aus Stückzahl mal Intervallkurs.</p>
   </section>
   <section id="s01">
+    <p><a href="s01-labor.html">S01-Zugangslabor</a> · Getrennte Testsitzung ohne Depotzugriff. Abbruch führt zu S0. Eine signierte Anmeldung gilt nur im Labor bis S1. Der Leser zeigt die Position unabhängig an.</p>
     <h2>S01 · Kartenanzeige</h2>
     <p>Während der erneuten Abfrage nach einem Tabwechsel bleibt das Symbol neutral. Rot bedeutet, dass der Leser oder der Kartenstatus nicht verfügbar ist. Weiß zeigt den leeren Leser, Blau die aufgelegte und Grün die eingesteckte FIDO-Karte. Der Text am Symbol nennt auch unbekannte Karten und fehlende Berechtigungen.</p>
     <p>Für den Test unter Windows scripts/s01/m2_reader.py mit Python 3.8 oder neuer starten und das Fenster offen lassen. Die sichtbare Seite fragt den lokalen PC/SC-Status über 127.0.0.1:18766/m2-card ab. Bei Ausfall kann Port 8765 nur die Leserbereitschaft bestätigen. Der Kartenstatus bleibt lokal und erteilt keine Rechte. Strg+C beendet den Helfer.</p>

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' http://127.0.0.1:18766 http://127.0.0.1:8765; base-uri 'none'; form-action 'none'">
+  <title>MOSA 2 · S01 Zugangslabor</title>
+  <link rel="stylesheet" href="assets/css/s01-labor.css">
+  <script defer src="assets/js/reader_status.js?v=s01-lab-1"></script>
+  <script defer src="assets/js/s01-labor.js"></script>
+</head>
+<body>
+  <main>
+    <header><a href="./">‹ MOSA²</a><span>S01 &nbsp; / &nbsp; TESTUMGEBUNG</span></header>
+    <h1>Zugangslabor</h1>
+    <p>Die Testsitzung hat keinen Zugriff auf persönliche Daten. Sie ändert deinen M2-Zugang nicht.</p>
+    <section class="summary">
+      <div><small>Testsitzung</small><strong id="level">Wird geprüft …</strong></div>
+      <div><small>Kartenleser</small><button data-reader-status data-state="checking" title="Kartenstatus wird geprüft">Kartenstatus wird geprüft</button></div>
+    </section>
+    <section>
+      <h2>01 &nbsp; Anmeldung abbrechen</h2>
+      <p>Den Sicherheitsdialog öffnen und abbrechen. Die Sitzung muss gesperrt bleiben. Für diesen Test brauchst du keinen registrierten Schlüssel.</p>
+      <button id="cancelTest" disabled>Abbruch testen</button>
+    </section>
+    <section>
+      <h2>02 &nbsp; Testschlüssel und Anmeldung</h2>
+      <p>Die Registrierung legt einen eigenen Testzugang für diese Sitzung an. Die Zuordnung läuft nach 15 Minuten ab. Auf dem Schlüssel kann ein Eintrag verbleiben. Nur mit einem dafür vorgesehenen Sicherheitsschlüssel testen.</p>
+      <button id="enroll" disabled>Testschlüssel registrieren</button>
+      <button id="login" disabled>Anmeldung prüfen</button>
+      <p>Eine bestätigte Signatur schaltet höchstens S1 für 60 Sekunden frei. Die Kartenposition ist eine getrennte Anzeige.</p>
+    </section>
+    <section id="result" role="status">Verbindung wird geprüft …</section>
+    <footer><button id="lock" disabled>Sitzung sperren</button><button id="reset" disabled>Testzuordnung löschen</button><small id="elapsed"></small></footer>
+  </main>
+</body>
+</html>

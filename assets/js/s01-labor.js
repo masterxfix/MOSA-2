@@ -1,0 +1,69 @@
+"use strict";
+(() => {
+  if (self !== top) return;
+  const el = id => document.getElementById(id);
+  const reader = document.querySelector("[data-reader-status]");
+  const label = () => { reader.textContent = reader.title; };
+  new MutationObserver(label).observe(reader, {attributes:true, attributeFilter:["title"]});
+  label();
+  const ids = ["cancelTest","enroll","login","lock","reset"];
+  const messages = {
+    status:"Sitzungsstatus vom Server bestätigt.",
+    cancel:"Anfrage beendet. Der Server bestätigt S0.",
+    enrolled:"Testschlüssel registriert. Die Sitzung bleibt gesperrt.",
+    verified:"Signatur bestätigt. S1 gilt höchstens 60 Sekunden.",
+    lock:"Sitzung gesperrt.", reset:"Testzuordnung auf dem Server gelöscht."
+  };
+  let busy = false, timer;
+  async function post(op, credential) {
+    const response = await fetch("./api/s01/session.php", {
+      method:"POST", headers:{"Content-Type":"application/json","X-S01-Lab":"1"},
+      body:JSON.stringify({op,credential}), signal:AbortSignal.timeout(7000), redirect:"error"
+    });
+    if (!response.ok) throw Error();
+    return response.json();
+  }
+  async function run(op) {
+    if (busy) return;
+    busy = true;
+    clearTimeout(timer);
+    const start = performance.now();
+    ids.forEach(id => {el(id).disabled = true;});
+    el("level").textContent = "Wird geprüft …";
+    el("result").textContent = "Anfrage läuft …";
+    try {
+      let state = await post(op), cancelled = false;
+      if (state.options) {
+        const create = op === "enroll";
+        const publicKey = create ? PublicKeyCredential.parseCreationOptionsFromJSON(state.options)
+          : PublicKeyCredential.parseRequestOptionsFromJSON(state.options);
+        let cred;
+        try {
+          cred = await navigator.credentials[create ? "create" : "get"]({publicKey});
+        } catch (e) {
+          if (!["NotAllowedError","AbortError"].includes(e.name)) throw e;
+          cancelled = true;
+        }
+        state = cancelled || op === "cancelTest" ? await post("cancel") : await post("finish",cred.toJSON());
+        if (op === "cancelTest" && (!cancelled || state.level !== "S0")) throw Error();
+      }
+      if (!messages[state.event] || !["S0","S1"].includes(state.level)) throw Error();
+      const open = state.level === "S1";
+      el("level").textContent = open ? "S1 · Bestätigt" : "S0 · Gesperrt";
+      el("result").textContent = messages[state.event];
+      el("elapsed").textContent = Math.round(performance.now()-start)+" ms inkl. Bedienung";
+      el("cancelTest").disabled = false;
+      el("enroll").disabled = state.registered;
+      el("login").disabled = !state.registered;
+      el("lock").disabled = !open;
+      el("reset").disabled = !state.registered;
+      if (open) timer = setTimeout(()=>run("status"),1000);
+    } catch {
+      el("level").textContent = "Unbestätigt";
+      el("result").textContent = "Prüfung fehlgeschlagen. Bitte die Seite neu laden.";
+      el("lock").disabled = false;
+    } finally { busy = false; }
+  }
+  ids.forEach(id => el(id).onclick = () => run(id));
+  addEventListener("pageshow",()=>run("status"));
+})();
