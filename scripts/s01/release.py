@@ -22,7 +22,7 @@ def rollout(transport,config):
         require(all(hashes.values()))
         old={k:base64.b64decode(contents[k]) for k in WEB}
         def merge(path,data):
-            before=subprocess.check_output(['git','show','HEAD^:'+path])
+            before=subprocess.check_output(['git','show','77f101f4c30bd81fe7aad21b4716fb6a85cbcda6:'+path])
             if old[path] in (before,data):
                 return data
             # Apply only the reviewed edits on top of existing test-site variants.

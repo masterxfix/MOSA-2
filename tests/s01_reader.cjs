@@ -13,7 +13,7 @@ const context = {
   fetch: async (url,opt)=>{
     assert.equal(opt.credentials,"omit");
     if (url.endsWith("/m2-reader-health")) return {ok:true,json:async()=>({contract_version:"mosa_m2_reader_health_v1",state:"ready"})};
-    assert.equal(url,"http://127.0.0.1:8766/m2-card");
+    assert.equal(url,"http://127.0.0.1:18766/m2-card");
     if(status==="missing") throw Error();
     if(status==="late") return new Promise(r=>late=r);
     return {ok:true,json:async()=>({version:1,state:status})};
