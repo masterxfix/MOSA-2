@@ -102,6 +102,19 @@ with sync_playwright() as pw:
     assert post(ctx,'status')['registeredUntil']==expiry
     check('nativeLogin','Signatur bestätigt','S1')
     assert post(ctx,'status')['registeredUntil']==expiry
+    check('lock','Sitzung gesperrt')
+    # Force only the UI deadline to fire early. Simulate a system dialog ignoring abort.
+    page.evaluate("""() => {
+        const original=window.setTimeout.bind(window);
+        window.setTimeout=(fn,ms,...a)=>original(fn,ms>45000 && ms<=55000 ? 100 : ms,...a);
+        navigator.credentials.get=()=>new Promise(()=>{});
+    }""")
+    check('nativeLogin','Zeit abgelaufen')
+    expect(page.locator('#lastLogin')).to_contain_text('Zeit abgelaufen')
+    expect(page.locator('#nativeLogin')).to_be_enabled()
+    assert post(ctx,'status')['registeredUntil']==expiry
+    post(ctx,'finish',409,credential=credential)
+    print('Stalled dialog closed, challenge cancelled, enrollment retained PASS')
     check('reset','Testzuordnung')
     assert post(ctx,'status')['registeredUntil'] is None
     print('Combined enrollment + UV, lock, reload, fixed expiry, repeat and reset PASS')

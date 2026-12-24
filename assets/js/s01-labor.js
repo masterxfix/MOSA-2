@@ -17,7 +17,7 @@
   // Local display only. Never used as an input to a request or permission check.
   const key = "s01.lab.last.v1";
   const outcomes = {uv:"Signatur und Benutzerverifikation bestätigt · S1",verified:"Signatur bestätigt · S1",cancel:"Beendet · S0",
-    unknown:"Keine Bestätigung",pending:"Anfrage gestartet · Ergebnis offen"};
+    expired:"Zeit abgelaufen · keine Bestätigung",unknown:"Keine Bestätigung",pending:"Anfrage gestartet · Ergebnis offen"};
   const positions = {fido2_nfc:"NFC",fido2_contact:"Kontakt",no_card:"Keine Karte"};
   function show(entry) {
     if (!entry || !Object.hasOwn(outcomes,entry.event) || !Number.isFinite(entry.at)
@@ -38,7 +38,11 @@
     el("lastReader").textContent = "";
     try { sessionStorage.removeItem(key); } catch {}
   }
-  try { show(JSON.parse(sessionStorage.getItem(key))); } catch {}
+  try {
+    const last = JSON.parse(sessionStorage.getItem(key));
+    if (last?.event === "pending") last.event = "unknown";
+    show(last);
+  } catch {}
   let busy = false, timer;
   async function post(op, credential) {
     const response = await fetch("./api/s01/session.php", {
@@ -59,7 +63,7 @@
     el("result").textContent = op === "enroll" ? "Registrierung in Windows bestätigen …" :
       op === "nativeLogin" ? "Anmeldung in Windows bestätigen …" : "Anfrage läuft …";
     try {
-      let state = await post(op), cancelled = false;
+      let state = await post(op), cancelled = false, expired = false;
       if (state.options) {
         const create = op === "enroll";
         const publicKey = create ? PublicKeyCredential.parseCreationOptionsFromJSON(state.options)
@@ -68,12 +72,31 @@
           if (publicKey.userVerification !== "required") throw Error();
           for (const item of publicKey.allowCredentials) delete item.transports;
         }
-        let cred;
+        // Reserve five seconds for finishing the 60 s server challenge.
+        const abort = new AbortController();
+        const remaining = () => Math.max(0, 55000 - (performance.now()-start));
+        const tick = () => { el("elapsed").textContent = Math.ceil(remaining()/1000)+" s verbleiben"; };
+        tick();
+        const clock = setInterval(tick, 500);
+        let cred, deadline;
         try {
-          cred = await navigator.credentials[create ? "create" : "get"]({publicKey});
+          const limit = new Promise((resolve,reject) => {
+            deadline = setTimeout(() => {
+              expired = true;
+              abort.abort();
+              reject(new DOMException("Zeit abgelaufen", "AbortError"));
+            }, remaining());
+          });
+          cred = await Promise.race([limit, navigator.credentials[create ? "create" : "get"]({
+            publicKey, signal:abort.signal
+          })]);
+          if (remaining() === 0) expired = cancelled = true;
         } catch (e) {
-          if (!["NotAllowedError","AbortError"].includes(e.name)) throw e;
+          if (!expired && !["NotAllowedError","AbortError"].includes(e.name)) throw e;
           cancelled = true;
+        } finally {
+          clearTimeout(deadline);
+          clearInterval(clock);
         }
         state = cancelled || op === "cancelTest" ? await post("cancel") : await post("finish",cred.toJSON());
         if (op === "cancelTest" && (!cancelled || state.level !== "S0")) throw Error();
@@ -81,7 +104,7 @@
       if (!messages[state.event] || !["S0","S1"].includes(state.level)) throw Error();
       const open = state.level === "S1";
       if (op === "login" || op === "nativeLogin") record(state.event === "verified" && open ? (op === "nativeLogin" ? "uv" : "verified") :
-        state.event === "cancel" && !open ? "cancel" : "unknown");
+        state.event === "cancel" && !open ? (expired ? "expired" : "cancel") : "unknown");
       if (["reset","enrolled"].includes(state.event)) clearRecord();
       el("level").textContent = open ? "S1 · Bestätigt" : "S0 · Gesperrt";
       el("result").textContent = messages[state.event];
@@ -96,6 +119,9 @@
       el("startTest").disabled = el("enroll").disabled = state.registered;
       if (state.event === "cancel" && op === "enroll")
         el("result").textContent = "Registrierung nicht abgeschlossen. Die Sitzung bleibt gesperrt.";
+      if (state.event === "cancel" && (op === "login" || op === "nativeLogin"))
+        el("result").textContent = (expired ? "Zeit abgelaufen. " : "Anmeldung beendet. ") +
+          (state.registered ? "Zuordnung erhalten. Mit Benutzerverifikation prüfen." : "Keine aktive Zuordnung.");
       if (followLogin && state.event === "enrolled" && state.registered) {
         busy = false;
         return await run("nativeLogin");
