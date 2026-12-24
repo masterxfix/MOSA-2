@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 import market_release_check as r
 
-WEB=['api/s01/ai.php']
+WEB=["api/s01/ai-content.php","api/s01/ai.php","assets/css/ai-access.css","assets/js/ai-access.js","ai-access.html","assets/main-ai.html","ai.html","assets/main-doku.html","doku.html"]
 
 def require(value):
     if not value:
@@ -20,7 +20,31 @@ def rollout(transport,config):
         hashes,contents=r.testsite.backup_files(fs,files)
 
         old={k:base64.b64decode(contents[k]) for k in contents}
-        require(not old)
+        def merge(path,data):
+            if path not in ('assets/main-doku.html','doku.html','ai.html','assets/main-ai.html','api/s01/ai.php'):
+                require(path not in old or old[path]==data)
+                return data
+            before=subprocess.check_output(['git','show','3e97b551c8846ad1f7560b3bdc07e10f25e9bf77:'+path])
+            current=old[path]
+            if current in (before,data):
+                return data
+            if path in ('assets/main-doku.html','doku.html'):
+                tag=b'<section id="s01">'
+                end=b'</section>'
+            elif path=='ai.html':
+                tag=b'<main id="inhalt"'
+                end=b'</main>'
+            else:
+                raise ValueError('Different live file: '+path)
+            def section(content):
+                require(content.count(tag)==1)
+                i=content.index(tag)
+                return content[i:content.index(end,i)+len(end)]
+            source,target=section(before),section(data)
+            if section(current) not in (source,target):
+                raise ValueError('Different live content: '+path)
+            return current.replace(section(current),target,1)
+        files=[(k,merge(k,data)) for k,data in files]
         r.testsite.persist_backup(hashes,contents,config['password'])
         require(r.testsite.backup_files(fs,files)[0]==hashes)
         desired={k:hashlib.sha256(v).hexdigest() for k,v in files}

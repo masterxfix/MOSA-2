@@ -9,17 +9,37 @@ concurrency:
   cancel-in-progress: false
 jobs:
   activate:
-    if: github.repository == 'masterxfix/MOSA-2' && github.event.head_commit.message == 'M2 S01 stage AI association for registered test session'
+    if: github.repository == 'masterxfix/MOSA-2' && github.event.head_commit.message == 'M2 S01 publish AI page access test only'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with: {persist-credentials: false, fetch-depth: 9}
-      - name: Check isolated association page
+      - name: Check documentation and generated pages
         run: |
+          python3 -B scripts/build_pages.py
+          python3 -B scripts/build_pages.py --check
+          python3 -B scripts/check_doku.py
+          git diff --exit-code -- assets/main-doku.html doku.html ai.html assets/main-ai.html
           php -l api/s01/ai.php
+          php -l api/s01/ai-content.php
+          node --check assets/js/ai-access.js
           python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
-      - name: Prepare one test association with backup and readback
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: lbuchs/WebAuthn
+          ref: 20adb4a240c3997bd8cac7dc4dde38ab0bea0ed1
+          path: .s01-lib
+          persist-credentials: false
+      - name: Test release against disposable localhost session
+        run: |
+          python3 -m pip install --disable-pip-version-check playwright==1.56.0 webauthn==2.7.0
+          mkdir -p api/s01/lib
+          cp -R .s01-lib/src/. api/s01/lib/
+          S01_CI=1 php -S localhost:8176 > "$RUNNER_TEMP/ai-server.log" 2>&1 &
+          trap 'kill $!' EXIT
+          python3 -B tests/s01/access.py
+      - name: Publish AI test and docs with backup and readback
         env:
           MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
           MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}

@@ -357,7 +357,7 @@
   <section id="s01">
     <h2>AI · Zugangstest</h2>
     <p>Die AI-Seite und ihr Menüfragment enthalten nur die Zugangskontrolle. PHP liefert die bisherige Ansicht einmalig nach einer eigenen WebAuthn-Prüfung mit Benutzerverifikation für die zugeordnete Testsitzung. Die PIN bleibt im Sicherheitsdialog. M2 speichert keine PIN. Bei Abbruch bleibt die Seite gesperrt.</p>
-    <p>Die lokale Leseranzeige ist ein zusätzliches, unsigniertes Testsignal. Sie belegt keine Geräteidentität. Bei Verlust der Freigabe, Tabwechsel oder spätestens nach fünf Minuten entfernt die Seite den Inhalt. Keine Freigabe für externe Dienste.</p>
+    <p>Die lokale Leseranzeige ist ein zusätzliches, unsigniertes Testsignal. Sie belegt keine Geräteidentität. Bei Verlust der Freigabe, Tabwechsel oder Ablauf der Testzuordnung entfernt die Seite den Inhalt. Keine Freigabe für externe Dienste.</p>
     <p><a href="s01-labor.html">S01-Zugangslabor</a> · „Mit Karte anmelden“ verlangt eine frische WebAuthn-Signatur mit Benutzerverifikation. PHP zeigt danach bis zur Sperre oder zum Ende der Testzuordnung (maximal acht Stunden ab Registrierung) ein erfundenes S2-Depot. Die Karte darf nach der Bestätigung weg. Abbruch führt zu S0. Der separate S1-Diagnosetest läuft 60 Sekunden.</p>
     <p>Für die S3-Vorschau nach S2 die Karte einstecken und das Testjournal öffnen. Nur während der Vorschau meldet der Tab den lokal erkannten Kontakt an PHP. Jede Bestätigung gilt maximal 850 ms und hat eine einmalige Folgekennung. Bei Entnahme, Tabwechsel oder Ausfall schließt die Vorschau. Erneutes Einstecken öffnet sie nicht. Die Kontaktmeldung ist unsigniert und belegt keine Kartenidentität. Echte Rechte sind ausgeschlossen.</p>
     <h2>S01 · Kartenanzeige</h2>

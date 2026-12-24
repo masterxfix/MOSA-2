@@ -72,5 +72,5 @@ try {
     // Single response. No reusable AI unlock cookie or status endpoint.
     define('M2_AI_VERIFIED',true);
     $html=require __DIR__.'/ai-content.php';
-    reply(['html'=>$html,'seconds'=>min(300,$_SESSION['end']-time())]);
+    reply(['html'=>$html,'seconds'=>$_SESSION['end']-time()]);
 } catch (Throwable $e) { denied(); }

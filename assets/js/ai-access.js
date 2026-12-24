@@ -88,7 +88,7 @@
       panel.hidden = false;
       secureWindow(signal);
       poll = setTimeout(()=>watch(signal),200);
-      limit = setTimeout(()=>reset("AI ist gesperrt."),Math.min(300,result.seconds)*1000);
+      limit = setTimeout(()=>reset("AI ist gesperrt."),result.seconds*1000);
     } catch {
       if (signal.aborted) return;
       if (pending) await post(signal,"close").catch(()=>{});
