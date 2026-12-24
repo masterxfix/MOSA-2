@@ -1,4 +1,6 @@
 """NOVA test site only. Preserve unrelated live page content."""
+import difflib
+import re
 import subprocess
 import base64
 import hashlib
@@ -24,7 +26,7 @@ def rollout(transport,config):
             if path=='api/nova_pages.php':
                 require(current in (None,data))
                 return data
-            before=subprocess.check_output(['git','show','HEAD^:'+path])
+            before=subprocess.check_output(['git','show','8515ffdcf5a73e11486d14663f42f480ae2a8cbf:'+path])
             if current in (before,data):
                 return data
             if path in ('assets/main-doku.html','doku.html'):
@@ -41,7 +43,25 @@ def rollout(transport,config):
                 target=data.splitlines()[-1]
                 require(current.count(original)==1 and before.replace(original,target)==data)
                 return current.replace(original,target)
-            raise ValueError('Different live file: '+path)
+            require(path in ('api/nova_chat.php','api/nova_chat_store.php'))
+            # Preserve live-only additions. Apply only unique, exact lines of our change.
+            base, target = before.splitlines(True), data.splitlines(True)
+            for op,i,j,a,b in difflib.SequenceMatcher(None,base,current.splitlines(True),autojunk=False).get_opcodes():
+                if op!='equal':
+                    part=b''.join(current.splitlines(True)[a:b])
+                    funcs=re.findall(rb'function ([a-zA-Z_]+)\(',part)
+                    print('Live variation',path,op,i+1,j,a+1,b,funcs,'market' if b'market' in part.lower() else '')
+            for op,i,j,a,b in difflib.SequenceMatcher(None,base,target,autojunk=False).get_opcodes():
+                if op=='equal':
+                    continue
+                left=1 if i==j else 0
+                anchor=b''.join(base[i-left:j])
+                replacement=b''.join(target[a-left:b])
+                if not anchor.strip() or anchor.strip() in (b'{',b'}') or current.count(anchor)!=1:
+                    raise ValueError('Ambiguous change in '+path+' at '+str(i+1))
+                current=current.replace(anchor,replacement,1)
+            require(subprocess.run(['php','-l'],input=current,capture_output=True).returncode==0)
+            return current
         files=[(k,merge(k,data)) for k,data in files]
         r.testsite.persist_backup(hashes,contents,config['password'])
         require(r.testsite.backup_files(fs,files)[0]==hashes)
