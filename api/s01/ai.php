@@ -37,8 +37,18 @@ if (!session_start()) denied();
 try {
     $request=json_decode(file_get_contents('php://input',false,null,0,32769),true,12,JSON_THROW_ON_ERROR);
     $op=$request['op']??'';
-    $pending=$_SESSION['aiPending']??null;
-    unset($_SESSION['aiPending']);
+    $approval=$request['approval']??null;
+    $slot=$approval===null?'aiPending':'novaAiPending';
+    $pending=$_SESSION[$slot]??null;
+    unset($_SESSION[$slot]);
+    if ($approval!==null) {
+        require_once dirname(__DIR__).'/nova_ai_approval.php';
+        if (!is_string($approval) || !preg_match('/\A[a-f0-9]{32}\z/',$approval) ||
+            !\Mosa2\NovaChat\trustedChatRoute($_SERVER,false)) denied();
+        $account=hash('sha256',$_SERVER['REMOTE_USER']);
+        $latest=\Mosa2\NovaChat\aiLatest(\Mosa2\NovaChat\snapshot(\Mosa2\NovaChat\privateDirectory()),$account);
+        if (!$latest || $latest['id']!==$approval || $latest['phase']!=='waiting' || $latest['until']<=time()) denied();
+    }
     if ($op==='close') reply(['ok'=>true]);
     $signal=$request['reader']??null;
     if (($signal['version']??null)!==1 || !in_array($op,['start','begin','finish'],true)) denied();
@@ -51,11 +61,13 @@ try {
     $wa=new WebAuthn('M2 AI',$test?'localhost':$host,['none'],true);
     if ($op==='start' || $op==='begin') {
         $args=$wa->getGetArgs([$key['id']],60,true,true,false,false,false,'required');
-        $_SESSION['aiPending']=[$wa->getChallenge()->getBinaryString(),min(time()+60,$key['end']),$key['generation']];
+        $_SESSION[$slot]=[$wa->getChallenge()->getBinaryString(),min(time()+60,$key['end']),$key['generation']];
+        if ($approval!==null) $_SESSION[$slot][]=[\Mosa2\NovaChat\AI_PURPOSE,$approval,$account];
         reply(['options'=>$args->publicKey]);
     }
     if ($op!=='finish' || !$pending || $pending[1]<=time() ||
         !hash_equals($pending[2],$key['generation'])) denied();
+    if ($approval!==null && ($pending[3]??null)!==[\Mosa2\NovaChat\AI_PURPOSE,$approval,$account]) denied();
     $cred=$request['credential']??[];
     if (($cred['type']??'')!=='public-key' || ($cred['authenticatorAttachment']??'')!=='cross-platform'
         || !hash_equals($key['id'],binaryField($cred['rawId']??null))) denied();
@@ -69,6 +81,10 @@ try {
     if ($pending[1]<=time()) denied();
     $remaining=AiTestKey::commit($key,$wa->getSignatureCounter());
     if ($remaining<=0) denied();
+    if ($approval!==null) {
+        if (!\Mosa2\NovaChat\aiAuthorize($approval,$account,$key)) denied();
+        reply(['approved'=>true]);
+    }
     // Single response. No reusable AI unlock cookie or status endpoint.
     define('M2_AI_VERIFIED',true);
     $html=require __DIR__.'/ai-content.php';

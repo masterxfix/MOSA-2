@@ -18,6 +18,7 @@ function reply(int $status, array $body = []): never
 }
 
 $isCodex = chatName() === 'Codex';
+if (!$isCodex) require_once __DIR__.'/nova_ai_approval.php';
 $isWorker = $isCodex ? defined('MOSA2_CODEX_WORKER_ROUTE') : defined('MOSA2_NOVA_WORKER_ROUTE');
 if (!trustedChatRoute($_SERVER, $isWorker)) reply(403);
 $method = $_SERVER['REQUEST_METHOD'] ?? '';
@@ -51,8 +52,13 @@ try {
     }
     if ($isWorker) {
         [$status, $result] = transaction($directory, static function (array &$data, int $now) use ($request): array {
+            if (chatName()==='NOVA') {
+                $ai=aiWorker($data,$request,$now);
+                if ($ai!==null) return $ai;
+            }
             return worker($data, $request, $now);
         });
+        if (!empty($result['isolatedAi'])) reply($status, ['job'=>$result['job']]);
         if (isset($result['job'])) {
             $homepage = @file_get_contents(dirname(__DIR__).'/index.html', false, null, 0, 32768);
             $result['job']['navigation'] = is_string($homepage) ? navigationLabels($homepage) : [];
@@ -86,15 +92,26 @@ try {
     $owner = hash('sha256', $user.':'.$_SESSION['nonce']);
     $csrf = $_SESSION['csrf'];
     session_write_close();
+    $approval=!$isCodex && ($_GET['approval']??null)==='1';
     if ($method === 'GET') {
         $data = snapshot($directory);
         $now = time();
         expire($data, $now);
+        if (!$isCodex) aiExpire($data,$now);
+        if ($approval) reply(200,['csrf'=>$csrf,'now'=>$now,'approval'=>aiLatest($data,$user)]);
         reply(200, browserView($data, $owner, $now, $csrf));
     }
     if (!is_string($request['csrf'] ?? null) || !hash_equals($csrf, $request['csrf'])) reply(403);
-    [$status, $result] = transaction($directory, static function (array &$data, int $now) use ($owner, $request, $csrf): array {
+    [$status, $result] = transaction($directory, static function (array &$data, int $now) use ($owner, $request, $csrf, $user, $approval, $isCodex): array {
+        if (!$isCodex) aiExpire($data,$now);
+        if ($approval) {
+            $id=$request['reject']??null;
+            if (!is_string($id) || !preg_match('/\A[a-f0-9]{32}\z/',$id)) return [422,[]];
+            $ok=aiDecision($data,$user,$id,$now,null);
+            return [$ok?200:409,['csrf'=>$csrf,'now'=>$now,'approval'=>aiLatest($data,$user)]];
+        }
         $status = submit($data, $owner, $request, $now, tabKey($_SERVER['HTTP_REFERER'] ?? ''));
+        if (!$isCodex && $status===202 && aiIntent($request['text'])) aiRequest($data,$owner,$user,$now);
         return [$status, browserView($data, $owner, $now, $csrf)];
     });
     reply($status, $result);

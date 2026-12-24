@@ -1,0 +1,20 @@
+#nova-review-open,#nova-review{color:var(--text,#e6ecef);background:var(--surface,#20272c);border:1px solid var(--line,#41515a);box-shadow:0 12px 42px #0005;font:inherit}
+#nova-review-open{position:fixed;right:18px;bottom:32px;z-index:10;cursor:pointer;padding:12px 17px;color:var(--accent,#98dce0);border-radius:10px;font-size:.92rem;font-weight:600}
+#nova-review{width:min(440px,calc(100vw - 32px));margin:auto;border-radius:16px;padding:24px;line-height:1.55;font-size:.94rem}
+#nova-review::backdrop{background:#060e16a6}
+#nova-review .nr-top,#nova-review .nr-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#nova-review .nr-top{font-size:.76rem;letter-spacing:.13em;color:var(--accent,#98dce0)}
+#nova-review h2{margin:8px 0 12px;font-size:1.42rem;letter-spacing:-.02em}
+#nova-review p{margin:10px 0}
+#nova-review ul{padding:10px 0 10px 24px;margin:12px 0;border-block:1px solid var(--line,#41515a)}
+#nova-review [data-meta],#nova-review .nr-note{font-size:.83rem;color:var(--muted,#bbc7d1)}
+#nova-review [data-result]{font-weight:550}
+#nova-review button{font:inherit;font-weight:550;border-radius:8px;padding:9px 16px;cursor:pointer;background:transparent;color:inherit;border:1px solid var(--line,#41515a)}
+#nova-review button[data-close]{font-size:1.45rem;border:0;padding:0 6px;line-height:1.2}
+#nova-review button[data-allow]{background:#99d9e1;color:#10242e;border-color:transparent}
+#nova-review button:disabled{opacity:.55;cursor:wait}
+#nova-review .nr-actions:has(button:not([hidden])){margin-top:20px}
+#nova-review-open[hidden],#nova-review [hidden]{display:none!important}
+.nova-symbol.nr-pending[data-state]{color:#ffbf62;filter:drop-shadow(0 0 5px #ffbf62aa)}
+@media(prefers-reduced-motion:no-preference){.nova-symbol.nr-pending{animation:nr-pulse 1.7s ease-in-out infinite}}
+@keyframes nr-pulse{50%{opacity:.45}}

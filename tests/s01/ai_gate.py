@@ -162,6 +162,9 @@ def independent_browser(browser, post):
     assert post(owner,'status')['level']=='S0'
     frame.locator('#close').evaluate("()=>{window.state='no_card'}")
     expect(frame.locator('#output')).to_be_empty(timeout=1100)
+    if __import__('os').getenv('NOVA_APPROVAL_CI')=='1':
+        from nova_approval import exercise
+        exercise(p,owner,base)
     post(owner,'reset')
     frame.locator('#unlock').evaluate("()=>{window.state='fido2_contact'}")
     button.click(timeout=3000)

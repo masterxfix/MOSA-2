@@ -1,0 +1,53 @@
+"""Cross-session receipt test. Localhost only, disposable worker and authenticator."""
+import json
+from uuid import uuid4
+from playwright.sync_api import expect
+
+def exercise(p, owner, base):
+    assert base=='http://localhost:8176/'
+    def worker(action='claim',**params):
+        res=owner.request.post(base+'api/nova-transport/worker.php',
+            headers={'X-M2-Nova-Worker':'a'*64},data=dict(action=action,**params))
+        assert res.status==200, res.status
+        return res.json().get('job')
+    assert worker() is None
+    chat=base+'api/nova_chat.php'
+    csrf=owner.request.get(chat).json()['csrf']
+    p.evaluate("""() => {
+        localStorage.setItem('m2.nel.enabled','1');
+        window.notices=[];
+        window.Notification=class {
+            static permission='granted';
+            constructor(title,opts){window.notices.push(this);this.content=title+' '+opts.body}
+            close(){}
+        };
+        const real=window.fetch;
+        window.fetch=(url,options)=>String(url).startsWith('http://127.0.0.1:18766/')
+            ? Promise.resolve(Response.json({version:1,state:'fido2_contact'})) : real(url,options);
+    }""")
+    res=owner.request.post(chat, headers={'Origin':base[:-1]}, data=dict(id=uuid4().hex,csrf=csrf,text='/ai'))
+    assert res.status==202,res.status
+    p.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    p.wait_for_function('window.notices.length===1',timeout=15000)
+    assert 'AI' not in p.evaluate('notices[0].content')
+    p.evaluate('notices[0].onclick()')
+    expect(p.locator('#nova-review')).to_be_visible()
+    assert worker() is None
+    ticket=owner.request.get(chat+'?approval=1').json()['approval']['id']
+    fake=owner.request.post(base+'api/s01/ai.php',headers={'Origin':base[:-1],'X-M2-AI':'1'},
+        data=dict(op='finish',approval=ticket,reader=dict(version=1,state='fido2_contact')))
+    assert fake.status==403 and worker() is None
+    with p.expect_response(lambda r:r.url.endswith('/api/s01/ai.php') and r.request.post_data_json['op']=='finish',timeout=10000) as receipt:
+        p.locator('#nova-review [data-allow]').click()
+    assert receipt.value.json()=={'approved':True}
+    job=worker()
+    assert job['id']==ticket and job['history']==[] and job['navigation']==[] and worker() is None
+    values=json.loads(job['text'][job['text'].index('{'):])
+    assert len(values)==3
+    worker('complete',id=ticket,lease=job['lease'],ok=True,reply='|'.join(values.values()))
+    status=owner.request.get(chat+'?approval=1').json()['approval']
+    assert status['phase']=='confirmed' and 'reply' not in status
+    expect(p.locator('#nova-review [data-result]')).to_contain_text('korrekt zurückgemeldet',timeout=6500)
+    assert p.evaluate('notices.length')==1
+    p.locator('#nova-review [data-close]').click()
+    print('NOVA cross-session notice, explicit one-use UV and private receipt PASS')
