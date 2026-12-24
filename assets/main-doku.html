@@ -1,7 +1,7 @@
 <main id="inhalt" class="wrap dw-page">
   <header class="dw-page-head">
     <p class="eyebrow">Technische Dokumentation</p>
-    <p class="dw-date">Stand <time datetime="2026-12-23">23.12.2026</time></p>
+    <p class="dw-date">Stand <time datetime="2026-12-24">24.12.2026</time></p>
     <h1>Datenfluss der Marktdaten</h1>
   </header>
   <figure class="dw-sheet" aria-labelledby="dw-plan">
@@ -268,5 +268,10 @@
     <p>Alle sechs Positionen, Bestände, Kurse und Umsätze sind fiktiv. Die Studie erzeugt im Browser denselben Tagesverlauf bei jedem Aufruf. Sie fragt weder Kurse noch Konten ab und speichert keine Eingaben. Die Küstenlinien stammen aus Natural Earth (1:110 Mio.).</p>
     <p>Die Zeitachse läuft von 02:30 bis 22:00 Uhr MEZ in Fünf-Minuten-Schritten. Ein Klick auf eine Stadt über der Zeitachse springt zum Handelsstart. Der Globus zeigt vereinfachte Winterhandelszeiten, die Linien verbinden Standorte schematisch. Die simulierten Eurokurse können sich auch außerhalb der jeweiligen Sitzung ändern.</p>
     <p>Der Depotwert summiert Stückzahl mal Kurs. Tagesänderung und Depotbeitrag beziehen sich auf den ersten Kurs um 02:30 Uhr. Die drei offenen Ringe zeigen den aktuellen Anteil am Depot je Region. Der große Ring zeigt den Kaufanteil am Stückvolumen der letzten drei verfügbaren Fünf-Minuten-Intervalle, am Anfang entsprechend weniger. Die Balken unter der Kurslinie zeigen die Stückzahl je Intervall in der Farbe der stärkeren Seite. Umsatz ist die Summe aus Stückzahl mal Intervallkurs.</p>
+  </section>
+  <section id="s01">
+    <h2>S01 · Kartenanzeige</h2>
+    <p>Rot bedeutet, dass der Leser oder der Kartenstatus nicht verfügbar ist. Weiß zeigt den leeren Leser, Blau die aufgelegte und Grün die eingesteckte FIDO-Karte. Der Text am Symbol nennt auch unbekannte Karten und fehlende Berechtigungen.</p>
+    <p>Für den Test unter Windows scripts/s01/m2_reader.py mit Python 3.8 oder neuer starten und das Fenster offen lassen. Die sichtbare Seite fragt den lokalen PC/SC-Status über 127.0.0.1:8766/m2-card ab. Bei Ausfall kann Port 8765 nur die Leserbereitschaft bestätigen. Der Kartenstatus bleibt lokal und erteilt keine Rechte. Strg+C beendet den Helfer.</p>
   </section>
 </main>

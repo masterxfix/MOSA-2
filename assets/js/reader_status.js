@@ -1,99 +1,101 @@
 (function () {
   "use strict";
-
+  // S01 display only. Never use a reader signal to grant access.
   const symbol = document.querySelector("[data-reader-status]");
   if (!symbol) return;
-
   const labels = new Map([
-    ["ready", "Lesegerät einsatzbereit"],
-    ["unavailable", "Lesegerät nicht verbunden oder nicht erreichbar"],
-    ["error", "Lesegerät erkannt, aber nicht einsatzbereit"]
+    ["no_card", "Lesegerät einsatzbereit · Keine Karte"],
+    ["fido2_nfc", "FIDO-Karte aufgelegt · NFC"],
+    ["fido2_contact", "FIDO-Karte eingesteckt · Kontakt"],
+    ["other_card", "Karte nicht erkannt · Keine Positionsangabe"],
+    ["unavailable", "Lesegerät nicht verbunden oder nicht erreichbar"]
   ]);
-  const interval = 5000;
-  const allowLabel = "Lesegerät prüfen und lokalen Zugriff erlauben";
-  const blockedLabel = "Lesegerät nicht erreichbar. Lokalen Zugriff in den Chrome-Website-Einstellungen erlauben.";
-  let permission = null;
+  const allow = "Lesegerät prüfen und lokalen Zugriff erlauben";
+  const blocked = "Lesegerät nicht erreichbar. Lokalen Zugriff in den Chrome-Website-Einstellungen erlauben.";
+  let permission, timer, request;
   let connected = false;
-  let pending = false;
-  let timer = null;
 
   function display(state, label = labels.get(state)) {
+    if (symbol.dataset.state === state && symbol.title === label) return;
     symbol.dataset.state = state;
     symbol.setAttribute("aria-label", label);
     symbol.title = label;
   }
 
-  function cancelTimer() {
+  function stop() {
     clearTimeout(timer);
-    timer = null;
+    request?.abort();
+    request = null;
+    display("unavailable");
+  }
+
+  async function local(path, controller, timeout) {
+    const response = await fetch("http://127.0.0.1:" + path, {
+      credentials: "omit", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer",
+      targetAddressSpace: "loopback",
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(timeout)])
+    });
+    if (!response.ok) throw Error("Reader unavailable");
+    return response.json();
   }
 
   async function poll(onClick = false) {
-    if (document.hidden || pending) return;
-    cancelTimer();
-    if (!onClick && permission?.state !== "granted" && !connected) {
-      const label = permission?.state === "denied" ? blockedLabel : allowLabel;
-      display("unavailable", label);
-      return;
-    }
-
-    pending = true;
-    const started = performance.now();
-    // Leave time for the first Chrome permission prompt; normal polls stay short.
-    const askingPermission = onClick && !connected && permission?.state !== "granted";
+    if (document.hidden || request) return;
+    clearTimeout(timer);
+    if (permission?.state === "denied") return display("unavailable", blocked);
+    const ask = !connected && permission?.state !== "granted";
+    if (ask && !onClick) return display("unavailable", allow);
+    const active = request = new AbortController();
+    let next = 5000;
     try {
-      const response = await fetch("http://127.0.0.1:8765/m2-reader-health", {
-        credentials: "omit",
-        cache: "no-store",
-        redirect: "error",
-        targetAddressSpace: "loopback",
-        signal: AbortSignal.timeout(askingPermission ? 30000 : 1500)
-      });
-      if (!response.ok) throw Error("Reader status unavailable");
-      const result = await response.json();
-      if (result?.contract_version !== "mosa_m2_reader_health_v1" || !labels.has(result.state)) {
-        throw Error("Invalid reader status response");
-      }
-      if (permission?.state === "denied") return;
+      const result = await local("8766/m2-card", active, ask ? 30000 : 1200);
+      if (request !== active) return;
+      if (result?.version !== 1 || !labels.has(result.state)) throw Error("Unknown state");
       connected = true;
-      if (!document.hidden) display(result.state);
-      symbol.dataset.readyMs ??= String(Math.round(performance.now()));
+      display(result.state);
+      next = 750;
     } catch {
-      if (!document.hidden) {
-        const label = permission?.state === "denied" ? blockedLabel
-          : permission?.state === "prompt" ? allowLabel : labels.get("unavailable");
-        display("unavailable", label);
+      if (request !== active) return;
+      display("unavailable");
+      // A legacy health response cannot establish whether a card is present.
+      try {
+        const health = await local("8765/m2-reader-health", active, 1500);
+        if (request !== active) return;
+        if (health?.contract_version === "mosa_m2_reader_health_v1" && health.state === "ready") {
+          connected = true;
+          display("unavailable", "Lesegerät einsatzbereit · Kartenstatus fehlt. m2_reader.py starten.");
+        }
+      } catch {
+        if (request === active && ask) display("unavailable", allow);
       }
     } finally {
-      pending = false;
-      if (!document.hidden && (connected || permission?.state === "granted")) {
-        timer = setTimeout(poll, Math.max(0, interval - (performance.now() - started)));
+      if (request === active) {
+        request = null;
+        symbol.dataset.readyMs ??= String(Math.round(performance.now()));
+        if (!document.hidden && (connected || permission?.state === "granted")) {
+          timer = setTimeout(poll, next);
+        }
       }
     }
   }
 
+  function refresh() {
+    stop();
+    if (!document.hidden) poll();
+  }
   symbol.addEventListener("click", () => poll(true));
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) {
-      cancelTimer();
-      display("unavailable");
-    } else {
-      poll();
-    }
-  });
-
+  document.addEventListener("visibilitychange", refresh);
+  window.addEventListener("pagehide", stop);
+  window.addEventListener("pageshow", e => { if (e.persisted) refresh(); });
   (async () => {
     try {
       permission = await navigator.permissions.query({name: "loopback-network"});
       permission.addEventListener("change", () => {
-        if (permission.state !== "granted") {
-          connected = false;
-          display("unavailable");
-        }
-        poll();
+        connected = false;
+        refresh();
       });
     } catch {
-      // Browsers without granular permission queries can connect on click.
+      // Manual check for browsers without the loopback permission query.
     }
     poll();
   })();

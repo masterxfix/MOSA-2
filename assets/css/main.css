@@ -136,8 +136,10 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
   color: #a1afc1;
   cursor: pointer;
 }
-.reader-status-symbol[data-state="ready"] { color: #77efc4; }
-.reader-status-symbol[data-state="error"] { color: #ff8888; }
+button.reader-status-symbol[data-reader-status][data-state] { color: #ff676f; }
+button.reader-status-symbol[data-reader-status][data-state="no_card"] { color: #fff; filter: drop-shadow(0 0 1px #34455f); }
+button.reader-status-symbol[data-reader-status][data-state="fido2_nfc"] { color: #459fff; }
+button.reader-status-symbol[data-reader-status][data-state="fido2_contact"] { color: #30d681; }
 .reader-status-symbol::before {
   content: "";
   display: block;
