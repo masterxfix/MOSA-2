@@ -36,6 +36,39 @@ with sync_playwright() as pw:
     page.reload()
     check(None,'Sitzungsstatus')
     expect(page.locator('#lastLogin')).to_contain_text('Signatur bestätigt · S1')
+    # Same response fields as windows_login.hpp. Only synthetic USB credentials.
+    # Sign through Chrome on localhost so the real PHP verifier can validate the result.
+    endpoint='http://localhost:8176/api/s01/session.php'
+    def post(session, op, status=200, **extra):
+        r=session.request.post(endpoint, headers={'Origin':'http://localhost:8176','X-S01-Lab':'1'},
+                               data=dict(op=op,**extra))
+        assert r.status==status, (op,r.status)
+        return r.json()
+    def signed():
+        options=post(ctx,'login')['options']
+        options['userVerification']='required'
+        return page.evaluate("""async opts=>{
+            const c=await navigator.credentials.get({publicKey:
+                PublicKeyCredential.parseRequestOptionsFromJSON(opts)});
+            const {type,rawId,response}=c.toJSON();
+            const {signature,clientDataJSON,authenticatorData}=response;
+            return {type,rawId,authenticatorAttachment:"cross-platform",
+                    response:{signature,clientDataJSON,authenticatorData}};
+        }""",options)
+    other=browser.new_context()
+    assert post(other,'status')['level']=='S0'
+    credential=signed()
+    post(other,'finish',409,credential=credential)
+    assert post(other,'status')['level']=='S0'
+    assert post(ctx,'finish',credential=credential)['level']=='S1'
+    post(ctx,'finish',409,credential=credential)
+    assert post(ctx,'lock')['level']=='S0'
+    pending=signed()
+    assert post(ctx,'cancel')['level']=='S0'
+    post(ctx,'finish',409,credential=pending)
+    assert post(ctx,'status')['level']=='S0'
+    print('Session isolation, single use and cancellation PASS')
+    other.close()
     check('reset','Testzuordnung')
     expect(page.locator('#login')).to_be_disabled()
     expect(page.locator('#lastLogin')).to_contain_text('Noch kein Anmeldeversuch')

@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - 'tests/s01/**'
+      - 'api/s01/session.php'
+      - 'scripts/s01/windows_login.hpp'
       - '.github/workflows/s01-lab.yml'
 permissions: {contents: read}
 jobs:
@@ -16,3 +18,17 @@ jobs:
       - run: python3 -B tests/s01/check_policy.py
       - run: python3 -m pip install --disable-pip-version-check playwright==1.56.0 webauthn==2.7.0
       - run: python3 -Bu tests/s01/virtual.py
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: lbuchs/WebAuthn
+          ref: 20adb4a240c3997bd8cac7dc4dde38ab0bea0ed1
+          path: .s01-lib
+          persist-credentials: false
+      - name: Verify PHP lab sessions with disposable Chrome profiles
+        run: |
+          mkdir -p api/s01/lib
+          cp -R .s01-lib/src/. api/s01/lib/
+          S01_CI=1 php -S localhost:8176 &
+          trap 'kill $!' EXIT
+          python3 -B tests/s01/access.py
