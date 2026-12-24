@@ -137,3 +137,5 @@ Der [Windows-Test](../../scripts/s01/m2_kontakt.py) verwendet eine eigene PC/SC-
 Ein positives Ergebnis belegt nur, dass über den Leser beim beobachteten Kontaktprofil eine CTAP2-Versionsabfrage möglich ist. Es identifiziert weder die Karte noch den Signaturweg der früheren Windows-Anmeldung. Keine Rechteerhöhung. Für S2/S3 fehlen weiterhin eine vertrauenswürdige Gerätebindung und die an den Vorgang gebundene Signatur. Bei Fehlern den Schritt und Statuscode auswerten, nicht automatisch wiederholen.
 
 Simulation mit Python 3 im Projektstamm über `PYTHONPATH=. python3 -B tests/s01/contact_probe.py`.
+
+24.12.2026 · Kontaktprüfung 1: PC/SC 80100069 bereits beim Aufbau der Verbindung. Kein SELECT oder GetInfo ausgeführt. V2 wartet bei vorübergehend fehlender Karte, Reset, Stromverlust oder belegtem Leser bis zu 60 Sekunden auf den Aufbau der Verbindung. Nach Beginn einer Transaktion keine automatische Wiederholung. C03 bleibt offen.

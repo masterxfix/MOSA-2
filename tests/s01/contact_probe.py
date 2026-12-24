@@ -7,6 +7,28 @@ INFO = b'\0\xa1\x01\x82\x66U2F_V2\x68FIDO_2_1'
 
 
 class Probe(unittest.TestCase):
+    def test_wait(self):
+        class Empty:
+            def SCardConnectW(self,*args):
+                return -2146434967  # signed 0x80100069
+        t = [0]
+        messages = []
+        result = m.wait_for_contact(Empty(),None,lambda:t[0],
+            lambda delta:t.__setitem__(0,t[0]+delta),messages.append)
+        self.assertIn("80100069",result)
+        self.assertEqual(t[0],60)
+        self.assertEqual(len(messages),3)
+
+    def test_recover(self):
+        from unittest.mock import patch
+        with patch.object(m,'probe',side_effect=[0x80100069,0x8010000C,'OK']) as probe:
+            self.assertEqual(m.wait_for_contact(None,None,sleep=lambda _:None,notify=lambda _:None),'OK')
+            self.assertEqual(probe.call_count,3)
+        with patch.object(m,'probe',side_effect=m.Stop('Abfrage')) as probe:
+            with self.assertRaises(m.Stop):
+                m.wait_for_contact(None,None,notify=lambda _:None)
+            self.assertEqual(probe.call_count,1)
+
     def test_cleanup(self):
         class Fake:
             def SCardConnectW(self,ctx,name,mode,protocol,handle,active):

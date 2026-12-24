@@ -71,8 +71,10 @@ def diagnose(read_atr, send):
 def probe(pc, ctx):
     handle, proto = P(), D()
     result = pc.SCardConnectW(ctx, c.c_wchar_p(READER), 2, 3, ref(handle), ref(proto))
-    if result & 0xffffffff == 0x8010000C:
-        return None
+    # Only retry before a handle exists. Never repeat an APDU or a transaction.
+    code = result & 0xffffffff
+    if code in (0x8010000C, 0x80100069, 0x80100068, 0x80100067, 0x8010000B):
+        return code
     check(result, "Verbinden")
     try:
         if proto.value not in (1, 2):
@@ -108,16 +110,31 @@ def run():
     ctx = P()
     check(pc.SCardEstablishContext(0, None, None, ref(ctx)), "PC/SC")
     try:
-        print("FIDO-Karte einmal einstecken. Steckt sie schon, bitte stecken lassen.")
-        deadline = time.monotonic() + 60
-        while time.monotonic() < deadline:
-            result = probe(pc, ctx)
-            if result is not None:
-                return result
-            time.sleep(0.5)
-        return "Keine Karte in 60 Sekunden"
+        return wait_for_contact(pc, ctx)
     finally:
         pc.SCardReleaseContext(ctx)
+
+
+def wait_for_contact(pc, ctx, clock=time.monotonic, sleep=time.sleep, notify=print):
+    notify("M2 Kontakt v2 | Karte jetzt einstecken und stecken lassen.")
+    start = clock()
+    prompted = False
+    last = None
+    while clock() - start < 60:
+        result = probe(pc, ctx)
+        if isinstance(result, str):
+            return result
+        if result != last:
+            notify(f"PC/SC {result:08X} | Warte auf Verbindung ...")
+            last = result
+        if not prompted and clock() - start >= 5:
+            prompted = True
+            if last == 0x8010000B:
+                notify("Leser belegt. Bitte andere Kartendialoge schliessen.")
+            else:
+                notify("Falls die Karte schon steckt: einmal herausziehen und wieder einstecken.")
+        sleep(0.5)
+    return f"Kein Verbindungsaufbau in 60 s | PC/SC {last:08X} | FIDO nicht geprueft"
 
 
 if __name__ == "__main__":
