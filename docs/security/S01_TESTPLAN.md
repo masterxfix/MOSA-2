@@ -169,3 +169,11 @@ Der separate Vorgang `nativeLogin` setzt Benutzerverifikation voraus. Die Sitzun
 Regression in `tests/s01/access.py` mit virtuellem USB-Schlüssel. Eine gültige Signatur mit Anwesenheit ohne Benutzerverifikation muss bei der nativen Anfrage scheitern und die Anfrage verbrauchen. Danach muss eine neue verifizierte Anmeldung funktionieren.
 
 Am 24.12.2026 im [Testsystem veröffentlicht](https://github.com/masterxfix/MOSA-2/actions/runs/51565376165), alle drei Dateien zurückgelesen. Im Chrome-Test mit virtuellem USB-Schlüssel erreicht „Mit Benutzerverifikation prüfen“ S1. Der Browser lässt die Transportauswahl bei diesem Vorgang offen. Der native C++-Baustein ist weiterhin getrennt. Für die Abnahme am cyberJack Testschlüssel in der aktuellen Sitzung registrieren, dann den neuen Knopf mit gesteckter Karte verwenden und den letzten Anmeldeversuch getrennt von der Leseranzeige auswerten. Kein Nachweis für S2 oder S3.
+
+### Testzuordnung und Anmeldung im selben Durchgang
+
+Am 24.12.2026 im [Zugangslabor veröffentlicht](https://github.com/masterxfix/MOSA-2/actions/runs/51566824559). „Registrieren und anmelden“ startet nach der Registrierung eine eigene signierte Anmeldung mit verpflichtender Benutzerverifikation. Wenn die zweite Bestätigung ausbleibt, bleibt die Registrierung erhalten. Dann „Mit Benutzerverifikation prüfen“ verwenden. Ohne Zuordnung bleibt S0.
+
+Die feste Frist beginnt erst bei erfolgreicher Registrierung. Die Zuordnung gilt bis zu acht Stunden in der PHP-Testsitzung. Bei Verlust des Sitzungscookies, serverseitiger Bereinigung oder „Testzuordnung löschen“ endet sie früher. Der Tab prüft bei gesperrter Sitzung mit Zuordnung alle fünf Minuten den Status. Keine Verlängerung der absoluten Frist. Die 60 Sekunden für S1 sowie die Einmalverwendung der Anfragen bleiben unverändert. „Sitzung sperren“ entfernt die Freigabe und erhält die Zuordnung.
+
+[Automatisierter Test](https://github.com/masterxfix/MOSA-2/actions/runs/51566824763) mit virtuellem USB-Schlüssel prüft den kombinierten Ablauf, die serverseitige Frist, Sperren, Neuladen, Wiederanmeldung und Löschung. Die Kartenposition bleibt eine Anzeige. C02/S2 und C03/S3 bleiben offen.
