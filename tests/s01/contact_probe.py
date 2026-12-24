@@ -42,6 +42,27 @@ class Probe(unittest.TestCase):
         pc.SCardDisconnect.assert_called_once()
         pc.SCardTransmit.assert_not_called()
 
+    def test_access_denied_stops_without_retry(self):
+        from unittest.mock import Mock
+        pc = Mock()
+        def connect(*args):
+            args[-1]._obj.value = 2
+            return 0
+        def status(handle,name,length,state,protocol,atr,size):
+            name.value=m.READER
+            atr[:len(m.CONTACT)]=m.CONTACT
+            size._obj.value=len(m.CONTACT)
+            return 0
+        pc.SCardConnectW.side_effect=connect
+        pc.SCardBeginTransaction.return_value=0
+        pc.SCardStatusW.side_effect=status
+        pc.SCardTransmit.return_value=0x80100027 - 2**32
+        with self.assertRaisesRegex(m.Stop, 'Abfrage PC/SC 80100027'):
+            m.wait_for_contact(pc,None,sleep=self.fail,notify=lambda _:None)
+        pc.SCardTransmit.assert_called_once()
+        pc.SCardEndTransaction.assert_called_once()
+        pc.SCardDisconnect.assert_called_once()
+
     def test_cleanup(self):
         class Fake:
             def SCardConnectW(self,ctx,name,mode,protocol,handle,active):
