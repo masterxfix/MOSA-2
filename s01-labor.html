@@ -7,7 +7,7 @@
   <title>MOSA 2 · S01 Zugangslabor</title>
   <link rel="stylesheet" href="assets/css/s01-labor.css">
   <script defer src="assets/js/reader_status.js?v=s01-lab-1"></script>
-  <script defer src="assets/js/s01-labor.js"></script>
+  <script defer src="assets/js/s01-labor.js?v=2"></script>
 </head>
 <body>
   <main>
@@ -31,6 +31,10 @@
       <p>Eine bestätigte Signatur schaltet höchstens S1 für 60 Sekunden frei. Die Kartenposition ist eine getrennte Anzeige.</p>
     </section>
     <section id="result" role="status">Verbindung wird geprüft …</section>
+    <section><small>Letzter Anmeldeversuch in diesem Tab · Verlauf ohne Zugriffsrechte</small>
+      <strong id="lastLogin">Noch kein Anmeldeversuch</strong>
+      <small id="lastReader"></small>
+    </section>
     <footer><button id="lock" disabled>Sitzung sperren</button><button id="reset" disabled>Testzuordnung löschen</button><small id="elapsed"></small></footer>
   </main>
 </body>

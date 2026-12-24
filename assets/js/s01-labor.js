@@ -14,6 +14,31 @@
     verified:"Signatur bestätigt. S1 gilt höchstens 60 Sekunden.",
     lock:"Sitzung gesperrt.", reset:"Testzuordnung auf dem Server gelöscht."
   };
+  // Local display only. Never used as an input to a request or permission check.
+  const key = "s01.lab.last.v1";
+  const outcomes = {verified:"Signatur bestätigt · S1",cancel:"Beendet · S0",
+    unknown:"Keine Bestätigung",pending:"Anfrage gestartet · Ergebnis offen"};
+  const positions = {fido2_nfc:"NFC",fido2_contact:"Kontakt",no_card:"Keine Karte"};
+  function show(entry) {
+    if (!entry || !Object.hasOwn(outcomes,entry.event) || !Number.isFinite(entry.at)
+        || Date.now()-entry.at >= 900000 || entry.at > Date.now()) return;
+    const time = new Date(entry.at).toLocaleTimeString("de-DE",{timeZone:"Europe/Berlin"});
+    el("lastLogin").textContent = time+" Uhr · "+outcomes[entry.event];
+    el("lastReader").textContent = "Leseranzeige zum Ereignis: "+
+      (Object.hasOwn(positions,entry.position) ? positions[entry.position] : "Unbekannt")+
+      " · Übertragungsweg nicht nachgewiesen";
+  }
+  function record(event) {
+    const entry = {event,at:Date.now(),position:reader.dataset.state};
+    show(entry);
+    try { sessionStorage.setItem(key,JSON.stringify(entry)); } catch {}
+  }
+  function clearRecord() {
+    el("lastLogin").textContent = "Noch kein Anmeldeversuch";
+    el("lastReader").textContent = "";
+    try { sessionStorage.removeItem(key); } catch {}
+  }
+  try { show(JSON.parse(sessionStorage.getItem(key))); } catch {}
   let busy = false, timer;
   async function post(op, credential) {
     const response = await fetch("./api/s01/session.php", {
@@ -27,6 +52,7 @@
     if (busy) return;
     busy = true;
     clearTimeout(timer);
+    if (op === "login") record("pending");
     const start = performance.now();
     ids.forEach(id => {el(id).disabled = true;});
     el("level").textContent = "Wird geprüft …";
@@ -49,6 +75,9 @@
       }
       if (!messages[state.event] || !["S0","S1"].includes(state.level)) throw Error();
       const open = state.level === "S1";
+      if (op === "login") record(state.event === "verified" && open ? "verified" :
+        state.event === "cancel" && !open ? "cancel" : "unknown");
+      if (["reset","enrolled"].includes(state.event)) clearRecord();
       el("level").textContent = open ? "S1 · Bestätigt" : "S0 · Gesperrt";
       el("result").textContent = messages[state.event];
       el("elapsed").textContent = Math.round(performance.now()-start)+" ms inkl. Bedienung";
@@ -59,6 +88,7 @@
       el("reset").disabled = !state.registered;
       if (open) timer = setTimeout(()=>run("status"),1000);
     } catch {
+      if (op === "login") record("unknown");
       el("level").textContent = "Unbestätigt";
       el("result").textContent = "Prüfung fehlgeschlagen. Bitte die Seite neu laden.";
       el("lock").disabled = false;

@@ -29,7 +29,13 @@ with sync_playwright() as pw:
     assert page.evaluate('window.aborted')=='AbortError'
     check('enroll','Testschlüssel registriert')
     check('login','Signatur bestätigt','S1')
+    expect(page.locator('#lastLogin')).to_contain_text('Signatur bestätigt · S1')
+    expect(page.locator('#result')).to_contain_text('Sitzungsstatus')
     check('lock','Sitzung gesperrt')
+    page.reload()
+    check(None,'Sitzungsstatus')
+    expect(page.locator('#lastLogin')).to_contain_text('Signatur bestätigt · S1')
     check('reset','Testzuordnung')
     expect(page.locator('#login')).to_be_disabled()
+    expect(page.locator('#lastLogin')).to_contain_text('Noch kein Anmeldeversuch')
     browser.close()
