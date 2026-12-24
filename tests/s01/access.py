@@ -36,6 +36,9 @@ with sync_playwright() as pw:
     page.reload()
     check(None,'Sitzungsstatus')
     expect(page.locator('#lastLogin')).to_contain_text('Signatur bestätigt · S1')
+    check('nativeLogin','Signatur bestätigt','S1')
+    expect(page.locator('#lastLogin')).to_contain_text('Benutzerverifikation bestätigt · S1')
+    check('lock','Sitzung gesperrt')
     # Same response fields as windows_login.hpp. Only synthetic USB credentials.
     # Sign through Chrome on localhost so the real PHP verifier can validate the result.
     endpoint='http://localhost:8176/api/s01/session.php'

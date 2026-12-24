@@ -7,7 +7,7 @@
   <title>MOSA 2 · S01 Zugangslabor</title>
   <link rel="stylesheet" href="assets/css/s01-labor.css">
   <script defer src="assets/js/reader_status.js?v=s01-lab-1"></script>
-  <script defer src="assets/js/s01-labor.js?v=2"></script>
+  <script defer src="assets/js/s01-labor.js?v=3"></script>
 </head>
 <body>
   <main>
@@ -28,6 +28,8 @@
       <p>Die Registrierung legt einen eigenen Testzugang für diese Sitzung an. Die Zuordnung läuft nach 15 Minuten ab. Auf dem Schlüssel kann ein Eintrag verbleiben. Nur mit einem dafür vorgesehenen Sicherheitsschlüssel testen.</p>
       <button id="enroll" disabled>Testschlüssel registrieren</button>
       <button id="login" disabled>Anmeldung prüfen</button>
+      <button id="nativeLogin" disabled>Mit Benutzerverifikation prüfen</button>
+      <p>Für diesen Test verlangt der Server die Bestätigung am Sicherheitsschlüssel. Folge dem Windows-Dialog. Gib eine PIN nur dort ein.</p>
       <p>Eine bestätigte Signatur schaltet höchstens S1 für 60 Sekunden frei. Die Kartenposition ist eine getrennte Anzeige.</p>
     </section>
     <section id="result" role="status">Verbindung wird geprüft …</section>

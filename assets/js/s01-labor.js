@@ -6,7 +6,7 @@
   const label = () => { reader.textContent = reader.title; };
   new MutationObserver(label).observe(reader, {attributes:true, attributeFilter:["title"]});
   label();
-  const ids = ["cancelTest","enroll","login","lock","reset"];
+  const ids = ["cancelTest","enroll","login","nativeLogin","lock","reset"];
   const messages = {
     status:"Sitzungsstatus vom Server bestätigt.",
     cancel:"Anfrage beendet. Der Server bestätigt S0.",
@@ -16,7 +16,7 @@
   };
   // Local display only. Never used as an input to a request or permission check.
   const key = "s01.lab.last.v1";
-  const outcomes = {verified:"Signatur bestätigt · S1",cancel:"Beendet · S0",
+  const outcomes = {uv:"Signatur und Benutzerverifikation bestätigt · S1",verified:"Signatur bestätigt · S1",cancel:"Beendet · S0",
     unknown:"Keine Bestätigung",pending:"Anfrage gestartet · Ergebnis offen"};
   const positions = {fido2_nfc:"NFC",fido2_contact:"Kontakt",no_card:"Keine Karte"};
   function show(entry) {
@@ -52,7 +52,7 @@
     if (busy) return;
     busy = true;
     clearTimeout(timer);
-    if (op === "login") record("pending");
+    if (op === "login" || op === "nativeLogin") record("pending");
     const start = performance.now();
     ids.forEach(id => {el(id).disabled = true;});
     el("level").textContent = "Wird geprüft …";
@@ -63,6 +63,10 @@
         const create = op === "enroll";
         const publicKey = create ? PublicKeyCredential.parseCreationOptionsFromJSON(state.options)
           : PublicKeyCredential.parseRequestOptionsFromJSON(state.options);
+        if (op === "nativeLogin") {
+          if (publicKey.userVerification !== "required") throw Error();
+          for (const item of publicKey.allowCredentials) delete item.transports;
+        }
         let cred;
         try {
           cred = await navigator.credentials[create ? "create" : "get"]({publicKey});
@@ -75,7 +79,7 @@
       }
       if (!messages[state.event] || !["S0","S1"].includes(state.level)) throw Error();
       const open = state.level === "S1";
-      if (op === "login") record(state.event === "verified" && open ? "verified" :
+      if (op === "login" || op === "nativeLogin") record(state.event === "verified" && open ? (op === "nativeLogin" ? "uv" : "verified") :
         state.event === "cancel" && !open ? "cancel" : "unknown");
       if (["reset","enrolled"].includes(state.event)) clearRecord();
       el("level").textContent = open ? "S1 · Bestätigt" : "S0 · Gesperrt";
@@ -83,12 +87,12 @@
       el("elapsed").textContent = Math.round(performance.now()-start)+" ms inkl. Bedienung";
       el("cancelTest").disabled = false;
       el("enroll").disabled = state.registered;
-      el("login").disabled = !state.registered;
+      el("nativeLogin").disabled = el("login").disabled = !state.registered;
       el("lock").disabled = !open;
       el("reset").disabled = !state.registered;
       if (open) timer = setTimeout(()=>run("status"),1000);
     } catch {
-      if (op === "login") record("unknown");
+      if (op === "login" || op === "nativeLogin") record("unknown");
       el("level").textContent = "Unbestätigt";
       el("result").textContent = "Prüfung fehlgeschlagen. Bitte die Seite neu laden.";
       el("lock").disabled = false;
