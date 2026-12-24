@@ -2,7 +2,7 @@
 
 Stand 24.12.2026 · Version 1.0 · Grundlage [S01-Zugriffsregeln](README.md#s01--zugriffsregeln-für-den-alltagstest)
 
-**Nächster Schritt: A04.** A01 bis A03 bestanden (3 von 30). Die MOSA-Versuche sind Vergleichswerte. Sie zählen nicht als M2-Abnahme. Die WebAuthn-Prüfung mit eingesteckter Karte ist offen.
+**Nächster Schritt: M2-Labor für B01 vorbereiten.** A01 bis A04 bestanden (4 von 30). Die MOSA-Versuche sind Vergleichswerte. Sie zählen nicht als M2-Abnahme. Die WebAuthn-Prüfung mit eingesteckter Karte ist offen.
 
 ## So arbeiten wir
 
@@ -18,7 +18,7 @@ Stand 24.12.2026 · Version 1.0 · Grundlage [S01-Zugriffsregeln](README.md#s01-
 - [x] **A01** Leser angeschlossen, Karte entfernt. M2 öffnen und Symboltext prüfen. Soll „Lesegerät einsatzbereit“. Bei ausstehender Berechtigung A01 nach Bestätigung wiederholen.
 - [x] **A02** Ohne Karte den Leser abziehen. Soll „Lesegerät nicht verbunden oder nicht erreichbar“. Zeitpunkt der Änderung notieren.
 - [x] **A03** Leser erneut anschließen. Soll automatische Rückkehr zu „Lesegerät einsatzbereit“ ohne Neuladen.
-- [ ] **A04** M2-Tab wechseln und zurückkehren. Soll erneute Statusprüfung im sichtbaren Tab. Ein unbekannter Zustand darf keine Freigabe erteilen.
+- [x] **A04** M2-Tab wechseln und zurückkehren. Soll erneute Statusprüfung im sichtbaren Tab. Ein unbekannter Zustand darf keine Freigabe erteilen.
 
 ## B · Kartenposition im isolierten M2-Labor
 
@@ -77,3 +77,4 @@ Eine Zeile je Versuch. Ergebnisse sind „bestanden“, „abweichend“ oder �
 | A02 / 1 | 24.12.2026 · 09:28:26 und 09:28:34 MEZ | M2-Testseite · Projektüberblick | Zweimal „Lesegerät nicht verbunden oder nicht erreichbar“. Erste Beobachtung um 09:28:26. Exakter Umschaltzeitpunkt und Reaktionsdauer unbekannt. | bestanden | A03 · Leser wieder anschließen |
 | A03 / 1 | 24.12.2026 · 09:29:33 und 09:29:40 MEZ | M2-Testseite · Projektüberblick | Nach Wiederanschluss zweimal „Lesegerät einsatzbereit“ im selben Tab ohne Neuladen. | bestanden | A04 · Tab wechseln und zurückkehren |
 | A04 / 1 | 24.12.2026 · 09:30:57–09:31:33 MEZ | M2-Testseite · Projektüberblick | Nach Rückkehr „Lesegerät einsatzbereit“. Bei Kontrollwechseln blieb die Anzeige gleich. Eine neue Abfrage ist damit nicht eindeutig belegt. | offen | A04 / 2 · Leser bei inaktivem M2-Tab abziehen und Rückkehr beobachten |
+| A04 / 2 | 24.12.2026 · Kontrollablesung 09:33:28 MEZ | M2-Testseite · Projektüberblick | Leser bei inaktivem Tab abgezogen. Laut Frank war das Symbol bei Rückkehr bereits korrekt. Kontrollablesung „Lesegerät nicht verbunden oder nicht erreichbar“. Exakter Abfragezeitpunkt und Reaktionsdauer nicht gemessen. | bestanden | B01 · M2-Labor für Kartenposition vorbereiten |
