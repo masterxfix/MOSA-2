@@ -1,10 +1,10 @@
 # S01 · Testplan für den M2-Zugang
 
-Stand 24.12.2026 · Version 1.0 · Grundlage [S01-Zugriffsregeln](README.md#s01--zugriffsregeln-für-den-alltagstest)
+Stand 24.12.2026 · Version 1.1 · Grundlage [S01-Zugriffsregeln](README.md#s01--zugriffsregeln-für-den-alltagstest)
 
-**Leserprüfung A01–B06 abgeschlossen (10/30).** A01–B05 mit Leser, B06 mit simuliertem Ausfall und automatischer Wiederverbindung. Keine weitere manuelle Wiederholung der Kartenfolge. C bis F sind getrennt als Laborbefunde dokumentiert. Die Freigabe für persönliche Daten bleibt offen.
+**A01–B06 und C01 abgeschlossen (11/30).** A01–B05 mit Leser, B06 mit simuliertem Ausfall und automatischer Wiederverbindung. Keine weitere manuelle Wiederholung der Kartenfolge. C01 im [Zugangslabor](https://mosa2-test.scharwerk.de/s01-labor.html) mit manuellem Dialogabbruch bestätigt. Simulationen für C bis F sind separat dokumentiert. Die Freigabe für persönliche Daten bleibt offen.
 
-**Nächste Voraussetzung:** M2-eigene Registrierung im geschützten Testsystem, verifizierbare Zuordnung von Karte, Gerät und Sitzung sowie serverseitige Durchsetzung der Rechte. Das Symbol erteilt keine Berechtigung. Die Kontaktposition wurde erkannt, eine WebAuthn-Anmeldung per Kontakt am cyberJack wurde nicht nachgewiesen.
+**Nächste Voraussetzung:** Testschlüssel im geschützten Zugangslabor registrieren (maximal S1), danach, verifizierbare Zuordnung von Karte, Gerät und Sitzung sowie serverseitige Durchsetzung der Rechte. Das Symbol erteilt keine Berechtigung. Die Kontaktposition wurde erkannt, eine WebAuthn-Anmeldung per Kontakt am cyberJack wurde nicht nachgewiesen.
 
 ## So arbeiten wir
 
@@ -35,9 +35,9 @@ Voraussetzung ist eine eigene M2-Anzeige für die Kartenposition. Leserbereitsch
 
 ## C · Anmeldung und Kartenwechsel
 
-Voraussetzung sind ein isolierter M2-Testzugang, ein registrierter Testschlüssel, eine geprüfte Rückkehr zum bisherigen Zugang und eine verlässliche Bindung von Kartenstatus, Gerät und Sitzung. Für C02 und C03 jeweils eine frische, nachweislich gesperrte Sitzung verwenden.
+C01 verwendet eine isolierte Sitzung und eine zufällige Testkennung ohne Registrierung. Ab C02 sind ein isolierter M2-Testzugang, ein registrierter Testschlüssel, eine geprüfte Rückkehr zum bisherigen Zugang und eine verlässliche Bindung von Kartenstatus, Gerät und Sitzung erforderlich. Für C02 und C03 jeweils eine frische, nachweislich gesperrte Sitzung verwenden.
 
-- [ ] **C01** Ohne Anmeldung öffnen → S0. FIDO-Dialog abbrechen → S0 bleibt bestehen.
+- [x] **C01** Ohne Anmeldung öffnen → S0. FIDO-Dialog abbrechen → S0 bleibt bestehen.
 - [ ] **C02** Nur auflegen, dann WebAuthn bestätigen → vor Bestätigung S0, danach S2. Freigabe und NFC-Status getrennt dokumentieren.
 - [ ] **C03** Nur einstecken, dann WebAuthn bestätigen → vor Bestätigung S0, danach S3. Bei unklarem Transport oder fehlender Zuordnung offen lassen.
 - [ ] **C04** Karte entfernen und in anderer Position einsetzen → S1 bis zur erneuten Bestätigung. Auch beim Wechsel zurück testen.
@@ -125,3 +125,4 @@ Eine Zeile je Versuch. Ergebnisse sind „bestanden“, „abweichend“ oder �
 | B04 / 3 | 24.12.2026 · 10:08:28, 10:08:40 und 10:08:44 MEZ | M2-Testseite · Helfer 66bf78d | Zuerst „nicht erreichbar“, danach zweimal „FIDO-Karte eingesteckt · Kontakt“. Wie bei B04 / 1. Dauer und Ursache aus Einzelablesungen unbekannt. | Kontakt erkannt, Zwischenstatus offen | Sichtbarkeit des Tabs und Leserabfrage zeitlich getrennt prüfen. B05 / 3 offen. |
 | B05 / 3 | 24.12.2026 · 10:09:42 und 10:09:50 MEZ | M2-Testseite · Helfer 66bf78d | Nach Herausziehen zweimal „Lesegerät einsatzbereit · Keine Karte“ (no_card). | bestanden | Manuelle Runde abgeschlossen. B04-Zwischenstatus und B06 offen. |
 | B06 | 24.12.2026 · 10:14–10:16 MEZ | M2-Testseite · a90a3b1 und Browserlabor | Ausfall von Leser und Helfer aus NFC und Kontakt simuliert. Fehleranzeige, keine alte Position und automatische Rückkehr zum Leerzustand ohne Klick. Keine Rechtevergabe durch die Anzeige. | bestanden (Simulation) | Abschnitt B abgeschlossen |
+| C01 | 24.12.2026 · Kontrollstand 10:34 MEZ | M2-Zugangslabor · [e21655d](https://github.com/masterxfix/MOSA-2/actions/runs/51555274228) | Start S0, Leser leer. Nach manuellem Dialogabbruch „Anfrage beendet. Der Server bestätigt S0.“ 13.175 ms inklusive Bedienung. Anmeldung weiter deaktiviert. | bestanden | Testschlüssel registrieren. C02 bleibt bis zum Nachweis der Bindung und S2 offen. |
