@@ -88,4 +88,21 @@ with sync_playwright() as pw:
     check('reset','Testzuordnung')
     expect(page.locator('#login')).to_be_disabled()
     expect(page.locator('#lastLogin')).to_contain_text('Noch kein Anmeldeversuch')
+    assert post(ctx,'status')['registeredUntil'] is None
+    check('startTest','Signatur bestätigt','S1')
+    expect(page.locator('#lastLogin')).to_contain_text('Benutzerverifikation bestätigt · S1')
+    import time
+    expiry=post(ctx,'status')['registeredUntil']
+    assert 28740 <= expiry-time.time() <= 28810
+    check('lock','Sitzung gesperrt')
+    page.reload()
+    check(None,'Sitzungsstatus')
+    expect(page.locator('#startTest')).to_be_disabled()
+    expect(page.locator('#nativeLogin')).to_be_enabled()
+    assert post(ctx,'status')['registeredUntil']==expiry
+    check('nativeLogin','Signatur bestätigt','S1')
+    assert post(ctx,'status')['registeredUntil']==expiry
+    check('reset','Testzuordnung')
+    assert post(ctx,'status')['registeredUntil'] is None
+    print('Combined enrollment + UV, lock, reload, fixed expiry, repeat and reset PASS')
     browser.close()

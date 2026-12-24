@@ -7,7 +7,7 @@
   <title>MOSA 2 · S01 Zugangslabor</title>
   <link rel="stylesheet" href="assets/css/s01-labor.css">
   <script defer src="assets/js/reader_status.js?v=s01-lab-1"></script>
-  <script defer src="assets/js/s01-labor.js?v=3"></script>
+  <script defer src="assets/js/s01-labor.js?v=4"></script>
 </head>
 <body>
   <main>
@@ -25,8 +25,11 @@
     </section>
     <section>
       <h2>02 &nbsp; Testschlüssel und Anmeldung</h2>
-      <p>Die Registrierung legt einen eigenen Testzugang für diese Sitzung an. Die Zuordnung läuft nach 15 Minuten ab. Auf dem Schlüssel kann ein Eintrag verbleiben. Nur mit einem dafür vorgesehenen Sicherheitsschlüssel testen.</p>
-      <button id="enroll" disabled>Testschlüssel registrieren</button>
+      <p id="association" role="status">Testzuordnung wird geprüft …</p>
+      <button id="startTest" disabled>Registrieren und anmelden</button>
+      <p>Beim ersten Mal öffnet Windows zwei Dialoge. Bestätige zuerst die Registrierung und dann die Anmeldung mit derselben Karte. Bei erneuter Aufforderung die Karte kurz entfernen und wieder in dieselbe Position bringen.</p>
+      <p>Die Testzuordnung gilt in dieser Browsersitzung bis zu acht Stunden. Auf dem Testschlüssel kann ein Eintrag verbleiben.</p>
+      <button id="enroll" disabled>Nur registrieren</button>
       <button id="login" disabled>Anmeldung prüfen</button>
       <button id="nativeLogin" disabled>Mit Benutzerverifikation prüfen</button>
       <p>Für diesen Test verlangt der Server die Bestätigung am Sicherheitsschlüssel. Folge dem Windows-Dialog. Gib eine PIN nur dort ein.</p>

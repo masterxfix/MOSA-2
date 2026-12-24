@@ -6,7 +6,7 @@
   const label = () => { reader.textContent = reader.title; };
   new MutationObserver(label).observe(reader, {attributes:true, attributeFilter:["title"]});
   label();
-  const ids = ["cancelTest","enroll","login","nativeLogin","lock","reset"];
+  const ids = ["startTest","cancelTest","enroll","login","nativeLogin","lock","reset"];
   const messages = {
     status:"Sitzungsstatus vom Server bestätigt.",
     cancel:"Anfrage beendet. Der Server bestätigt S0.",
@@ -48,7 +48,7 @@
     if (!response.ok) throw Error();
     return response.json();
   }
-  async function run(op) {
+  async function run(op, followLogin = false) {
     if (busy) return;
     busy = true;
     clearTimeout(timer);
@@ -56,7 +56,8 @@
     const start = performance.now();
     ids.forEach(id => {el(id).disabled = true;});
     el("level").textContent = "Wird geprüft …";
-    el("result").textContent = "Anfrage läuft …";
+    el("result").textContent = op === "enroll" ? "Registrierung in Windows bestätigen …" :
+      op === "nativeLogin" ? "Anmeldung in Windows bestätigen …" : "Anfrage läuft …";
     try {
       let state = await post(op), cancelled = false;
       if (state.options) {
@@ -86,11 +87,25 @@
       el("result").textContent = messages[state.event];
       el("elapsed").textContent = Math.round(performance.now()-start)+" ms inkl. Bedienung";
       el("cancelTest").disabled = false;
-      el("enroll").disabled = state.registered;
+      el("association").textContent = state.registered
+        ? "Testschlüssel registriert · gültig längstens bis " +
+          new Date(state.registeredUntil*1000).toLocaleString("de-DE", {
+            timeZone:"Europe/Berlin",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"
+          }) + " Uhr · Berlin"
+        : "Keine aktive Testzuordnung";
+      el("startTest").disabled = el("enroll").disabled = state.registered;
+      if (state.event === "cancel" && op === "enroll")
+        el("result").textContent = "Registrierung nicht abgeschlossen. Die Sitzung bleibt gesperrt.";
+      if (followLogin && state.event === "enrolled" && state.registered) {
+        busy = false;
+        return await run("nativeLogin");
+      }
       el("nativeLogin").disabled = el("login").disabled = !state.registered;
       el("lock").disabled = !open;
       el("reset").disabled = !state.registered;
       if (open) timer = setTimeout(()=>run("status"),1000);
+      else if (state.registered) timer = setTimeout(()=>run("status"),
+        Math.min(300000,Math.max(1000,state.registeredUntil*1000-Date.now()+500)));
     } catch {
       if (op === "login" || op === "nativeLogin") record("unknown");
       el("level").textContent = "Unbestätigt";
@@ -99,5 +114,6 @@
     } finally { busy = false; }
   }
   ids.forEach(id => el(id).onclick = () => run(id));
+  el("startTest").onclick = () => run("enroll",true);
   addEventListener("pageshow",()=>run("status"));
 })();

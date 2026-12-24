@@ -32,6 +32,7 @@ function clearLab(): void {
 }
 function report(string $event): never {
     respond(['event'=>$event,'registered'=>isset($_SESSION['key']),
+        'registeredUntil'=>isset($_SESSION['key']) ? $_SESSION['end'] : null,
         'level'=>($_SESSION['until'] ?? 0)>time() ? 'S1' : 'S0']);
 }
 function unpack64(string $s): string {
@@ -56,7 +57,6 @@ try {
         unset($_SESSION['until'],$_SESSION['pending']);
         if ((in_array($op,['login','nativeLogin'],true) && !isset($_SESSION['key'])) || ($op==='enroll' && isset($_SESSION['key'])))
             respond(['error'=>'sequence'],409);
-        $_SESSION['end'] ??= time()+900;
         if ($op==='enroll') {
             $args=$wa->getCreateArgs(random_bytes(32),'s01-test','M2 Test',60,false,'preferred',true);
             $args->publicKey->authenticatorSelection->residentKey='discouraged';
@@ -82,6 +82,9 @@ try {
     if ($kind==='enroll') {
         $result=$wa->processCreate($client,unpack64($response['attestationObject']),$challenge,false,true);
         if (!hash_equals($result->credentialId,$id)) throw new RuntimeException();
+        if (!session_regenerate_id(true)) throw new RuntimeException();
+        // Keep only the test association, never the S1 authorization, for a work session.
+        $_SESSION['end']=time()+8*3600;
         $_SESSION['key']=['id'=>$id,'pem'=>$result->credentialPublicKey,'count'=>$result->signatureCounter];
         report('enrolled');
     }
