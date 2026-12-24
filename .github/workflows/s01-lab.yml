@@ -1,0 +1,18 @@
+name: S01 isolated lab
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'tests/s01/**'
+      - '.github/workflows/s01-lab.yml'
+permissions: {contents: read}
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {persist-credentials: false}
+      - run: python3 -B tests/s01/check_policy.py
+      - run: python3 -m pip install --disable-pip-version-check playwright==1.56.0 webauthn==2.7.0
+      - run: python3 -Bu tests/s01/virtual.py
