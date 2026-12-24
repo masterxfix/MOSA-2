@@ -1,0 +1,76 @@
+# S01 · Testplan für den M2-Zugang
+
+Stand 24.12.2026 · Version 1.0 · Grundlage [S01-Zugriffsregeln](README.md#s01--zugriffsregeln-für-den-alltagstest)
+
+**Nächster Schritt: A01.** Noch kein M2-Test durchgeführt. Die MOSA-Versuche sind Vergleichswerte. Sie zählen nicht als M2-Abnahme. Die WebAuthn-Prüfung mit eingesteckter Karte ist offen.
+
+## So arbeiten wir
+
+- Frank bedient Karte, Leser und persönliche Sicherheitsdialoge. Die Testbegleitung nennt jeweils einen Schritt, liest die M2-Anzeige aus und vergleicht sie mit dem Soll. PIN ausschließlich im vertrauenswürdigen Systemdialog eingeben.
+- Pro Schritt Ergebnis und Uhrzeit (Europe/Berlin) festhalten. Erst nach beobachtetem Soll abhaken. Bei Abweichung die letzte sichere Stufe wiederherstellen und den Schritt nach der Korrektur wiederholen. Fehlende Funktionen als „offen“ kennzeichnen.
+- A nutzt die bestehende M2-Testseite. B bis F benötigen die jeweils beschriebene Laborfunktion. Mit Testidentitäten und synthetischen Daten arbeiten. Keine echten SC-Aufträge, keine produktiven Berechtigungsänderungen und keine Eingriffe in die M02-Messungen.
+- Wenn unerwartet persönliche Daten sichtbar werden oder Rechte erhalten bleiben, Test stoppen, Sitzung sperren und den Befund ohne sensible Inhalte erfassen. Keine PIN, Schlüssel, Sitzungsdaten, Konto- oder Depotwerte protokollieren.
+
+## A · Leseranzeige in M2 — jetzt prüfbar
+
+[Projektüberblick](https://mosa2-test.scharwerk.de/) in Chrome im Vordergrund lassen. [Leseranzeige](../../assets/js/reader_status.js) fragt den Zustand des Geräts etwa alle fünf Sekunden ab. Bei jedem Wechsel bis zu zwei Abfragen beobachten. Bei fehlender lokaler Berechtigung erst den Hinweis dokumentieren und Frank entscheiden lassen.
+
+- [ ] **A01** Leser angeschlossen, Karte entfernt. M2 öffnen und Symboltext prüfen. Soll „Lesegerät einsatzbereit“. Bei ausstehender Berechtigung A01 nach Bestätigung wiederholen.
+- [ ] **A02** Ohne Karte den Leser abziehen. Soll „Lesegerät nicht verbunden oder nicht erreichbar“. Zeitpunkt der Änderung notieren.
+- [ ] **A03** Leser erneut anschließen. Soll automatische Rückkehr zu „Lesegerät einsatzbereit“ ohne Neuladen.
+- [ ] **A04** M2-Tab wechseln und zurückkehren. Soll erneute Statusprüfung im sichtbaren Tab. Ein unbekannter Zustand darf keine Freigabe erteilen.
+
+## B · Kartenposition im isolierten M2-Labor
+
+Voraussetzung ist eine eigene M2-Anzeige für die Kartenposition. Leserbereitschaft und Kartenstatus separat anzeigen. Die Testbegleitung prüft die Anzeige in M2. Eine lokale Agentenantwort allein genügt nicht. Während B bleibt die Berechtigungsstufe unverändert.
+
+- [ ] **B01** Leser bereit, Karte entfernt → „Keine Karte“.
+- [ ] **B02** Auflegen → „NFC / aufgelegt“.
+- [ ] **B03** Abheben → „Keine Karte“.
+- [ ] **B04** Einstecken → „Kontakt / gesteckt“.
+- [ ] **B05** Herausziehen → „Keine Karte“. B01–B05 insgesamt dreimal durchführen und Abweichungen notieren.
+- [ ] **B06** Leser trennen oder Agentenausfall simulieren → „Status unbekannt“ mit Fehlerhinweis. Nach Wiederverbindung keine automatische Rechteerhöhung.
+
+## C · Anmeldung und Kartenwechsel
+
+Voraussetzung sind ein isolierter M2-Testzugang, ein registrierter Testschlüssel, eine geprüfte Rückkehr zum bisherigen Zugang und eine verlässliche Bindung von Kartenstatus, Gerät und Sitzung. Für C02 und C03 jeweils eine frische, nachweislich gesperrte Sitzung verwenden.
+
+- [ ] **C01** Ohne Anmeldung öffnen → S0. FIDO-Dialog abbrechen → S0 bleibt bestehen.
+- [ ] **C02** Nur auflegen, dann WebAuthn bestätigen → vor Bestätigung S0, danach S2. Freigabe und NFC-Status getrennt dokumentieren.
+- [ ] **C03** Nur einstecken, dann WebAuthn bestätigen → vor Bestätigung S0, danach S3. Bei unklarem Transport oder fehlender Zuordnung offen lassen.
+- [ ] **C04** Karte entfernen und in anderer Position einsetzen → S1 bis zur erneuten Bestätigung. Auch beim Wechsel zurück testen.
+- [ ] **C05** Nicht registrierte Testkarte verwenden → keine erweiterten Rechte. Rückkehr zur registrierten Karte erfordert neue Bestätigung.
+
+## D · Rechte mit Testdaten
+
+Für jede Stufe sowohl die Anzeige als auch die serverseitige Entscheidung im autorisierten M2-Testsystem prüfen. Für gesperrte Inhalte dürfen keine persönlichen Daten ausgeliefert werden.
+
+- [ ] **D01** S1 → allgemeine Marktdaten und Prognosen sichtbar. Keine Depotwerte, persönlichen Sortierungen, Gewichte oder Rückschlüsse über Charts und Diagnosen.
+- [ ] **D02** S2 → Depot, Einstand, Gewinn und Verlust sowie Schmerzgrenzen sichtbar. Tagesgeld, Transaktionen, Steuern und Änderungen gesperrt.
+- [ ] **D03** S3 → Testvermögen und Historie sichtbar. Simulierten SC-Leseabgleich und Korrektur eines Testeintrags prüfen. Keine Administration.
+- [ ] **D04** S4 → eine harmlose Testeinstellung nach erneuter Benutzerverifikation ändern. Abbruch bewirkt keine Änderung. Zweite Aktion verlangt eine neue Bestätigung. Danach höchstens S3.
+- [ ] **D05** In allen Stufen bleiben SC-Schreibzugriff und Handel gesperrt. Ausschließlich mit simuliertem Anbieter prüfen.
+
+## E · Sperrung und Wiederanlauf
+
+- [ ] **E01** In S2 und S3 je drei Entnahmen durchführen. Zeit vom Entfernen bis zum Ausblenden und bis zum serverseitigen Rechteentzug separat messen. Ziel jeweils unter 1.000 ms. Ohne zeitlich vergleichbare Messpunkte bleibt das Zeitziel offen.
+- [ ] **E02** Zweiten Tab öffnen, Detaildialog anzeigen, Karte entfernen → alle Tabs derselben Sitzung auf S1, Dialog geschlossen. Beim Zurückwechseln keine alten Werte sichtbar.
+- [ ] **E03** Leser und Agent getrennt ausfallen lassen. Vorher festgelegte Ausfallfrist prüfen. Danach höchstens S1, bei Sitzungsende S0. Wiederverbindung stellt keine Freigabe wieder her.
+- [ ] **E04** Sitzungsablauf mit festgelegter Testdauer prüfen → S0. Abmeldung, Neuladen und Zurücknavigation dürfen keine persönlichen Daten wieder anzeigen.
+- [ ] **E05** Zweites Gerät mit eigener Testsitzung → keine Übernahme fremder Freigaben. „Alles sperren“ → beide Geräte S0.
+- [ ] **E06** Ersatzschlüssel und dokumentierten Verlustfall in separatem Testkonto prüfen. Gesperrte Karte bleibt ausgeschlossen, Wiederherstellung ist nachvollziehbar.
+
+## F · NOVA, Codex und Alltag
+
+- [ ] **F01** NOVA mit Testanfragen prüfen → S1 allgemein, S2 Depot, S3 Handelsverhalten und Vermögen im erlaubten Umfang. Nach Entnahme keine weiteren persönlichen Abrufe.
+- [ ] **F02** Codex mit Testanfragen prüfen → bereinigte Diagnose ab S1, persönliche Daten nur ab S3 mit Einzelfreigabe, sensible Änderungen nur mit S4. Unabhängige externe Kontozugänge sind nicht durch M2 gesperrt.
+- [ ] **F03** Ohne Karte die normalen Hintergrundmessungen beobachten. Keine Unterbrechung durch die Sperre, kein neuer automatischer SC-Abruf.
+- [ ] **F04** Vor Alltagstest alle Pflichtprüfungen samt Wiederherstellung auswerten. Offene Sicherheitsfragen klären und Freigabe separat festhalten. Im Alltag unnötige Dialoge und Wartezeiten sammeln und Änderungen versionieren.
+
+## Prüfprotokoll
+
+Eine Zeile je Versuch. Ergebnisse sind „bestanden“, „abweichend“ oder „offen“. Den nächsten Schritt beim Fortsetzen aus dem letzten bestätigten Ergebnis ableiten.
+
+| ID / Lauf | Datum und Uhrzeit | M2-Version | Beobachtung und Messzeit | Ergebnis | Nächster Schritt |
+| --- | --- | --- | --- | --- | --- |
+| A01 / 1 | — | — | Noch nicht gestartet | offen | Leserstatus prüfen |
