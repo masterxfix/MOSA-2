@@ -2,7 +2,9 @@
 
 Stand 24.12.2026 · Version 1.0 · Grundlage [S01-Zugriffsregeln](README.md#s01--zugriffsregeln-für-den-alltagstest)
 
-**Nächster Schritt: Zwischenstatus bei B04 technisch untersuchen.** A01 bis A04 und B01 bis B05 funktional bestätigt (9 von 30). Drei manuelle Durchläufe abgeschlossen. Bei B04 bleibt die Ursache der vorübergehenden Meldung offen. Die MOSA-Versuche sind Vergleichswerte. Sie zählen nicht als M2-Abnahme. Die WebAuthn-Prüfung mit eingesteckter Karte ist offen.
+**Leserprüfung A01–B06 abgeschlossen (10/30).** A01–B05 mit Leser, B06 mit simuliertem Ausfall und automatischer Wiederverbindung. Keine weitere manuelle Wiederholung der Kartenfolge. C bis F sind getrennt als Laborbefunde dokumentiert. Die Freigabe für persönliche Daten bleibt offen.
+
+**Nächste Voraussetzung:** M2-eigene Registrierung im geschützten Testsystem, verifizierbare Zuordnung von Karte, Gerät und Sitzung sowie serverseitige Durchsetzung der Rechte. Das Symbol erteilt keine Berechtigung. Die Kontaktposition wurde erkannt, eine WebAuthn-Anmeldung per Kontakt am cyberJack wurde nicht nachgewiesen.
 
 ## So arbeiten wir
 
@@ -29,7 +31,7 @@ Voraussetzung ist eine eigene M2-Anzeige für die Kartenposition. Leserbereitsch
 - [x] **B03** Abheben → „Keine Karte“.
 - [x] **B04** Einstecken → „Kontakt / gesteckt“.
 - [x] **B05** Herausziehen → „Keine Karte“. Weitere Wiederholungen gezielt bei Auffälligkeiten, möglichst automatisiert.
-- [ ] **B06** Leser trennen oder Agentenausfall simulieren → „Status unbekannt“ mit Fehlerhinweis. Nach Wiederverbindung keine automatische Rechteerhöhung.
+- [x] **B06** Leser trennen oder Agentenausfall simulieren → „Status unbekannt“ mit Fehlerhinweis. Nach Wiederverbindung keine automatische Rechteerhöhung.
 
 ## C · Anmeldung und Kartenwechsel
 
@@ -67,6 +69,34 @@ Für jede Stufe sowohl die Anzeige als auch die serverseitige Entscheidung im au
 - [ ] **F03** Ohne Karte die normalen Hintergrundmessungen beobachten. Keine Unterbrechung durch die Sperre, kein neuer automatischer SC-Abruf.
 - [ ] **F04** Vor Alltagstest alle Pflichtprüfungen samt Wiederherstellung auswerten. Offene Sicherheitsfragen klären und Freigabe separat festhalten. Im Alltag unnötige Dialoge und Wartezeiten sammeln und Änderungen versionieren.
 
+## Automatische Prüfungen vom 24.12.2026
+
+- [Anzeige und Ausfalltests](https://github.com/masterxfix/MOSA-2/actions/runs/51553289106) · Der alte Sichtbarkeitswechsel setzte unabhängig vom Leser sofort „nicht erreichbar“. Nach dem Wechsel ist die Anzeige neutral, bis die neue Antwort vorliegt. Das erklärt einen reproduzierbaren Auslöser. Welche Ursache bei den früheren Einzelablesungen jeweils vorlag, bleibt offen. Alle zwölf ausgelieferten Dateien wurden zurückgelesen. Acht Seiten mit leerem Leser geprüft, 146–1.730 ms.
+- [Laborlauf mit virtuellen Schlüsseln](https://github.com/masterxfix/MOSA-2/actions/runs/51554055352) · [Testmodell](../../tests/s01/policy.py) und [Chrome-Prüfung](../../tests/s01/virtual.py) laufen isoliert mit synthetischen Daten. Erneut über „S01 isolated lab“ ausführbar. Das Modell ist kein produktiver Autorisierungsdienst. Die Kontrollkästchen C–F bleiben für die M2-Abnahme reserviert.
+
+| Gruppe | Nachweis | Grenze |
+| --- | --- | --- |
+| C01–C05 | Abbruch, Registrierung und Signaturprüfung mit virtuellem USB-Authenticator, Positionswechsel, unbekannter Schlüssel | NFC und Kontakt simuliert. Keine Bindung an echte Hardware geprüft. |
+| D01–D05 | Synthetische Daten je Stufe, einmalige Bestätigung, Korrektur eines Testeintrags, Handels- und Schreibverbot im Modell | Reale M2-Datenwege und Schnittstellen noch nicht angebunden. |
+| E01 | Sechs simulierte Entnahmen mit echtem Anzeige-Skript. Messwerte unten. | Keine Hardware- oder Netzlaufzeit. |
+| E02–E06 | Zwei Testansichten, Schließen der Dialoge, Modellfrist 0,9 s, Ablauf nach 60 s Testzeit, getrennte Browserkontexte, Abmeldung und virtueller Ersatzschlüssel | Der Testtreiber koordiniert Ansichten und Widerruf. Keine reale Mehrgeräte- oder Wiederherstellungsabnahme. |
+| F01–F02 | Berechtigungsmodell für NOVA und Codex mit Einzelfreigabe und Entzug | Keine realen Assistenten oder Produktivdaten angebunden. |
+| F03 | Mit leerem Leser lief der Sammler weiter, Beobachtungen 10:14:12, 10:15:12 und 10:17:17 MEZ. Monitor zeigte „Sammler prüfen“. | Kein Beleg für lückenlosen Betrieb oder sämtliche Hintergrunddienste. Kein SC-Abruf durch die Tests. |
+| F04 | Abgleich mit den Pflichtkriterien durchgeführt | Kein Alltagseinsatz mit echten erweiterten Rechten freigegeben. |
+
+### E01 · Messung ab simuliertem Entfernen in Millisekunden
+
+Der [erste Messlauf](https://github.com/masterxfix/MOSA-2/actions/runs/51553874524) überschritt bei allen sechs Versuchen die Grenze (1.044,8–1.065,1 ms bis zur Kontrolle beider Ansichten). Im Folgelauf wurde der Vordergrund sichergestellt und das DOM-Ereignis direkt beobachtet. Das Zeitlimit und das Abfrageintervall blieben unverändert. Die Zeitwerte belegen nur den geprüften Laboraufbau.
+
+| Position | Symbol | Modell gesperrt | Beide Testansichten bereinigt |
+| --- | ---: | ---: | ---: |
+| NFC 1 | 717,3 | 719,4 | 726,5 |
+| NFC 2 | 718,7 | 720,4 | 727,0 |
+| NFC 3 | 720,5 | 722,0 | 728,5 |
+| Kontakt 1 | 720,8 | 722,2 | 729,4 |
+| Kontakt 2 | 722,1 | 723,6 | 730,4 |
+| Kontakt 3 | 719,3 | 721,0 | 727,9 |
+
 ## Prüfprotokoll
 
 Eine Zeile je Versuch. Ergebnisse sind „bestanden“, „abweichend“ oder „offen“. Den nächsten Schritt beim Fortsetzen aus dem letzten bestätigten Ergebnis ableiten.
@@ -94,3 +124,4 @@ Eine Zeile je Versuch. Ergebnisse sind „bestanden“, „abweichend“ oder �
 | B03 / 3 | 24.12.2026 · 10:06:51 und 10:06:59 MEZ | M2-Testseite · Helfer 66bf78d | Nach Abheben zweimal „Lesegerät einsatzbereit · Keine Karte“ (no_card). | bestanden | B04 · Karte einstecken |
 | B04 / 3 | 24.12.2026 · 10:08:28, 10:08:40 und 10:08:44 MEZ | M2-Testseite · Helfer 66bf78d | Zuerst „nicht erreichbar“, danach zweimal „FIDO-Karte eingesteckt · Kontakt“. Wie bei B04 / 1. Dauer und Ursache aus Einzelablesungen unbekannt. | Kontakt erkannt, Zwischenstatus offen | Sichtbarkeit des Tabs und Leserabfrage zeitlich getrennt prüfen. B05 / 3 offen. |
 | B05 / 3 | 24.12.2026 · 10:09:42 und 10:09:50 MEZ | M2-Testseite · Helfer 66bf78d | Nach Herausziehen zweimal „Lesegerät einsatzbereit · Keine Karte“ (no_card). | bestanden | Manuelle Runde abgeschlossen. B04-Zwischenstatus und B06 offen. |
+| B06 | 24.12.2026 · 10:14–10:16 MEZ | M2-Testseite · a90a3b1 und Browserlabor | Ausfall von Leser und Helfer aus NFC und Kontakt simuliert. Fehleranzeige, keine alte Position und automatische Rückkehr zum Leerzustand ohne Klick. Keine Rechtevergabe durch die Anzeige. | bestanden (Simulation) | Abschnitt B abgeschlossen |
