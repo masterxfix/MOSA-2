@@ -26,7 +26,7 @@
     clearTimeout(timer);
     request?.abort();
     request = null;
-    display("unavailable");
+    display("checking", "Kartenstatus wird geprüft …");
   }
 
   async function local(path, controller, timeout) {

@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 import market_release_check as r
 
-WEB=['assets/js/reader_status.js','assets/main-doku.html',
+WEB=['assets/js/reader_status.js','assets/css/main.css','assets/main-doku.html','assets/main-overview.html',
      'doku.html','gesundheitsmonitor.html','ai.html','home.html','index.html','marktdaten.html','wochenanalyse.html','anbieter-labor.html']
 
 def require(value):
@@ -22,7 +22,7 @@ def rollout(transport,config):
         require(all(hashes.values()))
         old={k:base64.b64decode(contents[k]) for k in WEB}
         def merge(path,data):
-            before=subprocess.check_output(['git','show','77f101f4c30bd81fe7aad21b4716fb6a85cbcda6:'+path])
+            before=subprocess.check_output(['git','show','HEAD^:'+path])
             if old[path] in (before,data):
                 return data
             # Apply only the reviewed edits on top of existing test-site variants.

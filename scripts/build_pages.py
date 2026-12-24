@@ -160,7 +160,7 @@ def render(filename, quote_version):
       <span class="ai-symbols">
         <button class="codex-status-symbol" type="button" data-codex-status data-state="unavailable" aria-haspopup="dialog" aria-controls="codex-chat" aria-expanded="false" aria-label="Codex-Status unbekannt" title="Codex-Status unbekannt"></button>
         <button class="nova-symbol" type="button" data-nova-status data-state="unavailable" aria-haspopup="dialog" aria-controls="nova-chat" aria-expanded="false" aria-label="NOVA-Status nicht verfügbar" title="NOVA-Status nicht verfügbar"></button>
-        <button class="reader-status-symbol" type="button" data-reader-status data-state="unavailable" aria-label="Lesegerät prüfen und lokalen Zugriff erlauben" title="Lesegerät prüfen und lokalen Zugriff erlauben"></button>
+        <button class="reader-status-symbol" type="button" data-reader-status data-state="checking" aria-label="Lesegerät prüfen und lokalen Zugriff erlauben" title="Lesegerät prüfen und lokalen Zugriff erlauben"></button>
       </span>
 {chat_dialog("nova", "NOVA")}
 {chat_dialog("codex", "Codex")}

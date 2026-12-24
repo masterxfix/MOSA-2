@@ -19,5 +19,19 @@ with sync_playwright() as pw:
             page.wait_for_function("""([s,c])=>{const el=document.querySelector('button');
                 return el.dataset.state===s && getComputedStyle(el).color===c}""",
                 arg=[state,"rgb("+rgb+")"],timeout=3000)
+    for failure in ("unavailable","offline"):
+        page.evaluate("""failure=>{
+            window.fetch=async url=>{
+                if(failure==="offline")throw Error("offline");
+                return {ok:true,json:async()=>({version:1,state:failure})};
+            };
+            document.querySelector("button").click();
+        }""",failure)
+        page.wait_for_function("document.querySelector('button').dataset.state==='unavailable'")
+        page.evaluate("""()=>{
+            window.fetch=async()=>({ok:true,json:async()=>({version:1,state:'no_card'})});
+        }""")
+        page.wait_for_function("document.querySelector('button').dataset.state==='no_card'",timeout=7000)
+    print("B06 automatic recovery without click OK")
     browser.close()
     print("S01 colors OK")

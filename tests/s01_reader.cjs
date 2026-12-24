@@ -29,8 +29,24 @@ const tick=()=>new Promise(r=>setImmediate(r));
     assert.equal(symbol.title,symbol["aria-label"]);
     assert.equal(symbol.dataset.state,["missing","bad"].includes(state)?"unavailable":state);
   }
-  status="late";timer();context.document.hidden=true;refresh();
-  assert.equal(symbol.dataset.state,"unavailable");
+  // B06: lose the reader, then the helper. No previous card state may survive.
+  for(const initial of ["fido2_nfc","fido2_contact"]){
+    for(const failure of ["unavailable","missing"]){
+      status=initial;await timer();assert.equal(symbol.dataset.state,initial);
+      status=failure;await timer();assert.equal(symbol.dataset.state,"unavailable");
+      assert.match(symbol.title,/nicht erreichbar|Kartenstatus fehlt/);
+      status="no_card";await timer();assert.equal(symbol.dataset.state,"no_card");
+    }
+  }
+  console.log("B06: four reader/helper loss and recovery cases OK");
+  status="fido2_contact";await timer();
+  context.document.hidden=true;refresh();
+  status="late";context.document.hidden=false;refresh();
+  console.log("B04 pending foreground read:", symbol.title);
+  assert.equal(symbol.dataset.state,"checking");
+  assert.doesNotMatch(symbol.title,/nicht erreichbar/);
+  context.document.hidden=true;refresh();
+  assert.equal(symbol.dataset.state,"checking");
   status="no_card";context.document.hidden=false;refresh();await tick();
   late({ok:true,json:async()=>({version:1,state:"fido2_contact"})});await tick();
   assert.equal(symbol.dataset.state,"no_card");

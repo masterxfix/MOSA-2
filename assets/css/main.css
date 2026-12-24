@@ -137,6 +137,7 @@ body[data-site-shell] > header { position: sticky; top: 0; z-index: 5; backgroun
   cursor: pointer;
 }
 button.reader-status-symbol[data-reader-status][data-state] { color: #ff676f; }
+button.reader-status-symbol[data-reader-status][data-state="checking"] { color: #a1afc1; }
 button.reader-status-symbol[data-reader-status][data-state="no_card"] { color: #fff; filter: drop-shadow(0 0 1px #34455f); }
 button.reader-status-symbol[data-reader-status][data-state="fido2_nfc"] { color: #459fff; }
 button.reader-status-symbol[data-reader-status][data-state="fido2_contact"] { color: #30d681; }
