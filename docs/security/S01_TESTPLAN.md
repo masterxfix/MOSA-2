@@ -2,7 +2,7 @@
 
 Stand 24.12.2026 · Version 1.0 · Grundlage [S01-Zugriffsregeln](README.md#s01--zugriffsregeln-für-den-alltagstest)
 
-**Nächster Schritt: B02 mit aktualisiertem Windows-Helfer wiederholen.** A01 bis A04 und B01 bestanden (5 von 30, erster Durchlauf). B01–B05 insgesamt dreimal prüfen. Die MOSA-Versuche sind Vergleichswerte. Sie zählen nicht als M2-Abnahme. Die WebAuthn-Prüfung mit eingesteckter Karte ist offen.
+**Nächster Schritt: B03 · Karte abheben.** A01 bis A04 sowie B01 und B02 bestanden (6 von 30, erster Durchlauf). B01–B05 insgesamt dreimal prüfen. Die MOSA-Versuche sind Vergleichswerte. Sie zählen nicht als M2-Abnahme. Die WebAuthn-Prüfung mit eingesteckter Karte ist offen.
 
 ## So arbeiten wir
 
@@ -25,7 +25,7 @@ Stand 24.12.2026 · Version 1.0 · Grundlage [S01-Zugriffsregeln](README.md#s01-
 Voraussetzung ist eine eigene M2-Anzeige für die Kartenposition. Leserbereitschaft und Kartenstatus separat anzeigen. Die Testbegleitung prüft die Anzeige in M2. Eine lokale Agentenantwort allein genügt nicht. Während B bleibt die Berechtigungsstufe unverändert.
 
 - [x] **B01** Leser bereit, Karte entfernt → „Keine Karte“.
-- [ ] **B02** Auflegen → „NFC / aufgelegt“.
+- [x] **B02** Auflegen → „NFC / aufgelegt“.
 - [ ] **B03** Abheben → „Keine Karte“.
 - [ ] **B04** Einstecken → „Kontakt / gesteckt“.
 - [ ] **B05** Herausziehen → „Keine Karte“. B01–B05 insgesamt dreimal durchführen und Abweichungen notieren.
@@ -80,3 +80,4 @@ Eine Zeile je Versuch. Ergebnisse sind „bestanden“, „abweichend“ oder �
 | A04 / 2 | 24.12.2026 · Kontrollablesung 09:33:28 MEZ | M2-Testseite · Projektüberblick | Leser bei inaktivem Tab abgezogen. Laut Frank war das Symbol bei Rückkehr bereits korrekt. Kontrollablesung „Lesegerät nicht verbunden oder nicht erreichbar“. Exakter Abfragezeitpunkt und Reaktionsdauer nicht gemessen. | bestanden | B01 · M2-Labor für Kartenposition vorbereiten |
 | B01 / 1 | 24.12.2026 · 09:46:28–09:47:02 MEZ | M2-Testseite · 2c78d2b | Alle acht Seiten mit Lesersymbol melden „Lesegerät einsatzbereit · Keine Karte“. Ladezeiten 156 ms bis 1,68 s. Vier Farben im Browser simuliert. NFC und Kontakt live offen. | bestanden | B02 · Karte auflegen |
 | B02 / 1 | 24.12.2026 · 09:51:19–09:52:08 MEZ | M2-Testseite · 2c78d2b | M2 meldete „nicht erreichbar“, die getrennte lokale Referenzprüfung erkannte NFC. Ursache offen. | abweichend | B02 mit zusätzlicher PC/SC-Statusabfrage wiederholen |
+| B02 / 1 · Wiederholung | 24.12.2026 · 09:54:35–09:54:54 MEZ | M2-Testseite · Helfer 66bf78d | Zunächst nicht erreichbar, dann um 09:54:41, :49 und :54 jeweils „FIDO-Karte aufgelegt · NFC“ (fido2_nfc). | bestanden | B03 · Karte abheben |
