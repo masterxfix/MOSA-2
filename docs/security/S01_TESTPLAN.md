@@ -177,3 +177,9 @@ Am 24.12.2026 im [Zugangslabor veröffentlicht](https://github.com/masterxfix/MO
 Die feste Frist beginnt erst bei erfolgreicher Registrierung. Die Zuordnung gilt bis zu acht Stunden in der PHP-Testsitzung. Bei Verlust des Sitzungscookies, serverseitiger Bereinigung oder „Testzuordnung löschen“ endet sie früher. Der Tab prüft bei gesperrter Sitzung mit Zuordnung alle fünf Minuten den Status. Keine Verlängerung der absoluten Frist. Die 60 Sekunden für S1 sowie die Einmalverwendung der Anfragen bleiben unverändert. „Sitzung sperren“ entfernt die Freigabe und erhält die Zuordnung.
 
 [Automatisierter Test](https://github.com/masterxfix/MOSA-2/actions/runs/51566824763) mit virtuellem USB-Schlüssel prüft den kombinierten Ablauf, die serverseitige Frist, Sperren, Neuladen, Wiederanmeldung und Löschung. Die Kartenposition bleibt eine Anzeige. C02/S2 und C03/S3 bleiben offen.
+
+### 24.12.2026 · Bestätigte Registrierung und offene Folgeanmeldung
+
+Im Live-Test zeigte der Leser NFC. Um 11:45:44 Uhr MEZ bestätigte die Seite die Testzuordnung bis längstens 19:45 Uhr. Die Folgeanmeldung zeigte nach mehr als 90 Sekunden noch die Windows-Aufforderung, obwohl die Serveranfrage nach 60 Sekunden verfällt. Kein bestätigtes S1 in diesem Versuch. Die Zuordnung blieb nach dem Neuladen bestehen. Als nächstes nur „Mit Benutzerverifikation prüfen“ verwenden.
+
+[Änderung im Labor](https://github.com/masterxfix/MOSA-2/actions/runs/51568991986). Die Oberfläche zählt pro Dialog bis zu 55 Sekunden herunter, fordert den Abbruch an und verwirft verspätete Ergebnisse. Fünf Sekunden Reserve für den Server. Nach Neuladen wird eine offene lokale Anzeige als unbestätigt gekennzeichnet. [Chrome-Test mit absichtlich ausbleibender Antwort](https://github.com/masterxfix/MOSA-2/actions/runs/51568992015) bestätigt S0 und erhaltene Testzuordnung. Beide veröffentlichten Dateien zurückgelesen. Live in Chrome 1,353 s einschließlich Statusabfrage.
