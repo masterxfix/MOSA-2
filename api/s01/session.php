@@ -52,17 +52,17 @@ try {
     }
     require_once __DIR__.'/lib/WebAuthn.php';
     $wa=new WebAuthn('M2 S01 Labor', $demo ? 'localhost' : $host, ['none'], true);
-    if (in_array($op,['enroll','login','cancelTest'],true)) {
+    if (in_array($op,['enroll','login','nativeLogin','cancelTest'],true)) {
         unset($_SESSION['until'],$_SESSION['pending']);
-        if (($op==='login' && !isset($_SESSION['key'])) || ($op==='enroll' && isset($_SESSION['key'])))
+        if ((in_array($op,['login','nativeLogin'],true) && !isset($_SESSION['key'])) || ($op==='enroll' && isset($_SESSION['key'])))
             respond(['error'=>'sequence'],409);
         $_SESSION['end'] ??= time()+900;
         if ($op==='enroll') {
             $args=$wa->getCreateArgs(random_bytes(32),'s01-test','M2 Test',60,false,'preferred',true);
             $args->publicKey->authenticatorSelection->residentKey='discouraged';
         } else {
-            $id=$op==='login' ? $_SESSION['key']['id'] : random_bytes(32);
-            $args=$wa->getGetArgs([$id],60,true,true,false,false,false,'preferred');
+            $id=in_array($op,['login','nativeLogin'],true) ? $_SESSION['key']['id'] : random_bytes(32);
+            $args=$wa->getGetArgs([$id],60,true,true,false,false,false,$op==='nativeLogin'?'required':'preferred');
         }
         $_SESSION['pending']=[$op,$wa->getChallenge()->getBinaryString(),time()+60];
         respond(['options'=>$args->publicKey]);
@@ -88,7 +88,7 @@ try {
     $key=$_SESSION['key'];
     if (!hash_equals($key['id'],$id)) throw new RuntimeException();
     $wa->processGet($client,unpack64($response['authenticatorData']),unpack64($response['signature']),
-                    $key['pem'],$challenge,$key['count'],false,true);
+                    $key['pem'],$challenge,$key['count'],$kind==='nativeLogin',true);
     if (!session_regenerate_id(true)) throw new RuntimeException();
     $_SESSION['key']['count']=$wa->getSignatureCounter();
     $_SESSION['until']=min(time()+60,$_SESSION['end']);

@@ -44,9 +44,11 @@ with sync_playwright() as pw:
                                data=dict(op=op,**extra))
         assert r.status==status, (op,r.status)
         return r.json()
-    def signed():
-        options=post(ctx,'login')['options']
-        options['userVerification']='required'
+    def signed(downgrade=False):
+        options=post(ctx,'nativeLogin')['options']
+        assert options['userVerification']=='required'
+        if downgrade:
+            options['userVerification']='discouraged'
         return page.evaluate("""async opts=>{
             const c=await navigator.credentials.get({publicKey:
                 PublicKeyCredential.parseRequestOptionsFromJSON(opts)});
@@ -57,6 +59,17 @@ with sync_playwright() as pw:
         }""",options)
     other=browser.new_context()
     assert post(other,'status')['level']=='S0'
+    # Obtain a valid signature with presence only. A finish hint cannot weaken server policy.
+    cdp.send('WebAuthn.setUserVerified',dict(authenticatorId=device,isUserVerified=False))
+    weak=signed(True)
+    import base64
+    flags=base64.urlsafe_b64decode(weak['response']['authenticatorData']+'===')[32]
+    assert flags & 1 and not flags & 4
+    post(ctx,'finish',400,credential=weak,mode='login')
+    assert post(ctx,'status')['level']=='S0'
+    post(ctx,'finish',409,credential=weak)
+    cdp.send('WebAuthn.setUserVerified',dict(authenticatorId=device,isUserVerified=True))
+    print('Native request without verified user rejected PASS')
     credential=signed()
     post(other,'finish',409,credential=credential)
     assert post(other,'status')['level']=='S0'
