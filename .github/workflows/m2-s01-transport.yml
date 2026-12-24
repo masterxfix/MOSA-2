@@ -1,0 +1,28 @@
+name: S01 Windows transport
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/s01/windows_transport.hpp'
+      - 'tests/s01/windows_transport.cpp'
+      - '.github/workflows/m2-s01-transport.yml'
+permissions: {contents: read}
+jobs:
+  check:
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {persist-credentials: false}
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: microsoft/webauthn
+          ref: ef82c157125a0490e05f6ea82a7adb1b8e1bad08
+          path: .s01-sdk
+          persist-credentials: false
+      - name: Compile and run synthetic Windows assertions
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          cl /std:c++17 /EHsc /W4 /I.s01-sdk tests\s01\windows_transport.cpp /Fe:transport.exe || exit /b 1
+          transport.exe
