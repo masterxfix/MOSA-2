@@ -28,6 +28,10 @@ session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>!$demo,'httponly'
 session_cache_limiter('');
 if (!session_start()) respond(['error'=>'session'],503);
 function clearLab(): void {
+    if (isset($_SESSION['aiBinding'])) {
+        require_once __DIR__.'/AiTestKey.php';
+        \M2\S01\AiTestKey::revoke();
+    }
     $_SESSION=[];
     if (!session_regenerate_id(true)) respond(['error'=>'session'],503);
 }

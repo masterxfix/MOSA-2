@@ -17,20 +17,7 @@ def exercise_ai(ctx,cdp,device):
         assert marker not in response.text()
         if path.endswith('.php'): assert not response.ok
     post("begin",status=403)
-    # This file only exists on the disposable localhost CI server.
-    setup=Path('s01-fixture-local.php')
-    assert not setup.exists()
-    try:
-        setup.write_text("""<?php
-        if(PHP_SAPI!=='cli-server'||getenv('S01_CI')!=='1') exit;
-        session_name('S01LAB'); session_start();
-        $key=$_SESSION['key'];
-        $_SESSION['aiBinding']=random_bytes(32);
-        $_SESSION['ciApproved']=hash_hmac('sha256',serialize([$key['id'],$key['pem']]),$_SESSION['aiBinding']);
-        """)
-        assert ctx.request.get(base+setup.name).ok
-    finally:
-        setup.unlink(missing_ok=True)
+    prepare(ctx)
     for position in ('no_card','other_card','unavailable','fido2_nfc'):
         post('begin',position,403)
     p=ctx.new_page()
@@ -99,3 +86,73 @@ def verify_owner(page,ctx,cdp,device):
     page.goto(base+'s01-labor.html')
     expect(page.locator('#tapLogin')).to_be_enabled()
     print('AI server UV, one-use assertion, reader change, opening and relock PASS')
+
+
+def prepare(ctx):
+    base='http://localhost:8176/'
+    # This file only exists on the disposable localhost CI server.
+    setup=Path('s01-fixture-local.php')
+    assert not setup.exists()
+    try:
+        setup.write_text("""<?php
+        if(PHP_SAPI!=='cli-server'||getenv('S01_CI')!=='1') exit;
+        session_name('S01LAB'); session_start();
+        $key=$_SESSION['key'];
+        $_SESSION['aiBinding']=random_bytes(32);
+        $_SESSION['ciApproved']=hash_hmac('sha256',serialize([$key['id'],$key['pem']]),$_SESSION['aiBinding']);
+        """)
+        assert ctx.request.get(base+setup.name).ok
+    finally:
+        setup.unlink(missing_ok=True)
+    link=ctx.new_page()
+    link.goto(base+'api/s01/ai-link.php')
+    link.get_by_role('button').click(timeout=2500)
+    expect(link.locator('body')).to_contain_text('Testzuordnung bestätigt')
+    link.close()
+
+def independent_browser(browser, post):
+    base='http://localhost:8176/'
+    # Two independent cookie jars. Only a disposable virtual device is involved.
+    owner=browser.new_context()
+    second=browser.new_context()
+    p=second.new_page()
+    cdp=second.new_cdp_session(p)
+    cdp.send('WebAuthn.enable')
+    cdp.send('WebAuthn.addVirtualAuthenticator',{'options':dict(protocol='ctap2',transport='usb',
+        hasUserVerification=True,isUserVerified=True,automaticPresenceSimulation=True)})
+    p.add_init_script("""if(location.pathname==='/ai-access.html'){
+      window.state='fido2_contact';
+      const original=window.fetch;
+      window.fetch=(url,options)=>String(url).startsWith('http://127.0.0.1:18766/')
+          ? Promise.resolve(Response.json({version:1,state:window.state})) : original(url,options);
+    }""")
+    p.goto(base+'ai.html')
+    frame=p.frame_locator("iframe[title^='AI']")
+    button=frame.locator('#unlock')
+    button.click(timeout=3000)
+    expect(frame.locator('#feedback')).to_have_text('Zugang nicht bestätigt.')
+    # The key is registered through the owner API, never through the second session.
+    opts=post(owner,'enroll')['options']
+    cred=p.evaluate("""async opts=>(await navigator.credentials.create({publicKey:
+        PublicKeyCredential.parseCreationOptionsFromJSON(opts)})).toJSON()""",opts)
+    assert post(owner,'finish',credential=cred)['event']=='enrolled'
+    prepare(owner)
+    assert second.request.get(base+'api/s01/ai-link.php').status==403
+    assert post(second,'status')['registered']==False
+    assert post(owner,'status')['level']=='S0'
+    frame.locator('#feedback').evaluate('(node)=>{window.sameView=true}')
+    button.click(timeout=3000)
+    expect(frame.locator('#output h1')).to_have_text('Nutzung & Kontingente')
+    assert frame.locator('#close').evaluate('()=>window.sameView') is True
+    assert post(second,'status')['registered']==False
+    assert post(owner,'status')['level']=='S0'
+    frame.locator('#close').evaluate("()=>{window.state='no_card'}")
+    expect(frame.locator('#output')).to_be_empty(timeout=1100)
+    post(owner,'reset')
+    frame.locator('#unlock').evaluate("()=>{window.state='fido2_contact'}")
+    button.click(timeout=3000)
+    expect(frame.locator('#feedback')).to_have_text('Zugang nicht bestätigt.')
+    expect(frame.locator('#output')).to_be_empty()
+    owner.close()
+    second.close()
+    print('AI independent browser, no reload after prior denial, no shared login, withdrawal and revocation PASS')

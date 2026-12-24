@@ -133,4 +133,7 @@ with sync_playwright() as pw:
     check('reset','Testzuordnung')
     assert post(ctx,'status')['registeredUntil'] is None
     print('Combined enrollment + UV, lock, reload, fixed expiry, repeat and reset PASS')
+    if not os.getenv("S01_FIXTURE_SEED"):
+        from ai_gate import independent_browser
+        independent_browser(browser,post)
     browser.close()

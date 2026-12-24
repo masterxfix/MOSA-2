@@ -1,8 +1,9 @@
 <?php
 declare(strict_types=1);
-// Temporary AI page test. No enrollment. Only a fixed, externally approved
-// prior association in the original browser session can answer this challenge.
+// Temporary AI page test. The approved key is fixed, each browser has its own challenge.
 // The reader is an unsigned UI signal, not a second cryptographic identity.
+use M2\S01\AiTestKey;
+require_once __DIR__.'/AiTestKey.php';
 use lbuchs\WebAuthn\WebAuthn;
 ini_set('display_errors','0');
 header('Content-Type: application/json; charset=utf-8');
@@ -32,31 +33,26 @@ ini_set('session.use_strict_mode','1');
 session_name($test?'S01LAB':'__Host-M2S01Lab');
 session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>!$test,'httponly'=>true,'samesite'=>'Strict']);
 session_cache_limiter('');
-if (!isset($_COOKIE[session_name()]) || !session_start()) denied();
+if (!session_start()) denied();
 try {
     $request=json_decode(file_get_contents('php://input',false,null,0,32769),true,12,JSON_THROW_ON_ERROR);
     $op=$request['op']??'';
     $pending=$_SESSION['aiPending']??null;
     unset($_SESSION['aiPending']);
     if ($op==='close') reply(['ok'=>true]);
-    $key=$_SESSION['key']??null;
-    if (!isset($key['id'],$key['pem']) || ($_SESSION['end']??0)<=time()) denied();
-    $pinned='c2fc5fb9ea896bbe499f96ad3ca160d8fff072f0b508c9f03ba78a7e4916a4de';
-    if ($test) $pinned=$_SESSION['ciApproved']??'';
-    $binding=$_SESSION['aiBinding']??null;
-    if (!is_string($binding) || strlen($binding)!==32 ||
-        !hash_equals($pinned,hash_hmac('sha256',serialize([$key['id'],$key['pem']]),$binding))) denied();
     $signal=$request['reader']??null;
     if (($signal['version']??null)!==1 || ($signal['state']??null)!=='fido2_contact') denied();
+    if (!in_array($op,['begin','finish'],true)) denied();
+    $key=AiTestKey::read();
     require_once __DIR__.'/lib/WebAuthn.php';
     $wa=new WebAuthn('M2 AI',$test?'localhost':$host,['none'],true);
     if ($op==='begin') {
         $args=$wa->getGetArgs([$key['id']],60,true,true,false,false,false,'required');
-        $_SESSION['aiPending']=[$wa->getChallenge()->getBinaryString(),time()+60,hash('sha256',$key['id'])];
+        $_SESSION['aiPending']=[$wa->getChallenge()->getBinaryString(),min(time()+60,$key['end']),$key['generation']];
         reply(['options'=>$args->publicKey]);
     }
     if ($op!=='finish' || !$pending || $pending[1]<=time() ||
-        !hash_equals($pending[2],hash('sha256',$key['id']))) denied();
+        !hash_equals($pending[2],$key['generation'])) denied();
     $cred=$request['credential']??[];
     if (($cred['type']??'')!=='public-key' || ($cred['authenticatorAttachment']??'')!=='cross-platform'
         || !hash_equals($key['id'],binaryField($cred['rawId']??null))) denied();
@@ -67,10 +63,11 @@ try {
         || ($meta['crossOrigin']??false)!==false) denied();
     $wa->processGet($client,binaryField($response['authenticatorData']??null),
         binaryField($response['signature']??null),$key['pem'],$pending[0],$key['count'],true,true);
-    if ($pending[1]<=time() || $_SESSION['end']<=time()) denied();
-    $_SESSION['key']['count']=$wa->getSignatureCounter();
+    if ($pending[1]<=time()) denied();
+    $remaining=AiTestKey::commit($key,$wa->getSignatureCounter());
+    if ($remaining<=0) denied();
     // Single response. No reusable AI unlock cookie or status endpoint.
     define('M2_AI_VERIFIED',true);
     $html=require __DIR__.'/ai-content.php';
-    reply(['html'=>$html,'seconds'=>$_SESSION['end']-time()]);
+    reply(['html'=>$html,'seconds'=>$remaining]);
 } catch (Throwable $e) { denied(); }
