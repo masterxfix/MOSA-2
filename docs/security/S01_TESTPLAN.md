@@ -2,7 +2,7 @@
 
 Stand 24.12.2026 · Version 1.0 · Grundlage [S01-Zugriffsregeln](README.md#s01--zugriffsregeln-für-den-alltagstest)
 
-**Nächster Schritt: B04 · Karte einstecken (Durchlauf 3).** A01 bis A04 bestanden, B01 bis B05 in zwei Durchläufen bestanden (9 von 30). B01–B05 insgesamt dreimal prüfen. Die MOSA-Versuche sind Vergleichswerte. Sie zählen nicht als M2-Abnahme. Die WebAuthn-Prüfung mit eingesteckter Karte ist offen.
+**Nächster Schritt: Zwischenstatus bei B04 auswerten.** A01 bis A04 bestanden, B01 bis B05 in zwei Durchläufen bestanden (9 von 30). B01–B05 insgesamt dreimal prüfen. Die MOSA-Versuche sind Vergleichswerte. Sie zählen nicht als M2-Abnahme. Die WebAuthn-Prüfung mit eingesteckter Karte ist offen.
 
 ## So arbeiten wir
 
@@ -92,3 +92,4 @@ Eine Zeile je Versuch. Ergebnisse sind „bestanden“, „abweichend“ oder �
 | B01 / 3 | 24.12.2026 · 10:05:05 MEZ | M2-Testseite · Helfer 66bf78d | Leerer Leser bestätigt (no_card). | bestanden | B02 · Karte auflegen |
 | B02 / 3 | 24.12.2026 · 10:05:42 und 10:05:50 MEZ | M2-Testseite · Helfer 66bf78d | Beide Ablesungen „FIDO-Karte aufgelegt · NFC“ (fido2_nfc). | bestanden | B03 · Karte abheben |
 | B03 / 3 | 24.12.2026 · 10:06:51 und 10:06:59 MEZ | M2-Testseite · Helfer 66bf78d | Nach Abheben zweimal „Lesegerät einsatzbereit · Keine Karte“ (no_card). | bestanden | B04 · Karte einstecken |
+| B04 / 3 | 24.12.2026 · 10:08:28, 10:08:40 und 10:08:44 MEZ | M2-Testseite · Helfer 66bf78d | Zuerst „nicht erreichbar“, danach zweimal „FIDO-Karte eingesteckt · Kontakt“. Wie bei B04 / 1. Dauer und Ursache aus Einzelablesungen unbekannt. | Kontakt erkannt, Zwischenstatus offen | Sichtbarkeit des Tabs und Leserabfrage zeitlich getrennt prüfen. B05 / 3 offen. |
