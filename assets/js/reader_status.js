@@ -48,7 +48,7 @@
     const active = request = new AbortController();
     let next = 5000;
     try {
-      const result = await local("8766/m2-card", active, ask ? 30000 : 1200);
+      const result = await local("18766/m2-card", active, ask ? 30000 : 1200);
       if (request !== active) return;
       if (result?.version !== 1 || !labels.has(result.state)) throw Error("Unknown state");
       connected = true;

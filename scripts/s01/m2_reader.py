@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ORIGIN = "https://mosa2-test.scharwerk.de"
 HOST = "127.0.0.1"
-PORT = 8766
+PORT = 18766
 READER = "REINER SCT cyberJack RFID komfort 1"
 # Live hardware metadata used for display only. Never identifies the holder.
 CARDS = {

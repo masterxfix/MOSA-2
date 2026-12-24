@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 import market_release_check as r
 
-WEB=['assets/js/reader_status.js','assets/css/main.css','assets/main-doku.html','assets/main-overview.html',
+WEB=['assets/js/reader_status.js','assets/main-doku.html',
      'doku.html','gesundheitsmonitor.html','ai.html','home.html','index.html','marktdaten.html','wochenanalyse.html','anbieter-labor.html']
 
 def require(value):
