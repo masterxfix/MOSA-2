@@ -1,10 +1,10 @@
 # S01 · Testplan für den M2-Zugang
 
-Stand 24.12.2026 · Version 1.2 · Grundlage [S01-Zugriffsregeln](README.md#s01--zugriffsregeln-für-den-alltagstest)
+Stand 24.12.2026 · Version 1.3 · Grundlage [S01-Zugriffsregeln](README.md#s01--zugriffsregeln-für-den-alltagstest)
 
 **A01–B06 und C01 abgeschlossen (11/30).** A01–B05 mit Leser, B06 mit simuliertem Ausfall und automatischer Wiederverbindung. Keine weitere manuelle Wiederholung der Kartenfolge. C01 im [Zugangslabor](https://mosa2-test.scharwerk.de/s01-labor.html) mit manuellem Dialogabbruch bestätigt. Simulationen für C bis F sind separat dokumentiert. Die Freigabe für persönliche Daten bleibt offen.
 
-**C02 teilweise geprüft.** Registrierung, WebAuthn-Anmeldung bis S1 und automatische Sperre bei aufgelegter Karte live bestätigt. Für S2 fehlen die verifizierbare Zuordnung von Karte, Gerät und Sitzung sowie die serverseitige Durchsetzung der Rechte. Das Symbol erteilt keine Berechtigung. Die Kontaktposition wurde erkannt, eine WebAuthn-Anmeldung per Kontakt am cyberJack wurde nicht nachgewiesen.
+**C02 teilweise geprüft.** Registrierung, WebAuthn-Anmeldung bis S1 und automatische Sperre bei aufgelegter Karte live bestätigt. Am 24.12. um 12:27:05 Uhr bestätigte der Server zusätzlich die Benutzerverifikation. S1 blieb nach dem Abnehmen der Karte bis zum Ablauf der Laborfrist aktiv. Für S2 fehlen die verifizierbare Zuordnung von Karte, Gerät und Sitzung sowie die serverseitige Durchsetzung der Rechte. Das Symbol erteilt keine Berechtigung. Die Kontaktposition wurde erkannt, eine WebAuthn-Anmeldung per Kontakt am cyberJack wurde nicht nachgewiesen.
 
 ## So arbeiten wir
 
@@ -180,6 +180,12 @@ Die feste Frist beginnt erst bei erfolgreicher Registrierung. Die Zuordnung gilt
 
 ### 24.12.2026 · Bestätigte Registrierung und offene Folgeanmeldung
 
-Im Live-Test zeigte der Leser NFC. Um 11:45:44 Uhr MEZ bestätigte die Seite die Testzuordnung bis längstens 19:45 Uhr. Die Folgeanmeldung zeigte nach mehr als 90 Sekunden noch die Windows-Aufforderung, obwohl die Serveranfrage nach 60 Sekunden verfällt. Kein bestätigtes S1 in diesem Versuch. Die Zuordnung blieb nach dem Neuladen bestehen. Als nächstes nur „Mit Benutzerverifikation prüfen“ verwenden.
+Im Live-Test zeigte der Leser NFC. Um 11:45:44 Uhr MEZ bestätigte die Seite die Testzuordnung bis längstens 19:45 Uhr. Die Folgeanmeldung zeigte nach mehr als 90 Sekunden noch die Windows-Aufforderung, obwohl die Serveranfrage nach 60 Sekunden verfällt. Kein bestätigtes S1 in diesem Versuch. Die Zuordnung blieb nach dem Neuladen bestehen. Die anschließende Prüfung ist unten dokumentiert.
 
 [Änderung im Labor](https://github.com/masterxfix/MOSA-2/actions/runs/51568991986). Die Oberfläche zählt pro Dialog bis zu 55 Sekunden herunter, fordert den Abbruch an und verwirft verspätete Ergebnisse. Fünf Sekunden Reserve für den Server. Nach Neuladen wird eine offene lokale Anzeige als unbestätigt gekennzeichnet. [Chrome-Test mit absichtlich ausbleibender Antwort](https://github.com/masterxfix/MOSA-2/actions/runs/51568992015) bestätigt S0 und erhaltene Testzuordnung. Beide veröffentlichten Dateien zurückgelesen. Live in Chrome 1,353 s einschließlich Statusabfrage.
+
+### 24.12.2026 · S1 mit verpflichtender Benutzerverifikation bestanden
+
+Um 12:26:38 Uhr MEZ startete „Mit Benutzerverifikation prüfen“ im bestehenden Chrome-Labortab ohne erneute Registrierung. Um 12:27:05 Uhr bestätigte M2 Signatur und Benutzerverifikation. Der Leser zeigte NFC. Danach meldete der Leser „Keine Karte“, während der Server weiterhin S1 bestätigte. Nach Ablauf der 60-sekündigen Laborfrist wechselte die Sitzung automatisch zu S0. Die Testzuordnung blieb erhalten.
+
+Für S1 kann die Karte nach der Bestätigung entfernt werden. Dauerhaftes Auflegen ist keine Voraussetzung. Die letzte Bestätigung im Verlauf gewährt keine Rechte. Kein neuer Kartentest für diesen Nachweis erforderlich. Der nächste offene Schritt ist die verlässliche Bindung von Anmeldung, Karte, Leser und Sitzung für S2 und S3. Der tatsächlich benutzte Übertragungsweg wurde durch die Leseranzeige allein nicht nachgewiesen.
