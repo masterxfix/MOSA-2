@@ -86,7 +86,7 @@
   <main id="inhalt" class="wrap roadmap">
     <section class="road-intro" aria-labelledby="projekt-titel">
       <div>
-        <p class="eyebrow">MOSA 2 · Projektüberblick · Stand <time datetime="2026-12-23">23.12.2026</time></p>
+        <p class="eyebrow">MOSA 2 · Projektüberblick · Stand <time datetime="2026-12-24">24.12.2026</time></p>
         <h1 id="projekt-titel">Fundament <em>vor Erweiterung</em></h1>
       </div>
       <p>Wir entwickeln M2 zu einem eigenständigen, robusten, modularen und intelligenten Informationssystem. MOSA bleibt unser unabhängiges Experimentierlabor. Bewährte Erkenntnisse übernehmen wir nach Prüfung.</p>
@@ -98,11 +98,11 @@
       <div>
         <p class="eyebrow">M02 · In Arbeit<time id="start-M02" datetime="2026-12-14T19:17:26+01:00"></time></p>
         <h2 id="current-goal">Systemqualität und Betriebssicherheit</h2>
-        <h3>M02.7 · Nächster Schritt · Frankfurter Schluss prüfen</h3>
-        <p><strong>22.12. bis 23:59</strong> Monitor und Bericht stimmen bei 1.438 von 1.440 Minuten überein. Um 04:27 lief der Sammler trotz Messlücke. Um 09:39 fehlen auch Startprotokoll und archivierte Antwort.</p>
-        <p><strong>Schlussabgleich</strong> 36 von 36 bestätigten Ständen stimmen mit Datenbank und Profil überein. 32 von 64 Titel-Platz-Paaren haben in 30 Tagen mindestens drei vergleichbare Abschlüsse, in Frankfurt 0 von 28.</p>
-        <p><strong>Frankfurt</strong> 28 Teilstände. Bei 22 fehlt die zweite Bestätigung, fünf hatten keinen Umsatz, einer blieb vor 22:30. Der Sammler prüft jetzt ab 22:30 zwei Abrufe mit gleicher Handelszeit und Stückzahl im Abstand von mindestens 60 Sekunden.</p>
-        <p><strong>Meldeweg</strong> Die Simulation in GitHub Actions ergab bei 181 Sekunden eine Warnung und nach Erholung eine Entwarnung. Die Grenze von 180 Sekunden bleibt vorläufig.</p>
+        <h3>M02.7 · Nächster Schritt · Frankfurter Abschlüsse vergleichen</h3>
+        <p><strong>23.12. bis 23:59</strong> 1.440 Messminuten und 1.440 Sammlerstarts erfasst. Alle 61 bestätigten Schlussstände stimmen mit Datenbank und Volumenprofil überein.</p>
+        <p><strong>Frankfurt</strong> 24 Schlussstände durch je zwei Abrufe bestätigt. Die Abrufe lagen rund 418 bis 463 Sekunden auseinander. Sechs Werte ohne Umsatz. Bei Tradegate blieben zwei Neuzugänge vom selben Tag unvollständig.</p>
+        <p><strong>Vergleichstage</strong> 34 von 69 Titel-Platz-Paaren haben mindestens drei vergleichbare Abschlüsse in 30 Tagen. In Frankfurt haben 23 Paare einen, eines zwei und sechs keinen.</p>
+        <p><strong>Meldeweg</strong> Höchstes gemessenes Berichtsalter vom 21. bis 23.12. je Tag 73, 105 und 75 s. Prüfwert 180 s. In der Simulation eine Warnung bei 181 s und eine Entwarnung.</p>
         <p><strong>WAN-Test bestanden</strong> Der Pi erreichte sein Gateway durchgehend. Bei 65 Messungen blieben beide externen Ziele unerreichbar. Alle 65 Meldungen trafen zwischen 14:27:02 und 14:27:06 Uhr bei Dogado ein.</p>
         <p><strong>Abnahme für M02</strong> Ein simulierter Ausfall löst eine Meldung aus. Nach Neustart und Wiederherstellung aus einer Sicherung stimmen Datenbestand und Integritätsprüfung.</p>
         <p><strong>M01 abgeschlossen · 14.12.</strong> Mit 23, 50 und 100 Werten blieb die Ladezeit unter 2,0 s. Die Messwerte stehen unter „Bereits erreicht“.</p>
@@ -116,7 +116,7 @@
         <p class="task-done"><strong>M02.4a · Dogado und FixWAN</strong> 108 eindeutige Eingänge bei Dogado, 108 geprüfte Quittungen am Pi. Keine Übertragung offen. Eine Warnung bei Kontaktverlust und eine Entwarnung nach einer aktuellen Messung.</p>
         <p class="task-done"><strong>M02.5 · Automatischer Wiederanlauf</strong> Vier gezielte Abbrüche im isolierten Test. 16 von 16 Kursen gespeichert, keine Lücke, keine Dublette. Der parallele Start blieb jeweils gesperrt.</p>
         <p class="task-done"><strong>M02.6 · Backup und Wiederherstellung</strong> 863.888 Zeilen aus 47 Tabellen isoliert wiederhergestellt. Alle Prüfsummen und die Kursherkunft aller 25 aktiven Titel stimmen. Keine dauerhafte Sicherung.</p>
-        <p><strong>M02.7 · Dauerbetrieb</strong> Am 23.12. bis 10:31 Uhr 632 von 632 Minuten erfasst. 629 Abschlussmeldungen ohne Speicher- oder Bewertungsfehler (51297935744). Der Berichtsabbruch um 16:07 Uhr belegt keinen Sammlerausfall.</p>
+        <p><strong>M02.7 · Dauerbetrieb</strong> Am 23.12. alle 432 Serverabrufe unter 1,65 s. Keine Speicher- oder Bewertungsfehler in 1.437 Rückmeldungen. Weitere Abschlüsse offen.</p>
       </div>
     </section>
 
@@ -208,9 +208,9 @@
         <section id="gelber-zettel" aria-labelledby="zettel-titel">
           <h2 id="zettel-titel">🟨 Gelber Zettel</h2>
           <details>
-            <summary><span>Notiz für ChatGPT</span><small><time datetime="2026-12-23">23.12.2026</time></small></summary>
-            <p><strong>M02.7 · 23.12.</strong> Bis 10:31 Uhr alle 632 Minuten belegt. Um 16:07 Uhr blieben HTTPS und zwei SSH-Versuche ohne Antwort (51364274062). Nächsten Bericht auf Messlücken prüfen. Für den 22.12. die Viertelstunden ab 04:15 und 09:30 auslassen. Ursache der Lücke um 09:39 offen.</p>
-            <p><strong>Nächster Test</strong> Frankfurt ab 22:30 Uhr prüfen. Erst zwei erfolgreiche Abrufe im Abstand von mindestens 60 s mit gleicher Handelszeit und positiver, unveränderter Stückzahl bestätigen den Schluss. Nach Mitternacht für den 23.12. alle 1.440 Sollminuten prüfen und Schlussstände mit Datenbank und Profilen abgleichen.</p>
+            <summary><span>Notiz für ChatGPT</span><small><time datetime="2026-12-24">24.12.2026</time></small></summary>
+            <p><strong>M02.7 · 24.12.</strong> Am 23.12. auch 16:07 erfasst. Zwei Warnungen bis zum Erstkurs neuer Titel. Am 22.12. Lücken um 04:27 und 09:39. Viertelstunden ab 04:15 und 09:30 auslassen. Ursache um 09:39 offen.</p>
+            <p><strong>Nächster Test</strong> Am 28. und 29.12. ab 22:30 die Frankfurter Empfänge prüfen. Nach Mitternacht mit Datenbank und Profilen abgleichen. Nur bestätigte Abschlüsse mit Umsatz, gleicher Quelle und Mengenbasis zählen (51516280828).</p>
             <p><strong>Betrieb</strong> EZB-Kurse vom 22.12. nach abgebrochenem Verbindungsaufbau prüfen (51175160926). Verzögerte Profilstarts, externe Betriebswarnungen, Abbrüche vom 16. und 20.12. und 25 HTTP-Fehler ohne Quelle klären. Erstkurs und Sammlerausfall trennen. Am 22.12. Serverabrufe um 11:00 und 20:35 Uhr über 2 s. Windows separat prüfen.</p>
             <p><strong>Pressemonitor</strong> Bei Abweichung im offenen Tab PC-Meldung, Bestätigung und Rückkehr je Unternehmen prüfen. Live-Zustellung offen.</p>
             <p><strong>Hongkong</strong> Ersten HKD-Empfang vom 21.12. mit 02:47 Uhr vergleichen. Countdown bei neuer Marktzeit trotz gleichem Kurs, Mittagspause, EUR-Rückkehr und Balken ab 03:00 Uhr prüfen. Ersten Empfang je Viertelstunde behalten. EUR-Chart und Rendite, EZB-Stand, Kursabstand und Tagesmengen trennen.</p>
@@ -318,6 +318,7 @@
             <li data-date="2026-12-23" data-event="PNE · A/B/C" data-note="Drei Modelle im Test">A und B halten den Startkurs, C berücksichtigt den Stundenimpuls. Ab 28.12. zählt für alle derselbe EUR-Kurs am nächsten Handelstag zur Startzeit, höchstens 15 Minuten alt. Live-Auswertung offen (51348456912).</li>
             <li data-date="2026-12-23" data-event="DesignStudie" data-note="Simulierter Handelstag">Globus und offene Ringe auf eigener Laborseite für Desktop und Mobilgeräte veröffentlicht (51410825413).</li>
             <li data-date="2026-12-23" data-event="M02.7 · Zweiter Tagesabschluss" data-note="36 von 36 Schlussständen geprüft">Am 22.12. blieben 1.432 Rückmeldungen ohne Speicher- und Bewertungsfehler. Warnung um 19:56 wegen fehlenden Kurses, Entwarnung um 19:59. Bericht 51297935744. Am 23.12. alle 582 geprüften Profile vorhanden (51303642844).</li>
+            <li data-date="2026-12-24" data-event="M02.7 · Frankfurt bestätigt" data-note="24 bestätigte Schlussstände">23.12. · 61 von 61 Schlussständen geprüft. Beim US-Start alle 3.509 Kursstände erfasst, keine HTTP-Fehler (51495438801).</li>
             <li>Die Statusanzeigen für Codex und NOVA sind technisch angebunden.</li>
           </ul>
         </details>
@@ -339,7 +340,7 @@
           <p><strong>Diagnose</strong> Der Hinweis am Handelsdruck schlüsselt auch bei fehlender Richtung die Zuordnung je Platz mit der jeweiligen Uhrzeit auf. Stücke ohne Richtung bleiben separat. Die Kauf- und Verkaufsanteile beziehen sich nur auf zugeordnete Stücke. Die Regel für die Preisfolge bleibt unverändert.</p>
           <p>Der aktive M2-Collector berechnet die Volumenbewertung mit geschätztem Handelsdruck vor. Die Seite erhält die Ergebnisse zusammen mit den Kursen. In der Simulation sank die Zahl der Marktdatenabrufe bei 100 Werten von 101 auf einen.</p>
           <p><strong>US-Start am 21. und 22.12.</strong> Zeit bis zur Erfassung neuer Volumenstände in Sekunden (95. Perzentil) · Frankfurt 355/355, Xetra 877/877, Tradegate (XGAT) 879/878, Paris 1.345/1.400, Oslo 1.407/1.390. Ein Frankfurter Stand vom Dienstag um 08:04:49 wurde erst um 15:31:13 erfasst. Je drei Tageswerte aus Hongkong separat. Ein Wert für Dienstag kam nach einer Neuregistrierung hinzu (51300404090).</p>
-          <p><strong>M02.7 offen</strong> Je Platz drei vergleichbare bestätigte Abschlüsse abwarten. 94 Viertelstunden ausgewertet. Ab 15:30 längster Serverabruf 854 ms. Handelsdruck bis 15:45 aus 22 von 36 Profilen mit Ausführungen rekonstruierbar.</p>
+          <p><strong>M02.7 offen</strong> Am 23.12. alle 96 Viertelstunden geprüft. Höchste Stückzahl aus Ausführungen ab 16:15. Längster Abruf dort 955 ms, Handelsdruck bis 16:30 für 26 von 38 Profilen rekonstruierbar.</p>
           <p><strong>Kursimpulse</strong> Für den 15.12. von 15:25 bis 16:00 Uhr fehlte beim Prüflauf eine auswertbare Kursreihe. Nur neue Marktzeiten zählen und Lücken sowie veraltete Kurse ausweisen. Die Schwellen bleiben unverändert.</p>
           <p><strong>Quellenprüfung</strong> In M04.5 den Wechsel vor und nach 22 Uhr vergleichen. Zusätzliche Einzelabschlüsse aus Frankfurt und Hongkong sowie ältere Orderbücher und Mittelkurse erst nach getrenntem Qualitätsvergleich für die Schätzung berücksichtigen.</p>
           <p><strong>VIX am 14.12.</strong> Während des regulären US-Handels prüft der Collector Feargreedflow alle 15 Minuten. Der erste gespeicherte Stand von 16:23 Uhr deutscher Zeit lag bei 22,32 Punkten, 4,00 % unter dem Freitagsschluss von 23,25. Die Quelle kann sich verzögern. Für längere Zeiträume gelten die Cboe-Schlusskurse.</p>
