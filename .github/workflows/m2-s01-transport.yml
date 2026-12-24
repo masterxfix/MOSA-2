@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - 'scripts/s01/windows_transport.hpp'
+      - 'scripts/s01/windows_login.hpp'
+      - 'tests/s01/windows_login.cpp'
       - 'tests/s01/windows_transport.cpp'
       - '.github/workflows/m2-s01-transport.yml'
 permissions: {contents: read}
@@ -25,4 +27,6 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
           cl /std:c++17 /EHsc /W4 /I.s01-sdk tests\s01\windows_transport.cpp /Fe:transport.exe || exit /b 1
-          transport.exe
+          transport.exe || exit /b 1
+          cl /std:c++17 /EHsc /W4 /I.s01-sdk tests\s01\windows_login.cpp /Fe:login.exe || exit /b 1
+          login.exe
