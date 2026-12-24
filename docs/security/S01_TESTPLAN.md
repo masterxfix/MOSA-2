@@ -2,7 +2,7 @@
 
 Stand 24.12.2026 · Version 1.0 · Grundlage [S01-Zugriffsregeln](README.md#s01--zugriffsregeln-für-den-alltagstest)
 
-**Nächster Schritt: M2-Labor für B01 vorbereiten.** A01 bis A04 bestanden (4 von 30). Die MOSA-Versuche sind Vergleichswerte. Sie zählen nicht als M2-Abnahme. Die WebAuthn-Prüfung mit eingesteckter Karte ist offen.
+**Nächster Schritt: B02 · Karte auflegen.** A01 bis A04 und B01 bestanden (5 von 30, erster Durchlauf). B01–B05 insgesamt dreimal prüfen. Die MOSA-Versuche sind Vergleichswerte. Sie zählen nicht als M2-Abnahme. Die WebAuthn-Prüfung mit eingesteckter Karte ist offen.
 
 ## So arbeiten wir
 
@@ -13,7 +13,7 @@ Stand 24.12.2026 · Version 1.0 · Grundlage [S01-Zugriffsregeln](README.md#s01-
 
 ## A · Leseranzeige in M2 — jetzt prüfbar
 
-[Projektüberblick](https://mosa2-test.scharwerk.de/) in Chrome im Vordergrund lassen. [Leseranzeige](../../assets/js/reader_status.js) fragt den Zustand des Geräts etwa alle fünf Sekunden ab. Bei jedem Wechsel bis zu zwei Abfragen beobachten. Bei fehlender lokaler Berechtigung erst den Hinweis dokumentieren und Frank entscheiden lassen.
+[Projektüberblick](https://mosa2-test.scharwerk.de/) in Chrome im Vordergrund lassen. [Leseranzeige](../../assets/js/reader_status.js) fragte beim ersten A-Durchlauf alle fünf Sekunden ab. Seit B01 fragt die sichtbare Seite den [lokalen Windows-Helfer](../../scripts/s01/m2_reader.py) auf Port 18766 jeweils 750 ms nach einer erfolgreichen Antwort ab. Bei Verbindungsfehlern erfolgt nach fünf Sekunden ein neuer Versuch. Bei jedem Wechsel bis zu zwei Abfragen beobachten. Bei fehlender lokaler Berechtigung erst den Hinweis dokumentieren und Frank entscheiden lassen.
 
 - [x] **A01** Leser angeschlossen, Karte entfernt. M2 öffnen und Symboltext prüfen. Soll „Lesegerät einsatzbereit“. Bei ausstehender Berechtigung A01 nach Bestätigung wiederholen.
 - [x] **A02** Ohne Karte den Leser abziehen. Soll „Lesegerät nicht verbunden oder nicht erreichbar“. Zeitpunkt der Änderung notieren.
@@ -24,7 +24,7 @@ Stand 24.12.2026 · Version 1.0 · Grundlage [S01-Zugriffsregeln](README.md#s01-
 
 Voraussetzung ist eine eigene M2-Anzeige für die Kartenposition. Leserbereitschaft und Kartenstatus separat anzeigen. Die Testbegleitung prüft die Anzeige in M2. Eine lokale Agentenantwort allein genügt nicht. Während B bleibt die Berechtigungsstufe unverändert.
 
-- [ ] **B01** Leser bereit, Karte entfernt → „Keine Karte“.
+- [x] **B01** Leser bereit, Karte entfernt → „Keine Karte“.
 - [ ] **B02** Auflegen → „NFC / aufgelegt“.
 - [ ] **B03** Abheben → „Keine Karte“.
 - [ ] **B04** Einstecken → „Kontakt / gesteckt“.
@@ -78,3 +78,4 @@ Eine Zeile je Versuch. Ergebnisse sind „bestanden“, „abweichend“ oder �
 | A03 / 1 | 24.12.2026 · 09:29:33 und 09:29:40 MEZ | M2-Testseite · Projektüberblick | Nach Wiederanschluss zweimal „Lesegerät einsatzbereit“ im selben Tab ohne Neuladen. | bestanden | A04 · Tab wechseln und zurückkehren |
 | A04 / 1 | 24.12.2026 · 09:30:57–09:31:33 MEZ | M2-Testseite · Projektüberblick | Nach Rückkehr „Lesegerät einsatzbereit“. Bei Kontrollwechseln blieb die Anzeige gleich. Eine neue Abfrage ist damit nicht eindeutig belegt. | offen | A04 / 2 · Leser bei inaktivem M2-Tab abziehen und Rückkehr beobachten |
 | A04 / 2 | 24.12.2026 · Kontrollablesung 09:33:28 MEZ | M2-Testseite · Projektüberblick | Leser bei inaktivem Tab abgezogen. Laut Frank war das Symbol bei Rückkehr bereits korrekt. Kontrollablesung „Lesegerät nicht verbunden oder nicht erreichbar“. Exakter Abfragezeitpunkt und Reaktionsdauer nicht gemessen. | bestanden | B01 · M2-Labor für Kartenposition vorbereiten |
+| B01 / 1 | 24.12.2026 · 09:46:28–09:47:02 MEZ | M2-Testseite · 2c78d2b | Alle acht Seiten mit Lesersymbol melden „Lesegerät einsatzbereit · Keine Karte“. Ladezeiten 156 ms bis 1,68 s. Vier Farben im Browser simuliert. NFC und Kontakt live offen. | bestanden | B02 · Karte auflegen |
