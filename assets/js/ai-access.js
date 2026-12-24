@@ -61,7 +61,7 @@
     let pending = false;
     try {
       const first = await sample(signal,12000);
-      const {options} = await post(signal,"begin",first);
+      const {options} = await post(signal,"start",first);
       pending = true;
       const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(options);
       if (publicKey.userVerification!=="required" || publicKey.allowCredentials?.length!==1) throw Error();
@@ -71,18 +71,17 @@
         signal:AbortSignal.any([signal,AbortSignal.timeout(55000)])});
       if (!cred || signal.aborted || document.hidden) throw Error();
       const last = await sample(signal,1200);
-      if (first.state !== last.state) throw Error();
       const result = await post(signal,"finish",last,cred.toJSON());
       pending = false;
       const final = await sample(signal,650);
-      if (signal.aborted || document.hidden || first.state!==final.state ||
+      if (signal.aborted || document.hidden || last.state!==final.state ||
           !Number.isInteger(result.seconds) || result.seconds<=0 || !result.html) throw Error();
       const template = document.createElement("template");
       template.innerHTML = result.html;
       const main = template.content.firstElementChild;
       if (!main?.matches("main.m03") || main.querySelector("script")) throw Error();
       main.querySelectorAll("link").forEach(link=>link.remove());
-      acquired = first.state;
+      acquired = final.state;
       output.replaceChildren(main);
       gate.hidden = true;
       panel.hidden = false;

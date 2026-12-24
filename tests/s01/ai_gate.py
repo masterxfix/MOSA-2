@@ -35,7 +35,7 @@ def exercise_ai(ctx,cdp,device):
     expect(p.locator("[data-reader-status]")).to_be_hidden()
     def change(position):
         button.evaluate('(b,state)=>{window.testReader=state}',position)
-    for state in ('no_card','fido2_nfc','unavailable'):
+    for state in ('fido2_nfc','unavailable'):
         change(state)
         button.click()
         expect(frame.locator('#feedback')).to_have_text('Zugang nicht bestätigt.')
@@ -55,8 +55,8 @@ def verify_owner(page,ctx,cdp,device):
         assert res.status==status,(op,res.status)
         assert 'no-store' in res.headers['cache-control']
         return res.json()
-    def signed(weak=False):
-        opts=call('begin')['options']
+    def signed(weak=False,early=False):
+        opts=(call('start',mode='no_card') if early else call('begin'))['options']
         assert opts['userVerification']=='required'
         if weak: opts['userVerification']='discouraged'
         return page.evaluate("""async opts=>(await navigator.credentials.get({publicKey:
@@ -64,6 +64,8 @@ def verify_owner(page,ctx,cdp,device):
     cdp.send('WebAuthn.setUserVerified',dict(authenticatorId=device,isUserVerified=False))
     call('finish',403,credential=signed(True))
     cdp.send('WebAuthn.setUserVerified',dict(authenticatorId=device,isUserVerified=True))
+    call('finish',403,'no_card',credential=signed(early=True))
+    call('finish',403,'fido2_nfc',credential=signed(early=True))
     attempt=signed()
     call('finish',403,'no_card',credential=attempt)
     call('finish',403,credential=attempt)
@@ -140,10 +142,22 @@ def independent_browser(browser, post):
     assert second.request.get(base+'api/s01/ai-link.php').status==403
     assert post(second,'status')['registered']==False
     assert post(owner,'status')['level']=='S0'
-    frame.locator('#feedback').evaluate('(node)=>{window.sameView=true}')
+    # A fresh physical action happens only after Windows asks for it.
+    frame.locator('#feedback').evaluate('''() => {
+        window.sameView=true;
+        window.state='no_card';
+        const get=navigator.credentials.get.bind(navigator.credentials);
+        navigator.credentials.get=opts=>{
+            if(window.state!=='no_card') throw new Error('Unexpected initial state');
+            window.state='fido2_contact';
+            window.startedEmpty=true;
+            return get(opts);
+        }
+    }''')
     button.click(timeout=3000)
     expect(frame.locator('#output h1')).to_have_text('Nutzung & Kontingente')
-    assert frame.locator('#close').evaluate('()=>window.sameView') is True
+    assert frame.locator('#close').evaluate('()=>window.sameView && window.startedEmpty') is True
+    print('AI: Windows request starts before presentation and releases only after UV and matching final contact PASS')
     assert post(second,'status')['registered']==False
     assert post(owner,'status')['level']=='S0'
     frame.locator('#close').evaluate("()=>{window.state='no_card'}")

@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   activate:
-    if: github.repository == 'masterxfix/MOSA-2' && github.event.head_commit.message == 'M2 S01 verify the approved AI card separately in each browser'
+    if: github.repository == 'masterxfix/MOSA-2' && github.event.head_commit.message == 'M2 S01 start Windows verification before card presentation and enforce contact at release'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

@@ -41,12 +41,15 @@ try {
     unset($_SESSION['aiPending']);
     if ($op==='close') reply(['ok'=>true]);
     $signal=$request['reader']??null;
-    if (($signal['version']??null)!==1 || ($signal['state']??null)!=='fido2_contact') denied();
-    if (!in_array($op,['begin','finish'],true)) denied();
+    if (($signal['version']??null)!==1 || !in_array($op,['start','begin','finish'],true)) denied();
+    // An empty reader may start an OS prompt, never authorize content.
+    // Keep the old begin contract for clients which already have the page open.
+    $position=$signal['state']??null;
+    if ($position!=='fido2_contact' && !($op==='start' && $position==='no_card')) denied();
     $key=AiTestKey::read();
     require_once __DIR__.'/lib/WebAuthn.php';
     $wa=new WebAuthn('M2 AI',$test?'localhost':$host,['none'],true);
-    if ($op==='begin') {
+    if ($op==='start' || $op==='begin') {
         $args=$wa->getGetArgs([$key['id']],60,true,true,false,false,false,'required');
         $_SESSION['aiPending']=[$wa->getChallenge()->getBinaryString(),min(time()+60,$key['end']),$key['generation']];
         reply(['options'=>$args->publicKey]);
