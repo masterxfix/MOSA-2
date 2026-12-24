@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' http://127.0.0.1:18766; base-uri 'none'; form-action 'none'">
+  <title>MOSA 2 · AI</title>
+  <link rel="stylesheet" href="assets/css/main.css?v=e0eeb6e097fc">
+  <link rel="stylesheet" href="assets/css/ai-lab.css?v=2">
+  <link rel="stylesheet" href="assets/css/ai-access.css?v=1">
+  <script defer src="assets/js/display_mode.js?v=2"></script>
+  <script defer src="assets/js/ai-access.js?v=1"></script>
+</head>
+<body class="ai-page ai-window">
+  <section id="gate" aria-labelledby="gateTitle">
+    <div class="ai-panel">
+      <svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <path d="M14 21v-6a10 10 0 0 1 20 0v6"/><rect x="8" y="21" width="32" height="22" rx="5"/>
+        <circle cx="24" cy="31" r="2"/><path d="M24 33v4"/>
+      </svg>
+      <p class="ai-eyebrow">MOSA² &nbsp; / &nbsp; AI</p>
+      <h1 id="gateTitle">Geschützter Bereich</h1>
+      <p id="feedback" role="status">Bitte bestätige deine Identität.</p>
+      <button id="unlock" disabled>Zugang bestätigen</button>
+    </div>
+  </section>
+  <div id="protected" hidden>
+    <div class="ai-tools"><button id="close">AI sperren</button></div>
+    <div id="output"></div>
+  </div>
+</body>
+</html>

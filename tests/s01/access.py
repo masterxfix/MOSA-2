@@ -114,6 +114,10 @@ with sync_playwright() as pw:
     check('lock','Sitzung gesperrt')
     from tap import exercise
     exercise(page,ctx,post,check,cdp,device)
+    if not os.getenv("S01_FIXTURE_SEED"):
+        from ai_gate import exercise_ai,verify_owner
+        exercise_ai(ctx,cdp,device)
+        verify_owner(page,ctx,cdp,device)
     # Force only the UI deadline to fire early. Simulate a system dialog ignoring abort.
     page.evaluate("""() => {
         const original=window.setTimeout.bind(window);
