@@ -1,10 +1,20 @@
 # S01 · Testplan für den M2-Zugang
 
-Stand 24.12.2026 · Version 1.3 · Grundlage [S01-Zugriffsregeln](README.md#s01--zugriffsregeln-für-den-alltagstest)
+Stand 24.12.2026 · Version 1.4 · Grundlage [S01-Zugriffsregeln](README.md#s01--zugriffsregeln-für-den-alltagstest)
 
 **A01–B06 und C01 abgeschlossen (11/30).** A01–B05 mit Leser, B06 mit simuliertem Ausfall und automatischer Wiederverbindung. Keine weitere manuelle Wiederholung der Kartenfolge. C01 im [Zugangslabor](https://mosa2-test.scharwerk.de/s01-labor.html) mit manuellem Dialogabbruch bestätigt. Simulationen für C bis F sind separat dokumentiert. Die Freigabe für persönliche Daten bleibt offen.
 
 **C02 teilweise geprüft.** Registrierung, WebAuthn-Anmeldung bis S1 und automatische Sperre bei aufgelegter Karte live bestätigt. Am 24.12. um 12:27:05 Uhr bestätigte der Server zusätzlich die Benutzerverifikation. S1 blieb nach dem Abnehmen der Karte bis zum Ablauf der Laborfrist aktiv. Für S2 fehlen die verifizierbare Zuordnung von Karte, Gerät und Sitzung sowie die serverseitige Durchsetzung der Rechte. Das Symbol erteilt keine Berechtigung. Die Kontaktposition wurde erkannt, eine WebAuthn-Anmeldung per Kontakt am cyberJack wurde nicht nachgewiesen.
+
+## Bedienung mit Testdaten · 24.12.2026
+
+Der aktuelle Bedienversuch ersetzt das dauerhafte Auflegen im Labor. Die historische C02/C03-Prüfung einer sicheren Gerätebindung bleibt getrennt.
+
+1. „Mit Karte anmelden“ nutzt eine bestehende Zuordnung. Ohne Zuordnung folgt nach der Registrierung direkt die Anmeldung. Die Karte nach der WebAuthn-Bestätigung entfernen. S2 muss mit Testdepot auch nach Neuladen bis zur Sperre oder zum Ende der Zuordnung erhalten bleiben. Eine reine S1-Diagnose darf das Depot nicht öffnen.
+2. Nur aus S2 die Karte einstecken und das Testjournal öffnen. Eine Meldung ohne bestätigtes S2 reicht nicht aus. Nach Entnahme, Tabwechsel oder Ausfall das Testjournal schließen und bei gültigem S2 das Testdepot behalten. Wiedereinstecken allein öffnet nichts.
+3. Sperren entfernt beide Beispiele. Ohne frische Benutzerverifikation darf auch ein bisher gültiger Testschlüssel kein neues Testdepot öffnen.
+
+PHP erzeugt nur erfundene Beispiele. Die ausdrückliche Vorschau nutzt ein kurzlebiges Ticket und einen unsignierten Kontaktstatus. Sie ist kein Beleg für C03 oder produktive Berechtigungen. Das Gerätelabor mit signierten Meldungen bleibt getrennt.
 
 ## So arbeiten wir
 

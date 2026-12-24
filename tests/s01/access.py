@@ -20,6 +20,8 @@ with sync_playwright() as pw:
     }""")
     page.goto('http://localhost:8176/s01-labor.html')
     def check(button,result,level='S0'):
+        if button and button not in ("lock","tapLogin") and not page.locator("details[open]").count():
+            page.locator("summary").click()
         if button: page.locator('#'+button).click()
         expect(page.locator('#result')).to_contain_text(result)
         expect(page.locator('#level')).to_contain_text(level)
@@ -110,6 +112,8 @@ with sync_playwright() as pw:
     check('nativeLogin','Signatur bestätigt','S1')
     assert post(ctx,'status')['registeredUntil']==expiry
     check('lock','Sitzung gesperrt')
+    from tap import exercise
+    exercise(page,ctx,post,check,cdp,device)
     # Force only the UI deadline to fire early. Simulate a system dialog ignoring abort.
     page.evaluate("""() => {
         const original=window.setTimeout.bind(window);

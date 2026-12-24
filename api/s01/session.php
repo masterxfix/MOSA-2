@@ -31,10 +31,44 @@ function clearLab(): void {
     $_SESSION=[];
     if (!session_regenerate_id(true)) respond(['error'=>'session'],503);
 }
+// Disposable usability exercise only. This namespace cannot authorize M2 data.
+// A fresh UV assertion, never the reader or the old S1 login, starts a tap session.
+function tapActive(): bool {
+    return isset($_SESSION['key']) && ($_SESSION['tapUntil'] ?? 0)>time()
+        && ($_SESSION['end'] ?? 0)>time();
+}
 function report(string $event): never {
+    $tap=tapActive();
+    $until=$tap ? $_SESSION['tapUntil'] : ($_SESSION['until'] ?? 0);
     respond(['event'=>$event,'registered'=>isset($_SESSION['key']),
         'registeredUntil'=>isset($_SESSION['key']) ? $_SESSION['end'] : null,
-        'level'=>($_SESSION['until'] ?? 0)>time() ? 'S1' : 'S0']);
+        'level'=>$tap ? 'S2' : ($until>time() ? 'S1' : 'S0'),
+        'remaining'=>max(0,$until-time()),
+        'example'=>$tap ? ['name'=>'Muster AG','units'=>10,'cost'=>40,'price'=>43] : null]);
+}
+// A tab may display a fictitious journal while reporting contact. This input
+// is unsigned. Never reuse this function as an authorization or device proof.
+function journalPreview(string $op, array $in): never {
+    $previous=$_SESSION['preview'] ?? null;
+    $now=hrtime(true);
+    if (!tapActive()) {
+        unset($_SESSION['preview']);
+        respond(['error'=>'closed'],409);
+    }
+    if ($op==='previewStart') {
+        if ($previous && $now<$previous['end']) respond(['error'=>'busy'],409);
+    } else {
+        $ticket=$in['ticket'] ?? null;
+        if (!$previous || !is_string($ticket) || !hash_equals($previous['ticket'],$ticket))
+            respond(['error'=>'closed'],409);
+    }
+    unset($_SESSION['preview']);
+    if ($op==='previewStop') respond(['closed'=>true]);
+    if (($in['contact'] ?? null)!==true || ($op==='previewNext' &&
+        ($now<$previous['start'] || $now>=$previous['end']))) respond(['error'=>'closed'],409);
+    $ticket=bin2hex(random_bytes(24));
+    $_SESSION['preview']=['ticket'=>$ticket,'start'=>$now, 'end'=>$now+850_000_000];
+    respond(['ticket'=>$ticket,'example'=>'Kauf · 10 Stück Muster AG · 400,00 €']);
 }
 function unpack64(string $s): string {
     if (!preg_match('/^[A-Za-z0-9_-]+$/D',$s)) throw new RuntimeException();
@@ -62,6 +96,8 @@ try {
         respond(['level'=>'S'.$level,'fields'=>$fields,'nonce'=>$_SESSION['presence']['nonce']??null]);
     }
     if ($op==='status') report('status');
+    if (in_array($op,['previewStart','previewNext','previewStop'],true)) journalPreview($op,$in);
+    unset($_SESSION['tapUntil'],$_SESSION['preview']);
     unset($_SESSION['presence']);
     if ($op==='reset') { clearLab(); report('reset'); }
     if ($op==='cancel' || $op==='lock') {
@@ -70,16 +106,16 @@ try {
     }
     require_once __DIR__.'/lib/WebAuthn.php';
     $wa=new WebAuthn('M2 S01 Labor', $demo ? 'localhost' : $host, ['none'], true);
-    if (in_array($op,['enroll','login','nativeLogin','cancelTest'],true)) {
+    if (in_array($op,['enroll','login','nativeLogin','tapLogin','cancelTest'],true)) {
         unset($_SESSION['until'],$_SESSION['pending']);
-        if ((in_array($op,['login','nativeLogin'],true) && !isset($_SESSION['key'])) || ($op==='enroll' && isset($_SESSION['key'])))
+        if ((in_array($op,['login','nativeLogin','tapLogin'],true) && !isset($_SESSION['key'])) || ($op==='enroll' && isset($_SESSION['key'])))
             respond(['error'=>'sequence'],409);
         if ($op==='enroll') {
             $args=$wa->getCreateArgs(random_bytes(32),'s01-test','M2 Test',60,false,'preferred',true);
             $args->publicKey->authenticatorSelection->residentKey='discouraged';
         } else {
-            $id=in_array($op,['login','nativeLogin'],true) ? $_SESSION['key']['id'] : random_bytes(32);
-            $args=$wa->getGetArgs([$id],60,true,true,false,false,false,$op==='nativeLogin'?'required':'preferred');
+            $id=in_array($op,['login','nativeLogin','tapLogin'],true) ? $_SESSION['key']['id'] : random_bytes(32);
+            $args=$wa->getGetArgs([$id],60,true,true,false,false,false,in_array($op,['nativeLogin','tapLogin'],true)?'required':'preferred');
         }
         $_SESSION['pending']=[$op,$wa->getChallenge()->getBinaryString(),time()+60];
         respond(['options'=>$args->publicKey]);
@@ -108,9 +144,14 @@ try {
     $key=$_SESSION['key'];
     if (!hash_equals($key['id'],$id)) throw new RuntimeException();
     $wa->processGet($client,unpack64($response['authenticatorData']),unpack64($response['signature']),
-                    $key['pem'],$challenge,$key['count'],$kind==='nativeLogin',true);
+                    $key['pem'],$challenge,$key['count'],in_array($kind,['nativeLogin','tapLogin'],true),true);
     if (!session_regenerate_id(true)) throw new RuntimeException();
     $_SESSION['key']['count']=$wa->getSignatureCounter();
+    if ($kind==='tapLogin') {
+        if ($_SESSION['end']<=time()) { clearLab(); report('reset'); }
+        $_SESSION['tapUntil']=$_SESSION['end'];
+        report('verified');
+    }
     $_SESSION['until']=min(time()+60,$_SESSION['end']);
     if ($binding && $kind==='nativeLogin') {
         Presence::start($_SESSION,$id,hash('sha256',unpack64($response['signature']),true));
@@ -119,7 +160,7 @@ try {
     }
     report('verified');
 } catch (Throwable $e) {
-    unset($_SESSION['presence']);
+    unset($_SESSION['presence'],$_SESSION['tapUntil'],$_SESSION['preview']);
     unset($_SESSION['pending'],$_SESSION['until']);
     respond(['error'=>'verification'],400);
 }

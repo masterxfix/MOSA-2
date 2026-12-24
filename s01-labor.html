@@ -5,42 +5,51 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' http://127.0.0.1:18766 http://127.0.0.1:8765; base-uri 'none'; form-action 'none'">
   <title>MOSA 2 · S01 Zugangslabor</title>
-  <link rel="stylesheet" href="assets/css/s01-labor.css">
+  <link rel="stylesheet" href="assets/css/s01-labor.css?v=6">
   <script defer src="assets/js/reader_status.js?v=s01-lab-1"></script>
-  <script defer src="assets/js/s01-labor.js?v=5"></script>
+  <script defer src="assets/js/s01-labor.js?v=6"></script>
 </head>
 <body>
   <main>
     <header><a href="./">‹ MOSA²</a><span>S01 &nbsp; / &nbsp; TESTUMGEBUNG</span></header>
-    <h1>Zugangslabor</h1>
-    <p>Die Testsitzung hat keinen Zugriff auf persönliche Daten. Sie ändert deinen M2-Zugang nicht.</p>
-    <section class="summary">
-      <div><small>Testsitzung</small><strong id="level">Wird geprüft …</strong></div>
+    <h1>Zugang mit Karte</h1>
+    <p>Alltagstest mit Beispieldaten. Dein regulärer M2-Zugang bleibt unverändert.</p>
+    <section class="summary" id="summary">
+      <div><small>Aktive Stufe im Labor</small><strong id="level" aria-live="polite">Wird geprüft …</strong></div>
       <div><small>Kartenleser</small><button data-reader-status data-state="checking" title="Kartenstatus wird geprüft">Kartenstatus wird geprüft</button></div>
     </section>
-    <section>
-      <h2>01 &nbsp; Anmeldung abbrechen</h2>
-      <p>Den Sicherheitsdialog öffnen und abbrechen. Die Sitzung muss gesperrt bleiben. Für diesen Test brauchst du keinen registrierten Schlüssel.</p>
-      <button id="cancelTest" disabled>Abbruch testen</button>
+    <section class="step">
+      <h2><span>S2</span> Kurz auflegen</h2>
+      <p id="guide">Anmeldung starten und den Windows-Dialog bestätigen. Danach kannst du die Karte abnehmen.</p>
+      <button id="tapLogin" disabled>Mit Karte anmelden</button>
+      <button id="lock" disabled>Sitzung sperren</button>
+      <div id="portfolio" hidden>
+        <small>Testdepot</small><strong id="holding"></strong><div id="value"></div>
+      </div>
     </section>
-    <section>
-      <h2>02 &nbsp; Testschlüssel und Anmeldung</h2>
-      <p id="association" role="status">Testzuordnung wird geprüft …</p>
-      <button id="startTest" disabled>Registrieren und anmelden</button>
-      <p>Beim ersten Mal öffnet Windows zwei Dialoge. Bestätige zuerst die Registrierung und dann die Anmeldung mit derselben Karte. Bei erneuter Aufforderung die Karte kurz entfernen und wieder in dieselbe Position bringen.</p>
-      <p>Die Testzuordnung gilt in dieser Browsersitzung bis zu acht Stunden. Auf dem Testschlüssel kann ein Eintrag verbleiben.</p>
+    <section class="step contact">
+      <h2><span>S3</span> Eingesteckt lassen</h2>
+      <p id="manageHint">Nach der Anmeldung die Karte einstecken und die Vorschau öffnen. Beim Herausziehen schließt das Testjournal.</p>
+      <button id="manage" disabled>Testjournal öffnen</button>
+      <div id="journal" hidden><small>Testjournal · Vorschau</small><strong id="entry"></strong></div>
+    </section>
+    <section id="result" role="status">Verbindung wird geprüft …</section>
+    <footer><small id="association" role="status">Testzuordnung wird geprüft …</small><small id="elapsed"></small></footer>
+    <details>
+      <summary>Diagnose und Testschlüssel</summary>
+      <p>Nur für Einzeltests. Eine neue Anmeldung beendet die laufende Freigabe. Die S1-Prüfung gilt 60 Sekunden.</p>
+      <button id="cancelTest" disabled>Abbruch testen</button>
+      <button id="startTest" disabled>Registrieren und S1 testen</button>
       <button id="enroll" disabled>Nur registrieren</button>
       <button id="login" disabled>Anmeldung prüfen</button>
       <button id="nativeLogin" disabled>Mit Benutzerverifikation prüfen</button>
-      <p>Für diesen Test verlangt der Server die Bestätigung am Sicherheitsschlüssel. Folge dem Windows-Dialog. Gib eine PIN nur dort ein.</p>
-      <p>Eine bestätigte Signatur schaltet höchstens S1 für 60 Sekunden frei. Die Kartenposition ist eine getrennte Anzeige.</p>
-    </section>
-    <section id="result" role="status">Verbindung wird geprüft …</section>
-    <section><small>Letzter Anmeldeversuch in diesem Tab · Verlauf ohne Zugriffsrechte</small>
-      <strong id="lastLogin">Noch kein Anmeldeversuch</strong>
-      <small id="lastReader"></small>
-    </section>
-    <footer><button id="lock" disabled>Sitzung sperren</button><button id="reset" disabled>Testzuordnung löschen</button><small id="elapsed"></small></footer>
+      <section><small>Letzter Anmeldeversuch in diesem Tab · Verlauf ohne Zugriffsrechte</small>
+        <strong id="lastLogin">Noch kein Anmeldeversuch</strong>
+        <small id="lastReader"></small>
+      </section>
+      <button id="reset" disabled>Testzuordnung löschen</button>
+    </details>
+    <p class="note">Die Positionsanzeige kann die Identität der eingesteckten Karte nicht bestätigen. S3 ist eine Vorschau ohne Zugriff auf persönliche Daten.</p>
   </main>
 </body>
 </html>

@@ -69,9 +69,13 @@ Berechtigungen / Step-up für kritische Aktionen
 
 Die Stufen werden einzeln umgesetzt, geprüft und dokumentiert. Keine spätere Stufe darf eine bereits wirksame Schutzebene unbeabsichtigt schwächen.
 
+## S01 – Bedienung im Zugangslabor
+
+**24.12.2026 · Nur Testdaten.** Kurzes Auflegen löst eine FIDO-Anmeldung mit Benutzerverifikation aus, sobald „Mit Karte anmelden“ gestartet wurde. Nach der Bestätigung darf die Karte weg. Das S2-Testdepot bleibt bis zur Sperre oder zum Ende der befristeten Testzuordnung offen. Für die S3-Vorschau aus S2 die Karte stecken und „Testjournal öffnen“ wählen. Entnahme beendet die Vorschau und erhält ein gültiges S2. Kein automatischer Wiederaufstieg. Die Positionsmeldung beweist weder den Signaturweg noch die Identität der gesteckten Karte. Das Labor erteilt keine echten M2-Rechte.
+
 ## S01 – Zugriffsregeln für den Alltagstest
 
-**Version 1.0 · 24.12.2026 · Konzept angenommen, noch nicht aktiviert.** S01 wird parallel zu M02 vorbereitet. Der bestehende Zugang bleibt bis zur gesonderten Abnahme erhalten.
+**Version 1.0 · 24.12.2026 · Ursprüngliches Schutzkonzept, noch nicht aktiviert. Die Bedienung im Labor ist oben separat beschrieben.** S01 wird parallel zu M02 vorbereitet. Der bestehende Zugang bleibt bis zur gesonderten Abnahme erhalten.
 
 | Stufe | Voraussetzung | Erlaubter Umfang |
 | --- | --- | --- |

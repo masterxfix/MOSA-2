@@ -15,3 +15,22 @@ button:disabled{opacity:.5;cursor:default;background:transparent;border-color:#6
 [data-state=unavailable]{color:#ff8585}[data-state=fido2_nfc]{color:#68bfff}[data-state=fido2_contact]{color:#63e2ac}
 #result{color:#98ddff;border-left:3px solid #58bafa}
 footer small{margin-left:auto}
+main{margin:clamp(16px,4vh,58px) auto}
+h1{font-size:clamp(1.7rem,4vw,2.1rem);letter-spacing:-.03em}
+.summary{border-top:1px solid #97aec8}
+.summary[data-level=S2]{border-top-color:#68bfff}
+.summary[data-level=S3]{border-top-color:#63e2ac}
+[data-level=S2] #level,.step span,#value{color:#83cbff}
+[data-level=S3] #level,.contact span,#entry{color:#72e6b3}
+.step span{font-variant-numeric:tabular-nums;margin-right:.65rem}
+.step p{margin-bottom:.55rem}
+#portfolio,#journal{border-top:1px solid #304259;margin-top:12px;padding-top:12px}
+#lock{background:transparent}
+#lock:disabled,#tapLogin[hidden]{display:none}
+#manage:enabled{background:#145446;border-color:#33947b}
+#result{padding:10px 16px}
+#elapsed{letter-spacing:0}
+details{margin-top:20px;border-top:1px solid #29394d;padding-top:14px}
+summary{cursor:pointer;color:#aec4df;font-size:.95rem}
+.note{font-size:.84rem;margin-top:18px;color:#99aec7}
+@media(max-width:540px){section{padding:14px}.summary{gap:7px}footer{gap:4px}footer small{margin-left:0}button{text-align:left}}
