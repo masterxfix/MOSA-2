@@ -124,6 +124,8 @@ with sync_playwright() as pw:
             return {ok:true,json:async()=>({version:1,state:window.sensor})};
         };
     }""")
+    page.bring_to_front()
+    assert page.evaluate("document.visibilityState")== "visible"
     page.add_script_tag(path="assets/js/reader_status.js")
     check = "s=>document.querySelector('[data-reader-status]').dataset.state===s"
     page.wait_for_function(check,arg="no_card",timeout=3000)
@@ -139,16 +141,27 @@ with sync_playwright() as pw:
                 render(tab,s,0)
                 tab.locator("dialog").evaluate("e=>e.showModal()")
             start=perf_counter()
-            page.evaluate("()=>{window.sensor='no_card'}")
-            page.wait_for_function(check,arg="no_card",timeout=3000)
+            sensor_ms=page.evaluate("""()=>new Promise((resolve,reject)=>{
+              const button=document.querySelector('[data-reader-status]');
+              const start=performance.now();
+              const observer=new MutationObserver(()=>{
+                if(button.dataset.state==='no_card'){
+                  observer.disconnect(); clearTimeout(guard);
+                  resolve(performance.now()-start);
+                }
+              });
+              observer.observe(button,{attributes:true,attributeFilter:['data-state']});
+              const guard=setTimeout(()=>reject(Error("No sensor transition")),3000);
+              window.sensor='no_card';
+            })""")
             s.observe("no_card",perf_counter()-start)
             assert s.level==1
             server=perf_counter()-start
             for tab in (page,other):
                 render(tab,s,server)
                 assert not tab.locator("dialog").is_visible()
-            polled.append((round(server*1000,1),round((perf_counter()-start)*1000,1)))
-    print("E01 simulated foreground poll to model and both views ms",polled)
+            polled.append((round(sensor_ms,1),round(server*1000,1),round((perf_counter()-start)*1000,1)))
+    print("E01 simulated foreground poll, model and both views ms",polled)
     assert max(max(pair) for pair in polled)<1000
     print("C02/C03 virtual USB + simulated position, D04 E02 OK. Event-to-model/UI ms:",timings)
     page2,cdp2=device(browser)
