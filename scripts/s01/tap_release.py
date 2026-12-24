@@ -30,25 +30,17 @@ def rollout(transport,config):
                 if old.get(path) not in approved: raise ValueError('Different lab version: '+path)
                 return data
             before=subprocess.check_output(['git','show','ed4f85fc32b308c70ae14fe9698fbedf5640015d:'+path])
-            if old[path] in (before,data):
-                return data
-            # Apply only the reviewed edits on top of existing test-site variants.
-            import difflib
-            current=old[path]
-            a,b=before.splitlines(True),data.splitlines(True)
-            for op,i,j,k,l in difflib.SequenceMatcher(None,a,b,autojunk=False).get_opcodes():
-                if op=='equal': continue
-                if i==j:
-                    j+=1
-                    l+=1
-                source,target=b''.join(a[i:j]),b''.join(b[k:l])
-                if source and current.count(source)==1:
-                    current=current.replace(source,target,1)
-                elif target and current.count(target)==1:
-                    continue
-                else:
-                    raise ValueError('Different live section: '+path)
-            return current
+            def section(content):
+                start=b'<section id="s01">'
+                require(content.count(start)==1)
+                i=content.index(start)
+                return content[i:content.index(b'</section>',i)+10]
+            source,target,current=section(before),section(data),section(old[path])
+            earlier=b''.join(line for line in source.splitlines(True)
+                             if b'Im isolierten S01-Test' not in line)
+            if current not in (source,earlier,target):
+                raise ValueError('Different S01 paragraph: '+path)
+            return old[path].replace(current,target,1)
         files=[(k,merge(k,data)) for k,data in files]
         r.testsite.persist_backup(hashes,contents,config['password'])
         require(r.testsite.backup_files(fs,files)[0]==hashes)
