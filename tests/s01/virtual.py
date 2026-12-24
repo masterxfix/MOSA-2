@@ -111,6 +111,45 @@ with sync_playwright() as pw:
                 render(tab,s,.4)
                 assert not tab.locator("dialog").is_visible()
             timings.append((round(server*1000,3),round((perf_counter()-start)*1000,1)))
+    # Include the real M2 foreground polling interval in a separate timing run.
+    # No hardware timestamps or production permissions are inferred.
+    page.evaluate("""() => {
+        const button=document.createElement("button");
+        button.dataset.readerStatus="";
+        document.body.append(button);
+        navigator.permissions.query=async()=>({state:"granted",addEventListener(){}});
+        window.sensor="no_card";
+        window.fetch=async url=>{
+            if(url!=="http://127.0.0.1:18766/m2-card")throw Error("unexpected request");
+            return {ok:true,json:async()=>({version:1,state:window.sensor})};
+        };
+    }""")
+    page.add_script_tag(path="assets/js/reader_status.js")
+    check = "s=>document.querySelector('[data-reader-status]').dataset.state===s"
+    page.wait_for_function(check,arg="no_card",timeout=3000)
+    polled=[]
+    for mode in ("fido2_nfc","fido2_contact"):
+        for i in range(3):
+            s=Session()
+            page.evaluate("s=>{window.sensor=s}",mode)
+            page.wait_for_function(check,arg=mode,timeout=3000)
+            s.observe(mode,0)
+            assert confirm(page,primary) and s.confirmed(mode,0)
+            for tab in (page,other):
+                render(tab,s,0)
+                tab.locator("dialog").evaluate("e=>e.showModal()")
+            start=perf_counter()
+            page.evaluate("()=>{window.sensor='no_card'}")
+            page.wait_for_function(check,arg="no_card",timeout=3000)
+            s.observe("no_card",perf_counter()-start)
+            assert s.level==1
+            server=perf_counter()-start
+            for tab in (page,other):
+                render(tab,s,server)
+                assert not tab.locator("dialog").is_visible()
+            polled.append((round(server*1000,1),round((perf_counter()-start)*1000,1)))
+    print("E01 simulated foreground poll to model and both views ms",polled)
+    assert max(max(pair) for pair in polled)<1000
     print("C02/C03 virtual USB + simulated position, D04 E02 OK. Event-to-model/UI ms:",timings)
     page2,cdp2=device(browser)
     add(cdp2)
