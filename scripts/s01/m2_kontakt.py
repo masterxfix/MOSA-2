@@ -40,8 +40,8 @@ def exchange(send, command, name):
     raise Stop(name + " Antwort zu lang")
 
 
-def diagnose(read_atr, send):
-    atr = read_atr()
+def diagnose(read_atr, send, initial=None):
+    atr = read_atr() if initial is None else initial
     if atr == NFC:
         return "NFC erkannt. Bitte einstecken, nicht auflegen."
     if atr != CONTACT:
@@ -68,23 +68,32 @@ def diagnose(read_atr, send):
     return "Kontakt: FIDO2 GetInfo OK" if found else "Kontakt: FIDO2 nicht bestaetigt"
 
 
+TEMPORARY = (0x8010000C, 0x80100069, 0x80100068, 0x80100067, 0x8010000B)
+
+
 def probe(pc, ctx):
     handle, proto = P(), D()
     result = pc.SCardConnectW(ctx, c.c_wchar_p(READER), 2, 3, ref(handle), ref(proto))
-    # Only retry before a handle exists. Never repeat an APDU or a transaction.
+    # Retry only before the first APDU. Always release stale handles.
     code = result & 0xffffffff
-    if code in (0x8010000C, 0x80100069, 0x80100068, 0x80100067, 0x8010000B):
+    if code in TEMPORARY:
         return code
     check(result, "Verbinden")
     try:
         if proto.value not in (1, 2):
             raise Stop("PC/SC-Protokoll unbekannt")
-        check(pc.SCardBeginTransaction(handle), "Leser reservieren")
+        code = pc.SCardBeginTransaction(handle) & 0xffffffff
+        if code in TEMPORARY:
+            return code
+        check(code, "Leser reservieren")
         try:
-            def read_atr():
+            def read_atr(initial=False):
                 name, length = c.create_unicode_buffer(512), D(512)
                 atr, size = (c.c_ubyte*36)(), D(36)
-                check(pc.SCardStatusW(handle, name, ref(length), None, None, atr, ref(size)), "Status")
+                status = pc.SCardStatusW(handle, name, ref(length), None, None, atr, ref(size)) & 0xffffffff
+                if initial and status in TEMPORARY:
+                    return status
+                check(status, "Status")
                 if name.value != READER:
                     raise Stop("Leser nicht eindeutig")
                 return bytes(atr[:size.value])
@@ -96,7 +105,10 @@ def probe(pc, ctx):
                 check(pc.SCardTransmit(handle, pci, buf, len(buf), None, out, ref(size)), "Abfrage")
                 return bytes(out[:size.value])
 
-            return diagnose(read_atr, send)
+            initial = read_atr(initial=True)
+            if isinstance(initial, int):
+                return initial
+            return diagnose(read_atr, send, initial)
         finally:
             pc.SCardEndTransaction(handle, 0)
     finally:
@@ -116,7 +128,7 @@ def run():
 
 
 def wait_for_contact(pc, ctx, clock=time.monotonic, sleep=time.sleep, notify=print):
-    notify("M2 Kontakt v2 | Karte jetzt einstecken und stecken lassen.")
+    notify("M2 Kontakt v3 | Karte eingesteckt lassen.")
     start = clock()
     prompted = False
     last = None
@@ -132,9 +144,9 @@ def wait_for_contact(pc, ctx, clock=time.monotonic, sleep=time.sleep, notify=pri
             if last == 0x8010000B:
                 notify("Leser belegt. Bitte andere Kartendialoge schliessen.")
             else:
-                notify("Falls die Karte schon steckt: einmal herausziehen und wieder einstecken.")
+                notify("Falls die Karte schon steckt, bitte stecken lassen. Verbindung wird erneut aufgebaut.")
         sleep(0.5)
-    return f"Kein Verbindungsaufbau in 60 s | PC/SC {last:08X} | FIDO nicht geprueft"
+    return f"Keine stabile PC/SC-Verbindung in 60 s | PC/SC {last:08X} | FIDO nicht geprueft"
 
 
 if __name__ == "__main__":

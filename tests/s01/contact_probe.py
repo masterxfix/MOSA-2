@@ -29,6 +29,19 @@ class Probe(unittest.TestCase):
                 m.wait_for_contact(None,None,notify=lambda _:None)
             self.assertEqual(probe.call_count,1)
 
+    def test_reset_before_transaction(self):
+        from unittest.mock import Mock
+        pc = Mock()
+        def connect(*args):
+            args[-1]._obj.value = 2
+            return 0
+        pc.SCardConnectW.side_effect = connect
+        pc.SCardBeginTransaction.return_value = -2146434968
+        self.assertEqual(m.probe(pc,None),0x80100068)
+        pc.SCardEndTransaction.assert_not_called()
+        pc.SCardDisconnect.assert_called_once()
+        pc.SCardTransmit.assert_not_called()
+
     def test_cleanup(self):
         class Fake:
             def SCardConnectW(self,ctx,name,mode,protocol,handle,active):
@@ -63,6 +76,28 @@ class Probe(unittest.TestCase):
             else:
                 self.assertIn('GetInfo OK',m.probe(pc,None))
             self.assertEqual(pc.events,[('end',0),('disconnect',0)])
+
+        class Reset(Fake):
+            connects = 0
+            commands = 0
+            events = []
+            fail_send = False
+            def SCardConnectW(self,*args):
+                self.connects += 1
+                if self.connects == 1:
+                    return -2146434967
+                return super().SCardConnectW(*args)
+            def SCardBeginTransaction(self,handle):
+                return -2146434968 if self.connects == 2 else 0
+            def SCardStatusW(self,*args):
+                return -2146434968 if self.connects == 3 else super().SCardStatusW(*args)
+            def SCardTransmit(self,*args):
+                self.commands += 1
+                return super().SCardTransmit(*args)
+        pc=Reset()
+        self.assertIn('GetInfo OK',m.wait_for_contact(pc,None,sleep=lambda _:None,notify=lambda _:None))
+        self.assertEqual((pc.connects,pc.commands),(4,2))
+        self.assertEqual(pc.events,[('disconnect',0)]+[('end',0),('disconnect',0)]*2)
 
     def test_chain(self):
         calls = []
