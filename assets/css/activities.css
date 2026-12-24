@@ -1,0 +1,55 @@
+.activity{padding-block:clamp(22px,3vw,48px) 36px;font-size:.94rem;font-variant-numeric:tabular-nums}
+.activity :is(.ac-heading,.ac-bar,.ac-tools,.ac-meta,.ac-tabs,.ac-bottom){display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.activity :is(.ac-heading,.ac-bar,.ac-bottom){justify-content:space-between}
+.activity h1{font-size:clamp(1.7rem,2.1vw,2.2rem);letter-spacing:-.035em;margin:0}
+.activity button{background:transparent;color:inherit;border:1px solid var(--line);border-radius:6px;cursor:pointer;padding:5px 11px;font-size:.85rem}
+.activity button:hover,.activity button:focus-visible{color:var(--text);background:var(--surface);border-color:var(--accent)}
+.activity .ac-tools,.activity .ac-meta,.activity .ac-bottom{font-size:.81rem;color:var(--muted)}
+.activity [data-ac-update]::before,.activity .ac-result::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:9px;vertical-align:.1em}
+.activity [data-ac-update][data-state="ok"]::before{background:var(--gain);box-shadow:0 0 7px color-mix(in srgb,var(--gain) 34%,transparent)}
+.activity [data-ac-update][data-state="stop"],.activity [data-tone="stop"]{color:var(--loss)}
+.activity .ac-bar{margin-top:22px;border-bottom:1px solid var(--line);gap:8px}
+.activity .ac-tabs{gap:clamp(10px,1.7vw,32px)}
+.activity .ac-tabs button{font-size:.9rem;color:var(--muted);padding:10px 0;border:none;border-bottom:2px solid transparent;border-radius:0}
+.activity .ac-tabs button:is(:hover,[aria-pressed=true]){color:var(--text);background:none;border-bottom-color:var(--accent)}
+.activity .ac-tabs button[aria-pressed=true]{font-weight:600}
+.activity table{width:100%;border-collapse:collapse;table-layout:fixed;margin:10px 0 0}
+.activity th,.activity td{text-align:left;font-weight:400;padding:10px 14px;overflow-wrap:anywhere;border-bottom:1px solid var(--line)}
+.activity th{font-size:.76rem;letter-spacing:.055em;text-transform:uppercase;color:var(--muted)}
+.activity th:first-child{width:21%}
+.activity th:nth-child(2){width:14%}
+.activity th:nth-child(3){width:30%}
+.activity th:nth-child(4){width:23%}
+.activity :is(th,td):last-child{text-align:right}
+.activity tbody tr:hover{background:color-mix(in srgb,var(--surface) 80%,var(--accent) 6%)}
+.activity td:first-child span{color:var(--muted);font-size:.85rem;margin-right:16px}
+.activity td:nth-child(2){font-weight:550;color:var(--accent)}
+.activity [data-tone="ok"]{color:var(--gain)}
+.activity [data-tone="info"]{color:var(--accent)}
+.activity [data-tone="pending"]{color:#eec581}
+[data-display=wallstreet] .activity [data-tone="pending"]{color:#825207}
+.activity .ac-ref{font-family:ui-monospace,monospace;font-size:.78rem;color:var(--muted);padding:1px 5px;border-color:transparent;letter-spacing:.025em}
+.activity .ac-bottom{padding:16px 14px}
+.activity [data-ac-empty]{text-align:center;padding:40px 10px;color:var(--muted);border-bottom:1px solid var(--line);margin:0}
+.activity [hidden]{display:none!important}
+@media(max-width:900px){
+ .activity th,.activity td{padding:8px 5px}
+ .activity td:first-child span{display:block}
+ .activity .ac-tabs{gap:4px 16px}
+ .activity .ac-bar{padding-bottom:8px}
+}
+@media(max-width:660px){
+ .activity .ac-heading,.activity .ac-bar{align-items:flex-start;flex-direction:column}
+ .activity .ac-tabs button{font-size:.82rem;padding:5px 0}
+ .activity thead{position:absolute;clip-path:inset(100%);height:1px;width:1px;overflow:hidden}
+ .activity table,.activity tbody{display:block}
+ .activity tbody tr{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 6px;padding:10px 0;border-bottom:1px solid var(--line)}
+ .activity td{padding:0;border:0;font-size:.86rem}
+ .activity td:first-child{grid-area:1/1;font-size:.78rem;color:var(--muted)}
+ .activity td:first-child span{display:inline;margin-right:8px;font-size:inherit}
+ .activity td:nth-child(2){grid-area:2/1}
+ .activity td:nth-child(3){grid-area:3/1/4/-1}
+ .activity td:nth-child(4){grid-area:2/2;text-align:right}
+ .activity td:last-child{grid-area:1/2}
+ .activity .ac-bottom{padding:16px 0}
+}

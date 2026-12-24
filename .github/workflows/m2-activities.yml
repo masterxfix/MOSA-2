@@ -1,0 +1,77 @@
+name: M2 activities testsite
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m2-activities.yml']
+permissions: {contents: read}
+concurrency:
+  group: mosa-2-testsite
+  cancel-in-progress: false
+jobs:
+  activate:
+    if: github.repository == 'masterxfix/MOSA-2' && github.event.head_commit.message == 'M2 activities testsite show account events and one-use decisions via reader'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {persist-credentials: false, fetch-depth: 20}
+      - name: Check documentation and generated pages
+        run: |
+          python3 -B scripts/build_pages.py
+          python3 -B scripts/build_pages.py --check
+          python3 -B scripts/check_doku.py
+          git diff --exit-code -- assets/main-doku.html aktivitaeten.html index.html gesundheitsmonitor.html marktdaten.html wochenanalyse.html ai.html home.html doku.html anbieter-labor.html
+          php -l api/nova_chat_store.php
+          php -l api/activity_store.php
+          php -l api/activities.php
+          node --check assets/js/reader_status.js
+          node --check assets/js/activities.js
+          php tests/test_activities.php
+          php tests/test_activities.php codex
+          php -l api/nova_chat.php
+          php -l api/s01/ai.php
+          php -l api/nova_ai_approval.php
+          node --check assets/js/nova_approval.js
+          php tests/test_nova_approval.php
+          php tests/test_nova_chat.php
+          php tests/test_nova_chat.php codex
+          php tests/test_nova_pages.php
+          python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: lbuchs/WebAuthn
+          ref: 20adb4a240c3997bd8cac7dc4dde38ab0bea0ed1
+          path: .s01-lib
+          persist-credentials: false
+      - name: Test release against disposable localhost session
+        run: |
+          python3 -m pip install --disable-pip-version-check playwright==1.56.0 webauthn==2.7.0
+          mkdir -p api/s01/lib
+          cp -R .s01-lib/src/. api/s01/lib/
+          lab="$RUNNER_TEMP/nova-lab"
+          mkdir -p "$lab/www"
+          cp -R api assets tests *.html "$lab/www/"
+          cd "$lab/www"
+          sed -i 's|https://mosa2-test.scharwerk.de|http://localhost:8176|g; s|mosa2-test.scharwerk.de|localhost:8176|g' api/nova_chat_store.php
+          mkdir -m 700 ../mosa2-nova-chat-private
+          printf '%064d' 0 | tr 0 a | sha256sum | cut -d' ' -f1 > ../mosa2-nova-chat-private/worker.sha256
+          chmod 600 ../mosa2-nova-chat-private/worker.sha256
+          export S01_CI=1 NOVA_APPROVAL_CI=1
+          php -S localhost:8176 tests/s01/approval_router.php > "$RUNNER_TEMP/ai-server.log" 2>&1 &
+          trap 'kill $!' EXIT
+          python3 -B tests/s01/access.py
+      - name: Publish approved testsite files with backup and readback
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+        run: PYTHONPATH=scripts python3 -B scripts/activities_release.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: encrypted-activities-backup
+          path: ${{ runner.temp }}/mosa2-web-backup.sealed.json
+          retention-days: 7

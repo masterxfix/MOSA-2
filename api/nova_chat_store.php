@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Mosa2\NovaChat;
 
 require_once __DIR__.'/nova_pages.php';
+require_once __DIR__.'/activity_store.php';
 
 const VERSION = 'mosa2_nova_chat_v1';
 const ORIGIN = 'https://mosa2-test.scharwerk.de';
@@ -59,8 +60,8 @@ function snapshot(string $directory): array
     $path = $directory.'/chat.json';
     if (is_link($path)) throw new \RuntimeException('Invalid store');
     if (!is_file($path)) return ['seen' => 0, 'chats' => []];
-    $bytes = file_get_contents($path, false, null, 0, MAX_BYTES + 1);
-    if (!is_string($bytes) || strlen($bytes) > MAX_BYTES) throw new \RuntimeException('Invalid store');
+    $bytes = file_get_contents($path, false, null, 0, MAX_BYTES + LOG_BYTES + 1);
+    if (!is_string($bytes) || strlen($bytes) > MAX_BYTES + LOG_BYTES) throw new \RuntimeException('Invalid store');
     $data = json_decode($bytes, true, 16, JSON_THROW_ON_ERROR);
     if (!is_int($data['seen'] ?? null) || !is_array($data['chats'] ?? null))
         throw new \RuntimeException('Invalid store');
@@ -82,10 +83,12 @@ function transaction(string $directory, callable $update): array
         if (!flock($handle, LOCK_EX)) throw new \RuntimeException('Lock unavailable');
         $data = snapshot($directory);
         $now = time();
+        if (!isset($data['activity'])) collectActivity($data,$now);
         expire($data, $now);
         $result = $update($data, $now);
+        collectActivity($data,$now);
         $encoded = json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-        if (strlen($encoded) > MAX_BYTES) throw new \RuntimeException('Store limit');
+        if (strlen($encoded) > MAX_BYTES + LOG_BYTES) throw new \RuntimeException('Store limit');
         $tmp = tempnam($directory, '.chat-');
         if ($tmp === false) throw new \RuntimeException('Store unavailable');
         try {
@@ -166,9 +169,13 @@ function submit(array &$data, string $owner, array $request, int $now, ?string $
     $chat['updated'] = $now;
     $chat['messages'][] = ['id' => $id, 'text' => $text, 'state' => 'queued', 'at' => $now];
     if (chatName()==='NOVA' && $tab !== null) $chat['messages'][array_key_last($chat['messages'])]['tab'] = $tab;
+    if (trustedChatRoute($_SERVER,false))
+        $chat['messages'][array_key_last($chat['messages'])]['account']=hash('sha256',$_SERVER['REMOTE_USER']);
     $next = $data;
     $next['chats'][$owner] = $chat;
-    $bytes = strlen(json_encode($next, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+    $budget=$next;
+    unset($budget['activity']);
+    $bytes = strlen(json_encode($budget, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     foreach ($next['chats'] as $conversation) {
         foreach ($conversation['messages'] as $job) {
             // Reserve room for claim metadata and the largest JSON-escaped reply.

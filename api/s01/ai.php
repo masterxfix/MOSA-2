@@ -15,7 +15,12 @@ function reply(array $payload, int $code=200): never {
     echo json_encode($payload,JSON_THROW_ON_ERROR);
     exit;
 }
-function denied(): never { reply(['ok'=>false],403); }
+function denied(): never {
+    global $activityAttempt,$approval;
+    if (!empty($activityAttempt))
+        \Mosa2\NovaChat\personalActivity($approval===null?'denied':'verify',$approval);
+    reply(['ok'=>false],403);
+}
 function binaryField(mixed $v): string {
     if (!is_string($v) || !preg_match('/^[A-Za-z0-9_-]+$/D',$v)) denied();
     $s=base64_decode(strtr($v,'-_','+/'),true);
@@ -50,6 +55,8 @@ try {
         if (!$latest || $latest['id']!==$approval || $latest['phase']!=='waiting' || $latest['until']<=time()) denied();
     }
     if ($op==='close') reply(['ok'=>true]);
+    require_once dirname(__DIR__).'/nova_chat_store.php';
+    $activityAttempt=in_array($op,['start','begin','finish'],true);
     $signal=$request['reader']??null;
     if (($signal['version']??null)!==1 || !in_array($op,['start','begin','finish'],true)) denied();
     // An empty reader may start an OS prompt, never authorize content.
@@ -88,5 +95,6 @@ try {
     // Single response. No reusable AI unlock cookie or status endpoint.
     define('M2_AI_VERIFIED',true);
     $html=require __DIR__.'/ai-content.php';
+    \Mosa2\NovaChat\personalActivity('access');
     reply(['html'=>$html,'seconds'=>$remaining]);
 } catch (Throwable $e) { denied(); }

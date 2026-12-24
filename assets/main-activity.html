@@ -1,0 +1,32 @@
+<main id="inhalt" class="wrap activity" aria-labelledby="activity-title">
+  <div class="ac-heading">
+    <h1 id="activity-title">Aktivitäten</h1>
+    <div class="ac-tools">
+      <span data-ac-update role="status">Lädt …</span>
+      <span data-reader-feedback hidden></span>
+      <button type="button" data-reader-check>Leser prüfen</button>
+    </div>
+  </div>
+  <div class="ac-bar">
+    <div class="ac-tabs" role="group" aria-label="Aktivitäten filtern">
+      <button type="button" data-filter="all" aria-pressed="true">Alle</button>
+      <button type="button" data-filter="ai" aria-pressed="false">AI &amp; Freigaben</button>
+      <button type="button" data-filter="read" aria-pressed="false">Seitenzugriffe</button>
+      <button type="button" data-filter="chat" aria-pressed="false">Chat</button>
+      <button type="button" data-filter="stop" aria-pressed="false">Gestoppt</button>
+    </div>
+    <div class="ac-meta">
+      <button type="button" data-ac-reset hidden></button>
+      <span data-ac-count></span>
+    </div>
+  </div>
+  <table aria-label="Aktivitäten nach Zeitpunkt, neueste zuerst">
+    <thead><tr><th scope="col">Zeit</th><th scope="col">Wer</th><th scope="col">Aktion</th><th scope="col">Ergebnis</th><th scope="col">Vorgang</th></tr></thead>
+    <tbody data-ac-rows></tbody>
+  </table>
+  <p data-ac-empty hidden></p>
+  <div class="ac-bottom">
+    <span>Berlin · Letzte 30 Tage · Bis zu 1.000 Einträge je Dienst</span>
+    <button type="button" data-ac-more hidden>Weitere anzeigen</button>
+  </div>
+</main>

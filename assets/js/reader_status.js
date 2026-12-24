@@ -3,6 +3,8 @@
   // S01 display only. Never use a reader signal to grant access.
   const symbol = document.querySelector("[data-reader-status]");
   if (!symbol) return;
+  const activityIcon=symbol.matches(".reader-status-symbol");
+  const check=document.querySelector("[data-reader-check]");
   const labels = new Map([
     ["no_card", "Lesegerät einsatzbereit · Keine Karte"],
     ["fido2_nfc", "FIDO-Karte aufgelegt · NFC"],
@@ -11,11 +13,17 @@
     ["unavailable", "Lesegerät nicht verbunden oder nicht erreichbar"]
   ]);
   const allow = "Lesegerät prüfen und lokalen Zugriff erlauben";
-  const blocked = "Lesegerät nicht erreichbar. Lokalen Zugriff in den Chrome-Website-Einstellungen erlauben.";
+  const blocked = "Lesegerät nicht erreichbar. Lokalen Zugriff in den Website-Einstellungen erlauben.";
   let permission, timer, request;
   let connected = false;
 
   function display(state, label = labels.get(state)) {
+    if (check) {
+      check.title=label;
+      const feedback=document.querySelector("[data-reader-feedback]");
+      if (feedback && !feedback.hidden) feedback.textContent=label;
+    }
+    if (activityIcon) label="Aktivitäten · "+label;
     if (symbol.dataset.state === state && symbol.title === label) return;
     symbol.dataset.state = state;
     symbol.setAttribute("aria-label", label);
@@ -83,7 +91,17 @@
     stop();
     if (!document.hidden) poll();
   }
-  symbol.addEventListener("click", () => poll(true));
+  symbol.addEventListener("click", () => {
+    if (!activityIcon) return poll(true);
+    if (check) return check.click();
+    location.assign("aktivitaeten.html");
+  });
+  check?.addEventListener("click",()=>{
+    const feedback=document.querySelector("[data-reader-feedback]");
+    feedback.hidden=false;
+    feedback.textContent=check.title || "Prüfung läuft …";
+    poll(true);
+  });
   document.addEventListener("visibilitychange", refresh);
   window.addEventListener("pagehide", stop);
   window.addEventListener("pageshow", e => { if (e.persisted) refresh(); });

@@ -71,3 +71,26 @@ def exercise(p, owner, base):
     assert p.evaluate('notices.length')==1
     p.locator('#nova-review [data-close]').click()
     print('NOVA cross-session notice, explicit one-use UV and private receipt PASS')
+    activities=base+'api/activities.php'
+    assert owner.request.get(activities).status==403
+    response=owner.request.get(activities,headers={'X-M2-Activities':'1'})
+    assert response.status==200 and 'no-store' in response.headers['cache-control']
+    assert ticket not in response.text() and job['lease'] not in response.text()
+    assert all(v not in response.text() for v in values.values())
+    assert response.json()['rows'][0]['result']=='3 von 3 korrekt'
+    log=p.context.new_page()
+    log.goto(base+'home.html')
+    log.locator('[data-reader-status]').click()
+    expect(log).to_have_url(base+'aktivitaeten.html')
+    expect(log.locator('[data-ac-rows] tr').first).to_contain_text('3 von 3 korrekt')
+    log.locator('[data-ac-rows] button').first.click()
+    expect(log.locator('[data-ac-rows] tr')).to_have_count(5)
+    log.locator('[data-filter=stop]').click()
+    expect(log.locator('[data-ac-rows] tr').first).to_contain_text('Unbestätigt')
+    log.locator('[data-filter=chat]').click()
+    expect(log.locator('[data-ac-empty]')).to_be_visible()
+    log.locator('[data-filter=all]').click()
+    log.set_viewport_size(dict(width=390,height=844))
+    assert log.evaluate("document.querySelector('main').scrollWidth<=innerWidth")
+    log.close()
+    print('M2 reader, activity history, mobile sizing and filters PASS')
