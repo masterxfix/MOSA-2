@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace Mosa2\NovaChat;
 
+require_once __DIR__.'/nova_pages.php';
+
 const VERSION = 'mosa2_nova_chat_v1';
 const ORIGIN = 'https://mosa2-test.scharwerk.de';
 const HOST = 'mosa2-test.scharwerk.de';
@@ -142,13 +144,15 @@ function browserView(array $data, string $owner, int $now, string $csrf): array
 {
     $messages = [];
     foreach ($data['chats'][$owner]['messages'] ?? [] as $job) {
-        $messages[] = array_intersect_key($job, array_flip(['id', 'text', 'state', 'reply']));
+        $row = array_intersect_key($job, array_flip(['id', 'text', 'state', 'reply']));
+        if (isset($row['reply'], $job['sources'])) $row['reply'] .= "\n\nM2 · ".$job['sources'];
+        $messages[] = $row;
     }
     return ['csrf' => $csrf, 'connected' => $data['seen'] > $now - FRESH || (chatName() === 'NOVA' && running($data, $now)),
         'messages' => $messages];
 }
 
-function submit(array &$data, string $owner, array $request, int $now): int
+function submit(array &$data, string $owner, array $request, int $now, ?string $tab = null): int
 {
     $id = $request['id'] ?? '';
     $text = $request['text'] ?? null;
@@ -161,13 +165,14 @@ function submit(array &$data, string $owner, array $request, int $now): int
     if ($data['seen'] <= $now - FRESH && (chatName() === 'Codex' || !running($data, $now))) return 503;
     $chat['updated'] = $now;
     $chat['messages'][] = ['id' => $id, 'text' => $text, 'state' => 'queued', 'at' => $now];
+    if (chatName()==='NOVA' && $tab !== null) $chat['messages'][array_key_last($chat['messages'])]['tab'] = $tab;
     $next = $data;
     $next['chats'][$owner] = $chat;
     $bytes = strlen(json_encode($next, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     foreach ($next['chats'] as $conversation) {
         foreach ($conversation['messages'] as $job) {
             // Reserve room for claim metadata and the largest JSON-escaped reply.
-            if (in_array($job['state'], ['queued', 'running'], true)) $bytes += 6 * MAX_REPLY_BYTES + 200;
+            if (in_array($job['state'], ['queued', 'running'], true)) $bytes += 6 * MAX_REPLY_BYTES + 1500;
         }
     }
     if ($bytes > MAX_BYTES) return 507;
@@ -207,7 +212,8 @@ function worker(array &$data, array $request, int $now): array
                 $job['started'] = $now;
                 $job['lease'] = bin2hex(random_bytes(16));
                 return [200, ['job' => ['id' => $job['id'], 'lease' => $job['lease'],
-                    'text' => $job['text'], 'history' => recentHistory($history)]]];
+                    'text' => $job['text'], 'history' => recentHistory($history)] +
+                    array_intersect_key($job, ['tab'=>true,'read'=>true])]];
             }
             unset($job);
         }
@@ -221,9 +227,23 @@ function worker(array &$data, array $request, int $now): array
         || ($request['ok'] && trim($reply) === '')) return [422, []];
     foreach ($data['chats'] as &$chat) {
         foreach ($chat['messages'] as &$job) {
-            if (($job['id'] ?? '') !== ($request['id'] ?? '') || ($job['lease'] ?? '') !== $lease) continue;
+            if (($job['id'] ?? '') !== ($request['id'] ?? '')) continue;
+            if (($job['readLease'] ?? null) === $lease) return [200, []];
+            if (($job['lease'] ?? '') !== $lease) continue;
             if (in_array($job['state'], ['done', 'error'], true)) return [200, []];
             if ($job['state'] !== 'running') return [409, []];
+            if (chatName()==='NOVA' && $request['ok'] && str_starts_with(trim($reply),'M2_READ')) {
+                $read = readRequest($reply);
+                if ($read && !isset($job['read'])) {
+                    $job['read'] = $read;
+                    $job['readLease'] = $lease;
+                    unset($job['lease'], $job['started']);
+                    $job['state'] = 'queued';
+                    $data['seen'] = $chat['updated'] = $job['at'] = $now;
+                    return [200, []];
+                }
+                $reply = 'Für diese Anfrage sind keine weiteren Seiten verfügbar.';
+            }
             $job['state'] = $request['ok'] ? 'done' : 'error';
             $job['reply'] = $request['ok'] ? $reply : chatName().' konnte diese Anfrage nicht beantworten.';
             $data['seen'] = $chat['updated'] = $now;

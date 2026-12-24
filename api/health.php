@@ -328,4 +328,4 @@ function serve():void {
         echo '{"status":"error"}';
     }
 }
-if(PHP_SAPI!=='cli')serve();
+if(PHP_SAPI!=='cli' && realpath($_SERVER['SCRIPT_FILENAME']??'')===__FILE__)serve();

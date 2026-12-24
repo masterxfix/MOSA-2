@@ -56,6 +56,15 @@ try {
         if (isset($result['job'])) {
             $homepage = @file_get_contents(dirname(__DIR__).'/index.html', false, null, 0, 32768);
             $result['job']['navigation'] = is_string($homepage) ? navigationLabels($homepage) : [];
+            if (!$isCodex) {
+                $receipt = prepareRead($result['job']);
+                if ($receipt !== '') {
+                    transaction($directory, static function(array &$data) use ($result, $receipt): array {
+                        recordRead($data, $result['job'], $receipt);
+                        return [];
+                    });
+                }
+            }
             if ($isCodex && is_string($homepage)) {
                 // Supply the published overview as text. The Codex session cannot read repository files.
                 $result['job']['overview'] = preg_match('/<main\b[^>]*>(.*?)<\/main>/is', $homepage, $main)
@@ -85,7 +94,7 @@ try {
     }
     if (!is_string($request['csrf'] ?? null) || !hash_equals($csrf, $request['csrf'])) reply(403);
     [$status, $result] = transaction($directory, static function (array &$data, int $now) use ($owner, $request, $csrf): array {
-        $status = submit($data, $owner, $request, $now);
+        $status = submit($data, $owner, $request, $now, tabKey($_SERVER['HTTP_REFERER'] ?? ''));
         return [$status, browserView($data, $owner, $now, $csrf)];
     });
     reply($status, $result);
