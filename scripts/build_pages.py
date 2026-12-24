@@ -126,7 +126,7 @@ def render(filename, quote_version):
     stored = " data-isin-stored-quotes" if key == "market" else ""
     scripts = ['codex_status.js?v=20261110', 'nova_status.js?v=nova-status-1', 'reader_status.js?v=' + hashlib.sha256((ROOT / 'assets/js/reader_status.js').read_bytes()).hexdigest()[:12],
                'nova_chat.js?v=m2-chat-1',
-               'nova_approval.js?v=1',
+               'nova_approval.js?v=2',
                'rolling_number.js?v=3', 'market.js?v=page-shell-1', 'market_indicators.js?v=session-3', 'session_chart.js?v=8',
                'market_sentiment.js?v=session-5',
                f'isin_bundle.js?v={quote_version}',

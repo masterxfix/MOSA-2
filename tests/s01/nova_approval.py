@@ -30,6 +30,16 @@ def exercise(p, owner, base):
     p.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
     p.wait_for_function('window.notices.length===1',timeout=15000)
     assert 'AI' not in p.evaluate('notices[0].content')
+    other=p.context.new_page()
+    other.add_init_script('''window.count=0; window.Notification=class {
+      static permission='granted'; constructor(){window.count++} close(){}
+    };''')
+    other.goto(base+'home.html')
+    expect(other.locator('#nova-review-open')).to_be_visible()
+    other.evaluate("navigator.locks.request('m2.nova.notice',()=>true)")
+    assert other.evaluate('window.count')==0
+    other.close()
+    p.bring_to_front()
     p.evaluate('notices[0].onclick()')
     expect(p.locator('#nova-review')).to_be_visible()
     assert worker() is None
@@ -37,6 +47,16 @@ def exercise(p, owner, base):
     fake=owner.request.post(base+'api/s01/ai.php',headers={'Origin':base[:-1],'X-M2-AI':'1'},
         data=dict(op='finish',approval=ticket,reader=dict(version=1,state='fido2_contact')))
     assert fake.status==403 and worker() is None
+    p.evaluate("""() => {
+        const ready=window.fetch;
+        window.fetch=(url,options)=>String(url).startsWith('http://127.0.0.1:18766/')
+          ? Promise.reject(new Error('offline')) : ready(url,options);
+        window.restoreReader=()=>{window.fetch=ready};
+    }""")
+    p.locator('#nova-review [data-allow]').click()
+    expect(p.locator('#nova-review [data-result]')).to_contain_text('Kartenstatus fehlt')
+    assert worker() is None
+    p.evaluate('restoreReader()')
     with p.expect_response(lambda r:r.url.endswith('/api/s01/ai.php') and r.request.post_data_json['op']=='finish',timeout=10000) as receipt:
         p.locator('#nova-review [data-allow]').click()
     assert receipt.value.json()=={'approved':True}

@@ -159,27 +159,37 @@
         headers:{"Content-Type":"application/json","X-M2-AI":"1"},
         body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(6500)])});
     }
+    let failure="Entscheidung nicht bestätigt. Bitte Status prüfen.";
+    async function readCard() {
+      failure="Kartenstatus fehlt. Bitte m2_reader.py und den lokalen Browserzugriff prüfen. Danach erneut versuchen.";
+      const value=await sample(signal);
+      if (value.state==="unavailable") throw Error();
+      failure="Sicherheitsprüfung nicht bestätigt. Bitte erneut versuchen.";
+      return value;
+    }
     try {
       if (!yes) {
         await post(endpoint,{reject:id,csrf});
       } else {
         const path="/api/s01/ai.php";
-        const {options}=await post(path,{op:"start",approval:id,reader:await sample(signal)});
+        const {options}=await post(path,{op:"start",approval:id,reader:await readCard()});
         const publicKey=PublicKeyCredential.parseRequestOptionsFromJSON(options);
         if (publicKey.userVerification!=="required" || publicKey.allowCredentials?.length!==1) throw Error();
         for(const item of publicKey.allowCredentials) delete item.transports;
         publicKey.hints=["security-key"];
+        failure="Windows-Sicherheitsabfrage nicht abgeschlossen. Bitte erneut versuchen.";
         const credential=await navigator.credentials.get({publicKey,
           signal:AbortSignal.any([signal,AbortSignal.timeout(55000)])});
-        const reader=await sample(signal);
+        const reader=await readCard();
         if (!credential || signal.aborted || document.hidden || !review.open || reader.state!=="fido2_contact" ||
             current?.id!==id || current.phase!=="waiting" || performance.now()>=expires) throw Error();
+        failure="Bestätigung noch offen. M2 prüft den Status …";
         const response=await post(path,{op:"finish",approval:id,reader,credential:credential.toJSON()});
         if (!response.approved) throw Error();
       }
       error="M2 prüft den Status …";
     } catch {
-      error="Entscheidung nicht bestätigt. Bitte Status prüfen.";
+      error=failure;
     } finally {
       sending=null;
       render();
