@@ -2,7 +2,7 @@
 
 Stand 24.12.2026 · Version 1.0 · Grundlage [S01-Zugriffsregeln](README.md#s01--zugriffsregeln-für-den-alltagstest)
 
-**Nächster Schritt: B03 · Karte abheben (Durchlauf 2).** A01 bis A04 sowie B01 bis B05 im ersten Durchlauf bestanden (9 von 30). B01–B05 insgesamt dreimal prüfen. Die MOSA-Versuche sind Vergleichswerte. Sie zählen nicht als M2-Abnahme. Die WebAuthn-Prüfung mit eingesteckter Karte ist offen.
+**Nächster Schritt: B04 · Karte einstecken (Durchlauf 2).** A01 bis A04 sowie B01 bis B05 im ersten Durchlauf bestanden (9 von 30). B01–B05 insgesamt dreimal prüfen. Die MOSA-Versuche sind Vergleichswerte. Sie zählen nicht als M2-Abnahme. Die WebAuthn-Prüfung mit eingesteckter Karte ist offen.
 
 ## So arbeiten wir
 
@@ -86,3 +86,4 @@ Eine Zeile je Versuch. Ergebnisse sind „bestanden“, „abweichend“ oder �
 | B05 / 1 | 24.12.2026 · 09:56:57 und 09:57:09 MEZ | M2-Testseite · Helfer 66bf78d | Nach Herausziehen zweimal „Lesegerät einsatzbereit · Keine Karte“ (no_card). | bestanden | B01 · Durchlauf 2 |
 | B01 / 2 | 24.12.2026 · 09:57:14 MEZ | M2-Testseite · Helfer 66bf78d | Leerer Leser bestätigt (no_card). | bestanden | B02 · Karte auflegen |
 | B02 / 2 | 24.12.2026 · 10:02:36 und 10:02:49 MEZ | M2-Testseite · Helfer 66bf78d | Beide Ablesungen „FIDO-Karte aufgelegt · NFC“ (fido2_nfc). | bestanden | B03 · Karte abheben |
+| B03 / 2 | 24.12.2026 · 10:03:33 und 10:03:41 MEZ | M2-Testseite · Helfer 66bf78d | Nach Abheben zweimal „Lesegerät einsatzbereit · Keine Karte“ (no_card). | bestanden | B04 · Karte einstecken |
