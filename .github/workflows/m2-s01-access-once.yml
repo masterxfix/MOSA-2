@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   activate:
-    if: github.repository == 'masterxfix/MOSA-2' && github.event.head_commit.message == 'M2 S01 prepare isolated AI test association'
+    if: github.repository == 'masterxfix/MOSA-2' && github.event.head_commit.message == 'M2 S01 stage AI association for registered test session'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
