@@ -2,7 +2,7 @@
 
 Stand 24.12.2026 · Version 1.0 · Grundlage [S01-Zugriffsregeln](README.md#s01--zugriffsregeln-für-den-alltagstest)
 
-**Nächster Schritt: B04 · Karte einstecken.** A01 bis A04 sowie B01 bis B03 bestanden (7 von 30, erster Durchlauf). B01–B05 insgesamt dreimal prüfen. Die MOSA-Versuche sind Vergleichswerte. Sie zählen nicht als M2-Abnahme. Die WebAuthn-Prüfung mit eingesteckter Karte ist offen.
+**Nächster Schritt: B05 · Karte herausziehen.** A01 bis A04 sowie B01 bis B04 bestanden (8 von 30, erster Durchlauf). B01–B05 insgesamt dreimal prüfen. Die MOSA-Versuche sind Vergleichswerte. Sie zählen nicht als M2-Abnahme. Die WebAuthn-Prüfung mit eingesteckter Karte ist offen.
 
 ## So arbeiten wir
 
@@ -27,7 +27,7 @@ Voraussetzung ist eine eigene M2-Anzeige für die Kartenposition. Leserbereitsch
 - [x] **B01** Leser bereit, Karte entfernt → „Keine Karte“.
 - [x] **B02** Auflegen → „NFC / aufgelegt“.
 - [x] **B03** Abheben → „Keine Karte“.
-- [ ] **B04** Einstecken → „Kontakt / gesteckt“.
+- [x] **B04** Einstecken → „Kontakt / gesteckt“.
 - [ ] **B05** Herausziehen → „Keine Karte“. B01–B05 insgesamt dreimal durchführen und Abweichungen notieren.
 - [ ] **B06** Leser trennen oder Agentenausfall simulieren → „Status unbekannt“ mit Fehlerhinweis. Nach Wiederverbindung keine automatische Rechteerhöhung.
 
@@ -82,3 +82,4 @@ Eine Zeile je Versuch. Ergebnisse sind „bestanden“, „abweichend“ oder �
 | B02 / 1 | 24.12.2026 · 09:51:19–09:52:08 MEZ | M2-Testseite · 2c78d2b | M2 meldete „nicht erreichbar“, die getrennte lokale Referenzprüfung erkannte NFC. Ursache offen. | abweichend | B02 mit zusätzlicher PC/SC-Statusabfrage wiederholen |
 | B02 / 1 · Wiederholung | 24.12.2026 · 09:54:35–09:54:54 MEZ | M2-Testseite · Helfer 66bf78d | Zunächst nicht erreichbar, dann um 09:54:41, :49 und :54 jeweils „FIDO-Karte aufgelegt · NFC“ (fido2_nfc). | bestanden | B03 · Karte abheben |
 | B03 / 1 | 24.12.2026 · 09:55:29 und 09:55:35 MEZ | M2-Testseite · Helfer 66bf78d | Nach Abheben der NFC-Karte zweimal „Lesegerät einsatzbereit · Keine Karte“ (no_card). | bestanden | B04 · Karte einstecken |
+| B04 / 1 | 24.12.2026 · 09:56:11–09:56:23 MEZ | M2-Testseite · Helfer 66bf78d | Um 09:56:11 zunächst nicht erreichbar, um 09:56:18 und 09:56:23 „FIDO-Karte eingesteckt · Kontakt“ (fido2_contact). Zwischenstatus wie bei B02 in weiteren Läufen beobachten. | bestanden | B05 · Karte herausziehen |
