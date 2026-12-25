@@ -311,6 +311,11 @@ function serve():void {
             $gaps=in_array('missing',$codes,true)?[]:null;
             $result['venues']=venues($result['today'],$gaps);
             $result['missing']=$result['venues']===null?null:$gaps;
+            $result['novaPress']=null;
+            try{
+                require_once __DIR__.'/nova_press.php';
+                $result['novaPress']=\Mosa2\NovaPress\reports($result['now']);
+            }catch(Throwable){}
             $result['storage']=null;
             try{
                 require_once __DIR__.'/health_storage.php';

@@ -200,6 +200,59 @@
     unsupported:"HEAD nicht unterstützt",redirect:"Weiterleitung",unexpected:"Ungewöhnliche Antwort"};
   const pressDate=at=>new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",
     day:"2-digit",month:"2-digit"}).format(at*1000)+" "+time(at);
+  function novaReports(panel,info,now){
+    if(!panel || info===undefined)return;
+    let box=panel.parentElement.querySelector(".hm-nova");
+    if(!box){
+      box=document.createElement("section");
+      box.className="hm-nova";
+      panel.after(box);
+    }
+    const open=new Set([...box.querySelectorAll("details[open]")].map(el=>el.dataset.case));
+    const entries=Object.entries(info?.cases||{}).flatMap(([id,rows])=>rows.map(c=>({...c,id})))
+      .sort((a,b)=>b.at-a.at);
+    const line=(parent,tag,text)=>{
+      const child=document.createElement(tag);
+      child.textContent=text;
+      parent.append(child);
+      return child;
+    };
+    const frag=document.createDocumentFragment();
+    const head=line(frag,"strong","NOVA · Presseanalyse");
+    const state=!info?.alive?"Prüfdienst ohne aktuelles Signal":entries.length?"":"Bereit für die nächste Auffälligkeit";
+    if(state)line(head,"small",state);
+    for(const c of entries){
+      const detail=line(frag,"details","");
+      detail.dataset.case=c.ref;
+      detail.open=open.has(c.ref);
+      const newest=c.checks.at(-1);
+      const pending=c.checks.some(r=>["queued","running"].includes(r.state));
+      const next=[0,5,15,60].find(n=>!c.checks.some(r=>r.minute===n));
+      const status=!newest?"Prüfung ausstehend":pending?"Bericht ausstehend":
+        c.test?"Testlauf":next===undefined?"Prüffenster beendet":
+        now>c.at+60*next+60?"Nachprüfung ausstehend":"Nächste Prüfung "+time(c.at+60*next);
+      line(detail,"summary",[companies[c.id],pressDate(c.at),c.test?"Wiederholung · Test":status,
+        newest?.finding, "#"+c.ref.slice(-6).toUpperCase()].filter(Boolean).join(" · "));
+      line(detail,"p",[pressLabels[c.kind],c.code?"HTTP "+c.code:"",fmt(c.ms)+" ms",
+        c.back?"Wieder erreichbar um "+pressDate(c.back)+" · "+fmt(c.backMs)+" ms":"Rückkehr offen"].filter(Boolean).join(" · "));
+      for(const check of [...c.checks].reverse()){
+        const entry=line(detail,"article","");
+        line(entry,"b",(c.test?"Test":check.minute?"+"+check.minute+" min":"Erstprüfung")+" · "+pressDate(check.time));
+        line(entry,"p",check.answer || ({queued:"Wartet auf NOVA",running:"NOVA prüft …",
+          error:"Keine verwertbare Antwort von NOVA",missed:"Prüfzeit verpasst"})[check.state]);
+        if(check.status)line(entry,"div",[check.status,"Vergleichsseiten "+check.peers,
+          "Sammler · "+check.pulse,check.finding].join(" · "));
+        for(const href of check.links||[]){
+          const link=line(entry,"a",href.split("/").filter(Boolean).at(-1).replaceAll("-"," "));
+          link.href=href;
+          link.target="_blank";
+          link.rel="noopener noreferrer";
+        }
+      }
+    }
+    box.replaceChildren(frag);
+  }
+
   function pressStatus(n,now) {
     if(!n)return ["","Keine Messung"];
     const paused=n.next>now, stale=now-Math.max(n.at,n.next)>75;
@@ -469,6 +522,7 @@
           panelPress.append(card);
         }
       }
+      novaReports(panelPress,d.novaPress,d.now);
       const cards=Array.from(panelPress?.children||[],card=>{
         const sample=d.press?.[card.dataset.company];
         const rows=(sample?.events||[]).filter(r=>Array.isArray(r)&&Number.isSafeInteger(r[0])&&Math.abs(r[0])<1e11);

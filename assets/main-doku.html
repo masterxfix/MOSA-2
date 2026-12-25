@@ -1,7 +1,7 @@
 <main id="inhalt" class="wrap dw-page">
   <header class="dw-page-head">
     <p class="eyebrow">Technische Dokumentation</p>
-    <p class="dw-date">Stand <time datetime="2026-12-24">24.12.2026</time></p>
+    <p class="dw-date">Stand <time datetime="2026-12-25">25.12.2026</time></p>
     <h1>Datenfluss der Marktdaten</h1>
   </header>
   <figure class="dw-sheet" aria-labelledby="dw-plan">
@@ -271,6 +271,13 @@
     <p><strong>AI-Lesetest</strong> · Sende <code>/ai</code> im M2-Chat mit NOVA. In einem geöffneten M2-Tab erscheint „NOVA · Anfrage prüfen“. Für eine zusätzliche Desktopmeldung müssen im Gesundheitsmonitor die PC-Meldungen eingeschaltet sein. Eine Meldung öffnet nur die Prüfung. Du hast drei Minuten, um abzulehnen oder mit deiner registrierten Karte und der Windows-Sicherheitsabfrage einmalig zu bestätigen.</p>
     <p>Für diesen Auftrag kann der NOVA-Dienst innerhalb von höchstens 20 Sekunden einmal den Wochenrest, das Ablaufdatum des Reset-Guthabens und die Nachrichtenzahl für sieben Tage aus dem historischen AI-Laborstand abholen. Eine erfolgte Übermittlung lässt sich nicht zurücknehmen. M2 vergleicht die Antwort, zeigt nur den Prüfstatus und übernimmt die Werte nicht in den Chatverlauf. Der Verlauf verfällt nach einer Stunde Inaktivität. Der lokale Leserstatus ist ein zusätzliches Testsignal.</p>
   </section>
+  <section id="nova-presse">
+    <h2>NOVA · Presseanalyse</h2>
+    <p>Die einzige automatische Aufgabe beginnt mit der ersten abweichenden Antwort im Pressemonitor. Bis zur nächsten HTTP-200-Messung gehören weitere Fehler zum selben Vorgang. M2 prüft die offizielle Meldungsliste beim Erkennen und nach 5, 15 und 60 Minuten. Diese Prüfungen laufen serverseitig auch bei geschlossenem PC. Die bisherige PC-Meldung bleibt davon unabhängig.</p>
+    <p>M2 vergleicht bis zu 24 Meldungslinks mit dem letzten erfolgreichen Stand vor dem Vorfall. Der erste Stand entsteht bei der Einrichtung. Später dienen erfolgreiche Prüfungen als Vergleich für folgende Vorfälle. Ein neuer Link kann älter als die Störung sein. Änderungen unter derselben Adresse bleiben unerkannt. Bei einer Abrufpause, fehlenden Daten oder unlesbarer Liste bleibt das Ergebnis offen.</p>
+    <p>NOVA erhält über den vorhandenen Pi-Dienst ausschließlich Messwerte, den aktuellen Zustand der vier anderen Seiten, den letzten Sammlerlauf und das Vergleichsergebnis. M2 speichert den Kurzbericht im privaten Protokoll. Ohne Antwort bleiben die Messwerte sichtbar. Die letzten fünf Vorgänge je Unternehmen erscheinen im Gesundheitsmonitor, die Arbeitsschritte unter Aktivitäten → Presse. Testwiederholungen sind gekennzeichnet und lösen keine PC-Meldung aus.</p>
+  </section>
+
   <section id="aktivitaeten">
     <h2>Aktivitäten</h2>
     <p>Das Lesegerät-Symbol öffnet die Aktivitäten deines M2-Kontos. Die Vorgangsnummer verbindet Anfrage, Entscheidung, Übergabe und Ergebnis. „Leser prüfen“ ruft den lokalen Kartenstatus ab. Die Liste aktualisiert sich alle fünf Sekunden.</p>

@@ -23,6 +23,11 @@ try {
         collectActivity($data,$now);
         array_push($rows,...activityRows($data,$user,$channel,$now));
     }
+    try {
+        require_once __DIR__.'/nova_press.php';
+        $press=\Mosa2\NovaPress\state(\Mosa2\NovaPress\folder());
+        foreach($press['log']??[] as $row)if($row['time']>$now-LOG_AGE)$rows[]=$row;
+    } catch (\Throwable) { error_log('M2 press activity unavailable'); }
     // Preserve event order, even when approval and delivery share the same second.
     $rows=array_reverse($rows);
     usort($rows,static fn($a,$b)=>$b['time']<=>$a['time']);

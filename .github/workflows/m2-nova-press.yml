@@ -17,8 +17,20 @@ jobs:
         with: {persist-credentials: false, fetch-depth: 20}
       - name: Check package
         run: |
+          python3 -B scripts/build_pages.py
+          python3 -B scripts/build_pages.py --check
+          python3 -B scripts/check_doku.py
+          git diff --exit-code -- '*.html'
+          node --check assets/js/health.js
+          for file in api/nova_press.php api/activities.php api/health.php api/nova_chat.php scripts/availability/nova*.php; do php -l "$file"; done
+          php tests/test_nova_press.php
+          php tests/test_nova_chat.php
+          php tests/test_nova_chat.php codex
+          php tests/test_nova_approval.php
+          php tests/test_nova_pages.php
+          php tests/test_availability.php
           python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
-      - name: Read press source structure on test host
+      - name: Publish NOVA press analysis on testsite and verify worker receipt
         env:
           MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
           MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
@@ -26,4 +38,10 @@ jobs:
           MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
           MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
           MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
-        run: PYTHONPATH=scripts python3 -B scripts/availability/nova_check.py
+        run: PYTHONPATH=scripts python3 -B scripts/availability/nova_release.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: encrypted-nova-press-backup
+          path: ${{ runner.temp }}/mosa2-web-backup.sealed.json
+          retention-days: 7

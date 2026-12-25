@@ -379,3 +379,12 @@
 .press-list [data-signal=alert] strong::before { background:#f4c652; }
 .press-list small:not(:empty) { display:block; color:var(--muted); font-size:.78rem; }
 .press-list button { margin-top:4px; padding:3px 8px; }
+
+.hm-nova { margin-top:16px; border-top:1px solid var(--line); padding-top:12px; font-size:.82rem; line-height:1.55; }
+.hm-nova>strong { color:var(--hm-cyan); font-weight:500; }
+.hm-nova small { font-size:inherit; }
+.hm-nova summary { padding:3px 0; font-variant-numeric:tabular-nums; }
+.hm-nova summary:hover,.hm-nova details[open] summary { color:var(--text); }
+.hm-nova article { margin:10px 0 14px; padding-left:12px; border-left:2px solid var(--hm-cyan); overflow-wrap:anywhere; }
+.hm-nova p { margin:4px 0; max-width:110ch; color:var(--text); }
+.hm-nova a { display:block; color:var(--hm-cyan); }

@@ -56,9 +56,15 @@ try {
                 $ai=aiWorker($data,$request,$now);
                 if ($ai!==null) return $ai;
             }
-            return worker($data, $request, $now);
+            $normal=worker($data,$request,$now);
+            if(chatName()==='NOVA' && !running($data,$now) && !isset($normal[1]['job'])
+                && ($normal[0]===404 || (($request['action']??'')==='claim' && $normal[0]===200))){
+                require_once __DIR__.'/nova_press.php';
+                return \Mosa2\NovaPress\route($request,$now)??$normal;
+            }
+            return $normal;
         });
-        if (!empty($result['isolatedAi'])) reply($status, ['job'=>$result['job']]);
+        if (!empty($result['isolatedAi']) || !empty($result['pressOnly'])) reply($status, ['job'=>$result['job']]);
         if (isset($result['job'])) {
             $homepage = @file_get_contents(dirname(__DIR__).'/index.html', false, null, 0, 32768);
             $result['job']['navigation'] = is_string($homepage) ? navigationLabels($homepage) : [];
