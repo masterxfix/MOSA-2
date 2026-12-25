@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace Mosa2\NovaPress;
 require __DIR__.'/../api/nova_press.php';
+require __DIR__.'/../api/health.php';
 require __DIR__.'/../scripts/availability/monitor.php';
 require __DIR__.'/../scripts/availability/nova_sources.php';
 require __DIR__.'/../scripts/availability/nova_run.php';
@@ -49,6 +50,26 @@ $dir=sys_get_temp_dir().'/m2-press-'.bin2hex(random_bytes(6));
 mkdir($dir,0700);
 update($dir,static function(&$v)use($s){$v=$s;});
 check(state($dir)===$s);
+// Exercise the real file reader and tick with a missed window, no network or live state.
+mkdir($dir.'/availability');
+mkdir($dir.'/availability/data');
+$now=time();
+update($dir,static function(&$v)use($now){
+    $v=['since'=>$now-4000,'tick'=>0,'log'=>[],'cases'=>[]];
+});
+$path=$dir.'/availability/data/rhm.json';
+file_put_contents($path,json_encode(['at'=>$now,'kind'=>'ok','next'=>$now+300,
+    'events'=>[[$now-3610,'timeout',0,4502],[$now-3580,'ok',200,107]]]));
+tick($dir,$dir);
+tick($dir,$dir);
+$saved=state($dir);
+check(count($saved['cases'])===1 && $saved['pending']);
+$first=array_values($saved['cases'])[0];
+check($first['steps'][60]['state']==='queued' && $first['steps'][15]['state']==='missed');
+check($first['back']===$now-3580 && str_contains($first['steps'][60]['finding'],'Abrufpause'));
+unlink($path);
+rmdir($dir.'/availability/data');
+rmdir($dir.'/availability');
 unlink($dir.'/journal.json');
 unlink($dir.'/journal.lock');
 rmdir($dir);

@@ -73,13 +73,13 @@ def require(value,msg='NOVA press deployment mismatch'):
     if not value:
         raise ValueError(msg)
 
-def merge(path,current,data):
+def merge(path,current,data,base=BASE):
     if current==data:
         return data
-    if path=='api/nova_press.php':
+    if path=='api/nova_press.php' and base==BASE:
         require(current is None,path)
         return data
-    before=subprocess.check_output(['git','show',BASE+':'+path])
+    before=subprocess.check_output(['git','show',base+':'+path])
     if before==current:
         return data
     require(current is not None,path)
@@ -102,7 +102,12 @@ def merge(path,current,data):
     return current
 
 def rollout(transport,config):
-    files=r.testsite.selected_files(json.dumps(WEB))
+    import sys
+    patch=sys.argv[1:]==['--report-text']
+    require(patch or not sys.argv[1:])
+    base='cba02ade24c0bf6b50e274813c081fa722598c8e' if patch else BASE
+    paths=['api/nova_press.php','assets/main-overview.html','index.html'] if patch else WEB
+    files=r.testsite.selected_files(json.dumps(paths))
     binary,_=r.remote.capability(transport)
     private={p:Path('scripts/availability',p).read_bytes() for p in ('monitor.php','nova_sources.php','nova_run.php')}
     release=ROOT+'/'+hashlib.sha256(b''.join(private.values())).hexdigest()[:16]
@@ -110,7 +115,7 @@ def rollout(transport,config):
     with r.paramiko.SFTPClient.from_transport(transport) as fs:
         hashes,contents=r.testsite.backup_files(fs,files)
         old={k:base64.b64decode(contents[k]) for k in contents}
-        files=[(k,merge(k,old.get(k),v)) for k,v in files]
+        files=[(k,merge(k,old.get(k),v,base)) for k,v in files]
         desired={k:hashlib.sha256(v).hexdigest() for k,v in files}
         r.testsite.persist_backup(hashes,contents,config['password'])
         r.releases.directory(fs,ROOT)
@@ -124,6 +129,8 @@ def rollout(transport,config):
         cmd=shlex.join(['/usr/bin/timeout','-k','2','84',binary,*r.remote.PHP_FLAGS,release+'/nova_run.php','--run'])
         line=('* * * * * '+cmd+' >/dev/null 2>&1\n').encode()
         require(cron.endswith(b'\n') and (ROOT.encode() not in cron or line in cron.splitlines(True)))
+        if patch:
+            require(cron.count(ROOT.encode())==1 and line in cron.splitlines(True))
         new=cron if line in cron.splitlines(True) else cron+line
         require(r.testsite.backup_files(fs,files)[0]==hashes)
         try:
@@ -134,7 +141,7 @@ def rollout(transport,config):
             if new!=cron:
                 r.run(transport,'/usr/bin/crontab -',new)
             require(r.run(transport,CRON)==new)
-            status=r.php(transport,binary,INIT,**args)
+            status=r.php(transport,binary,READ if patch else INIT,**args)
             print('PRESS_BASELINE',status,flush=True)
             until=time.monotonic()+145
             while time.monotonic()<until:

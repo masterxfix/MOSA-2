@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   activate:
-    if: github.repository == 'masterxfix/MOSA-2' && startsWith(github.event.head_commit.message, 'M2 NOVA Presseanalyse · ')
+    if: github.repository == 'masterxfix/MOSA-2' && startsWith(github.event.head_commit.message, 'M2 NOVA Presseanalyse · Bericht kürzen und Testlauf belegen')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -30,7 +30,7 @@ jobs:
           php tests/test_nova_pages.php
           php tests/test_availability.php
           python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
-      - name: Publish NOVA press analysis on testsite and verify worker receipt
+      - name: Verify shortened report instruction and published press test on M2
         env:
           MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
           MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
@@ -38,7 +38,7 @@ jobs:
           MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
           MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
           MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
-        run: PYTHONPATH=scripts python3 -B scripts/availability/nova_release.py
+        run: PYTHONPATH=scripts python3 -B scripts/availability/nova_release.py --report-text
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

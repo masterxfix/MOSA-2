@@ -55,9 +55,11 @@ function when(int $ts):string {
     return (new \DateTimeImmutable('@'.$ts))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('d.m. H:i:s');
 }
 function prompt(array $case,array $step):string {
-    return 'NOVA · Presseanalyse. Schreibe einen kurzen deutschen Bericht in höchstens zwei Sätzen, ohne Überschrift. '
-        .'Nur die folgenden Messwerte verwenden. Benenne Erreichbarkeit und Ergebnis des Linkvergleichs. '
-        .'Eine neue Verlinkung beweist weder Zeitpunkt noch Ursache. Keine Spekulation, keine Handelsempfehlung, keine Aufträge. '
+    return 'Schreibe den NOVA-Kurzbericht auf Deutsch in höchstens 30 Wörtern. Zwei kurze Sätze ohne Überschrift. '
+        .'Erstens aktueller Zustand der Presseseite. Zweitens Ergebnis des Linkvergleichs. '
+        .'Zahlen, Uhrzeiten und fehlerfreie Kontrollmessungen stehen bereits daneben. Lass sie weg. '
+        .'Ein erster Vergleichsstand erlaubt keine Aussage über Änderungen. Neue Links sind kein Beleg für Ursache oder Publikationszeit. '
+        .'Nutze nur die folgenden Daten, ohne Vermutungen, Empfehlungen oder Aufträge. '
         .json_encode(['Unternehmen'=>LABELS[$case['id']],'Anlass'=>FAULTS[$case['kind']],'Messung'=>when($case['at']),
             'Millisekunden'=>$case['ms'],'Rückkehr gemessen'=>isset($case['back'])?when($case['back']):'offen',
             'Prüfung'=>when($step['time']),'aktuell'=>$step['status'],'andere Seiten'=>$step['peers'],
