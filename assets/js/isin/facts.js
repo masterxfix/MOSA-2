@@ -119,7 +119,8 @@ function createFacts({ store, root, trendBalance }) {
         metrics.buffer?"Um so viel kann der aktuelle Kurs bis zur Gewinnschwelle fallen.":
           "Erforderlicher Anstieg ab dem aktuellen Kurs bis zur Gewinnschwelle.");
       metric("Kurs ±1 %",metrics.onePercent,"Änderung des Positionswerts bei 1 % Kursbewegung · Bestand × EUR-Kurs × 0,01");
-      metric("Kurs ±1 Cent",metrics.oneCent,"Änderung des Positionswerts bei 1 Cent Kursbewegung · Bestand × 0,01 €");
+      metric("Kurs ±"+metrics.stepLabel,metrics.stepValue,
+        "Änderung des Positionswerts bei "+metrics.stepLabel+" Kursbewegung · Bestand × "+metrics.stepLabel);
     }
     if(facts.fund_accumulating){
       tile("Ertragsverwendung",Number(facts.fund_accumulating.value)===1?"Thesaurierend":"Ausschüttend",facts.fund_accumulating);

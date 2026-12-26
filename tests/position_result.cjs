@@ -24,10 +24,10 @@ const metrics=(qty,price,cost,currency="EUR")=>positionMetrics(
   {value:qty},{price,currency},{value:cost,currency:"EUR"});
 test("Cost per share, distance from the current quote and the two independent sensitivities",()=>{
   assert.deepEqual(metrics("17.5","8","175.01"),{
-    cents:-3501n,marketValue:"140,00 €",returnLabel:"−20,00 %",threshold:"10,000571 €",distance:"+25,01 %",buffer:false,onePercent:"±1,40 €",oneCent:"±0,18 €"
+    cents:-3501n,marketValue:"140,00 €",returnLabel:"−20,00 %",threshold:"10,000571 €",distance:"+25,01 %",buffer:false,onePercent:"±1,40 €",stepLabel:"1 Cent",stepValue:"±0,18 €"
   });
   assert.deepEqual(metrics("5000.50","0.25","1000.10"),{
-    cents:25003n,marketValue:"1.250,13 €",returnLabel:"+25,00 %",threshold:"0,20 €",distance:"20,00 %",buffer:true,onePercent:"±12,50 €",oneCent:"±50,01 €"
+    cents:25003n,marketValue:"1.250,13 €",returnLabel:"+25,00 %",threshold:"0,20 €",distance:"20,00 %",buffer:true,onePercent:"±12,50 €",stepLabel:"1 Cent",stepValue:"±50,01 €"
   });
   assert.equal(metrics(3,10,30).returnLabel,"0,00 %");
   assert.equal(metrics(3,10,null).marketValue,"30,00 €");
@@ -35,18 +35,35 @@ test("Cost per share, distance from the current quote and the two independent se
   assert.equal(metrics(3,10,30,"HKD").marketValue,null);
   assert.equal(metrics(3,10,30).distance,"Erreicht");
   assert.equal(metrics(3,10,"30.0001").distance,"< 0,01 %");
-  assert.equal(metrics("0.12",10,2).oneCent,"< 0,01 €");
+  assert.equal(metrics("0.12",9,2).stepValue,"< 0,01 €");
   // The actual ratio, not the threshold rounded to six decimals, drives the gap.
   assert.equal(metrics(30000,"0.0001",4).distance,"+33,33 %");
   for(const partial of [metrics(5,null,31),metrics(5,40,31,"USD")]){
     assert.equal(partial.threshold,"6,20 €");
     assert.equal(partial.distance,null);
     assert.equal(partial.onePercent,null);
-    assert.equal(partial.oneCent,"±0,05 €");
+    assert.equal(partial.stepValue,"±0,05 €");
   }
   assert.equal(metrics(5,10,0).threshold,null);
   assert.equal(metrics(5,10,null).onePercent,"±0,50 €");
-  assert.equal(metrics(0,10,31).oneCent,null);
+  assert.equal(metrics(0,10,31).stepValue,null);
+});
+test("Absolute move uses unrounded euro thresholds, fractional holdings and one rounding",()=>{
+  for(const [price,label,amount] of [
+    ["9.9999999999","1 Cent","±0,11 €"],
+    ["10.0000000000","10 Cent","±1,11 €"],
+    ["99.9999999999","10 Cent","±1,11 €"],
+    ["100.0000000000","1 €","±11,09 €"],
+    ["824.60","1 €","±11,09 €"]
+  ]){
+    const m=metrics("11.090535",price,null);
+    assert.equal(m.stepLabel,label);
+    assert.equal(m.stepValue,amount);
+  }
+  assert.equal(metrics("11.090535","824.60",null).onePercent,"±91,45 €");
+  assert.equal(metrics("0.05","10",null).stepValue,"±0,01 €");
+  assert.equal(metrics(2,null,null).stepLabel,"1 Cent");
+  assert.equal(metrics(2,197,null,"HKD").stepLabel,"1 Cent");
 });
 const value=(qty,price,cost,currency="EUR")=>positionCents(
     {value:qty},{price,currency},{value:cost,currency:"EUR"});
@@ -117,6 +134,16 @@ test("Result tile follows the current quote, funds, missing facts and the depot 
   assert.equal(paint("stock",11).textContent,"+1,00 € +3,13 %");
   const field=label=>panel.children[0].children.find(c=>c.children[0].textContent===label)?.children[1].textContent;
   assert.equal(field("KBV"),undefined);
+  for(const [price,label,amount] of [[9.99,"1 Cent","±0,03 €"],[10,"10 Cent","±0,30 €"],
+      [100,"1 €","±3,00 €"],[99.99,"10 Cent","±0,30 €"],[9.99,"1 Cent","±0,03 €"]]){
+    paint("stock",price);
+    assert.equal(field("Kurs ±"+label),amount);
+    const movements=panel.children[0].children.filter(c=>c.children[0].textContent.startsWith("Kurs ±"));
+    assert.equal(movements.length,2);
+    assert.equal(movements[0].children[0].textContent,"Kurs ±1 %");
+    assert.ok(movements[1].title.includes("Bestand × "+label));
+  }
+  paint("stock",11);
   assert.equal(field("Depotanteil"),"37,50 %");
   const rings=()=>panel.children[0].children.flatMap(box=>box.children[1].children)
     .filter(node=>node.className==="focus-weight-ring");
@@ -163,6 +190,7 @@ test("Result tile follows the current quote, funds, missing facts and the depot 
   assert.equal(panel.children[0].children[1].children[0].textContent,"Schmerzgrenze");
   assert.ok(field("Ertragsverwendung"));
   assert.equal(field("Kurs ±1 %"),"±0,36 €");
+  assert.equal(field("Kurs ±10 Cent"),"±0,30 €");
   paint("fund",null,{...facts,position_total_invested:snap(7)});
   assert.equal(field("Schmerzgrenze"),"Kein Grenzkurs");
   assert.match(panel.textContent,/Max. Verlust 7,00/);

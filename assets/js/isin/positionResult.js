@@ -48,9 +48,11 @@ function positionMetrics(quantity,quote,invested){
   const q=decimal(quantity?.value);
   const p=quote?.currency==="EUR" && (quote.unit==null||quote.unit==="EUR")?decimal(quote.price):null;
   const cost=invested?.currency==="EUR"?decimal(invested.value):null;
-  const result={cents:null,marketValue:null,returnLabel:null,threshold:null,distance:null,buffer:false,onePercent:null,oneCent:null};
+  // Compare the unrounded EUR quote. Without one, keep the original per-cent scenario.
+  const step=p && p.digits>=100n*p.scale?100n:p && p.digits>=10n*p.scale?10n:1n;
+  const result={cents:null,marketValue:null,returnLabel:null,threshold:null,distance:null,buffer:false,onePercent:null,stepLabel:step===100n?"1 €":step+" Cent",stepValue:null};
   if(!q)return result;
-  result.oneCent=sensitivity(roundRatio(q.digits,q.scale));
+  result.stepValue=sensitivity(roundRatio(q.digits*step,q.scale));
   if(cost){
     const price=roundRatio(cost.digits*q.scale*1000000n,cost.scale*q.digits);
     result.threshold=price===0n?"< 0,000001 €":fixed(price,6)+" €";
