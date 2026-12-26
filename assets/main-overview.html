@@ -1,8 +1,8 @@
   <main id="inhalt" class="wrap roadmap">
     <section class="road-intro" aria-labelledby="projekt-titel">
       <div>
-        <p class="eyebrow">MOSA 2 · Projektüberblick · Stand <time datetime="2026-12-26">26.12.2026</time></p>
-        <h1 id="projekt-titel">Fundament <em>vor Erweiterung</em></h1>
+		<p class="eyebrow">MOSA 2 · Projektüberblick · Stand <time datetime="2026-12-26">26.12.2026</time></p>
+		<h1 id="projekt-titel">Fundament <em>vor Erweiterung</em></h1>
       </div>
       <p>Wir entwickeln M2 zu einem eigenständigen, robusten, modularen und intelligenten Informationssystem. MOSA bleibt unser unabhängiges Experimentierlabor. Bewährte Erkenntnisse übernehmen wir nach Prüfung.</p>
     </section>
@@ -11,141 +11,141 @@
 
     <section class="road-focus" data-event="Betrieb absichern" data-note="Ausfall und Wiederanlauf" aria-labelledby="current-goal">
       <div>
-        <p class="eyebrow">M02 · In Arbeit<time id="start-M02" datetime="2026-12-14T19:17:26+01:00"></time></p>
-        <h2 id="current-goal">Systemqualität und Betriebssicherheit</h2>
-        <h3>M02.7 · Nächster Schritt · Frankfurter Abschlüsse vergleichen</h3>
-        <p><strong>23.12. bis 23:59</strong> 1.440 Messminuten und 1.440 Sammlerstarts erfasst. Alle 61 bestätigten Schlussstände stimmen mit Datenbank und Volumenprofil überein.</p>
-        <p><strong>Frankfurt</strong> 24 Schlussstände durch je zwei Abrufe bestätigt. Die Abrufe lagen rund 418 bis 463 Sekunden auseinander. Sechs Werte ohne Umsatz. Bei Tradegate blieben zwei Neuzugänge vom selben Tag unvollständig.</p>
-        <p><strong>Vergleichstage</strong> 34 von 69 Titel-Platz-Paaren haben mindestens drei vergleichbare Abschlüsse in 30 Tagen. In Frankfurt haben 23 Paare einen, eines zwei und sechs keinen.</p>
-        <p><strong>Meldeweg</strong> Höchstes Berichtsalter vom 21. bis 24.12. je Tag 73, 105, 75 und 72 s. Prüfwert 180 s. In der Simulation eine Warnung bei 181 s und eine Entwarnung.</p>
-        <p><strong>WAN-Test bestanden</strong> Der Pi erreichte sein Gateway durchgehend. Bei 65 Messungen blieben beide externen Ziele unerreichbar. Alle 65 Meldungen trafen zwischen 14:27:02 und 14:27:06 Uhr bei Dogado ein.</p>
-        <p><strong>Abnahme für M02</strong> Ein simulierter Ausfall löst eine Meldung aus. Nach Neustart und Wiederherstellung aus einer Sicherung stimmen Datenbestand und Integritätsprüfung.</p>
-        <p><strong>M01 abgeschlossen · 14.12.</strong> Mit 23, 50 und 100 Werten blieb die Ladezeit unter 2,0 s. Die Messwerte stehen unter „Bereits erreicht“.</p>
+		<p class="eyebrow">M02 · In Arbeit<time id="start-M02" datetime="2026-12-14T19:17:26+01:00"></time></p>
+		<h2 id="current-goal">Systemqualität und Betriebssicherheit</h2>
+		<h3>M02.7 · Nächster Schritt · Frankfurter Abschlüsse vergleichen</h3>
+		<p><strong>23.12. bis 23:59</strong> 1.440 Messminuten und 1.440 Sammlerstarts erfasst. Alle 61 bestätigten Schlussstände stimmen mit Datenbank und Volumenprofil überein.</p>
+		<p><strong>Frankfurt</strong> 24 Schlussstände durch je zwei Abrufe bestätigt. Die Abrufe lagen rund 418 bis 463 Sekunden auseinander. Sechs Werte ohne Umsatz. Bei Tradegate blieben zwei Neuzugänge vom selben Tag unvollständig.</p>
+		<p><strong>Vergleichstage</strong> 34 von 69 Titel-Platz-Paaren haben mindestens drei vergleichbare Abschlüsse in 30 Tagen. In Frankfurt haben 23 Paare einen, eines zwei und sechs keinen.</p>
+		<p><strong>Meldeweg</strong> Höchstes Berichtsalter vom 21. bis 24.12. je Tag 73, 105, 75 und 72 s. Prüfwert 180 s. In der Simulation eine Warnung bei 181 s und eine Entwarnung.</p>
+		<p><strong>WAN-Test bestanden</strong> Der Pi erreichte sein Gateway durchgehend. Bei 65 Messungen blieben beide externen Ziele unerreichbar. Alle 65 Meldungen trafen zwischen 14:27:02 und 14:27:06 Uhr bei Dogado ein.</p>
+		<p><strong>Abnahme für M02</strong> Ein simulierter Ausfall löst eine Meldung aus. Nach Neustart und Wiederherstellung aus einer Sicherung stimmen Datenbestand und Integritätsprüfung.</p>
+		<p><strong>M01 abgeschlossen · 14.12.</strong> Mit 23, 50 und 100 Werten blieb die Ladezeit unter 2,0 s. Die Messwerte stehen unter „Bereits erreicht“.</p>
       </div>
       <div>
-        <h3>Was wir in M02 prüfen</h3>
-        <p class="task-done"><strong>M02.1 · Systemüberwachung</strong> Die Simulation erzeugte eine Warnung und eine Entwarnung im GitHub-Actions-Protokoll. Vorerst keine externe Benachrichtigung.</p>
-        <p class="task-done"><strong>M02.2 · Datenbankintegrität</strong> 24 aktuelle Kurse und 37.678 historische Einträge geprüft. Keine Dubletten, Zeitkonflikte oder fehlenden Zuordnungen.</p>
-        <p class="task-done"><strong>M02.3 · Quellenausfälle</strong> Aktien und ETFs wechselten in der Simulation zur Ersatzquelle. Ohne neuen Kurs blieb der letzte gültige Stand sichtbar. Ältere Kurse überschrieben ihn nicht.</p>
-        <p class="task-done"><strong>M02.4 · Collector-Ausfall</strong> Isolierter Stillstand bei erreichbarem HTTPS-Endpunkt: eine Warnung und eine Entwarnung. Keine Doppelmeldung bei fehlendem, defektem oder zukünftigem Bericht. Prüflauf 50120993216.</p>
-        <p class="task-done"><strong>M02.4a · Dogado und FixWAN</strong> 108 eindeutige Eingänge bei Dogado, 108 geprüfte Quittungen am Pi. Keine Übertragung offen. Eine Warnung bei Kontaktverlust und eine Entwarnung nach einer aktuellen Messung.</p>
-        <p class="task-done"><strong>M02.5 · Automatischer Wiederanlauf</strong> Vier gezielte Abbrüche im isolierten Test. 16 von 16 Kursen gespeichert, keine Lücke, keine Dublette. Der parallele Start blieb jeweils gesperrt.</p>
-        <p class="task-done"><strong>M02.6 · Backup und Wiederherstellung</strong> 863.888 Zeilen aus 47 Tabellen isoliert wiederhergestellt. Alle Prüfsummen und die Kursherkunft aller 25 aktiven Titel stimmen. Keine dauerhafte Sicherung.</p>
-        <p><strong>M02.7 · Dauerbetrieb</strong> Am 24.12. alle 420 Serverabrufe unter 1,86 s. 1.428 Rückmeldungen ohne Speicher- oder Bewertungsfehler. Je Platz drei vergleichbare Abschlüsse prüfen.</p>
+		<h3>Was wir in M02 prüfen</h3>
+		<p class="task-done"><strong>M02.1 · Systemüberwachung</strong> Die Simulation erzeugte eine Warnung und eine Entwarnung im GitHub-Actions-Protokoll. Vorerst keine externe Benachrichtigung.</p>
+		<p class="task-done"><strong>M02.2 · Datenbankintegrität</strong> 24 aktuelle Kurse und 37.678 historische Einträge geprüft. Keine Dubletten, Zeitkonflikte oder fehlenden Zuordnungen.</p>
+		<p class="task-done"><strong>M02.3 · Quellenausfälle</strong> Aktien und ETFs wechselten in der Simulation zur Ersatzquelle. Ohne neuen Kurs blieb der letzte gültige Stand sichtbar. Ältere Kurse überschrieben ihn nicht.</p>
+		<p class="task-done"><strong>M02.4 · Collector-Ausfall</strong> Isolierter Stillstand bei erreichbarem HTTPS-Endpunkt: eine Warnung und eine Entwarnung. Keine Doppelmeldung bei fehlendem, defektem oder zukünftigem Bericht. Prüflauf 50120993216.</p>
+		<p class="task-done"><strong>M02.4a · Dogado und FixWAN</strong> 108 eindeutige Eingänge bei Dogado, 108 geprüfte Quittungen am Pi. Keine Übertragung offen. Eine Warnung bei Kontaktverlust und eine Entwarnung nach einer aktuellen Messung.</p>
+		<p class="task-done"><strong>M02.5 · Automatischer Wiederanlauf</strong> Vier gezielte Abbrüche im isolierten Test. 16 von 16 Kursen gespeichert, keine Lücke, keine Dublette. Der parallele Start blieb jeweils gesperrt.</p>
+		<p class="task-done"><strong>M02.6 · Backup und Wiederherstellung</strong> 863.888 Zeilen aus 47 Tabellen isoliert wiederhergestellt. Alle Prüfsummen und die Kursherkunft aller 25 aktiven Titel stimmen. Keine dauerhafte Sicherung.</p>
+		<p><strong>M02.7 · Dauerbetrieb</strong> Am 24.12. alle 420 Serverabrufe unter 1,86 s. 1.428 Rückmeldungen ohne Speicher- oder Bewertungsfehler. Je Platz drei vergleichbare Abschlüsse prüfen.</p>
       </div>
     </section>
 
     <div class="road-grid">
       <section aria-labelledby="plan">
-        <h2 id="plan">Entwicklungsfahrplan</h2>
-        <p>Wir gehen weiter, sobald Qualität und Stabilität nachgewiesen sind. Es gibt keine festen Termine.</p>
-        <details class="road-stage" open="">
-          <summary data-event="OpenAI-Nutzung" data-note="Kontingent und Verlauf"><span class="road-id">M03</span><span>OpenAI-Nutzung und Kontingentüberwachung</span><small>Geplant</small></summary>
-          <p><strong>Start erst nach vollständiger Abnahme von M02.</strong> M03 umfasst den ersten Test, die Umsetzung und die Prüfung im laufenden Betrieb.</p>
-          <ul>
-            <li><strong>M03.1 · Datenzugriff</strong> Welche Limits, Rücksetzzeiten und Tokenwerte liefert der Codex App Server für das Konto?</li>
-            <li><strong>M03.2 · Abruf</strong> Kann M2 die Werte regelmäßig nur lesend abrufen, ohne Zugangsdaten an die Website zu übertragen oder eine Zurücksetzung auszulösen?</li>
-            <li><strong>M03.3 · Abgleich</strong> Stimmen Restkontingent und Rücksetzzeit zum selben Datenstand mit der OpenAI-Anzeige überein?</li>
-            <li><strong>M03.4 · Verlauf</strong> Kontingent und Tokenzahlen getrennt speichern. Doppelte Messungen ausschließen und Lücken sichtbar lassen.</li>
-            <li><strong>M03.5 · Wochenwechsel</strong> Mindestens zwei vollständige Wochenzyklen beobachten. Erkennt M2 Rücksetzungen und ordnet die Messwerte dem richtigen Zeitraum zu?</li>
-            <li><strong>M03.6 · Verbrauch</strong> Sind Anteile je Modell oder Aufgabe verlässlich verfügbar? Chat-Gesamtwerte von Wochenwerten trennen und keine Chatinhalte übernehmen.</li>
-            <li><strong>M03.7 · Prognose und Warnungen</strong> Schätzung mit dem tatsächlichen Restkontingent vergleichen. Warnschwellen testen und bei zu wenig Daten die Prognose ausblenden.</li>
-            <li><strong>M03.8 · Anzeige und Ausfalltest</strong> Restkontingent, Rücksetzzeit und Datenstand im geschützten Bereich prüfen. Bleibt M2 bei Ausfall von OpenAI vollständig nutzbar?</li>
-          </ul>
-          <p><strong>Abschlusskriterium</strong> Der geprüfte Verlauf stimmt über beide Zyklen mit den Referenzwerten überein. Fehlende oder veraltete Werte sind erkennbar. Die Seite lädt auch bei einem Ausfall in höchstens 2 Sekunden. Persönliche Nutzungsdaten bleiben privat.</p>
-        </details>
-        <details class="road-stage">
-          <summary data-event="Kursqualität prüfen" data-note="Quellen und Währungen"><span class="road-id">M04</span><span>Marktdatenqualität und Quellenstrategie</span><small>Geplant</small></summary>
-          <p><strong>Geplante Prüfungen für M04</strong></p>
-          <ul>
-            <li><strong>M04.1 · Quellenpriorität</strong> Wählt M2 für jeden freigegebenen Markt die vorgesehene Kursquelle?</li>
-            <li><strong>M04.2 · Ersatzquelle</strong> Liefert die Alternative bei einem Ausfall den passenden Kurs für dasselbe Wertpapier?</li>
-            <li><strong>M04.3 · Währungen</strong> Stimmen Währung, Preiseinheit und Umrechnung mit dem Referenzkurs überein?</li>
-            <li><strong>M04.4 · Zeitstempel</strong> Zeigt M2 Handelszeit, Erfassungszeit und Kursalter auch beim Tageswechsel korrekt an?</li>
-            <li><strong>M04.5 · Kurshistorie</strong> Erkennt M2 unplausible Kurse und Lücken in historischen Reihen?</li>
-            <li><strong>M04.6 · Volumenhistorie</strong> Wie lange bleiben die Rohdaten je ISIN und Handelsplatz erhalten? Lassen sich daraus 15-Minuten-Zuwächse mit Handelszeit rekonstruieren? Vollständige Tage zählen, Datenlücken von Nullumsatz trennen und die Intervallsumme mit dem Tagesvolumen abgleichen.</li>
-          </ul>
-          <p><strong>Abschlusskriterium</strong> Für jeden freigegebenen Markt belegen Referenzfälle die korrekte Auswahl und Ersatzquelle. Unplausible Werte und historische Lücken sind erkennbar.</p>
-        </details>
-        <details class="road-stage">
-          <summary data-event="Depot verwalten" data-note="Transaktionen und Bestände"><span class="road-id">M05</span><span>Transaktions- und Depotverwaltung</span><small>Geplant</small></summary>
-          <p><strong>Ziel</strong> Käufe, Verkäufe, Gebühren, Steuern, Dividenden, Kapitalmaßnahmen und Depotüberträge in einem gemeinsamen Journal erfassen.</p>
-          <p><strong>Abschlusskriterium</strong> Aus dem Journal lassen sich Bestände und Depotentwicklung zu jedem geprüften Stichtag reproduzieren. Alle Vorgangsarten stimmen mit den Abrechnungen überein.</p>
-        </details>
-        <details class="road-stage">
-          <summary data-event="Import vorbereiten" data-note="Daten zuordnen"><span class="road-id">M06</span><span>Migrationsvorbereitung</span><small>Geplant</small></summary>
-          <p><strong>Ziel</strong> Den MOSA-Bestand inventarisieren, Felder zuordnen und Konsistenzregeln für den Import festlegen.</p>
-          <p><strong>Abschlusskriterium</strong> Alle Datenarten sind zugeordnet oder begründet ausgeschlossen. Zwei Testimporte desselben Bestands ergeben identische Daten ohne Dubletten.</p>
-        </details>
-        <details class="road-stage">
-          <summary data-event="Probeimport" data-note="Buchungen abgleichen"><span class="road-id">M07</span><span>Isolierte Probemigration</span><small>Geplant</small></summary>
-          <p><strong>Ziel</strong> Ausgewählte Positionen und unterschiedliche Geschäftsvorfälle in einer getrennten Testumgebung importieren.</p>
-          <p><strong>Abschlusskriterium</strong> Jede Buchung, jeder Saldo und jede Stückzahl der Stichprobe ist mit MOSA und den Originalabrechnungen abgeglichen. Alle Differenzen sind geklärt.</p>
-        </details>
-        <details class="road-stage">
-          <summary data-event="Parallelbetrieb" data-note="Abweichungen klären"><span class="road-id">M08</span><span>Parallelbetrieb und Abnahme</span><small>Geplant</small></summary>
-          <p><strong>Ziel</strong> MOSA und M2 über mehrere Wochen unabhängig betreiben und täglich vergleichen.</p>
-          <p><strong>Abschlusskriterium</strong> Der Vergleich enthält keine ungeklärten Abweichungen. Wiederherstellung und Rückfall auf den vorherigen Stand sind erfolgreich getestet und dokumentiert.</p>
-        </details>
-        <details class="road-stage">
-          <summary data-event="Daten übertragen" data-note="Nur nach Freigabe"><span class="road-id">M09</span><span>Kontrollierte Datenmigration</span><small>Geplant</small></summary>
-          <p><strong>Ziel</strong> Die vereinbarten Daten erst nach Abnahme von M01 bis M08 und ausdrücklicher Freigabe übertragen. MOSA bleibt unabhängig erhalten.</p>
-          <p><strong>Abschlusskriterium</strong> Freigabe und Importprotokoll liegen vor. Der vollständige Abgleich der Buchungen, Salden und Bestände ergibt keine offenen Differenzen.</p>
-        </details>
-        <details class="road-stage">
-          <summary data-event="Märkte analysieren" data-note="Kennzahlen und Branchen"><span class="road-id">M10</span><span>Erweiterte Markt- und Fundamentalanalyse</span><small>Geplant</small></summary>
-          <p><strong>Ziel</strong> Unternehmenskennzahlen, Nachrichten, Branchenindikatoren und Shortpositionen im wirtschaftlichen Zusammenhang darstellen.</p>
-          <p><strong>Research Lab</strong> Nach dem Versuch in MOSA entscheiden wir für jede Quelle einzeln, ob M2 sie eigenständig abrufen und auswerten soll.</p>
-          <p><strong>Abschlusskriterium</strong> Für jede Datenart lässt sich ein Referenzfall mit Quelle und Zeitstand nachvollziehen. Beobachtungen und Deutungen sind getrennt.</p>
-        </details>
-        <details class="road-stage">
-          <summary data-event="Muster erkennen" data-note="Historische Rücktests"><span class="road-id">M11</span><span>Intelligente Mustererkennung</span><small>Geplant</small></summary>
-          <p><strong>Ziel</strong> Historische Kurse, Volumen, geschätzten Handelsdruck und Shortpositionen statistisch untersuchen. NEL ASA und Qube Research bilden das erste Forschungsbeispiel für ein universelles Modul.</p>
-          <p><strong>Forschungsfrage</strong> Verändert sich die Aussagekraft sinkender Shortquoten je nach Positionierung am VIX-Terminmarkt? Im Rücktest zählen nur Informationen, die zum jeweiligen Zeitpunkt bereits veröffentlicht waren.</p>
-          <p id="handelsmuster"><strong>Historische Handelsmuster und Saisonalität · Geplant</strong> Zuerst weiter Daten sammeln und die Abdeckung aus M04.6 prüfen. Die Zeiträume dienen als Orientierung für erste Tests.</p>
-          <ul>
-            <li><strong>M11.1 · Wochentage</strong> Nach 12–26 Wochen prüfen, ob etwa freitags weniger gehandelt wird. Bis zur gleichen Uhrzeit mit allen Handelstagen und separat mit demselben Wochentag vergleichen.</li>
-            <li><strong>M11.2 · Handelsphasen</strong> Tagesvolumen und Zuwächse über 15 und 60 Minuten getrennt vergleichen. Frühhandel, europäische Eröffnung, Mittag, US-Eröffnung und Abend abgrenzen. Die Stunde vor und nach 09:30 Uhr New Yorker Zeit mit früheren Handelstagen vergleichen. Zeitumstellungen, Feiertage beider Märkte und verkürzte Sitzungen berücksichtigen.</li>
-            <li><strong>M11.3 · Handelsprofile</strong> Nach 3–6 Monaten je ISIN und Handelsplatz prüfen, wann sich das Volumen konzentriert. Für das Depot ohne Beobachtete dieselben Titel und Plätze vergleichen. Teilabdeckung ausweisen.</li>
-            <li><strong>M11.4 · Termine</strong> Monats- und Quartalsenden nach 1–3 Jahren erstmals untersuchen. Optionsverfall, Fed- und EZB-Sitzungen, US-Arbeitsmarkt- und Inflationsdaten sowie Quartalsberichte jeweils mit ähnlichen Tagen ohne Ereignis vergleichen.</li>
-            <li><strong>M11.5 · Saison</strong> Möglichst zehn oder mehr Jahre für Sommerloch, Brückentage, Jahresendrally und Januar-Effekt auswerten. Die letzten fünf und ersten zwei Handelstage rund um den Jahreswechsel gesondert prüfen. Kursrendite und Volumen getrennt beurteilen.</li>
-            <li><strong>M11.6 · Aussagekraft</strong> Fallzahl, Streuung und Ausreißer dokumentieren. Verbessert der Vergleich an späteren, unabhängigen Tagen die Schätzung des üblichen Volumens gegenüber dem bisherigen Durchschnitt? Bei zu wenig Daten weiter sammeln. Nur bestätigte Muster für eine Heatmap und NOVA-Tagesberichte in M12 vorschlagen.</li>
-          </ul>
-          <p><strong>Abschlusskriterium</strong> Vor jedem produktiven Einsatz zeigen reproduzierbare historische Rücktests an unabhängigen Daten, ob die vorab festgelegten Erfolgskriterien gegenüber einem Vergleichsmodell erfüllt sind. Fehlalarme sind ausgewiesen.</p>
-        </details>
-        <details class="road-stage">
-          <summary data-event="KI einbinden" data-note="Unabhängig bleiben"><span class="road-id">M12</span><span>Kontrollierte KI-Integration</span><small>Geplant</small></summary>
-          <p><strong>Vorabtest</strong> NOVA liest freie Seiten nach eigener Auswahl. M2 nennt die Quellen. Kein Schreibzugriff.</p>
-          <p><strong>Presseanalyse</strong> NOVAs einzige automatische Aufgabe ist ein Kurzbericht je auffälliger Presseseite mit drei Nachkontrollen. Die Messung läuft auch ohne KI weiter.</p>
-          <p><strong>Ziel</strong> Codex und NOVA schrittweise für unterstützende Analysen einbinden. M2 bleibt ohne KI-Dienste vollständig funktionsfähig.</p>
-          <p><strong>Abschlusskriterium</strong> Mit beiden Diensten abgeschaltet bestehen alle M2-Funktionstests. Bei Ausfall im Betrieb bleiben Daten und Bedienung intakt. KI-Beiträge sind gekennzeichnet und überprüfbar.</p>
-        </details>
+		<h2 id="plan">Entwicklungsfahrplan</h2>
+		<p>Wir gehen weiter, sobald Qualität und Stabilität nachgewiesen sind. Es gibt keine festen Termine.</p>
+		<details class="road-stage" open="">
+		  <summary data-event="OpenAI-Nutzung" data-note="Kontingent und Verlauf"><span class="road-id">M03</span><span>OpenAI-Nutzung und Kontingentüberwachung</span><small>Geplant</small></summary>
+		  <p><strong>Start erst nach vollständiger Abnahme von M02.</strong> M03 umfasst den ersten Test, die Umsetzung und die Prüfung im laufenden Betrieb.</p>
+		  <ul>
+			<li><strong>M03.1 · Datenzugriff</strong> Welche Limits, Rücksetzzeiten und Tokenwerte liefert der Codex App Server für das Konto?</li>
+			<li><strong>M03.2 · Abruf</strong> Kann M2 die Werte regelmäßig nur lesend abrufen, ohne Zugangsdaten an die Website zu übertragen oder eine Zurücksetzung auszulösen?</li>
+			<li><strong>M03.3 · Abgleich</strong> Stimmen Restkontingent und Rücksetzzeit zum selben Datenstand mit der OpenAI-Anzeige überein?</li>
+			<li><strong>M03.4 · Verlauf</strong> Kontingent und Tokenzahlen getrennt speichern. Doppelte Messungen ausschließen und Lücken sichtbar lassen.</li>
+			<li><strong>M03.5 · Wochenwechsel</strong> Mindestens zwei vollständige Wochenzyklen beobachten. Erkennt M2 Rücksetzungen und ordnet die Messwerte dem richtigen Zeitraum zu?</li>
+			<li><strong>M03.6 · Verbrauch</strong> Sind Anteile je Modell oder Aufgabe verlässlich verfügbar? Chat-Gesamtwerte von Wochenwerten trennen und keine Chatinhalte übernehmen.</li>
+			<li><strong>M03.7 · Prognose und Warnungen</strong> Schätzung mit dem tatsächlichen Restkontingent vergleichen. Warnschwellen testen und bei zu wenig Daten die Prognose ausblenden.</li>
+			<li><strong>M03.8 · Anzeige und Ausfalltest</strong> Restkontingent, Rücksetzzeit und Datenstand im geschützten Bereich prüfen. Bleibt M2 bei Ausfall von OpenAI vollständig nutzbar?</li>
+		  </ul>
+		  <p><strong>Abschlusskriterium</strong> Der geprüfte Verlauf stimmt über beide Zyklen mit den Referenzwerten überein. Fehlende oder veraltete Werte sind erkennbar. Die Seite lädt auch bei einem Ausfall in höchstens 2 Sekunden. Persönliche Nutzungsdaten bleiben privat.</p>
+		</details>
+		<details class="road-stage">
+		  <summary data-event="Kursqualität prüfen" data-note="Quellen und Währungen"><span class="road-id">M04</span><span>Marktdatenqualität und Quellenstrategie</span><small>Geplant</small></summary>
+		  <p><strong>Geplante Prüfungen für M04</strong></p>
+		  <ul>
+			<li><strong>M04.1 · Quellenpriorität</strong> Wählt M2 für jeden freigegebenen Markt die vorgesehene Kursquelle?</li>
+			<li><strong>M04.2 · Ersatzquelle</strong> Liefert die Alternative bei einem Ausfall den passenden Kurs für dasselbe Wertpapier?</li>
+			<li><strong>M04.3 · Währungen</strong> Stimmen Währung, Preiseinheit und Umrechnung mit dem Referenzkurs überein?</li>
+			<li><strong>M04.4 · Zeitstempel</strong> Zeigt M2 Handelszeit, Erfassungszeit und Kursalter auch beim Tageswechsel korrekt an?</li>
+			<li><strong>M04.5 · Kurshistorie</strong> Erkennt M2 unplausible Kurse und Lücken in historischen Reihen?</li>
+			<li><strong>M04.6 · Volumenhistorie</strong> Wie lange bleiben die Rohdaten je ISIN und Handelsplatz erhalten? Lassen sich daraus 15-Minuten-Zuwächse mit Handelszeit rekonstruieren? Vollständige Tage zählen, Datenlücken von Nullumsatz trennen und die Intervallsumme mit dem Tagesvolumen abgleichen.</li>
+		  </ul>
+		  <p><strong>Abschlusskriterium</strong> Für jeden freigegebenen Markt belegen Referenzfälle die korrekte Auswahl und Ersatzquelle. Unplausible Werte und historische Lücken sind erkennbar.</p>
+		</details>
+		<details class="road-stage">
+		  <summary data-event="Depot verwalten" data-note="Transaktionen und Bestände"><span class="road-id">M05</span><span>Transaktions- und Depotverwaltung</span><small>Geplant</small></summary>
+		  <p><strong>Ziel</strong> Käufe, Verkäufe, Gebühren, Steuern, Dividenden, Kapitalmaßnahmen und Depotüberträge in einem gemeinsamen Journal erfassen.</p>
+		  <p><strong>Abschlusskriterium</strong> Aus dem Journal lassen sich Bestände und Depotentwicklung zu jedem geprüften Stichtag reproduzieren. Alle Vorgangsarten stimmen mit den Abrechnungen überein.</p>
+		</details>
+		<details class="road-stage">
+		  <summary data-event="Import vorbereiten" data-note="Daten zuordnen"><span class="road-id">M06</span><span>Migrationsvorbereitung</span><small>Geplant</small></summary>
+		  <p><strong>Ziel</strong> Den MOSA-Bestand inventarisieren, Felder zuordnen und Konsistenzregeln für den Import festlegen.</p>
+		  <p><strong>Abschlusskriterium</strong> Alle Datenarten sind zugeordnet oder begründet ausgeschlossen. Zwei Testimporte desselben Bestands ergeben identische Daten ohne Dubletten.</p>
+		</details>
+		<details class="road-stage">
+		  <summary data-event="Probeimport" data-note="Buchungen abgleichen"><span class="road-id">M07</span><span>Isolierte Probemigration</span><small>Geplant</small></summary>
+		  <p><strong>Ziel</strong> Ausgewählte Positionen und unterschiedliche Geschäftsvorfälle in einer getrennten Testumgebung importieren.</p>
+		  <p><strong>Abschlusskriterium</strong> Jede Buchung, jeder Saldo und jede Stückzahl der Stichprobe ist mit MOSA und den Originalabrechnungen abgeglichen. Alle Differenzen sind geklärt.</p>
+		</details>
+		<details class="road-stage">
+		  <summary data-event="Parallelbetrieb" data-note="Abweichungen klären"><span class="road-id">M08</span><span>Parallelbetrieb und Abnahme</span><small>Geplant</small></summary>
+		  <p><strong>Ziel</strong> MOSA und M2 über mehrere Wochen unabhängig betreiben und täglich vergleichen.</p>
+		  <p><strong>Abschlusskriterium</strong> Der Vergleich enthält keine ungeklärten Abweichungen. Wiederherstellung und Rückfall auf den vorherigen Stand sind erfolgreich getestet und dokumentiert.</p>
+		</details>
+		<details class="road-stage">
+		  <summary data-event="Daten übertragen" data-note="Nur nach Freigabe"><span class="road-id">M09</span><span>Kontrollierte Datenmigration</span><small>Geplant</small></summary>
+		  <p><strong>Ziel</strong> Die vereinbarten Daten erst nach Abnahme von M01 bis M08 und ausdrücklicher Freigabe übertragen. MOSA bleibt unabhängig erhalten.</p>
+		  <p><strong>Abschlusskriterium</strong> Freigabe und Importprotokoll liegen vor. Der vollständige Abgleich der Buchungen, Salden und Bestände ergibt keine offenen Differenzen.</p>
+		</details>
+		<details class="road-stage">
+		  <summary data-event="Märkte analysieren" data-note="Kennzahlen und Branchen"><span class="road-id">M10</span><span>Erweiterte Markt- und Fundamentalanalyse</span><small>Geplant</small></summary>
+		  <p><strong>Ziel</strong> Unternehmenskennzahlen, Nachrichten, Branchenindikatoren und Shortpositionen im wirtschaftlichen Zusammenhang darstellen.</p>
+		  <p><strong>Research Lab</strong> Nach dem Versuch in MOSA entscheiden wir für jede Quelle einzeln, ob M2 sie eigenständig abrufen und auswerten soll.</p>
+		  <p><strong>Abschlusskriterium</strong> Für jede Datenart lässt sich ein Referenzfall mit Quelle und Zeitstand nachvollziehen. Beobachtungen und Deutungen sind getrennt.</p>
+		</details>
+		<details class="road-stage">
+		  <summary data-event="Muster erkennen" data-note="Historische Rücktests"><span class="road-id">M11</span><span>Intelligente Mustererkennung</span><small>Geplant</small></summary>
+		  <p><strong>Ziel</strong> Historische Kurse, Volumen, geschätzten Handelsdruck und Shortpositionen statistisch untersuchen. NEL ASA und Qube Research bilden das erste Forschungsbeispiel für ein universelles Modul.</p>
+		  <p><strong>Forschungsfrage</strong> Verändert sich die Aussagekraft sinkender Shortquoten je nach Positionierung am VIX-Terminmarkt? Im Rücktest zählen nur Informationen, die zum jeweiligen Zeitpunkt bereits veröffentlicht waren.</p>
+		  <p id="handelsmuster"><strong>Historische Handelsmuster und Saisonalität · Geplant</strong> Zuerst weiter Daten sammeln und die Abdeckung aus M04.6 prüfen. Die Zeiträume dienen als Orientierung für erste Tests.</p>
+		  <ul>
+			<li><strong>M11.1 · Wochentage</strong> Nach 12–26 Wochen prüfen, ob etwa freitags weniger gehandelt wird. Bis zur gleichen Uhrzeit mit allen Handelstagen und separat mit demselben Wochentag vergleichen.</li>
+			<li><strong>M11.2 · Handelsphasen</strong> Tagesvolumen und Zuwächse über 15 und 60 Minuten getrennt vergleichen. Frühhandel, europäische Eröffnung, Mittag, US-Eröffnung und Abend abgrenzen. Die Stunde vor und nach 09:30 Uhr New Yorker Zeit mit früheren Handelstagen vergleichen. Zeitumstellungen, Feiertage beider Märkte und verkürzte Sitzungen berücksichtigen.</li>
+			<li><strong>M11.3 · Handelsprofile</strong> Nach 3–6 Monaten je ISIN und Handelsplatz prüfen, wann sich das Volumen konzentriert. Für das Depot ohne Beobachtete dieselben Titel und Plätze vergleichen. Teilabdeckung ausweisen.</li>
+			<li><strong>M11.4 · Termine</strong> Monats- und Quartalsenden nach 1–3 Jahren erstmals untersuchen. Optionsverfall, Fed- und EZB-Sitzungen, US-Arbeitsmarkt- und Inflationsdaten sowie Quartalsberichte jeweils mit ähnlichen Tagen ohne Ereignis vergleichen.</li>
+			<li><strong>M11.5 · Saison</strong> Möglichst zehn oder mehr Jahre für Sommerloch, Brückentage, Jahresendrally und Januar-Effekt auswerten. Die letzten fünf und ersten zwei Handelstage rund um den Jahreswechsel gesondert prüfen. Kursrendite und Volumen getrennt beurteilen.</li>
+			<li><strong>M11.6 · Aussagekraft</strong> Fallzahl, Streuung und Ausreißer dokumentieren. Verbessert der Vergleich an späteren, unabhängigen Tagen die Schätzung des üblichen Volumens gegenüber dem bisherigen Durchschnitt? Bei zu wenig Daten weiter sammeln. Nur bestätigte Muster für eine Heatmap und NOVA-Tagesberichte in M12 vorschlagen.</li>
+		  </ul>
+		  <p><strong>Abschlusskriterium</strong> Vor jedem produktiven Einsatz zeigen reproduzierbare historische Rücktests an unabhängigen Daten, ob die vorab festgelegten Erfolgskriterien gegenüber einem Vergleichsmodell erfüllt sind. Fehlalarme sind ausgewiesen.</p>
+		</details>
+		<details class="road-stage">
+		  <summary data-event="KI einbinden" data-note="Unabhängig bleiben"><span class="road-id">M12</span><span>Kontrollierte KI-Integration</span><small>Geplant</small></summary>
+		  <p><strong>Vorabtest</strong> NOVA liest freie Seiten nach eigener Auswahl. M2 nennt die Quellen. Kein Schreibzugriff.</p>
+		  <p><strong>Presseanalyse</strong> NOVAs einzige automatische Aufgabe ist ein Kurzbericht je auffälliger Presseseite mit drei Nachkontrollen. Die Messung läuft auch ohne KI weiter.</p>
+		  <p><strong>Ziel</strong> Codex und NOVA schrittweise für unterstützende Analysen einbinden. M2 bleibt ohne KI-Dienste vollständig funktionsfähig.</p>
+		  <p><strong>Abschlusskriterium</strong> Mit beiden Diensten abgeschaltet bestehen alle M2-Funktionstests. Bei Ausfall im Betrieb bleiben Daten und Bedienung intakt. KI-Beiträge sind gekennzeichnet und überprüfbar.</p>
+		</details>
       </section>
       <aside aria-label="Projektgrundlagen">
-        <section id="gelber-zettel" aria-labelledby="zettel-titel">
-          <h2 id="zettel-titel">🟨 Gelber Zettel</h2>
-          <details>
-            <summary><span>Notiz für ChatGPT</span><small><time datetime="2026-12-26">26.12.2026</time></small></summary>
-            <p><strong>Arbeitsweise</strong> Vorhandenes nutzen. Dateien direkt im Chat anbieten, Windows-Helfer per Doppelklick. Kein Codekopieren aus GitHub. Selbst in Chrome prüfen. Nur den nächsten nötigen Handgriff nennen. Bewährte Funktionen und Symbole erhalten.</p>
-            <p><strong>M02.7 · 25.12.</strong> 1.440/1.440 Minuten, Vortagsvergleich erfolgt, kein US-Fenster. 33 HTTP-Fehler bei L&amp;S und 10 bei Tradegate (51884672010). Profilprüfung vom 26.12. nach Verbindungsfehler offen (51931310533). Am 24.12. 60/8.640 Abrufe gescheitert. Ursache und Empfangszeiten von vier HK-Tagesständen klären.</p>
-            <p><strong>Frankfurt</strong> 28./29.12. ab 22:30 je Titel zwei Empfänge mit gleicher Handelszeit und gleicher positiver Menge, Abstand ≥ 60 s. Nach Mitternacht DB und Profile abgleichen.</p>
-            <p><strong>Betrieb</strong> EZB-Import 22.–24.12. beim Verbindungsaufbau gescheitert (51668949625). Tage einzeln prüfen. Am 22.12. die Viertelstunden ab 04:15 und 09:30 Uhr auslassen. Lücke 09:39, Profilstarts, externe Warnungen, Abbrüche 16./20.12., 25 HTTP-Fehler ohne Quelle und Abrufe über 2 s samt Windows klären. Erstkurs und Ausfall trennen.</p>
-            <p><strong>Pressemonitor</strong> Nächster Vorfall · NOVA-Berichte nach 5, 15 und 60 Min. mit Aktivitäten abgleichen (51821011276).</p>
-            <p><strong>S01 und NOVA</strong> Persönliche AI-Ansicht wieder über den normalen M2-Zugang ohne Karte oder Helfer. In Chrome bei leerem Leser geprüft, direkt 219 ms, über das Menü 61 ms (51946127471). Lesersymbol und Kartenzuordnung bleiben erhalten. Keine weiteren Kartentests oder erneute Sperre ohne Auftrag. NOVA braucht weiter eine eigene Freigabe.</p>
-            <p><strong>Hongkong</strong> Erstempfang 21.12. ca. 02:47, Countdown bei neuer Marktzeit, Mittagspause, EUR-Rückkehr und Balken ab 03:00 prüfen. Ersten Empfang je Viertelstunde behalten. EUR-Chart, Rendite, EZB, Abstand und Tagesmenge trennen.</p>
-            <p><strong>Tageswechsel</strong> Zeitzeiger ohne Vortagsbalken oder Prozente bis zur ersten Meldung. Platzsummen, Tages- und Wochenbasis, Achse, US-Marke und Feiertagsfilter prüfen. Nur vollständige DE/US-Paare desselben Tages und Fensters. L&amp;S am Wochenende und Feiertage 2028 prüfen.</p>
-            <p><strong>Prognose</strong> PNE 22./23.12. um 12:27:29 Uhr nach Grenzen und Richtung werten. Gleichstand, fehlende und über 15 Minuten alte Kurse trennen. Ab 28.12. PNE und Nvidia mit vollständigen Endständen 10.–23.12. und aktuellen Kursen prüfen. Zeitlich passende Paare, Einzelwertungen und A/B/C trennen.</p>
-            <p><strong>Speicher und Depot</strong> Archivdateien und Speicher nach 7 und 30 Tagen frühestens am 26.12. und 18.01. ab 23:59 Uhr vergleichen. Dateilimit beim Hoster klären. Plesk und oneHome mit M2 abgleichen. Sicherung, Schlüsselaufbewahrung, Restkosten nach Teilverkäufen bei Migration und Gewinnsicherung offen.</p>
-            <p><strong>Anzeige</strong> Depotsummen und Depotanteile beim Erstkurs prüfen. Persönliche Schmerzgrenze und Abstand später gemeinsam klären. Chrome unter Last höchstens 2 s ohne Sprünge, Aufbau und Wartezeit trennen. Mobil Wischen, Details, Alterslinie und parallele Änderungen prüfen. Ringwechsel beidseitig mit langen Namen, unter 0,3 % kein Pfeil. VIX nach Tab-Pause mit Neuaufruf und Tageskurve mit Cboe-Schluss vergleichen.</p>
-            <p><strong>Labor</strong> AI-Bildsprache, Lesbarkeit und Platzbedarf prüfen. gettex mit ISIN/WKN manuell prüfen, Chart und Abschluss trennen. Yahoo offline, Rechte vor Abruf oder Speicherung klären. SC #91 nur lesend im Labor.</p>
-            <p><strong>Reihenfolge</strong> Erst nach M02-Abnahme M03-Prüfliste übernehmen, M04-Vorschau öffnen und mit M03.1 den OpenAI-Lesezugriff prüfen. Zeitlücken in M04.5 prüfen.</p>
-          </details>
-        </section>
+		<section id="gelber-zettel" aria-labelledby="zettel-titel">
+		  <h2 id="zettel-titel">🟨 Gelber Zettel</h2>
+		  <details>
+			<summary><span>Notiz für ChatGPT</span><small><time datetime="2026-12-26">26.12.2026</time></small></summary>
+			<p><strong>Arbeitsweise</strong> Vorhandenes nutzen. Dateien direkt im Chat anbieten, Windows-Helfer per Doppelklick. Kein Codekopieren aus GitHub. Selbst in Chrome prüfen. Nur den nächsten nötigen Handgriff nennen. Bewährte Funktionen und Symbole erhalten.</p>
+			<p><strong>M02.7 · 25.12.</strong> 1.440/1.440 Minuten, Vortagsvergleich erfolgt, kein US-Fenster. 33 HTTP-Fehler bei L&amp;S und 10 bei Tradegate (51884672010). Profilprüfung vom 26.12. nach Verbindungsfehler offen (51931310533). Am 24.12. 60/8.640 Abrufe gescheitert. Ursache und Empfangszeiten von vier HK-Tagesständen klären.</p>
+			<p><strong>Frankfurt</strong> 28./29.12. ab 22:30 je Titel zwei Empfänge mit gleicher Handelszeit und gleicher positiver Menge, Abstand ≥ 60 s. Nach Mitternacht DB und Profile abgleichen.</p>
+			<p><strong>Betrieb</strong> EZB-Import 22.–24.12. beim Verbindungsaufbau gescheitert (51668949625). Tage einzeln prüfen. Am 22.12. die Viertelstunden ab 04:15 und 09:30 Uhr auslassen. Lücke 09:39, Profilstarts, externe Warnungen, Abbrüche 16./20.12., 25 HTTP-Fehler ohne Quelle und Abrufe über 2 s samt Windows klären. Erstkurs und Ausfall trennen.</p>
+			<p><strong>Pressemonitor</strong> Nächster Vorfall · NOVA-Berichte nach 5, 15 und 60 Min. mit Aktivitäten abgleichen (51821011276).</p>
+			<p><strong>S01 und NOVA</strong> Persönliche AI-Ansicht wieder über den normalen M2-Zugang ohne Karte oder Helfer. In Chrome bei leerem Leser geprüft, direkt 219 ms, über das Menü 61 ms (51946127471). Lesersymbol und Kartenzuordnung bleiben erhalten. Keine weiteren Kartentests oder erneute Sperre ohne Auftrag. NOVA braucht weiter eine eigene Freigabe.</p>
+			<p><strong>Hongkong</strong> Erstempfang 21.12. ca. 02:47, Countdown bei neuer Marktzeit, Mittagspause, EUR-Rückkehr und Balken ab 03:00 prüfen. Ersten Empfang je Viertelstunde behalten. EUR-Chart, Rendite, EZB, Abstand und Tagesmenge trennen.</p>
+			<p><strong>Tageswechsel</strong> Zeitzeiger ohne Vortagsbalken oder Prozente bis zur ersten Meldung. Platzsummen, Tages- und Wochenbasis, Achse, US-Marke und Feiertagsfilter prüfen. Nur vollständige DE/US-Paare desselben Tages und Fensters. L&amp;S am Wochenende und Feiertage 2028 prüfen.</p>
+			<p><strong>Prognose</strong> PNE 22./23.12. um 12:27:29 Uhr nach Grenzen und Richtung werten. Gleichstand, fehlende und über 15 Minuten alte Kurse trennen. Ab 28.12. PNE und Nvidia mit vollständigen Endständen 10.–23.12. und aktuellen Kursen prüfen. Zeitlich passende Paare, Einzelwertungen und A/B/C trennen.</p>
+			<p><strong>Speicher und Depot</strong> Archivdateien und Speicher nach 7 und 30 Tagen frühestens am 26.12. und 18.01. ab 23:59 Uhr vergleichen. Dateilimit beim Hoster klären. Plesk und oneHome mit M2 abgleichen. Sicherung, Schlüsselaufbewahrung, Restkosten nach Teilverkäufen bei Migration und Gewinnsicherung offen.</p>
+			<p><strong>Anzeige</strong> Depotsummen und Depotanteile beim Erstkurs prüfen. Persönliche Schmerzgrenze und Abstand später gemeinsam klären. Chrome unter Last höchstens 2 s ohne Sprünge, Aufbau und Wartezeit trennen. Mobil Wischen, Details, Alterslinie und parallele Änderungen prüfen. Ringwechsel beidseitig mit langen Namen, unter 0,3 % kein Pfeil. VIX nach Tab-Pause mit Neuaufruf und Tageskurve mit Cboe-Schluss vergleichen.</p>
+			<p><strong>Labor</strong> AI-Bildsprache, Lesbarkeit und Platzbedarf prüfen. gettex mit ISIN/WKN manuell prüfen, Chart und Abschluss trennen. Yahoo offline, Rechte vor Abruf oder Speicherung klären. SC #91 nur lesend im Labor.</p>
+			<p><strong>Reihenfolge</strong> Erst nach M02-Abnahme M03-Prüfliste übernehmen, M04-Vorschau öffnen und mit M03.1 den OpenAI-Lesezugriff prüfen. Zeitlücken in M04.5 prüfen.</p>
+		  </details>
+		</section>
 
-        <h2>Bereits erreicht</h2>
-        <details>
-          <summary>Technische Grundlagen <small class="road-done">Abgeschlossen</small></summary>
-          <ul>
+		<h2>Bereits erreicht</h2>
+		<details>
+		  <summary>Technische Grundlagen <small class="road-done">Abgeschlossen</small></summary>
+		  <ul>
 			<li data-date="2026-10-16" data-event="Projektstart" data-note="MOSA 2 auf GitHub">Das eigenständige Repository für MOSA 2 wurde angelegt.</li>
 			<li data-date="2026-11-10" data-event="Sicherung geprüft" data-note="Schema 6 im Test">Die verschlüsselte Sicherung von Schema 6 wurde in einer isolierten MySQL-Umgebung geprüft. M2 hat eine eigene Infrastruktur und Datenbank mit inzwischen geprüftem Schema 9.</li>
 			<li data-date="2026-11-11" data-event="Dynamische Seiten" data-note="Gemeinsamer Header">Beim Seitenwechsel tauscht M2 nur den Hauptinhalt aus. Der Header bleibt erhalten.</li>
@@ -239,74 +239,75 @@
 			<li data-date="2026-12-24" data-event="M02.7 · Frankfurt bestätigt" data-note="24 bestätigte Schlussstände">23.12. · 61 von 61 Schlussständen geprüft. Beim US-Start alle 3.509 Kursstände erfasst, keine HTTP-Fehler (51495438801).</li>
 			<li data-date="2026-12-25" data-event="M02.7 · Abschluss 24.12." data-note="1.440 Minuten · keine Lücke">Im US-Fenster alle 121 Abrufe unter 942 ms, keine HTTP-Fehler. Paris bestätigt. Bei vier Hongkonger Tagesständen wich nur die Empfangszeit ab (51804112889). Alle 646 Profile vorhanden (51770758670).</li>
 			<li data-date="2026-12-24" data-event="NOVA · Lesetest" data-note="AI einmalig freigegeben">Neun freie Seiten angebunden (51591640673). Im späteren Live-Test lieferte NOVA nach einmaliger Freigabe in Opera drei historische Werte korrekt zurück. Die Freigabe ist verbraucht. Aktivitätsanzeige automatisch geprüft (51607366195).</li>
-            <li data-date="2026-12-25" data-event="Erster Pressehinweis" data-note="Rheinmetall · PC-Meldung bestätigt">Nach einer Zeitüberschreitung antwortete die Seite beim nächsten Abruf mit HTTP 200. Die genaue Ausfalldauer bleibt offen. NOVA legte zur gekennzeichneten Wiederholung einen Bericht an. Alle fünf Vergleichsstände sind gespeichert.</li>
-            <li data-date="2026-12-26" data-event="Archivdateien" data-note="Verlauf über 7 und 30 Tage">„Speicher &amp; Wachstum“ zeigt Anzahl, mittlere Dateigröße und tägliche Änderungen. Vollständige Messreihen ermöglichen eine Hochrechnung für die nächsten 30 Tage.</li>
-            <li data-date="2026-12-26" data-event="Im Blick" data-note="Positionswert und Depotanteil">Der offene Gewinn oder Verlust steht in Euro und in Prozent des Gesamteinsatzes zusammen. Der Depotanteil verwendet die letzten Eurokurse aller Positionen. Marktkapitalisierung und Ø Kaufpreis entfallen in dieser Ansicht.</li>
-            <li>Die Statusanzeigen für Codex und NOVA sind technisch angebunden.</li>
-          </ul>
-        </details>
-        <details>
-          <summary>Volumen und Quellen <small>In Arbeit</small></summary>
-          <p><strong>Kauf / Verkauf</strong> Der Schalter am Tagesvolumen gilt für alle Titel. Grün zeigt heute geschätzte Käufe, Rot geschätzte Verkäufe und Grau die Stücke ohne Richtung. Der Anteil je Platz zeigt, wie viel der gemeldeten Menge sich zuordnen lässt. Die Zeitachse bleibt beim Wechsel gleich.</p>
-          <p><strong>Heute / Vortag</strong> Die Prozentangabe vergleicht die bisher gemeldete Stückzahl mit dem angezeigten Tagesstand des vorherigen Handelstags. Das Datum und die Bezugsmenge stehen im Hinweis am Prozentwert. Für die Summe müssen an beiden Tagen dieselben Plätze vorliegen. Fehlt ein Wert oder war die Bezugsmenge null, entfällt der jeweilige Prozentwert.</p>
-          <p><strong>Volumenring</strong> Der Ring nutzt denselben Fünf-Minuten-Impuls wie die Tabelle. Bei einer Bewegung unter 0,3 % entfällt im Ring der waagerechte Pfeil (50049492396). Im Modultest blieb die Zuordnung beim Sortieren und Aktualisieren erhalten (49809924408). Der Kursimpuls ändert die Volumengruppe nicht.</p>
-          <p><strong>Kursimpuls</strong> M2 vergleicht den letzten Kurs mit der nächstgelegenen Messung desselben Berliner Tages vor 5 Minuten (±2 Minuten), 15 und 30 Minuten (je ±2,5 Minuten). Nur die Detailzeile ergänzt 60 Minuten (±2,5 Minuten, Prüflauf 50088093114). Der Tooltip zeigt die Messzeiten. Ab 8 Minuten Kursalter entfällt das Signal. → bedeutet unter 0,3 %, — bedeutet fehlende oder veraltete Daten. Ab 0,3 / 0,5 / 1 / 2 % steigt die Signalstärke. Neue oder stärkere Bewegungen ab 0,5 % werden kurz hervorgehoben. Die Schwellen sind vorläufig.</p>
-          <p><strong>Volumen im Vergleich</strong> Der Ring zeigt unabhängig vom Tabellenfilter die Gruppe „Ohne Beobachtete“. Für jeden Titel vergleicht M2 den Umsatz in Stück mit dem Durchschnitt früherer Handelstage an denselben Plätzen bis zur selben Berliner Uhrzeit. Der Median berücksichtigt jeden vergleichbaren Titel einmal. M2 rundet erst für die Anzeige. 80 bis 120 % gelten als normal.</p>
-          <p><strong>Vergleichszeit und Abdeckung</strong> Je Titel zählt die jüngste belegte Viertelstunde mit mindestens drei Vergleichstagen und mindestens 50 % Abdeckung des laufenden Intraday-Volumens. Ab 30 Minuten Alter entfällt der Titel aus dem Median. Reine Tagesmeldungen und bestätigte Schlussmengen bleiben in „Heute gemeldet“ enthalten und zählen bei der Abdeckung nicht mit. „Aktuell vergleichbar“ zeigt beim Überfahren die Gründe für fehlende Vergleiche.</p>
-          <p><strong>Unveränderte Stückzahl</strong> Für Tradegate und Xetra kann M2 einen unveränderten Stand bis zur nächsten Viertelstunde bestätigen, wenn die zugehörigen Minutenmeldungen für das Wertpapier lückenlos geprüft sind. Bei fehlendem Nachweis bleibt die bisherige Vergleichszeit maßgeblich. Die Zeit des letzten Handels und die Schätzung des Handelsdrucks bleiben davon unberührt.</p>
-          <p><strong>Profilprüfung am 16.12.</strong> Der erste planmäßige Lauf bestätigte alle 307 Profile ohne Fehler oder ungeklärte Fälle. Er startete um 15:22 Uhr Berliner Zeit, 11 Stunden und 5 Minuten nach dem vorgesehenen Termin (49818692341).</p>
-          <p><strong>Profilprüfung am 15.12.</strong> M2 berechnete 44 fehlende Profile nach. Der Kontrolllauf bestätigte alle 258 Profile ohne Fehler (49505142464, 49505403889).</p>
-          <p><strong>Historische Volumenprofile</strong> Für abgeschlossene Tage prüft M2 dienstags bis samstags um 03:17 UTC die letzten 30 Kalendertage. Die Nachberechnung verarbeitet bis zu 4.096 Ausführungsdateien je Profil. Nur bei exakter Übereinstimmung mit der gespeicherten Stückzahl übernimmt M2 die Viertelstundenwerte. Bei neuen Ausführungen verarbeitet der Collector nur hinzugekommene Archivdateien, solange der bisherige Archivstand unverändert ist. Bei nachträglichen Änderungen berechnet er das Profil neu. Für direkte Archivabfragen in der Detailansicht gilt weiterhin die Grenze von 512 Dateien. Der Handelsdruck erfordert eigene Nachweise.</p>
-          <p><strong>Handelsdruck</strong> Der Collector berücksichtigt je Handelsplatz und Profil bis zu 2.048 Dateien. Überschreitet die Abfrage mit Orderbüchern diese Grenze, prüft er die Ausführungen separat. M2 ordnet Ausführungen am Briefkurs der Kaufseite und am Geldkurs der Verkaufsseite zu. Fehlt ein passendes Orderbuch, schätzt M2 die Richtung aus der jüngsten Preisänderung am selben Platz in derselben Währung. Nach mehr als fünf Minuten ohne Preisänderung verfällt diese Zuordnung.</p>
-          <p><strong>Anzeige</strong> Ab fünf zugeordneten Abschlüssen und 50 % Abdeckung zeigt der Pfeil die dominante Seite und deren Anteil am zugeordneten Volumen. Bei ausgeglichenem Handel steht der Kaufanteil neben dem waagerechten Pfeil. Ein Strich bedeutet, dass die Schätzung fehlt. Die ISIN steht am Kursverlauf. Die Detailzeile zeigt den Handelsdruck ohne Uhrzeit (50017732903). Beim Überfahren des Werts erscheinen Zeitstand, Methode, Stückzahlen und Abdeckung. Die Sortierung folgt dem Kaufanteil.</p>
-          <p><strong>Abdeckung je Platz</strong> Für die Gesamtbewertung und für jeden einzelnen Platz gelten jeweils fünf zugeordnete Abschlüsse und mindestens 50 % des jeweiligen Volumens. M2 prüft zusätzlich die letzte abgeschlossene Viertelstunde jedes Handelsplatzes. Eine neuere gültige Einzelschätzung hat Vorrang. Bei gleichem Zeitstand gilt zuerst die Gesamtbewertung, danach der qualifizierte Platz mit den meisten zugeordneten Stücken. ◌ benennt einen einzelnen beitragenden Platz. ○ steht bei mehreren beitragenden Plätzen für weniger als 80 % Abdeckung oder einen Teilvergleich. ⏱ zeigt einen mindestens 30 Minuten alten Stand.</p>
-          <p><strong>Diagnose</strong> Der Hinweis am Handelsdruck schlüsselt auch bei fehlender Richtung die Zuordnung je Platz mit der jeweiligen Uhrzeit auf. Stücke ohne Richtung bleiben separat. Die Kauf- und Verkaufsanteile beziehen sich nur auf zugeordnete Stücke. Die Regel für die Preisfolge bleibt unverändert.</p>
-          <p>Der aktive M2-Collector berechnet die Volumenbewertung mit geschätztem Handelsdruck vor. Die Seite erhält die Ergebnisse zusammen mit den Kursen. In der Simulation sank die Zahl der Marktdatenabrufe bei 100 Werten von 101 auf einen.</p>
-          <p><strong>US-Start am 21. und 22.12.</strong> Zeit bis zur Erfassung neuer Volumenstände in Sekunden (95. Perzentil) · Frankfurt 355/355, Xetra 877/877, Tradegate (XGAT) 879/878, Paris 1.345/1.400, Oslo 1.407/1.390. Ein Frankfurter Stand vom Dienstag um 08:04:49 wurde erst um 15:31:13 erfasst. Je drei Tageswerte aus Hongkong separat. Ein Wert für Dienstag kam nach einer Neuregistrierung hinzu (51300404090).</p>
-          <p><strong>M02.7 offen</strong> Am 23.12. alle 96 Viertelstunden geprüft. Höchste Stückzahl aus Ausführungen ab 16:15. Längster Abruf dort 955 ms, Handelsdruck bis 16:30 für 26 von 38 Profilen rekonstruierbar.</p>
-          <p><strong>Kursimpulse</strong> Für den 15.12. von 15:25 bis 16:00 Uhr fehlte beim Prüflauf eine auswertbare Kursreihe. Nur neue Marktzeiten zählen und Lücken sowie veraltete Kurse ausweisen. Die Schwellen bleiben unverändert.</p>
-          <p><strong>Quellenprüfung</strong> In M04.5 den Wechsel vor und nach 22 Uhr vergleichen. Zusätzliche Einzelabschlüsse aus Frankfurt und Hongkong sowie ältere Orderbücher und Mittelkurse erst nach getrenntem Qualitätsvergleich für die Schätzung berücksichtigen.</p>
-          <p><strong>VIX am 14.12.</strong> Während des regulären US-Handels prüft der Collector Feargreedflow alle 15 Minuten. Der erste gespeicherte Stand von 16:23 Uhr deutscher Zeit lag bei 22,32 Punkten, 4,00 % unter dem Freitagsschluss von 23,25. Die Quelle kann sich verzögern. Für längere Zeiträume gelten die Cboe-Schlusskurse.</p>
-          <p>Zwischen 17:39 und 17:44 Uhr meldete Frankfurt siebenmal HTTP 404. M2 speicherte die Kurse über Tradegate. Bis 17:47 Uhr antwortete Frankfurt bei allen sieben Werten wieder erfolgreich (Lauf 49339980780). Die internationale Abdeckung bleibt zu prüfen.</p>
-        </details>
-        <details>
-          <summary>Verbindliche Projektgrundsätze</summary>
-          <ul>
-            <li>Datenqualität vor Datenmenge</li>
-            <li>Korrektheit vor Geschwindigkeit</li>
-            <li>Modularität vor Sonderlösungen</li>
-            <li>Nachvollziehbarkeit vor Automatisierung</li>
-            <li>Stabilität vor Funktionsumfang</li>
-            <li>Datensicherheit vor Komfort</li>
-            <li>Eigenständigkeit vor Abhängigkeit</li>
-            <li>Wissen und Entscheidungen dauerhaft dokumentieren</li>
-            <li>Eine Aufgabe nach der anderen abschließen</li>
-          </ul>
-        </details>
-        <details>
-          <summary>Ideenspeicher <small>Priorität 1 · Gewinnsicherung</small></summary>
-          <p>Ideen ohne aktuellen Entwicklungsauftrag</p>
-          <p><strong>Persönliche Gewinnsicherung · 21.12.2026</strong> Für langfristige Positionen frühzeitig warnen, wenn der Verkaufserlös nach Kosten dem Gesamteinsatz nahekommt. Den Abstand zur Gewinnschwelle in Euro und Prozent anzeigen. Eine feste Warnschwelle und eine am bisherigen Gewinnhoch nachgezogene Schwelle getrennt prüfen.</p>
-          <p><strong>Erster Test</strong> Mit OHB und Rheinmetall simulieren, wann die Warnung gekommen wäre. Damaligen Bestand, Geldkurs, Gebühren, Kurssprünge und Datenlücken beachten. Vorwarnzeit und Fehlalarme vergleichen. Schwellenwerte offen, keine automatische Order.</p>
-          <p><strong>Fremdwährungen · 20.12.</strong> Kursbewegungen je Originalwährung getrennt auswerten. Wie oft folgt der erste deutsche EUR-Kurs der Richtung in Hongkong? Kursbewegung und Wechselkurseffekt getrennt betrachten.</p>
-          <p><strong>Handelsmuster · 15.12.2026</strong> Prüffragen in M04.6 und M11.1–M11.6 vorgemerkt. Über eine Anzeige erst nach den Rücktests entscheiden.</p>
-          <p><strong>US-Eröffnung · offene Forschungsfrage</strong> Zuerst bei IonQ und dann nach derselben Regel bei allen Titeln prüfen, wie oft der Kurs nach 5, 15 und 30 Minuten steigt, wenn der letzte frische Kurs vor Eröffnung unter dem Vortagesschluss lag. Vergleichstage, Gegenbeispiele und schnelle Umkehr erfassen. Vorab festgehaltene Prognosen an späteren Tagen prüfen.</p>
-          <p><strong>Kursfrequenz · 16.12.</strong> Bei 19 von 58 neuen Marktzeiten blieb der Mittelkurs gleich. Die Alterslinie zeigt keine Handelsfrequenz. Den „Drehzahlmesser“ zunächst in MOSA beobachten. Vor einer Entscheidung für M2 die einzelnen Abschlüsse zwischen zwei Abrufen mit ihren Eingangszeiten abgleichen.</p>
-          <p><strong>Marktaktivität und Sektoren</strong> Ruhige Phasen unter 0,3 % von Datenlücken trennen. Absolute Fünf-Minuten-Bewegungen, Anteil aktiver Titel, Kursfrequenz, Volumen und Handelsdruck für gleiche Zeitfenster vergleichen. Richtung und Abdeckung getrennt ausweisen. Bleiben gleichzeitige Bewegungen oder feste Reihenfolgen innerhalb eines Sektors nach Abzug der Marktbewegung erkennbar?</p>
-          <p><strong>Research Lab in MOSA · 12.12.2026</strong> Eine eigene Laborseite im alten MOSA soll zeigen, welche zusätzlichen Erkenntnisse wir aus veröffentlichten Analysen und Positionsdaten gewinnen.</p>
-          <p><strong>Vorabtest</strong> Vier Quellen ließen sich separat auslesen. Finanstilsynet liefert öffentliche Shortpositionen, die CFTC die Positionierung bei VIX-Futures. AQR und Open Source Asset Pricing liefern historische Modellrenditen.</p>
-          <p><strong>Im Labor prüfen</strong> Finanzmarktstress ergänzen, Auffälligkeiten mit der Kurshistorie vergleichen und Fehlalarme dokumentieren. Pro Quelle Kosten, Nutzungsrechte, Datenqualität, automatischen Abruf, Speicherbedarf und Nutzen für mehrere Werte bewerten. Bei begrenzter Historie früh klären, was wir speichern dürfen.</p>
-          <p><strong>Entscheidung für M2</strong> Erst nach dem Test über bewährte Quellen (M10), allgemein nutzbare Methoden (M11) und optionale Analysen mit NOVA (M12) entscheiden. Beide Systeme bleiben unabhängig.</p>
-          <ul>
-            <li>Smart Home und openHAB</li>
-            <li>Energie- und PV-Management</li>
-            <li>Netzwerküberwachung</li>
-            <li>Persönliche Gesundheits- und Standortdaten</li>
-            <li>Verbrauch und Kosten von Codex und NOVA je Auftrag auswerten. Gemessene Werte und Schätzungen getrennt anzeigen.</li>
-            <li>Modellübergreifendes Projektgedächtnis</li>
-            <li>Weitere Forschungs- und Analyseideen</li>
-          </ul>
-        </details>
+			<li data-date="2026-12-25" data-event="Erster Pressehinweis" data-note="Rheinmetall · PC-Meldung bestätigt">Nach einer Zeitüberschreitung antwortete die Seite beim nächsten Abruf mit HTTP 200. Die genaue Ausfalldauer bleibt offen. NOVA legte zur gekennzeichneten Wiederholung einen Bericht an. Alle fünf Vergleichsstände sind gespeichert.</li>
+			<li data-date="2026-12-26" data-event="Archivdateien" data-note="Verlauf über 7 und 30 Tage">„Speicher &amp; Wachstum“ zeigt Anzahl, mittlere Dateigröße und tägliche Änderungen. Vollständige Messreihen ermöglichen eine Hochrechnung für die nächsten 30 Tage.</li>
+			<li data-date="2026-12-26" data-event="Im Blick" data-note="Positionswert und Depotanteil">Der offene Gewinn oder Verlust steht in Euro und in Prozent des Gesamteinsatzes zusammen. Der Depotanteil verwendet die letzten Eurokurse aller Positionen. Marktkapitalisierung und Ø Kaufpreis entfallen in dieser Ansicht.</li>
+			<li>Die Statusanzeigen für Codex und NOVA sind technisch angebunden.</li>
+		  </ul>
+		</details>
+		<details>
+		  <summary>Volumen und Quellen <small>In Arbeit</small></summary>
+		  <p><strong>Kauf / Verkauf</strong> Der Schalter am Tagesvolumen gilt für alle Titel. Grün zeigt heute geschätzte Käufe, Rot geschätzte Verkäufe und Grau die Stücke ohne Richtung. Der Anteil je Platz zeigt, wie viel der gemeldeten Menge sich zuordnen lässt. Die Zeitachse bleibt beim Wechsel gleich.</p>
+		  <p><strong>Heute / Vortag</strong> Die Prozentangabe vergleicht die bisher gemeldete Stückzahl mit dem angezeigten Tagesstand des vorherigen Handelstags. Das Datum und die Bezugsmenge stehen im Hinweis am Prozentwert. Für die Summe müssen an beiden Tagen dieselben Plätze vorliegen. Fehlt ein Wert oder war die Bezugsmenge null, entfällt der jeweilige Prozentwert.</p>
+		  <p><strong>Volumenring</strong> Der Ring nutzt denselben Fünf-Minuten-Impuls wie die Tabelle. Bei einer Bewegung unter 0,3 % entfällt im Ring der waagerechte Pfeil (50049492396). Im Modultest blieb die Zuordnung beim Sortieren und Aktualisieren erhalten (49809924408). Der Kursimpuls ändert die Volumengruppe nicht.</p>
+		  <p><strong>Kursimpuls</strong> M2 vergleicht den letzten Kurs mit der nächstgelegenen Messung desselben Berliner Tages vor 5 Minuten (±2 Minuten), 15 und 30 Minuten (je ±2,5 Minuten). Nur die Detailzeile ergänzt 60 Minuten (±2,5 Minuten, Prüflauf 50088093114). Der Tooltip zeigt die Messzeiten. Ab 8 Minuten Kursalter entfällt das Signal. → bedeutet unter 0,3 %, — bedeutet fehlende oder veraltete Daten. Ab 0,3 / 0,5 / 1 / 2 % steigt die Signalstärke. Neue oder stärkere Bewegungen ab 0,5 % werden kurz hervorgehoben. Die Schwellen sind vorläufig.</p>
+		  <p><strong>Volumen im Vergleich</strong> Der Ring zeigt unabhängig vom Tabellenfilter die Gruppe „Ohne Beobachtete“. Für jeden Titel vergleicht M2 den Umsatz in Stück mit dem Durchschnitt früherer Handelstage an denselben Plätzen bis zur selben Berliner Uhrzeit. Der Median berücksichtigt jeden vergleichbaren Titel einmal. M2 rundet erst für die Anzeige. 80 bis 120 % gelten als normal.</p>
+		  <p><strong>Vergleichszeit und Abdeckung</strong> Je Titel zählt die jüngste belegte Viertelstunde mit mindestens drei Vergleichstagen und mindestens 50 % Abdeckung des laufenden Intraday-Volumens. Ab 30 Minuten Alter entfällt der Titel aus dem Median. Reine Tagesmeldungen und bestätigte Schlussmengen bleiben in „Heute gemeldet“ enthalten und zählen bei der Abdeckung nicht mit. „Aktuell vergleichbar“ zeigt beim Überfahren die Gründe für fehlende Vergleiche.</p>
+		  <p><strong>Unveränderte Stückzahl</strong> Für Tradegate und Xetra kann M2 einen unveränderten Stand bis zur nächsten Viertelstunde bestätigen, wenn die zugehörigen Minutenmeldungen für das Wertpapier lückenlos geprüft sind. Bei fehlendem Nachweis bleibt die bisherige Vergleichszeit maßgeblich. Die Zeit des letzten Handels und die Schätzung des Handelsdrucks bleiben davon unberührt.</p>
+		  <p><strong>Profilprüfung am 16.12.</strong> Der erste planmäßige Lauf bestätigte alle 307 Profile ohne Fehler oder ungeklärte Fälle. Er startete um 15:22 Uhr Berliner Zeit, 11 Stunden und 5 Minuten nach dem vorgesehenen Termin (49818692341).</p>
+		  <p><strong>Profilprüfung am 15.12.</strong> M2 berechnete 44 fehlende Profile nach. Der Kontrolllauf bestätigte alle 258 Profile ohne Fehler (49505142464, 49505403889).</p>
+		  <p><strong>Historische Volumenprofile</strong> Für abgeschlossene Tage prüft M2 dienstags bis samstags um 03:17 UTC die letzten 30 Kalendertage. Die Nachberechnung verarbeitet bis zu 4.096 Ausführungsdateien je Profil. Nur bei exakter Übereinstimmung mit der gespeicherten Stückzahl übernimmt M2 die Viertelstundenwerte. Bei neuen Ausführungen verarbeitet der Collector nur hinzugekommene Archivdateien, solange der bisherige Archivstand unverändert ist. Bei nachträglichen Änderungen berechnet er das Profil neu. Für direkte Archivabfragen in der Detailansicht gilt weiterhin die Grenze von 512 Dateien. Der Handelsdruck erfordert eigene Nachweise.</p>
+		  <p><strong>Handelsdruck</strong> Der Collector berücksichtigt je Handelsplatz und Profil bis zu 2.048 Dateien. Überschreitet die Abfrage mit Orderbüchern diese Grenze, prüft er die Ausführungen separat. M2 ordnet Ausführungen am Briefkurs der Kaufseite und am Geldkurs der Verkaufsseite zu. Fehlt ein passendes Orderbuch, schätzt M2 die Richtung aus der jüngsten Preisänderung am selben Platz in derselben Währung. Nach mehr als fünf Minuten ohne Preisänderung verfällt diese Zuordnung.</p>
+		  <p><strong>Anzeige</strong> Ab fünf zugeordneten Abschlüssen und 50 % Abdeckung zeigt der Pfeil die dominante Seite und deren Anteil am zugeordneten Volumen. Bei ausgeglichenem Handel steht der Kaufanteil neben dem waagerechten Pfeil. Ein Strich bedeutet, dass die Schätzung fehlt. Die ISIN steht am Kursverlauf. Die Detailzeile zeigt den Handelsdruck ohne Uhrzeit (50017732903). Beim Überfahren des Werts erscheinen Zeitstand, Methode, Stückzahlen und Abdeckung. Die Sortierung folgt dem Kaufanteil.</p>
+		  <p><strong>Abdeckung je Platz</strong> Für die Gesamtbewertung und für jeden einzelnen Platz gelten jeweils fünf zugeordnete Abschlüsse und mindestens 50 % des jeweiligen Volumens. M2 prüft zusätzlich die letzte abgeschlossene Viertelstunde jedes Handelsplatzes. Eine neuere gültige Einzelschätzung hat Vorrang. Bei gleichem Zeitstand gilt zuerst die Gesamtbewertung, danach der qualifizierte Platz mit den meisten zugeordneten Stücken. ◌ benennt einen einzelnen beitragenden Platz. ○ steht bei mehreren beitragenden Plätzen für weniger als 80 % Abdeckung oder einen Teilvergleich. ⏱ zeigt einen mindestens 30 Minuten alten Stand.</p>
+		  <p><strong>Diagnose</strong> Der Hinweis am Handelsdruck schlüsselt auch bei fehlender Richtung die Zuordnung je Platz mit der jeweiligen Uhrzeit auf. Stücke ohne Richtung bleiben separat. Die Kauf- und Verkaufsanteile beziehen sich nur auf zugeordnete Stücke. Die Regel für die Preisfolge bleibt unverändert.</p>
+		  <p>Der aktive M2-Collector berechnet die Volumenbewertung mit geschätztem Handelsdruck vor. Die Seite erhält die Ergebnisse zusammen mit den Kursen. In der Simulation sank die Zahl der Marktdatenabrufe bei 100 Werten von 101 auf einen.</p>
+		  <p><strong>US-Start am 21. und 22.12.</strong> Zeit bis zur Erfassung neuer Volumenstände in Sekunden (95. Perzentil) · Frankfurt 355/355, Xetra 877/877, Tradegate (XGAT) 879/878, Paris 1.345/1.400, Oslo 1.407/1.390. Ein Frankfurter Stand vom Dienstag um 08:04:49 wurde erst um 15:31:13 erfasst. Je drei Tageswerte aus Hongkong separat. Ein Wert für Dienstag kam nach einer Neuregistrierung hinzu (51300404090).</p>
+		  <p><strong>M02.7 offen</strong> Am 23.12. alle 96 Viertelstunden geprüft. Höchste Stückzahl aus Ausführungen ab 16:15. Längster Abruf dort 955 ms, Handelsdruck bis 16:30 für 26 von 38 Profilen rekonstruierbar.</p>
+		  <p><strong>Kursimpulse</strong> Für den 15.12. von 15:25 bis 16:00 Uhr fehlte beim Prüflauf eine auswertbare Kursreihe. Nur neue Marktzeiten zählen und Lücken sowie veraltete Kurse ausweisen. Die Schwellen bleiben unverändert.</p>
+		  <p><strong>Quellenprüfung</strong> In M04.5 den Wechsel vor und nach 22 Uhr vergleichen. Zusätzliche Einzelabschlüsse aus Frankfurt und Hongkong sowie ältere Orderbücher und Mittelkurse erst nach getrenntem Qualitätsvergleich für die Schätzung berücksichtigen.</p>
+		  <p><strong>VIX am 14.12.</strong> Während des regulären US-Handels prüft der Collector Feargreedflow alle 15 Minuten. Der erste gespeicherte Stand von 16:23 Uhr deutscher Zeit lag bei 22,32 Punkten, 4,00 % unter dem Freitagsschluss von 23,25. Die Quelle kann sich verzögern. Für längere Zeiträume gelten die Cboe-Schlusskurse.</p>
+		  <p>Zwischen 17:39 und 17:44 Uhr meldete Frankfurt siebenmal HTTP 404. M2 speicherte die Kurse über Tradegate. Bis 17:47 Uhr antwortete Frankfurt bei allen sieben Werten wieder erfolgreich (Lauf 49339980780). Die internationale Abdeckung bleibt zu prüfen.</p>
+		</details>
+		<details>
+		  <summary>Verbindliche Projektgrundsätze</summary>
+		  <ul>
+			<li>Datenqualität vor Datenmenge</li>
+			<li>Korrektheit vor Geschwindigkeit</li>
+			<li>Modularität vor Sonderlösungen</li>
+			<li>Nachvollziehbarkeit vor Automatisierung</li>
+			<li>Stabilität vor Funktionsumfang</li>
+			<li>Datensicherheit vor Komfort</li>
+			<li>Eigenständigkeit vor Abhängigkeit</li>
+			<li>Wissen und Entscheidungen dauerhaft dokumentieren</li>
+			<li>Eine Aufgabe nach der anderen abschließen</li>
+		  </ul>
+		</details>
+		<details>
+		  <summary>Ideenspeicher <small>Priorität 1 · Gewinnsicherung</small></summary>
+		  <p>Ideen ohne aktuellen Entwicklungsauftrag</p>
+		  <p><strong>Persönliche Gewinnsicherung · 21.12.2026</strong> Für langfristige Positionen frühzeitig warnen, wenn der Verkaufserlös nach Kosten dem Gesamteinsatz nahekommt. Den Abstand zur Gewinnschwelle in Euro und Prozent anzeigen. Eine feste Warnschwelle und eine am bisherigen Gewinnhoch nachgezogene Schwelle getrennt prüfen.</p>
+		  <p><strong>Erster Test</strong> Mit OHB und Rheinmetall simulieren, wann die Warnung gekommen wäre. Damaligen Bestand, Geldkurs, Gebühren, Kurssprünge und Datenlücken beachten. Vorwarnzeit und Fehlalarme vergleichen. Schwellenwerte offen, keine automatische Order.</p>
+		  <p><strong>Depotabgleich mit dem Broker · 26.12.2026</strong> Nach den vorrangigen Meilensteinen Bestand und Gesamteinsatz je ISIN automatisch mit den Brokerdaten abgleichen. Im Gesundheitsmonitor Abweichungen sowie fehlende oder veraltete Vergleichsdaten melden.</p>
+		  <p><strong>Fremdwährungen · 20.12.</strong> Kursbewegungen je Originalwährung getrennt auswerten. Wie oft folgt der erste deutsche EUR-Kurs der Richtung in Hongkong? Kursbewegung und Wechselkurseffekt getrennt betrachten.</p>
+		  <p><strong>Handelsmuster · 15.12.2026</strong> Prüffragen in M04.6 und M11.1–M11.6 vorgemerkt. Über eine Anzeige erst nach den Rücktests entscheiden.</p>
+		  <p><strong>US-Eröffnung · offene Forschungsfrage</strong> Zuerst bei IonQ und dann nach derselben Regel bei allen Titeln prüfen, wie oft der Kurs nach 5, 15 und 30 Minuten steigt, wenn der letzte frische Kurs vor Eröffnung unter dem Vortagesschluss lag. Vergleichstage, Gegenbeispiele und schnelle Umkehr erfassen. Vorab festgehaltene Prognosen an späteren Tagen prüfen.</p>
+		  <p><strong>Kursfrequenz · 16.12.</strong> Bei 19 von 58 neuen Marktzeiten blieb der Mittelkurs gleich. Die Alterslinie zeigt keine Handelsfrequenz. Den „Drehzahlmesser“ zunächst in MOSA beobachten. Vor einer Entscheidung für M2 die einzelnen Abschlüsse zwischen zwei Abrufen mit ihren Eingangszeiten abgleichen.</p>
+		  <p><strong>Marktaktivität und Sektoren</strong> Ruhige Phasen unter 0,3 % von Datenlücken trennen. Absolute Fünf-Minuten-Bewegungen, Anteil aktiver Titel, Kursfrequenz, Volumen und Handelsdruck für gleiche Zeitfenster vergleichen. Richtung und Abdeckung getrennt ausweisen. Bleiben gleichzeitige Bewegungen oder feste Reihenfolgen innerhalb eines Sektors nach Abzug der Marktbewegung erkennbar?</p>
+		  <p><strong>Research Lab in MOSA · 12.12.2026</strong> Eine eigene Laborseite im alten MOSA soll zeigen, welche zusätzlichen Erkenntnisse wir aus veröffentlichten Analysen und Positionsdaten gewinnen.</p>
+		  <p><strong>Vorabtest</strong> Vier Quellen ließen sich separat auslesen. Finanstilsynet liefert öffentliche Shortpositionen, die CFTC die Positionierung bei VIX-Futures. AQR und Open Source Asset Pricing liefern historische Modellrenditen.</p>
+		  <p><strong>Im Labor prüfen</strong> Finanzmarktstress ergänzen, Auffälligkeiten mit der Kurshistorie vergleichen und Fehlalarme dokumentieren. Pro Quelle Kosten, Nutzungsrechte, Datenqualität, automatischen Abruf, Speicherbedarf und Nutzen für mehrere Werte bewerten. Bei begrenzter Historie früh klären, was wir speichern dürfen.</p>
+		  <p><strong>Entscheidung für M2</strong> Erst nach dem Test über bewährte Quellen (M10), allgemein nutzbare Methoden (M11) und optionale Analysen mit NOVA (M12) entscheiden. Beide Systeme bleiben unabhängig.</p>
+		  <ul>
+			<li>Smart Home und openHAB</li>
+			<li>Energie- und PV-Management</li>
+			<li>Netzwerküberwachung</li>
+			<li>Persönliche Gesundheits- und Standortdaten</li>
+			<li>Verbrauch und Kosten von Codex und NOVA je Auftrag auswerten. Gemessene Werte und Schätzungen getrennt anzeigen.</li>
+			<li>Modellübergreifendes Projektgedächtnis</li>
+			<li>Weitere Forschungs- und Analyseideen</li>
+		  </ul>
+		</details>
       </aside>
     </div>
   </main>
