@@ -5,7 +5,7 @@
   const button = byId("unlock"), feedback = byId("feedback");
   const denied = "Zugang nicht bestätigt.";
   const reader = byId("reader"), revoke = byId("revoke");
-  const missing = "Keine aktive AI-Zuordnung. Bitte die Karte einmalig für AI einrichten.";
+  const hint = byId("actionHint"), next = byId("nextStep");
   const helper = "Kartenstatus fehlt. M2-Kartenhelfer starten und lokalen Zugriff in Chrome prüfen.";
   const labels = {
     no_card:"Leser bereit. Karte erst auf Aufforderung einstecken.",
@@ -30,6 +30,7 @@
     gate.hidden = false;
     button.disabled = revoke.disabled = false;
     reader.textContent = "";
+    if (hint) hint.hidden = true;
   }
   async function sample(signal, timeout) {
     const response = await fetch("http://127.0.0.1:18766/m2-card", {
@@ -74,7 +75,21 @@
     revoke.hidden = active !== true;
     const state = local.value?.state;
     reader.textContent = labels[state] || helper;
-    if (active !== true) feedback.textContent = active === false ? missing :
+    if (hint) hint.hidden = active !== false;
+    if (active === false) {
+      const stage = remote.value.setup;
+      const link = stage === "link", login = stage === "login";
+      feedback.textContent = "Keine aktive AI-Zuordnung. " + (link ?
+        "Anmeldung bestätigt. Jetzt die Zuordnung für AI abschließen." : login ?
+        "Die Karte ist registriert. Bitte die Anmeldung im Labor bestätigen." :
+        "Bitte die Karte einmalig im Labor einrichten.");
+      if (state && state !== "unavailable") reader.textContent =
+        ({no_card:"Leser bereit.", fido2_contact:"Karte eingesteckt.", fido2_nfc:"Karte aufgelegt."})[state] || labels[state];
+      if (next) {
+        next.href = link ? "api/s01/ai-link.php" : "s01-labor.html";
+        next.textContent = link ? "Zuordnung für AI abschließen" : login ? "Mit Karte anmelden" : "Karte einrichten";
+      }
+    } else if (active !== true) feedback.textContent =
       "AI-Zuordnung nicht prüfbar. Bitte Verbindung und M2-Anmeldung prüfen.";
     else if (!state || !["fido2_contact","no_card"].includes(state))
       feedback.textContent = "Windows wurde noch nicht aufgerufen.";

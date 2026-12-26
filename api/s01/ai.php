@@ -48,6 +48,10 @@ try {
         try {
             $active=hash_equals(AiTestKey::read()['account'],$personal);
         } catch (\UnderflowException $e) { $active=false; }
+        // Setup hints are private to the current session. They grant no access.
+        if (!$active && isset($_SESSION['key']) && ($_SESSION['end']??0)>time()) {
+            reply(['registered'=>false,'setup'=>(($_SESSION['tapUntil']??0)>time()?'link':'login')]);
+        }
         reply(['registered'=>$active]);
     }
     $slot=$approval===null?'aiPending':'novaAiPending';

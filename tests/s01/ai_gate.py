@@ -16,7 +16,7 @@ def exercise_ai(ctx,cdp,device):
         response=ctx.request.get(base+path)
         assert marker not in response.text()
         if path.endswith('.php'): assert not response.ok
-    assert post('check')=={'registered':False}
+    assert post('check')=={'registered':False,'setup':'login'}
     post("begin",status=403)
     prepare(ctx)
     for position in ('no_card','other_card','unavailable','fido2_nfc'):
@@ -109,7 +109,7 @@ def revoke(page,ctx):
     cred=page.evaluate("""async opts=>(await navigator.credentials.get({publicKey:
         PublicKeyCredential.parseRequestOptionsFromJSON(opts)})).toJSON()""",opts)
     assert call('finish',credential=cred)=={'revoked':True}
-    assert call('check')=={'registered':False}
+    assert call('check')['registered'] is False
 
 def prepare(ctx):
     base='http://localhost:8176/'
@@ -123,11 +123,13 @@ def prepare(ctx):
         require_once __DIR__.'/api/s01/AiTestKey.php';
         $_SESSION['tapUntil']=$_SESSION['end'];
         $_SESSION['aiBinding']=random_bytes(32);
-        $_SESSION['ciApproved']=\\M2\\S01\\AiTestKey::reference();
+        $_SESSION['ciApproved']=hash('sha256',\\M2\\S01\\AiTestKey::reference());
         """)
         assert ctx.request.get(base+setup.name).ok
     finally:
         setup.unlink(missing_ok=True)
+    state=ctx.request.post(base+'api/s01/ai.php',headers={'Origin':base[:-1],'X-M2-AI':'1'},data={'op':'check'})
+    assert state.json()=={'registered':False,'setup':'link'}
     link=ctx.new_page()
     link.goto(base+'api/s01/ai-link.php')
     link.get_by_role('button').click(timeout=2500)
@@ -155,6 +157,7 @@ def independent_browser(browser, post):
     button=frame.locator('#unlock')
     button.click(timeout=3000)
     expect(frame.locator('#feedback')).to_contain_text('Keine aktive AI-Zuordnung')
+    expect(frame.locator('#nextStep')).to_have_attribute('href','s01-labor.html')
     # The key is registered through the owner API, never through the second session.
     opts=post(owner,'enroll')['options']
     cred=p.evaluate("""async opts=>(await navigator.credentials.create({publicKey:
@@ -179,6 +182,7 @@ def independent_browser(browser, post):
     }''')
     button.click(timeout=3000)
     expect(frame.locator('#output h1')).to_have_text('Nutzung & Kontingente')
+    expect(frame.locator('#nextStep')).to_be_hidden()
     assert frame.locator('#close').evaluate('()=>window.sameView && window.startedEmpty') is True
     print('AI: Windows request starts before presentation and releases only after UV and matching final contact PASS')
     assert post(second,'status')['registered']==False

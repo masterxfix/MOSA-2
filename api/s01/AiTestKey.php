@@ -5,7 +5,7 @@ namespace M2\S01;
 // Personal AI registration is independent of the disposable S01 session.
 final class AiTestKey {
     // Public, non-bearer commitment, approved out of band after matching the owner.
-    private const APPROVED='';
+    private const APPROVED='3b50f5b4f0a6e83a6456895cec7dfbc60032136e05a6a2599603c8157c68adf6';
 
     private static function test(): bool {
         return PHP_SAPI==='cli-server' && getenv('S01_CI')==='1';
@@ -25,7 +25,7 @@ final class AiTestKey {
     }
     public static function owner(): bool {
         $pinned=self::test()?($_SESSION['ciApproved']??''):self::APPROVED;
-        return $pinned!=='' && hash_equals($pinned,self::reference());
+        return $pinned!=='' && hash_equals($pinned,hash('sha256',self::reference()));
     }
 
     private static function path(): string {
