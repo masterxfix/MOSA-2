@@ -62,9 +62,9 @@ test("A single rounding to cents preserves losses, gains and a neutral zero",()=
   assert.equal(value(1,"1.005",1),1n);
   assert.equal(value(1,"0.995",1),-1n);
   assert.equal(value(1,"0.999",1),0n);
-  assert.equal(positionLabel(123456n),"+1.234,56 € ↑");
-  assert.equal(positionLabel(-125n),"−1,25 € ↓");
-  assert.equal(positionLabel(0n),"Unverändert 0,00 € →");
+  assert.equal(positionLabel(123456n),"+1.234,56 €");
+  assert.equal(positionLabel(-125n),"−1,25 €");
+  assert.equal(positionLabel(0n),"Unverändert 0,00 €");
   assert.equal(positionLabel(null),null);
 });
 test("Missing data, non-EUR inputs and invalid units cannot create a position result",()=>{
@@ -102,7 +102,7 @@ test("Result tile follows the current quote, funds, missing facts and the depot 
     const grid=panel.children[0];
     if(isin!=="watch"){
       const labels=grid.children.map(c=>c.children[0].textContent);
-      assert.deepEqual(labels.slice(0,7),["Positionseinsatz","Schmerzgrenze","Positionswert","Depotanteil","Bestand","Gesamteinsatz","Gewinnschwelle"]);
+      assert.deepEqual(labels.slice(0,7),["Performance","Schmerzgrenze","Positionswert","Depotanteil","Bestand","Gesamteinsatz","Gewinnschwelle"]);
       assert.equal(labels.length,isin==="fund"?11:10);
       assert.ok(!labels.includes("Ø Kaufpreis") && !labels.includes("Marktkapitalisierung"));
     }
@@ -111,9 +111,10 @@ test("Result tile follows the current quote, funds, missing facts and the depot 
       if(["Gesamteinsatz","Bestand"].includes(box.children[0].textContent))
         assert.equal(box.children.length,2,"no empty date row");
     }
-    return grid.children.find(c=>c.children[0].textContent==="Positionseinsatz")?.children[1];
+    return grid.children.find(c=>c.children[0].textContent==="Performance")?.children[1];
   };
-  assert.equal(paint("stock",11).textContent,"+1,00 € ↑ +3,13 %");
+  assert.equal(paint("stock",10,{...facts,position_total_invested:snap(30)}).textContent,"Unverändert 0,00 € 0,00 %");
+  assert.equal(paint("stock",11).textContent,"+1,00 € +3,13 %");
   const field=label=>panel.children[0].children.find(c=>c.children[0].textContent===label)?.children[1].textContent;
   assert.equal(field("KBV"),undefined);
   assert.equal(field("Depotanteil"),"37,50 %");
@@ -161,5 +162,5 @@ test("Result tile follows the current quote, funds, missing facts and the depot 
   paint("fund",12,{...facts,fund_accumulating:snap(0)});
   assert.equal(fund.children[0].children.length,0);
   assert.equal(fund.children[1].textContent,"Ausschüttend");
-  assert.equal(paint("stock",10).textContent,"−2,00 € ↓ −6,25 %");
+  assert.equal(paint("stock",10).textContent,"−2,00 € −6,25 %");
 });

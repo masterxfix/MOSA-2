@@ -51,7 +51,7 @@ function createFacts({ store, root, trendBalance }) {
       if(metric)box.className="focus-position-metric";
       box.title=[fact?.source,extra].filter(Boolean).join(" · ");
       delete val.dataset.direction;
-      if(label==="Positionseinsatz"){
+      if(label==="Performance"){
         val.className="focus-position-result";
         val.title=extra;
         if(result!=null&&result!==0n)val.dataset.direction=result>0n?"up":"down";
@@ -93,7 +93,7 @@ function createFacts({ store, root, trendBalance }) {
       const hint=cents==null?"Bestand, EUR-Kurs oder Gesamteinsatz fehlt":
         "Offenes Ergebnis · "+fmt(quantity.value,6)+" Stück × "+fmt(quote.price,10)+" € − "+
         fmt(invested.value,2)+" € Gesamteinsatz";
-      tile("Positionseinsatz",positionLabel(cents),null,hint,returnLabel,cents);
+      tile("Performance",positionLabel(cents),null,hint,returnLabel,cents);
       const limit=lossThreshold(quantity,invested,facts.position_loss_budget);
       tile("Schmerzgrenze",limit?.value,limit,limit?.hint??"Bestand, Einsatz oder Verlustbudget fehlt",null,null,true);
       const metric=(label,value,hint)=>tile(label,value,null,hint,null,null,true);

@@ -66,7 +66,7 @@ Die Tagesreihe stammt aus dem registrierten EUR-Bestand. Für weitere Zeiträume
 `chartInspect.js` markiert Hoch, Tief und den letzten Punkt und liest per Maus, Berührung oder Tastatur den nächsten dargestellten Kurs ab. Der Prozentwert bezieht sich auf den ersten Punkt. Keine Interpolation, zusätzlichen Abfragen oder Zugriffe auf MOSA. Tests in `tests/test_chart_ranges.php` und `tests/isin_modules.cjs`.
 
 
-## Positionseinsatz in den Marktdaten
+## Performance in den Marktdaten
 
 Für eine offene Depotposition zeigt `positionResult.js` den Gewinn oder Verlust in Euro. Die Rechnung lautet Bestand × letzter M2-Kurs in Euro − Gesamteinsatz. Der Leser nutzt die gespeicherten Stücke einschließlich Bruchstücken. Er berechnet die Differenz in Dezimalstellen und rundet erst das Ergebnis auf Cent. Bei fehlendem Bestand, fehlendem Einsatz oder fehlendem EUR-Kurs steht ein Strich. Ein Ergebnis von null Cent bleibt neutral. Die Prozentangabe verwendet die ungerundete Differenz geteilt durch den Gesamteinsatz. Der Positionswert benötigt nur Bestand und letzten EUR-Kurs.
 
