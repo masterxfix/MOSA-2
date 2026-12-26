@@ -118,6 +118,22 @@ test("Result tile follows the current quote, funds, missing facts and the depot 
   const field=label=>panel.children[0].children.find(c=>c.children[0].textContent===label)?.children[1].textContent;
   assert.equal(field("KBV"),undefined);
   assert.equal(field("Depotanteil"),"37,50 %");
+  const rings=()=>panel.children[0].children.flatMap(box=>box.children[1].children)
+    .filter(node=>node.className==="focus-weight-ring");
+  assert.equal(rings().length,1);
+  assert.equal(rings()[0].attributes["aria-hidden"],"true");
+  assert.equal(rings()[0].attributes.style,"--portfolio-share:0.375turn");
+  for(const part of [.2864,.286401,1,.00001]){
+    store.portfolioDay.positions.stock.market_weight=part;
+    paint("stock",11);
+    assert.equal(rings().length,1);
+    assert.equal(rings()[0].attributes.style,"--portfolio-share:"+part+"turn");
+  }
+  for(const bad of [null,NaN,0,-.1,1.1]){
+    store.portfolioDay.positions.stock.market_weight=bad;
+    paint("stock",11);
+    assert.equal(rings().length,0);
+  }
   assert.equal(field("Positionswert"),"33,00 €");
   store.portfolioDay.positions.stock.market_weight=.25;
   paint("stock",11);
@@ -125,10 +141,15 @@ test("Result tile follows the current quote, funds, missing facts and the depot 
   store.portfolioDay.market_covered=1;
   paint("stock",11);
   assert.equal(field("Depotanteil"),"—");
+  assert.equal(rings().length,0);
   assert.match(panel.textContent,/1 von 2 bewertet/);
   store.portfolioDay.market_covered=2;
   paint("stock",11);
   assert.doesNotMatch(panel.textContent,/1 von 2 bewertet/);
+  assert.equal(rings().length,1);
+  paint("stock",null);
+  assert.equal(rings().length,0);
+  paint("stock",11);
   assert.equal(field("Schmerzgrenze"),"8,00 €");
   assert.match(panel.textContent,/−25,00.%.?vom Einsatz/);
   assert.equal(field("Puffer bis zur Schwelle"),"3,03 %");
@@ -150,6 +171,7 @@ test("Result tile follows the current quote, funds, missing facts and the depot 
   assert.doesNotMatch(panel.textContent,/Max. Verlust/);
   assert.equal(field("Gewinnschwelle"),"—");
   assert.equal(paint("watch",10,facts),undefined);
+  assert.equal(rings().length,0);
   assert.equal(field("Schmerzgrenze"),undefined);
   assert.equal(field("KBV"),"—");
   assert.equal(field("Gewinnschwelle"),undefined);

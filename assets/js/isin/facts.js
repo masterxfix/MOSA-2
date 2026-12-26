@@ -44,7 +44,7 @@ function createFacts({ store, root, trendBalance }) {
       if(label==="Ertragsverwendung")box.className="focus-fund-policy";
       const next=factsGrid.children[position++];
       if(box!==next)factsGrid.insertBefore(box,next??null);
-      const signature=JSON.stringify([value,change,fact?.source,fact?.url,extra,fact?.note]);
+      const signature=JSON.stringify([value,change,fact?.source,fact?.url,extra,fact?.note,fact?.share]);
       if(tile.signature===signature)return;
       tile.signature=signature;
       val.textContent=value??"—";
@@ -62,6 +62,13 @@ function createFacts({ store, root, trendBalance }) {
         comparison.textContent=change;
         comparison.title="Offener Gewinn oder Verlust in Prozent des Gesamteinsatzes";
         val.append(" ",comparison);
+      }
+      if(fact?.share!=null){
+        const ring=document.createElement("span");
+        ring.className="focus-weight-ring";
+        ring.setAttribute("aria-hidden","true");
+        ring.setAttribute("style","--portfolio-share:"+fact.share+"turn");
+        val.append(ring);
       }
       tile.source?.remove();
       if(fact?.note){
@@ -104,7 +111,7 @@ function createFacts({ store, root, trendBalance }) {
       const valid=complete && marketValue!=null && Number.isFinite(weight) && weight>0 && weight<=1;
       const coverage=day?.market_covered!=null && !complete?
         {note:day.market_covered+" von "+day.total+" bewertet"}:null;
-      tile("Depotanteil",valid?(weight<0.00005?"< 0,01 %":weightFormat.format(weight)):null,coverage,
+      tile("Depotanteil",valid?(weight<0.00005?"< 0,01 %":weightFormat.format(weight)):null,valid?{share:weight}:coverage,
         "Anteil am Marktwert aller Depotpositionen mit den letzten EUR-Kursen. Nur bei vollständigen Beständen und Kursen.",null,null,true);
       holdingFields();
       metric("Gewinnschwelle",metrics.threshold,"Gesamteinsatz je Stück · ohne künftige Verkaufskosten und Steuern");
