@@ -106,7 +106,11 @@ test("Result tile follows the current quote, funds, missing facts and the depot 
       assert.equal(labels.length,isin==="fund"?11:10);
       assert.ok(!labels.includes("Ø Kaufpreis") && !labels.includes("Marktkapitalisierung"));
     }
-    assert.doesNotMatch(grid.textContent,/PH2/);
+    assert.doesNotMatch(grid.textContent,/PH2|\d{2}\.\d{2}\.\d{4}/);
+    for(const box of grid.children){
+      if(["Gesamteinsatz","Bestand"].includes(box.children[0].textContent))
+        assert.equal(box.children.length,2,"no empty date row");
+    }
     return grid.children.find(c=>c.children[0].textContent==="Positionseinsatz")?.children[1];
   };
   assert.equal(paint("stock",11).textContent,"+1,00 € ↑ +3,13 %");
@@ -148,5 +152,14 @@ test("Result tile follows the current quote, funds, missing facts and the depot 
   assert.equal(field("Schmerzgrenze"),undefined);
   assert.equal(field("KBV"),"—");
   assert.equal(field("Gewinnschwelle"),undefined);
+  const source={...snap(1),source:"Fonds",url:"https://example.org/fund"};
+  paint("fund",12,{...facts,fund_accumulating:source});
+  const fund=panel.children[0].children.at(-1);
+  const link=fund.children[0].children[0];
+  assert.equal(link.href,source.url);
+  assert.equal(fund.children[1].textContent,"Thesaurierend");
+  paint("fund",12,{...facts,fund_accumulating:snap(0)});
+  assert.equal(fund.children[0].children.length,0);
+  assert.equal(fund.children[1].textContent,"Ausschüttend");
   assert.equal(paint("stock",10).textContent,"−2,00 € ↓ −6,25 %");
 });

@@ -31,28 +31,25 @@ function createFacts({ store, root, trendBalance }) {
     let position=0;
     const fmt=(n,d=2)=>Number(n).toLocaleString("de-DE",{maximumFractionDigits:d});
     const money=(n,c)=>fmt(n,4)+" "+(c==="EUR"?"€":c);
-    const shortDate=d=>d.slice(0,10).split("-").reverse().join(".");
     function tile(label,value,fact,extra="",change=null,result=null,metric=false){
       let tile=factTiles.get(label);
       if(!tile){
         const box=document.createElement("div"),term=document.createElement("dt"),val=document.createElement("dd");
         term.textContent=label;
         box.append(term,val);
-        tile={box,val};
+        tile={box,term,val};
         factTiles.set(label,tile);
       }
-      const {box,val}=tile;
+      const {box,term,val}=tile;
       if(label==="Ertragsverwendung")box.className="focus-fund-policy";
       const next=factsGrid.children[position++];
       if(box!==next)factsGrid.insertBefore(box,next??null);
-      const signature=JSON.stringify([value,change,fact?.date,fact?.source,fact?.url,extra,fact?.note]);
+      const signature=JSON.stringify([value,change,fact?.source,fact?.url,extra,fact?.note]);
       if(tile.signature===signature)return;
       tile.signature=signature;
       val.textContent=value??"—";
-      if(metric){
-        box.className="focus-position-metric";
-        box.title=extra;
-      }
+      if(metric)box.className="focus-position-metric";
+      box.title=[fact?.source,extra].filter(Boolean).join(" · ");
       delete val.dataset.direction;
       if(label==="Positionseinsatz"){
         val.className="focus-position-result";
@@ -70,15 +67,17 @@ function createFacts({ store, root, trendBalance }) {
       if(fact?.note){
         const note=document.createElement("small");
         note.textContent=fact.note;
-        box.title=extra;
         box.append(note);
         tile.source=note;
-      }else if(fact){
-        const link=document.createElement(fact.url?.startsWith("https://")?"a":"small");
-        link.textContent=shortDate(fact.date);
-        link.title=[fact.source,extra].filter(Boolean).join(" · ");
-        if(link.tagName==="A"){link.href=fact.url;link.target="_blank";link.rel="noopener noreferrer";}
-        box.append(link);
+      }else if(fact?.url?.startsWith("https://")){
+        const link=document.createElement("a");
+        link.textContent=" ↗";
+        link.setAttribute("aria-label","Quelle für "+label+" öffnen");
+        link.title=box.title||"Quelle öffnen";
+        link.href=fact.url;
+        link.target="_blank";
+        link.rel="noopener noreferrer";
+        term.append(link);
         tile.source=link;
       }else{
         tile.source=null;
@@ -126,14 +125,14 @@ function createFacts({ store, root, trendBalance }) {
       const ageDays=f=>f&&quoteDay?(Date.parse(quoteDay)-Date.parse(f.date))/86400000:NaN;
       const usable=f=>ageDays(f)>=0&&ageDays(f)<=366;
       const currentCap=price>0&&currency&&usable(shares)?price*Number(shares.value):null;
-      const quoteNote=quoteDay?"M2-Kurs "+shortDate(quoteDay)+" · "+(quote?.source??""):"";
+      const quoteNote=quoteDay?"M2-Kurs · "+(quote?.source??""):"";
       const fxFits=fx&&fx.currency===equity?.currency&&currency==="EUR"&&
         Date.parse(fx.market_at.replace(" ","T"))<=Date.parse(quote?.market_at?.replace(" ","T"))&&ageDays(fx)<=7;
       const rate=currency===equity?.currency?1:fxFits?Number(fx.value):null;
       const book=currentCap!==null&&usable(equity)&&Number(equity.value)>0&&rate?currentCap*rate/Number(equity.value):null;
       tile("KBV",book!==null?fmt(book):facts.price_to_book?fmt(facts.price_to_book.value):null,
-        book!==null?equity:facts.price_to_book,book!==null?fmt(shares.value)+" Aktien · "+shortDate(shares.date)+" · "+quoteNote+
-          (rate!==1?" · EZB "+shortDate(fx.date)+" · "+fmt(rate,5):""):"");
+        book!==null?equity:facts.price_to_book,book!==null?fmt(shares.value)+" Aktien · "+quoteNote+
+          (rate!==1?" · EZB · "+fmt(rate,5):""):"");
     }
     if(!inDepot)holdingFields();
     while(factsGrid.children.length>position)factsGrid.lastElementChild.remove();
