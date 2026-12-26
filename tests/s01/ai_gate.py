@@ -43,6 +43,9 @@ def exercise_ai(ctx,cdp,device):
         expect(button).to_be_enabled()
         expect(frame.locator('#output')).to_be_empty()
     change('fido2_contact')
+    # Reader status and activity navigation must also work from the locked page.
+    p.locator('[data-reader-status]').click()
+    expect(p).to_have_url(base+'aktivitaeten.html')
     # Virtual authenticators are attached to a target, not a second page.
     p.close()
     print('AI static paths, foreign session, wrong position and neutral error PASS')
