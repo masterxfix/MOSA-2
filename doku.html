@@ -10,7 +10,7 @@
   <title>MOSA 2 · Doku</title>
   <link rel="stylesheet" href="assets/css/main.css?v=e0eeb6e097fc">
   <link rel="stylesheet" href="assets/css/week.css?v=8">
-  <link rel="stylesheet" href="assets/css/health.css?v=64f3a4eb77a6">
+  <link rel="stylesheet" href="assets/css/health.css?v=431fa0db6157">
   <script src="assets/js/codex_status.js?v=20261110" defer></script>
   <script src="assets/js/nova_status.js?v=nova-status-1" defer></script>
   <script src="assets/js/reader_status.js?v=410e36723b87" defer></script>
@@ -23,7 +23,7 @@
   <script src="assets/js/market_sentiment.js?v=session-5" defer></script>
   <script src="assets/js/isin_bundle.js?v=ee250c211f74" defer></script>
   <script src="assets/js/health_capacity.js?v=6c2bd1ee74cb" defer></script>
-  <script src="assets/js/health_storage.js?v=47f1542a4dbd" defer></script>
+  <script src="assets/js/health_storage.js?v=7ce1dae3ea20" defer></script>
   <script src="assets/js/health_layout.js?v=15b41d4e00d8" defer></script>
   <script src="assets/js/health.js?v=3097badac90f" defer></script>
   <script src="assets/js/timeline.js?v=10" defer></script>
@@ -343,6 +343,11 @@
       <p data-route-note="facts"><strong>Fundamentaldaten</strong> Ein separater Import übernimmt Kennzahlen aus Unternehmensberichten und bei Bedarf EZB-Referenzkurse. Die Web-API liefert die gespeicherten Werte für den ausgewählten Titel an „Im Blick“.</p>
     </figcaption>
   </figure>
+  <section>
+    <h2>Gesundheitsmonitor · Speicher &amp; Wachstum</h2>
+    <p>M2 erfasst zweimal pro Stunde die Größe der Datenbank sowie Anzahl und Gesamtgröße der verknüpften Dateien im Marktarchiv. Der Gesundheitsmonitor liest die Werte aus dem Messprotokoll. Die mittlere Dateigröße bezieht sich auf die komprimierten Dateien.</p>
+    <p>Unter „Dateien“ zeigt jede Säule die Änderung gegenüber dem Vortag um 23:59 Uhr Berliner Zeit. Die Prozentangabe bezieht sich auf den Anfangsbestand. Bei 7 oder 30 vollständigen Tagesvergleichen rechnet M2 den mittleren Nettozuwachs pro Kalendertag ab dem letzten Abschluss 30 Tage weiter. Bei Lücken oder veralteter Messung entfällt die Prognose. Für das Hostingpaket liegt keine bestätigte Dateigrenze vor.</p>
+  </section>
   <section>
     <h2>AI · M03.1</h2>
     <p>Die AI-Seite zeigt fest eingetragene Vergleichswerte aus den ChatGPT- und Plattformansichten vom 23.12.2026. Filter und Prüfdetails laufen lokal im Browser. Wochenrest, Reset-Guthaben und API-Budget haben getrennte Bezugszeiträume. Die Ansicht ruft keine Kontodaten ab, speichert keine Messungen und löst keine Rücksetzung aus.</p>

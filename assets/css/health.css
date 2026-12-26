@@ -165,6 +165,13 @@
 
 /* M2 storage. Only measured components form the denominator of the segmented level. */
 .hm-storage { --hs-db:var(--hm-cyan); --hs-index:#a8a2d0; --hs-file:var(--gain); }
+.hm-storage .hm-switch { flex-wrap:wrap; }
+.hs-files b { color:var(--hs-file); }
+.hs-percent { display:block; }
+@container hm-module (max-width:365px) {
+  .hm-storage .hm-switch:has([data-kind]) { display:grid; grid-template-columns:repeat(2,1fr); width:100%; }
+  .hm-storage .hs-metrics b { overflow-wrap:anywhere; }
+}
 .hm-storage .hm-switch+.hm-switch { margin-left:0; padding-left:16px; border-left:1px solid var(--line); }
 .hm-storage [data-storage-body] { display:grid; grid-template-columns:.94fr 1.15fr 1.11fr; }
 .hm-storage [data-storage-body]>section { min-width:0; padding-inline:var(--hm-gutter); border-left:1px solid var(--line); }

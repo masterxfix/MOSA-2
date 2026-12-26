@@ -92,6 +92,7 @@
                 <button type="button" data-kind="all" aria-pressed="true">Zusammen</button>
                 <button type="button" data-kind="db" aria-pressed="false">Datenbank</button>
                 <button type="button" data-kind="archive" aria-pressed="false">Marktarchiv</button>
+                <button type="button" data-kind="files" aria-pressed="false">Dateien</button>
               </div>
               <div class="hm-switch" role="group" aria-label="Zeitraum für den Zuwachs">
                 <button type="button" data-range="7" aria-pressed="true">7 Tage</button>
@@ -113,6 +114,7 @@
           <p><b>Systemverlauf</b> Bis zu 21 Berliner Kalendertage. Jede abgeschlossene Minute zählt einmal. Grün bedeutet eine Messung mit frischem Lebenszeichen ohne erfassten Fehler. Lücken bleiben unbekannt. Die Quote bezieht sich auf gemessene Minuten, nicht auf die Erreichbarkeit von außen. Fehler je Stunde erscheinen zum Zeitpunkt der Prüfung.</p>
           <p><b>Serverabruf</b> Alle fünf Minuten, werktags zusätzlich jede Minute von 08:45 bis 09:30 Uhr in Berlin und von 08:30 bis 10:30 Uhr in New York. P95 bezeichnet den Wert, den mindestens 95 % der Messungen einhalten. Probeläufe bleiben außerhalb der Zeitreihe.</p>
           <p><b>Speicher</b> M2 liest zweimal pro Stunde die MySQL-Schätzung für Tabellendaten und zusätzliche Indizes. Das Marktarchiv zählt je verknüpfter komprimierter Datei die gespeicherte Größe einmal. Die Summe umfasst diese beiden Bereiche. Zum Hostingpaket gehören weitere Datenbanken, Websites und Postfächer.</p>
+          <p><b>Dateien</b> Gezählt werden die verknüpften Dateien im M2-Marktarchiv. Die mittlere Größe ergibt sich aus den komprimierten Archivdaten geteilt durch die Anzahl. Der Verlauf zeigt den Nettozuwachs je Tag. Wähle eine Säule für Tagesstand und Änderung. Das Dateilimit des Hostingpakets ist unbekannt.</p>
           <p><b>Wachstum</b> Der Stand um 23:59 Uhr Berliner Zeit schließt den Tag ab. Jede Säule zeigt die Änderung zum vorigen Abend. Für Handelstage zählt M2 Montag bis Freitag mit mindestens einem neu gespeicherten Kurs desselben Tages. Ihr Durchschnitt enthält das gesamte Wachstum an diesen Tagen. Fehlende Messungen bleiben offen.</p>
           <p><b>Hochrechnung</b> Nach 7 oder 30 vollständigen Tagesabständen rechnet M2 die durchschnittliche tägliche Änderung ab dem letzten Abschluss 30 Kalendertage weiter. Bei Lücken oder veralteten Werten entfällt die Hochrechnung. Sprünge durch die Speicherverwaltung und spätere Bereinigungen können das Ergebnis beeinflussen.</p>
           <p><b>Paket</b> Die Ablesung stammt aus den beiden Dogado-Ansichten. Beide beziehen sich auf dasselbe Paket. Die Werte werden von Hand aktualisiert. Der Datenbankzähler erfasst belegte Plätze. Ab 70 % markiert M2 „Beobachten“, ab 85 % „Warnung“, ab 95 % „Kritisch“.</p>

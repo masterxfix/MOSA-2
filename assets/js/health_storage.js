@@ -23,13 +23,21 @@
     if(kind==="db")return db(r);
     return r.archive==null?null:kind==="archive"?r.archive:db(r)+r.archive;
   }
+  function fileCount(n,sign=false) {
+    if(!Number.isFinite(n))return "–";
+    const count=Math.round(Math.abs(n));
+    return (count===0?"":n<0?"−":sign?"+":"")+de(count);
+  }
+  function measurement(r,kind) {
+    return kind==="files" ? r?.files??null : bytes(r,kind);
+  }
   function trend(report,today,kind,span) {
     const last=report.current;
     const days=new Map(report.days.filter(d=>d.closed).map(d=>[d.day,d]));
     const end=last.day===today && last.closed?today:shift(today,-1);
     const points=Array.from({length:span+1},(_,i)=>{
       const day=shift(end,i-span),entry=days.get(day);
-      return {day,n:bytes(entry,kind),trade:!!entry?.trade};
+      return {day,n:measurement(entry,kind),trade:!!entry?.trade};
     });
     const deltas=points.slice(1).map((p,i)=>({...p,
       change:p.n==null||points[i].n==null?null:p.n-points[i].n}));
@@ -37,13 +45,13 @@
     const known=deltas.filter(p=>p.change!=null).length;
     const delta=known===span?points.at(-1).n-points[0].n:null;
     const mean=trades.length?trades.reduce((sum,t)=>sum+t.change,0)/trades.length:null;
-    const forecast=delta===null||report.stale||bytes(last,kind)==null?null:points.at(-1).n+30*delta/span;
-    const previous=bytes(days.get(shift(last.day,-1)),kind);
-    const value=bytes(last,kind);
+    const forecast=delta===null||report.stale||measurement(last,kind)==null?null:points.at(-1).n+30*delta/span;
+    const previous=measurement(days.get(shift(last.day,-1)),kind);
+    const value=measurement(last,kind);
     let next=end;
-    while(days.has(next) && bytes(days.get(next),kind)!=null)next=shift(next,-1);
+    while(days.has(next) && measurement(days.get(next),kind)!=null)next=shift(next,-1);
     const earliest=shift(next,span+1);
-    return {deltas,known,delta,mean,tradeCount:trades.length,earliest,end,
+    return {deltas,known,delta,base:points[0].n,mean,tradeCount:trades.length,earliest,end,
       forecast:forecast!=null && forecast>=0?forecast:null,
       change:previous!=null && value!=null?value-previous:null};
   }
@@ -79,7 +87,8 @@
       <strong>${size(total)}</strong>
       ${level(c.data,c.indexes,c.archive,total??db(c))}
       <div class="hs-line"><span>Datenbank <small>${r.tables} Tabellen</small></span><b>${size(db(c))}</b></div>
-      <div class="hs-line"><span>Marktarchiv <small>${c.files==null?"Stand fehlt":de(c.files)+" Dateien"}</small></span><b>${size(c.archive)}</b></div>
+      <div class="hs-line"><span>Marktarchiv</span><b>${size(c.archive)}</b></div>
+      <div class="hs-line hs-files"><span>Archivdateien${c.files>0 && c.archive!=null?` <small>Ø ${size(c.archive/c.files)}</small>`:""}</span><b>${fileCount(c.files)}</b></div>
       <div class="hs-legend"><span>Tabellendaten</span><span>Indizes</span><span>Archiv</span></div>
     </section>`;
   }
@@ -99,42 +108,47 @@
       <div class="hs-foot" data-table-detail aria-live="polite">${tableBreakdown(r.top.find(t=>t.name===selected)??c)}</div>
     </section>`;
   }
-  function description(d) {
+  function description(d,kind) {
+    const format=kind==="files"?fileCount:size;
+    const unit=kind==="files"?(Math.abs(d.change)===1?" Datei":" Dateien"):"";
     return dayDE(d.day)+" · "+(d.change==null?"Kein vollständiger Vergleich":
-      (d.trade?"Handelstag":"Kalendertag")+" · "+size(d.change,true)+" · Stand "+size(d.n));
+      (d.trade?"Handelstag":"Kalendertag")+" · "+format(d.change,true)+unit+" · Stand "+format(d.n));
   }
-  function columns(m,span) {
+  function columns(m,span,kind) {
     const peak=Math.max(1,...m.deltas.map(d=>Math.abs(d.change||0)));
     const neg=m.deltas.some(d=>d.change<0);
     return `<div class="hs-columns${neg?" hs-both":""}" style="--days:${span}">
       ${m.deltas.map((d,i)=>{
         const missing=d.change==null;
-        const height=missing?0:Math.max(3,Math.abs(d.change)/peak*(neg?47:94));
+        const height=missing||d.change===0?0:Math.max(3,Math.abs(d.change)/peak*(neg?47:94));
         const label=i===0||i===span-1||span===7||i%5===4&&i<span-5?dayDE(d.day).slice(0,5):"";
         return `<button type="button" class="${missing?"hs-missing":d.change<0?"hs-minus":d.trade?"hs-trade":"hs-other"}" data-slot="${i}"
-          aria-label="${description(d)}" title="${description(d)}"><i style="height:${height}%"></i><small>${label}</small></button>`;
+          aria-label="${description(d,kind)}" title="${description(d,kind)}"><i style="height:${height}%"></i><small>${label}</small></button>`;
       }).join("")}
     </div>`;
   }
   function growth(r,m,kind,span) {
     const c=r.current;
-    const label={db:"Datenbank",archive:"Marktarchiv",all:"Gesamt"}[kind];
-    const missing=bytes(c,kind)==null;
+    const format=kind==="files"?fileCount:size;
+    const rate=kind==="files" && m.delta!=null && m.base>0?100*m.delta/m.base:null;
+    const relative=rate===null?"":`<small class="hs-percent">${rate>0?"+":rate<0?"−":""}${Math.abs(rate).toLocaleString("de-DE",{maximumSignificantDigits:3})} %</small>`;
+    const label={files:"Archivdateien",db:"Datenbank",archive:"Marktarchiv",all:"Gesamt"}[kind];
+    const missing=measurement(c,kind)==null;
     const caption=r.stale?"Messung veraltet":missing?"Archivwert fehlt":m.delta===null?
       "Vergleich frühestens am "+dayDE(m.earliest)+" · 23:59 Uhr":"Stand "+dayDE(m.end)+" · Hochrechnung bis "+dayDE(shift(m.end,30));
     const baseline=c.closed?"Erster Tagesstand":"Tagesabschluss um 23:59 Uhr";
     return `<section class="hs-growth">
-      <h3>${label} · Zuwachs <small>${m.change!=null?(c.closed?"Letzter Tag ":"Seit gestern ")+size(m.change,true):"je Kalendertag"}</small></h3>
-      ${m.known?columns(m,span):`<div class="hs-pending">
+      <h3>${label} · Zuwachs <small>${m.change!=null?(c.closed?"Letzter Tag ":"Seit gestern ")+format(m.change,true):"je Kalendertag"}</small></h3>
+      ${m.known?columns(m,span,kind):`<div class="hs-pending">
         <b>${r.stale?"Letzter Stand":missing?"Messwert ausstehend":r.days.length===1?"Erste Messung · "+dayDE(c.day):"Vollständige Tagesstände fehlen"}</b>
         <div aria-hidden="true">${Array.from({length:span},()=>"<i></i>").join("")}</div>
         <span>${baseline}</span></div>`}
       <div class="hs-metrics">
-        <div><small>${span} Tage</small><b>${size(m.delta,true)}</b></div>
-        <div title="${m.tradeCount} Handelstage mit vollständigem Vergleich"><small>Ø Handelstag${m.tradeCount?" · "+m.tradeCount:""}</small><b>${size(m.mean,true)}</b></div>
-        <div><small>In 30 Tagen</small><b>${size(m.forecast)}</b></div>
+        <div><small>${span} Tage</small><b>${format(m.delta,true)}</b>${relative}</div>
+        <div title="${m.tradeCount} Handelstage mit vollständigem Vergleich"><small>Ø Handelstag${m.tradeCount?" · "+m.tradeCount:""}</small><b>${format(m.mean,true)}</b></div>
+        <div><small>In 30 Tagen</small><b>${format(m.forecast)}</b></div>
       </div>
-      <div class="hs-foot" data-growth-note>${caption}</div>
+      <div class="hs-foot" data-growth-note aria-live="polite">${caption}</div>
     </section>`;
   }
   function mount(el,options,capacityPanel) {
@@ -164,7 +178,7 @@
     }
     function detail(e) {
       const b=e.target.closest("[data-slot]");
-      if(b && model)el.querySelector("[data-growth-note]").textContent=description(model.deltas[+b.dataset.slot]);
+      if(b && model)el.querySelector("[data-growth-note]").textContent=description(model.deltas[+b.dataset.slot],kind);
     }
     el.addEventListener("click",e=>{
       const table=e.target.closest("[data-table]");
@@ -194,6 +208,6 @@
       try{render();}catch{report=null;render();}
     }};
   }
-  if(typeof module!=="undefined")module.exports={bytes,trend,shift,size};
+  if(typeof module!=="undefined")module.exports={bytes,trend,shift,size,fileCount};
   else window.MosaStorage={mount};
 }());

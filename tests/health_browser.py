@@ -121,6 +121,15 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Datenbank", exact=True).click()
     assert page.locator(".hc-future .hs-line b").all_inner_texts() == scenario
     assert page.locator(".hs-metrics").inner_text() != total
+    files = page.get_by_role("button", name="Dateien", exact=True)
+    files.click()
+    assert files.get_attribute("aria-pressed") == "true"
+    assert page.locator(".hs-files b").inner_text() == "434.999"
+    assert page.locator(".hs-metrics b").all_inner_texts() == ["+30", "+1", "435.029"]
+    assert page.locator(".hc-future .hs-line b").all_inner_texts() == scenario
+    page.locator("[data-slot]").last.focus()
+    assert "Stand 434.999" in page.locator("[data-growth-note]").inner_text()
+    assert "MiB" not in page.locator(".hs-growth").inner_text()
     page.get_by_role("button", name="Marktarchiv", exact=True).click()
     page.get_by_role("button", name="7 Tage", exact=True).click()
     assert page.locator("[data-slot]").count() == 7
@@ -132,9 +141,13 @@ with sync_playwright() as p:
     page.get_by_text("21.12.2026", exact=True).wait_for()
     page.locator("[data-today]").click()
     page.get_by_text("22.12.2026", exact=True).wait_for()
+    files.click()
+    assert page.locator(".hs-metrics b").first.inner_text() == "+7"
+    print("PASS archive file count, 7/30 days, keyboard detail, independent capacity")
     for width in (320, 390, 768, 1152, 1366, 1920):
         page.set_viewport_size({"width":width,"height":920})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+        assert page.locator("[data-storage]").evaluate("el=>el.scrollWidth<=el.clientWidth+1"), width
         assert capacity.evaluate("el=>el.scrollWidth<=el.clientWidth+1"), width
     fixture["live"]["capacity"].update(pleskGB=142.5,oneHomeGB=127.5,databases=35)
     page.locator("[data-refresh]").click()
