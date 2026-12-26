@@ -151,6 +151,7 @@ function portfolioDay(PDO $db,array $registered,array $published,array $items,st
     $positions=\Mosa2\MarketFocus\positionSnapshots($db,array_column($investedRoutes,'asset_id'),$now);
     $showEuro=\Mosa2\MarketFocus\canShowHoldings();
     $total=0;$covered=0;$base=0.0;$gain=0.0;
+    $marketValues=[];
     foreach($invested as $asset){
         $total++;
         $isin=$asset['isin'];
@@ -164,6 +165,12 @@ function portfolioDay(PDO $db,array $registered,array $published,array $items,st
         $composition[$isin]=[$route['asset_id'],$quantity];
         $live=($q['unit']??null)==='EUR' && ($q['currency']??null)==='EUR'
             && (string)($q['unit_version']??'')==='1' && ($q['price']??0)>0 && isset($q['market_at']);
+        // Value all holdings at their latest EUR quote, even before today's first trade.
+        // Never substitute estimated quantities or today's contribution weights.
+        if($showEuro && $live && isset($positions[$route['asset_id']]['position_quantity'])){
+            $value=$quantity*(float)$q['price'];
+            if(is_finite($value) && $value>0)$marketValues[$isin]=$value;
+        }
         $marketAt=$live?substr($q['market_at'],0,-1):'';
         if(!$withDays && $marketAt<$cutoff)continue;
         $before=$cutoff;
@@ -208,6 +215,13 @@ function portfolioDay(PDO $db,array $registered,array $published,array $items,st
         if($position['weight']===null)continue;
         $changes[$isin]['weight']=$base>0?$position['weight']/$base:null;
         $changes[$isin]['contribution']=$base>0?$position['contribution']/$base:null;
+    }
+    if($showEuro){
+        $result['market_covered']=count($marketValues);
+        $sum=array_sum($marketValues);
+        if(count($marketValues)===$total && $sum>0 && is_finite($sum)){
+            foreach($marketValues as $isin=>$marketValue)$changes[$isin]['market_weight']=$marketValue/$sum;
+        }
     }
     $result['positions']=(object)$changes;
     $watchReturns=[];

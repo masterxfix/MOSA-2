@@ -137,3 +137,30 @@ unset($_SERVER['HTTPS']);
 $day=portfolioDay($db,$registered,$published,$items,$now);
 if($day['euro_available'] || isset($day['positions']->A['daily_eur']))throw new RuntimeException('No HTTPS');
 echo "PASS authenticated daily amounts, price precision, fractional holdings and coverage\n";
+
+// The independent market-value weight works on weekends and requires recorded units.
+$_SERVER['HTTPS']='on';
+$positionDay=static fn(array $quotes)=>portfolioDay($db,[...$registered,['tracking'=>'watch','isin'=>'W']],$published,$quotes,$now);
+$partial=$positionDay($items);
+if($partial['market_covered']!==1 || isset($partial['positions']->A['market_weight']))throw new RuntimeException('Partial weights');
+foreach([2,3] as $id){
+    $db->prepare('INSERT INTO m2_events VALUES(NULL,?,?,?,?)')->execute([$id,'position_quantity',$prior,
+        json_encode(['unit'=>'pieces','value'=>'5'])]);
+}
+$items['A']['price']='20';
+foreach($items as $symbol=>$item){
+    $items[$symbol]['market_at']=$prior.'Z';
+    if($symbol!=='A')$items[$symbol]['price']='15';
+}
+$full=$positionDay($items);
+if($full['market_covered']!==3 || $full['covered']!==0)throw new RuntimeException('Independent valuation coverage');
+expectValue($full['positions']->A['market_weight'],.25,'Friday prices and fractional quantity');
+expectValue(array_sum(array_column((array)$full['positions'],'market_weight')),1,'complete weight');
+$invalid=$items;
+$invalid['B']['currency']='HKD';
+if(isset($positionDay($invalid)['positions']->A['market_weight']))throw new RuntimeException('Foreign currency weight');
+unset($invalid['B']);
+if(isset($positionDay($invalid)['positions']->A['market_weight']))throw new RuntimeException('Missing quote weight');
+unset($_SERVER['REMOTE_USER']);
+if(isset($positionDay($items)['market_covered']) || isset($positionDay($items)['positions']->A['market_weight']))throw new RuntimeException('Private weight');
+echo "PASS market weights, authentication, watch exclusion, missing quantities, foreign and prior quotes\n";

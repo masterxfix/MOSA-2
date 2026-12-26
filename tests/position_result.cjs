@@ -24,11 +24,15 @@ const metrics=(qty,price,cost,currency="EUR")=>positionMetrics(
   {value:qty},{price,currency},{value:cost,currency:"EUR"});
 test("Cost per share, distance from the current quote and the two independent sensitivities",()=>{
   assert.deepEqual(metrics("17.5","8","175.01"),{
-    cents:-3501n,threshold:"10,000571 €",distance:"+25,01 %",buffer:false,onePercent:"±1,40 €",oneCent:"±0,18 €"
+    cents:-3501n,marketValue:"140,00 €",returnLabel:"−20,00 %",threshold:"10,000571 €",distance:"+25,01 %",buffer:false,onePercent:"±1,40 €",oneCent:"±0,18 €"
   });
   assert.deepEqual(metrics("5000.50","0.25","1000.10"),{
-    cents:25003n,threshold:"0,20 €",distance:"20,00 %",buffer:true,onePercent:"±12,50 €",oneCent:"±50,01 €"
+    cents:25003n,marketValue:"1.250,13 €",returnLabel:"+25,00 %",threshold:"0,20 €",distance:"20,00 %",buffer:true,onePercent:"±12,50 €",oneCent:"±50,01 €"
   });
+  assert.equal(metrics(3,10,30).returnLabel,"0,00 %");
+  assert.equal(metrics(3,10,null).marketValue,"30,00 €");
+  assert.equal(metrics(3,10,null).returnLabel,null);
+  assert.equal(metrics(3,10,30,"HKD").marketValue,null);
   assert.equal(metrics(3,10,30).distance,"Erreicht");
   assert.equal(metrics(3,10,"30.0001").distance,"< 0,01 %");
   assert.equal(metrics("0.12",10,2).oneCent,"< 0,01 €");
@@ -88,7 +92,9 @@ test("Result tile follows the current quote, funds, missing facts and the depot 
   t.after(()=>{global.document=original;});
   const registeredAssets=new Map([["stock",{instrument_type:"stock"}],["fund",{instrument_type:"etf"}],["watch",{tracking:"watch"}]]);
   const panel=new FactElement();
-  const {paintFocusFacts}=createFacts({store:{registeredAssets},root:{querySelector:()=>panel}});
+  const store={registeredAssets,portfolioDay:{market_covered:2,total:2,euro_available:true,
+    positions:{stock:{weight:.5,market_weight:.375}}}};
+  const {paintFocusFacts}=createFacts({store,root:{querySelector:()=>panel}});
   const snap=value=>({value,date:"2026-01-02",currency:"EUR"});
   const facts={position_quantity:snap(3),position_average_purchase:snap(10),position_total_invested:snap(32),position_loss_budget:snap(8)};
   const paint=(isin,price,fundamentals=facts)=>{
@@ -96,15 +102,28 @@ test("Result tile follows the current quote, funds, missing facts and the depot 
     const grid=panel.children[0];
     if(isin!=="watch"){
       const labels=grid.children.map(c=>c.children[0].textContent);
-      const start=labels.indexOf("Bestand");
-      assert.deepEqual(labels.slice(start,start+4),["Bestand","Gesamteinsatz","Ø Kaufpreis","Positionseinsatz"]);
+      assert.deepEqual(labels.slice(0,7),["Positionseinsatz","Schmerzgrenze","Positionswert","Depotanteil","Bestand","Gesamteinsatz","Gewinnschwelle"]);
+      assert.equal(labels.length,isin==="fund"?11:10);
+      assert.ok(!labels.includes("Ø Kaufpreis") && !labels.includes("Marktkapitalisierung"));
     }
     assert.doesNotMatch(grid.textContent,/PH2/);
     return grid.children.find(c=>c.children[0].textContent==="Positionseinsatz")?.children[1];
   };
-  assert.equal(paint("stock",11).textContent,"+1,00 € ↑");
+  assert.equal(paint("stock",11).textContent,"+1,00 € ↑ +3,13 %");
   const field=label=>panel.children[0].children.find(c=>c.children[0].textContent===label)?.children[1].textContent;
   assert.equal(field("KBV"),undefined);
+  assert.equal(field("Depotanteil"),"37,50 %");
+  assert.equal(field("Positionswert"),"33,00 €");
+  store.portfolioDay.positions.stock.market_weight=.25;
+  paint("stock",11);
+  assert.equal(field("Depotanteil"),"25,00 %");
+  store.portfolioDay.market_covered=1;
+  paint("stock",11);
+  assert.equal(field("Depotanteil"),"—");
+  assert.match(panel.textContent,/1 von 2 bewertet/);
+  store.portfolioDay.market_covered=2;
+  paint("stock",11);
+  assert.doesNotMatch(panel.textContent,/1 von 2 bewertet/);
   assert.equal(field("Schmerzgrenze"),"8,00 €");
   assert.match(panel.textContent,/−25,00.%.?vom Einsatz/);
   assert.equal(field("Puffer bis zur Schwelle"),"3,03 %");
@@ -129,5 +148,5 @@ test("Result tile follows the current quote, funds, missing facts and the depot 
   assert.equal(field("Schmerzgrenze"),undefined);
   assert.equal(field("KBV"),"—");
   assert.equal(field("Gewinnschwelle"),undefined);
-  assert.equal(paint("stock",10).textContent,"−2,00 € ↓");
+  assert.equal(paint("stock",10).textContent,"−2,00 € ↓ −6,25 %");
 });

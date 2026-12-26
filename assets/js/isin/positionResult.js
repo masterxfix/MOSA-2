@@ -48,7 +48,7 @@ function positionMetrics(quantity,quote,invested){
   const q=decimal(quantity?.value);
   const p=quote?.currency==="EUR" && (quote.unit==null||quote.unit==="EUR")?decimal(quote.price):null;
   const cost=invested?.currency==="EUR"?decimal(invested.value):null;
-  const result={cents:null,threshold:null,distance:null,buffer:false,onePercent:null,oneCent:null};
+  const result={cents:null,marketValue:null,returnLabel:null,threshold:null,distance:null,buffer:false,onePercent:null,oneCent:null};
   if(!q)return result;
   result.oneCent=sensitivity(roundRatio(q.digits,q.scale));
   if(cost){
@@ -58,11 +58,15 @@ function positionMetrics(quantity,quote,invested){
   if(!p)return result;
   const value=q.digits*p.digits,scale=q.scale*p.scale;
   // 1% of the EUR value in cents equals the unscaled EUR value.
+  result.marketValue=fixed(roundRatio(value*100n,scale))+" €";
   result.onePercent=sensitivity(roundRatio(value,scale));
   if(!cost)return result;
   const market=value*cost.scale;
   const delta=market-cost.digits*scale;
   result.cents=roundRatio(delta*100n,scale*cost.scale);
+  const basisPoints=roundRatio((delta<0n?-delta:delta)*10000n,cost.digits*scale);
+  result.returnLabel=delta===0n?"0,00 %":(delta<0n?"−":"+")+
+    (basisPoints===0n?"< 0,01":fixed(basisPoints))+" %";
   // Relative move from today's price to break-even, independent of display rounding.
   const gap=roundRatio((delta<0n?-delta:delta)*10000n,market);
   result.buffer=delta>0n;

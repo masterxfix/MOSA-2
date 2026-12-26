@@ -45,7 +45,8 @@ function createCharts({ store, root, scope, listeners, portfolio, paintFocusFact
     const side=isin&&!store.portfolioOpen?referenceState(asset,quote,now,store.storedStatus==="ok",
       priorIsin===isin?priorSide:null):null;
     priorSide=side;priorIsin=isin;
-    const signature=JSON.stringify([side,asset?.hongKong,asset?.windows?.hk,asset?.archive,store.portfolioOpen,store.portfolioOpen && [store.portfolioDay,readStatus],period,range?.count,range?.forecast,chartRequest?.error,isin,name,fullName,logos,country,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,itemForVolume,!isin && !store.portfolioOpen && [store.volumeGroup,readStatus,[...store.displayNames],[...store.ringTrends]],store.openDetail?.fundamentals]);
+    const signature=JSON.stringify([side,asset?.tracking,store.portfolioDay?.positions?.[isin]?.market_weight,
+      store.portfolioDay?.market_covered,store.portfolioDay?.total,asset?.hongKong,asset?.windows?.hk,asset?.archive,store.portfolioOpen,store.portfolioOpen && [store.portfolioDay,readStatus],period,range?.count,range?.forecast,chartRequest?.error,isin,name,fullName,logos,country,quote?.price,quote?.history,quote?.unit,quote?.currency,quote?.source,quote?.market_at,itemForVolume,!isin && !store.portfolioOpen && [store.volumeGroup,readStatus,[...store.displayNames],[...store.ringTrends]],store.openDetail?.fundamentals]);
     if(signature===focusSignature)return;
     focusSignature=signature;
     for (const panel of root.querySelectorAll("[data-hide-with-instrument]")) {

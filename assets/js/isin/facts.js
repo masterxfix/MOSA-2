@@ -1,6 +1,6 @@
 "use strict";
 
-const { focusPercent } = require("./format");
+const weightFormat=new Intl.NumberFormat("de-DE",{style:"percent",minimumFractionDigits:2,maximumFractionDigits:2});
 const { typeLabel } = require("./instruments");
 const { positionMetrics, positionLabel, lossThreshold } = require("./positionResult");
 
@@ -31,7 +31,6 @@ function createFacts({ store, root, trendBalance }) {
     let position=0;
     const fmt=(n,d=2)=>Number(n).toLocaleString("de-DE",{maximumFractionDigits:d});
     const money=(n,c)=>fmt(n,4)+" "+(c==="EUR"?"€":c);
-    const cap=(n,c)=>fmt(n/1e6)+" Mio. "+(c==="EUR"?"€":c);
     const shortDate=d=>d.slice(0,10).split("-").reverse().join(".");
     function tile(label,value,fact,extra="",change=null,result=null,metric=false){
       let tile=factTiles.get(label);
@@ -43,11 +42,10 @@ function createFacts({ store, root, trendBalance }) {
         factTiles.set(label,tile);
       }
       const {box,val}=tile;
-      if(label==="Ertragsverwendung")box.className=inDepot?"":"focus-fund-policy";
+      if(label==="Ertragsverwendung")box.className="focus-fund-policy";
       const next=factsGrid.children[position++];
       if(box!==next)factsGrid.insertBefore(box,next??null);
-      const formatted=Number.isFinite(change)?focusPercent.format(change):"";
-      const signature=JSON.stringify([value,formatted,fact?.date,fact?.source,fact?.url,extra,fact?.note]);
+      const signature=JSON.stringify([value,change,fact?.date,fact?.source,fact?.url,extra,fact?.note]);
       if(tile.signature===signature)return;
       tile.signature=signature;
       val.textContent=value??"—";
@@ -61,13 +59,12 @@ function createFacts({ store, root, trendBalance }) {
         val.title=extra;
         if(result!=null&&result!==0n)val.dataset.direction=result>0n?"up":"down";
       }
-      if(formatted){
+      if(change){
         const comparison=document.createElement("span");
-        comparison.className="focus-purchase-change";
-        comparison.textContent=formatted;
-        comparison.title="Letzter Kurs gegenüber dem Ø Kaufpreis";
+        comparison.className="focus-position-change";
+        comparison.textContent=change;
+        comparison.title="Offener Gewinn oder Verlust in Prozent des Gesamteinsatzes";
         val.append(" ",comparison);
-        if(formatted!==focusPercent.format(0))val.dataset.direction=change>0?"up":"down";
       }
       tile.source?.remove();
       if(fact?.note){
@@ -87,58 +84,30 @@ function createFacts({ store, root, trendBalance }) {
         tile.source=null;
       }
     }
-    if(facts.fund_accumulating){
-      tile("Ertragsverwendung",Number(facts.fund_accumulating.value)===1?"Thesaurierend":"Ausschüttend",facts.fund_accumulating);
-    }else if(typeLabel(asset??{})==="ETF"){
-      tile("Ertragsverwendung",null);
-    }else{
-      const price=Number(quote?.price),currency=quote?.currency;
-      const quoteDay=quote?.market_at?.slice(0,10);
-      const shares=facts.shares_outstanding, equity=facts.parent_equity, fx=facts.fx;
-      const ageDays=f=>f&&quoteDay?(Date.parse(quoteDay)-Date.parse(f.date))/86400000:NaN;
-      const usable=f=>ageDays(f)>=0&&ageDays(f)<=366;
-      const currentCap=price>0&&currency&&usable(shares)?price*Number(shares.value):null;
-      const quoteNote=quoteDay?"M2-Kurs "+shortDate(quoteDay)+" · "+(quote?.source??""):"";
-      const published=facts.market_cap_reported;
-      tile("Marktkapitalisierung",currentCap!==null?cap(currentCap,currency):published?cap(published.value,published.currency):null,
-        currentCap!==null?shares:published,currentCap!==null?"Aktienzahl zum Belegdatum · "+quoteNote:"");
-      if(!inDepot){
-        const fxFits=fx&&fx.currency===equity?.currency&&currency==="EUR"&&
-          Date.parse(fx.market_at.replace(" ","T"))<=Date.parse(quote?.market_at?.replace(" ","T"))&&ageDays(fx)<=7;
-        const rate=currency===equity?.currency?1:fxFits?Number(fx.value):null;
-        const book=currentCap!==null&&usable(equity)&&Number(equity.value)>0&&rate?currentCap*rate/Number(equity.value):null;
-        tile("KBV",book!==null?fmt(book):facts.price_to_book?fmt(facts.price_to_book.value):null,
-          book!==null?equity:facts.price_to_book,book!==null?[quoteNote,"Aktienzahl "+shortDate(shares.date),rate!==1?"EZB "+shortDate(fx.date)+" · "+fmt(rate,5):""].filter(Boolean).join(" · "):"");
-      }
+    function holdingFields(){
+      if(inDepot || quantity)tile("Bestand",quantity?fmt(quantity.value,6)+" Stück":null,quantity);
+      if(inDepot || invested)tile("Gesamteinsatz",invested?Number(invested.value).toLocaleString("de-DE",{style:"currency",currency:invested.currency}):null,invested);
     }
     if(inDepot){
-      const limit=lossThreshold(quantity,invested,facts.position_loss_budget);
-      tile("Schmerzgrenze",limit?.value,limit,limit?.hint??"Bestand, Einsatz oder Verlustbudget fehlt",null,null,true);
-    }
-    tile("Bestand",quantity?fmt(quantity.value,6)+" Stück":null,quantity);
-    function showTotal() {
-      const total = invested?Number(invested.value).toLocaleString("de-DE", {style:"currency", currency:invested.currency}):null;
-      tile("Gesamteinsatz",total,invested);
-    }
-    if(inDepot)showTotal();
-    const purchase = facts.position_average_purchase;
-    const purchasePrice=Number(purchase?.value);
-    const currentPrice=Number(quote?.price);
-    const purchaseChange=purchase?.currency && purchase.currency===quote?.currency &&
-      Number.isFinite(purchasePrice) && purchasePrice>0 && Number.isFinite(currentPrice) && currentPrice>0
-      ? (currentPrice-purchasePrice)/purchasePrice : null;
-    tile("Ø Kaufpreis",purchase?money(purchase.value,purchase.currency):null,purchase,"",purchaseChange);
-    if(!inDepot && invested)showTotal();
-    const metrics=inDepot?positionMetrics(quantity,quote,invested):null;
-    if(metrics){
-      const {cents}=metrics;
+      const metrics=positionMetrics(quantity,quote,invested);
+      const {cents,marketValue,returnLabel}=metrics;
       const hint=cents==null?"Bestand, EUR-Kurs oder Gesamteinsatz fehlt":
         "Offenes Ergebnis · "+fmt(quantity.value,6)+" Stück × "+fmt(quote.price,10)+" € − "+
         fmt(invested.value,2)+" € Gesamteinsatz";
-      tile("Positionseinsatz",positionLabel(cents),null,hint,null,cents);
-    }
-    if(metrics){
+      tile("Positionseinsatz",positionLabel(cents),null,hint,returnLabel,cents);
+      const limit=lossThreshold(quantity,invested,facts.position_loss_budget);
+      tile("Schmerzgrenze",limit?.value,limit,limit?.hint??"Bestand, Einsatz oder Verlustbudget fehlt",null,null,true);
       const metric=(label,value,hint)=>tile(label,value,null,hint,null,null,true);
+      metric("Positionswert",marketValue,"Bestand × letzter gespeicherter EUR-Kurs");
+      const day=store.portfolioDay;
+      const weight=day?.positions?.[detail.isin]?.market_weight;
+      const complete=day?.euro_available===true && day.total>0 && day.market_covered===day.total;
+      const valid=complete && marketValue!=null && Number.isFinite(weight) && weight>0 && weight<=1;
+      const coverage=day?.market_covered!=null && !complete?
+        {note:day.market_covered+" von "+day.total+" bewertet"}:null;
+      tile("Depotanteil",valid?(weight<0.00005?"< 0,01 %":weightFormat.format(weight)):null,coverage,
+        "Anteil am Marktwert aller Depotpositionen mit den letzten EUR-Kursen. Nur bei vollständigen Beständen und Kursen.",null,null,true);
+      holdingFields();
       metric("Gewinnschwelle",metrics.threshold,"Gesamteinsatz je Stück · ohne künftige Verkaufskosten und Steuern");
       metric(metrics.buffer?"Puffer bis zur Schwelle":"Bis zur Gewinnschwelle",metrics.distance,
         metrics.buffer?"Um so viel kann der aktuelle Kurs bis zur Gewinnschwelle fallen.":
@@ -146,6 +115,27 @@ function createFacts({ store, root, trendBalance }) {
       metric("Kurs ±1 %",metrics.onePercent,"Änderung des Positionswerts bei 1 % Kursbewegung · Bestand × EUR-Kurs × 0,01");
       metric("Kurs ±1 Cent",metrics.oneCent,"Änderung des Positionswerts bei 1 Cent Kursbewegung · Bestand × 0,01 €");
     }
+    if(facts.fund_accumulating){
+      tile("Ertragsverwendung",Number(facts.fund_accumulating.value)===1?"Thesaurierend":"Ausschüttend",facts.fund_accumulating);
+    }else if(typeLabel(asset??{})==="ETF"){
+      tile("Ertragsverwendung",null);
+    }else if(!inDepot){
+      const price=Number(quote?.price),currency=quote?.currency;
+      const quoteDay=quote?.market_at?.slice(0,10);
+      const shares=facts.shares_outstanding, equity=facts.parent_equity, fx=facts.fx;
+      const ageDays=f=>f&&quoteDay?(Date.parse(quoteDay)-Date.parse(f.date))/86400000:NaN;
+      const usable=f=>ageDays(f)>=0&&ageDays(f)<=366;
+      const currentCap=price>0&&currency&&usable(shares)?price*Number(shares.value):null;
+      const quoteNote=quoteDay?"M2-Kurs "+shortDate(quoteDay)+" · "+(quote?.source??""):"";
+      const fxFits=fx&&fx.currency===equity?.currency&&currency==="EUR"&&
+        Date.parse(fx.market_at.replace(" ","T"))<=Date.parse(quote?.market_at?.replace(" ","T"))&&ageDays(fx)<=7;
+      const rate=currency===equity?.currency?1:fxFits?Number(fx.value):null;
+      const book=currentCap!==null&&usable(equity)&&Number(equity.value)>0&&rate?currentCap*rate/Number(equity.value):null;
+      tile("KBV",book!==null?fmt(book):facts.price_to_book?fmt(facts.price_to_book.value):null,
+        book!==null?equity:facts.price_to_book,book!==null?fmt(shares.value)+" Aktien · "+shortDate(shares.date)+" · "+quoteNote+
+          (rate!==1?" · EZB "+shortDate(fx.date)+" · "+fmt(rate,5):""):"");
+    }
+    if(!inDepot)holdingFields();
     while(factsGrid.children.length>position)factsGrid.lastElementChild.remove();
   }
 

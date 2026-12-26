@@ -1368,31 +1368,18 @@ m2-timeline { display: block; container-type: inline-size; }
 .trend-balance-result { display:grid; min-width:5.25rem; text-align:right; line-height:1.3; color:var(--trend-color); font-variant-numeric:tabular-nums; }
 .trend-balance-result strong { white-space:nowrap; }
 .trend-balance-result small { font-size:.68rem; }
-.focus-aside [data-focus-facts] { grid-column:1 / -1; color:var(--muted); font-size:.8rem; }
+.focus-aside [data-focus-facts] { grid-column:1 / -1; color:var(--muted); font-size:.8rem; container:focus-facts / inline-size; min-width:0; }
 .focus-facts-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.8rem 1rem; margin:.8rem 0 0; font-variant-numeric:tabular-nums; }
 .focus-facts-grid > div { border-top:1px solid var(--line); padding-top:.35rem; min-width:0; }
-.focus-facts-grid dt { font-size:.73rem; }
-.focus-facts-grid dd { color:var(--text); margin:.15rem 0; font-size:clamp(.94rem,1.3vw,1.24rem); font-weight:550; }
+.focus-facts-grid dt { font-size:.76rem; line-height:1.4; overflow-wrap:anywhere; }
+.focus-facts-grid dd { color:var(--text); margin:.15rem 0; font-size:clamp(.9rem,3.8cqi,1.1rem); line-height:1.4; font-weight:550; overflow-wrap:anywhere; }
 .focus-facts-grid dd[data-direction="up"] { color:var(--gain); }
 .focus-facts-grid dd[data-direction="down"] { color:var(--loss); }
 .focus-facts-grid > .focus-fund-policy { grid-column:1 / -1; }
-.focus-facts-grid .focus-position-metric dd {
-  font-size:clamp(.85rem,1vw,1.05rem);
-  line-height:1.35;
-  overflow-wrap:anywhere;
-}
-.focus-facts-grid .focus-position-metric dt { line-height:1.4; }
-.focus-facts-grid dd.focus-position-result {
-  font-size:clamp(.85rem,1.04vw,1.08rem);
-  font-weight:650;
-  line-height:1.35;
-  text-wrap:balance;
-}
-.focus-purchase-change {
-  display:inline-block; margin-inline-start:.3rem; padding:1px 5px;
-  border:1px solid color-mix(in srgb,currentColor 35%,transparent); border-radius:4px;
-  background:color-mix(in srgb,currentColor 14%,transparent);
-  font-size:.75em; line-height:1.35; white-space:nowrap;
+.focus-position-result { display:flex; flex-wrap:wrap; align-items:baseline; gap:.12rem .65rem; }
+.focus-position-change { color:inherit; white-space:nowrap; }
+@container focus-facts (max-width:275px) {
+  .focus-facts-grid { grid-template-columns:minmax(0,1fr); gap:.5rem; }
 }
 .focus-facts-grid a,.focus-facts-grid small { color:var(--muted); font-size:.68rem; }
 
