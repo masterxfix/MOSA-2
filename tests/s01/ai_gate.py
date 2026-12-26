@@ -2,8 +2,50 @@
 from pathlib import Path
 from playwright.sync_api import expect
 
+def card_dialog(page,base):
+    # Exercise the separate card dialog with the shared header and NOVA listener.
+    assert base=='http://localhost:8176/'
+    page.goto(base+'home.html')
+    page.evaluate("""() => {
+        const frame=document.createElement('iframe');
+        frame.title='S01'; frame.src='/ai-access.html';
+        frame.width='800'; frame.height='650';
+        document.querySelector('main').replaceChildren(frame);
+    }""")
+    return page.frame_locator('iframe[title="S01"]')
+
+def personal_view(ctx,base):
+    import json,subprocess
+    # Exercise the actual PHP entry with disposable server-side identities.
+    def render(user,method='GET',https='on'):
+        server=dict(REMOTE_USER=user,HTTP_HOST='mosa2-test.scharwerk.de',
+                    SERVER_NAME='mosa2-test.scharwerk.de',HTTPS=https,REQUEST_METHOD=method)
+        return subprocess.check_output(['php','-r',
+            '$_SERVER=json_decode(stream_get_contents(STDIN),true);require "api/ai-view.php";'],
+            input=json.dumps(server),text=True)
+    for result in (render(''),render('mosa2-nova-worker'),render('mosa2-codex-worker'),
+                   render('personal','POST'),render('personal',https='off')):
+        assert 'persönliche M2-Anmeldung' in result and 'Kontingente' not in result
+    view=render('personal')
+    assert 'Nutzung &amp; Kontingente' in view and 'ai-access.js' not in view
+    page=ctx.new_page()
+    page.route(base+'api/ai-view.php',lambda route:route.fulfill(content_type='text/html; charset=utf-8',body=view))
+    page.route('http://127.0.0.1:*/**',lambda route:route.abort())
+    calls=[]
+    page.on('request',lambda r:calls.append(r.url) if '/api/s01/' in r.url else None)
+    for path in ('ai.html','assets/main-ai.html'):
+        page.goto(base+path)
+        frame=page.frame_locator('iframe[src="/api/ai-view.php"]')
+        expect(frame.locator('h1')).to_have_text('Nutzung & Kontingente',timeout=4000)
+        expect(frame.locator('#unlock')).to_have_count(0)
+        if path=='ai.html': expect(page.locator('[data-reader-status]')).to_be_visible()
+    assert not calls
+    page.close()
+    print('Personal AI direct and menu views without reader, anonymous and worker denial PASS')
+
 def exercise_ai(ctx,cdp,device):
     base='http://localhost:8176/'
+    personal_view(ctx,base)
     url=base+'api/s01/ai.php'
     marker='Nutzung &amp; Kontingente'
     def post(op,mode='fido2_contact',status=200,**fields):
@@ -29,8 +71,7 @@ def exercise_ai(ctx,cdp,device):
       window.fetch=(url,options)=>String(url).startsWith('http://127.0.0.1:18766/')
           ? Promise.resolve(Response.json({version:1,state:window.testReader})) : real(url,options);
     }""")
-    p.goto(base+'ai.html')
-    frame=p.frame_locator("iframe[title^='AI']")
+    frame=card_dialog(p,base)
     button=frame.locator('#unlock')
     expect(button).to_be_enabled()
     expect(p.locator("[data-reader-status]")).to_be_visible()
@@ -82,8 +123,7 @@ def verify_owner(page,ctx,cdp,device):
       window.fetch=(url,options)=>String(url).startsWith('http://127.0.0.1:18766/')
           ? Promise.resolve(Response.json({version:1,state:window.testReader})) : real(url,options);
     }""")
-    page.goto(base+'ai.html')
-    frame=page.frame_locator("iframe[title^='AI']")
+    frame=card_dialog(page,base)
     frame.locator('#unlock').click(timeout=5000)
     expect(frame.locator('#output h1')).to_have_text('Nutzung & Kontingente')
     frame.locator('#close').evaluate("()=>{window.testReader='no_card'}")
@@ -152,8 +192,7 @@ def independent_browser(browser, post):
       window.fetch=(url,options)=>String(url).startsWith('http://127.0.0.1:18766/')
           ? Promise.resolve(Response.json({version:1,state:window.state})) : original(url,options);
     }""")
-    p.goto(base+'ai.html')
-    frame=p.frame_locator("iframe[title^='AI']")
+    frame=card_dialog(p,base)
     button=frame.locator('#unlock')
     button.click(timeout=3000)
     expect(frame.locator('#feedback')).to_contain_text('Keine aktive AI-Zuordnung')

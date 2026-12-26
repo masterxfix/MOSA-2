@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   activate:
-    if: github.repository == 'masterxfix/MOSA-2' && github.event.head_commit.message == 'M2 S01 match verified owner registration and guide AI setup by session state'
+    if: github.repository == 'masterxfix/MOSA-2' && github.event.head_commit.message == 'M2 restore personal AI view with normal M2 sign-in and keep NOVA approvals separate'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -21,6 +21,8 @@ jobs:
           python3 -B scripts/build_pages.py --check
           python3 -B scripts/check_doku.py
           git diff --exit-code -- assets/main-doku.html doku.html ai.html assets/main-ai.html
+          php -l api/ai-view.php
+          php -l api/s01/ai-content.php
           php -l api/s01/ai.php
           php -l api/s01/AiTestKey.php
           php -l api/s01/ai-link.php

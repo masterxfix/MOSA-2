@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 import market_release_check as r
 
-WEB=["api/s01/AiTestKey.php","api/s01/ai.php","assets/js/ai-access.js","ai-access.html","assets/main-ai.html","ai.html","assets/main-doku.html","doku.html"]
+WEB=["api/s01/ai-content.php","api/ai-view.php","assets/main-ai.html","ai.html","assets/main-doku.html","doku.html"]
 
 def require(value):
     if not value:
@@ -21,7 +21,10 @@ def rollout(transport,config):
 
         old={k:base64.b64decode(contents[k]) for k in contents}
         def merge(path,data):
-            before=subprocess.check_output(['git','show','a7a9e584356f2dfb89c2b513beebe2b41ae238d9:'+path])
+            if path=='api/ai-view.php':
+                require(old.get(path) in (None,data))
+                return data
+            before=subprocess.check_output(['git','show','2552ff99d58d90863a80c8932875413cc199ea72:'+path])
             current=old[path]
             if current in (before,data):
                 return data

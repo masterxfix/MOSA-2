@@ -230,3 +230,10 @@ Der neue Aufruf darf bereits bei leerem Leser eine einmalige WebAuthn-Anfrage st
 Der Laborablauf bleibt auf acht Stunden begrenzt. Die AI-Registrierung ist unabhängig davon. Die externe Freigabe bezieht sich ausschließlich auf den in der persönlich bestätigten S2-Sitzung angezeigten HMAC-Prüfwert. Keine Freigabe allein über das Labor. Die Kennung der freizugebenden Karte, der öffentliche Schlüssel und die Kontobindung gehen in den mit einem zufälligen Sitzungswert gebildeten Prüfwert ein. Der Prüfwert ist kein Anmeldemittel. Bei Kartenwechsel nach Widerruf eine neue Sitzung und einen neuen Abgleich verwenden.
 
 Im isolierten Test fehlende Zuordnung, Ausfall des Helfers, NFC, Kontakt, leeren Leser, Entfernung und Profilwechsel prüfen. Nach Labor-Reset erneut anmelden, die Zweckbindung der Widerrufsanfrage und die Ablehnung nach Widerruf prüfen. Am Gerät zusätzlich den Neustart des Helfers und die Anmeldung am Folgetag kontrollieren. Bei Verlust administrativ die Registrierung im privaten Verzeichnis sperren und den freigegebenen Prüfwert zurückziehen. Alte Sicherungen nicht zur Reaktivierung verwenden.
+
+
+### 26.12.2026 · Persönliche AI-Ansicht wieder über den M2-Zugang
+
+Für die statische Ansicht im Menü und beim Direktaufruf reicht die persönliche M2-Anmeldung. Der Server prüft die vorhandene M2-Zugangsregel und schließt die beiden Dienstkonten aus. Die Seite fordert keine Kartenbestätigung und erteilt keine Freigabe für NOVA. Vorhandene Zuordnungen bleiben erhalten. Die bisherigen Kartenprüfungen beziehen sich auf den getrennten Kartendialog und die ausdrücklich ausgelöste NOVA-Anfrage.
+
+Direktaufruf, Menüwechsel und Rückkehr in Chrome mit „Nutzung & Kontingente“ und dem Lesersymbol prüfen. Die automatisierten Tests prüfen den normalen Zugang ohne Kartenhelfer und die Ablehnung von anonymen Anfragen und Dienstkonten getrennt von den bisherigen Kartentests.

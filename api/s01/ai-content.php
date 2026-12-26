@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
-// No independent HTML route. Called only after a successful AI assertion.
-if (!defined('M2_AI_VERIFIED')) { http_response_code(404); exit; }
+// Shared static markup. The personal page and the separate card flow authorize their own requests.
+if (!defined('M2_AI_VERIFIED') && !defined('M2_AI_PERSONAL_VIEW')) { http_response_code(404); exit; }
 return <<<'HTML'
 <main id="inhalt" class="wrap m03">
-  <link rel="stylesheet" href="assets/css/ai-lab.css?v=2">
+  <link rel="stylesheet" href="/assets/css/ai-lab.css?v=2">
   <header>
     <div><small>M03.1  /  AI-LABOR</small><h1>Nutzung &amp; Kontingente</h1></div>
     <p>Messungen und Vergleichswerte vom <time datetime="2026-12-23">23.12.2026</time> · Kein Live-Abruf</p>
