@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// Temporary AI page test. The approved key is fixed, each browser has its own challenge.
+// Personal AI page. The approved key is account-bound, each browser has its own challenge.
 // The reader is an unsigned UI signal, not a second cryptographic identity.
 use M2\S01\AiTestKey;
 require_once __DIR__.'/AiTestKey.php';
@@ -43,6 +43,13 @@ try {
     $request=json_decode(file_get_contents('php://input',false,null,0,32769),true,12,JSON_THROW_ON_ERROR);
     $op=$request['op']??'';
     $approval=$request['approval']??null;
+    $personal=AiTestKey::account();
+    if ($op==='check' && $approval===null) {
+        try {
+            $active=hash_equals(AiTestKey::read()['account'],$personal);
+        } catch (\UnderflowException $e) { $active=false; }
+        reply(['registered'=>$active]);
+    }
     $slot=$approval===null?'aiPending':'novaAiPending';
     $pending=$_SESSION[$slot]??null;
     unset($_SESSION[$slot]);
@@ -57,6 +64,7 @@ try {
     if ($op==='close') reply(['ok'=>true]);
     require_once dirname(__DIR__).'/nova_chat_store.php';
     $activityAttempt=in_array($op,['start','begin','finish'],true);
+    $revoke=$approval===null && ($request['revoke']??false)===true;
     $signal=$request['reader']??null;
     if (($signal['version']??null)!==1 || !in_array($op,['start','begin','finish'],true)) denied();
     // An empty reader may start an OS prompt, never authorize content.
@@ -64,15 +72,17 @@ try {
     $position=$signal['state']??null;
     if ($position!=='fido2_contact' && !($op==='start' && $position==='no_card')) denied();
     $key=AiTestKey::read();
+    if (!hash_equals($key['account'],$personal)) denied();
     require_once __DIR__.'/lib/WebAuthn.php';
     $wa=new WebAuthn('M2 AI',$test?'localhost':$host,['none'],true);
     if ($op==='start' || $op==='begin') {
         $args=$wa->getGetArgs([$key['id']],60,true,true,false,false,false,'required');
         $_SESSION[$slot]=[$wa->getChallenge()->getBinaryString(),min(time()+60,$key['end']),$key['generation']];
-        if ($approval!==null) $_SESSION[$slot][]=[\Mosa2\NovaChat\AI_PURPOSE,$approval,$account];
+        $_SESSION[$slot]['revoke']=$revoke;
+        if ($approval!==null) $_SESSION[$slot][3]=[\Mosa2\NovaChat\AI_PURPOSE,$approval,$account];
         reply(['options'=>$args->publicKey]);
     }
-    if ($op!=='finish' || !$pending || $pending[1]<=time() ||
+    if ($op!=='finish' || !$pending || ($pending['revoke']??null)!==$revoke || $pending[1]<=time() ||
         !hash_equals($pending[2],$key['generation'])) denied();
     if ($approval!==null && ($pending[3]??null)!==[\Mosa2\NovaChat\AI_PURPOSE,$approval,$account]) denied();
     $cred=$request['credential']??[];
@@ -86,7 +96,8 @@ try {
     $wa->processGet($client,binaryField($response['authenticatorData']??null),
         binaryField($response['signature']??null),$key['pem'],$pending[0],$key['count'],true,true);
     if ($pending[1]<=time()) denied();
-    $remaining=AiTestKey::commit($key,$wa->getSignatureCounter());
+    $remaining=AiTestKey::commit($key,$wa->getSignatureCounter(),$revoke);
+    if ($revoke) reply(['revoked'=>true]);
     if ($remaining<=0) denied();
     if ($approval!==null) {
         if (!\Mosa2\NovaChat\aiAuthorize($approval,$account,$key)) denied();

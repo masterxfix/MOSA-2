@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="assets/css/ai-lab.css?v=2">
   <link rel="stylesheet" href="assets/css/ai-access.css?v=1">
   <script defer src="assets/js/display_mode.js?v=2"></script>
-  <script defer src="assets/js/ai-access.js?v=2"></script>
+  <script defer src="assets/js/ai-access.js?v=3"></script>
 </head>
 <body class="ai-page ai-window">
   <section id="gate" aria-labelledby="gateTitle">
@@ -22,7 +22,15 @@
       <p class="ai-eyebrow">MOSA² &nbsp; / &nbsp; AI</p>
       <h1 id="gateTitle">Geschützter Bereich</h1>
       <p id="feedback" role="status">Bitte bestätige deine Identität.</p>
+      <p id="reader" aria-live="polite"></p>
       <button id="unlock" disabled>Zugang bestätigen</button>
+      <details id="setup">
+        <summary>Karte und Lesegerät</summary>
+        <p>Für Windows den <a href="https://raw.githubusercontent.com/masterxfix/MOSA-2/a896e9e6c43f0afe0f3a6290ca0abceecfc11116/scripts/s01/m2_reader.py" target="_blank" rel="noopener noreferrer">M2-Kartenhelfer</a> als m2_reader.py in Downloads speichern. In PowerShell starten und offen lassen.</p>
+        <code>py -3 "$HOME\Downloads\m2_reader.py"</code>
+        <p>Zum Einrichten im <a target="_top" href="s01-labor.html">S01-Labor</a> mit Karte anmelden. Danach die <a target="_top" href="api/s01/ai-link.php">Zuordnung für AI</a> separat bestätigen lassen.</p>
+        <button id="revoke" hidden>Karte widerrufen …</button>
+      </details>
     </div>
   </section>
   <div id="protected" hidden>

@@ -2,29 +2,40 @@
 declare(strict_types=1);
 namespace M2\S01;
 
-// Only the externally confirmed association can seed or clear this record.
-// No session ID, browser secret, PIN, login state or assertion is shared.
+// Personal AI registration is independent of the disposable S01 session.
 final class AiTestKey {
-    private const APPROVED='c2fc5fb9ea896bbe499f96ad3ca160d8fff072f0b508c9f03ba78a7e4916a4de';
+    // Public, non-bearer commitment, approved out of band after matching the owner.
+    private const APPROVED='';
 
-    public static function owner(): bool {
+    private static function test(): bool {
+        return PHP_SAPI==='cli-server' && getenv('S01_CI')==='1';
+    }
+    public static function account(): string {
+        if (self::test()) return hash('sha256','ci');
+        require_once dirname(__DIR__).'/nova_chat_store.php';
+        if (!\Mosa2\NovaChat\trustedChatRoute($_SERVER,false)) throw new \RuntimeException();
+        return hash('sha256',$_SERVER['REMOTE_USER']);
+    }
+    public static function reference(): string {
         $key=$_SESSION['key']??null;
-        $binding=$_SESSION['aiBinding']??null;
-        if (!isset($key['id'],$key['pem']) || !is_string($binding) || strlen($binding)!==32) return false;
-        $pinned=self::APPROVED;
-        if (PHP_SAPI==='cli-server' && getenv('S01_CI')==='1') $pinned=$_SESSION['ciApproved']??'';
-        return hash_equals($pinned,hash_hmac('sha256',serialize([$key['id'],$key['pem']]),$binding));
+        if (!isset($key['id'],$key['pem']) || ($_SESSION['end']??0)<=time() ||
+            ($_SESSION['tapUntil']??0)<=time()) throw new \RuntimeException();
+        $binding=$_SESSION['aiBinding']??=random_bytes(32);
+        return hash_hmac('sha256',serialize([self::account(),$key['id'],$key['pem']]),$binding);
+    }
+    public static function owner(): bool {
+        $pinned=self::test()?($_SESSION['ciApproved']??''):self::APPROVED;
+        return $pinned!=='' && hash_equals($pinned,self::reference());
     }
 
     private static function path(): string {
-        $root=realpath(sys_get_temp_dir());
-        if (!$root || str_starts_with($root.'/',dirname(__DIR__,2).'/')) throw new \RuntimeException();
-        $dir=$root.'/m2-ai-'.hash('sha256',__DIR__.self::APPROVED);
+        $root=self::test()?sys_get_temp_dir():dirname(__DIR__,3);
+        $dir=$root.'/mosa2-ai-'.(self::test()?'ci-'.getmypid():'private');
         if (!is_dir($dir)) @mkdir($dir,0700);
         clearstatcache(true,$dir);
         if (is_link($dir) || !is_dir($dir) || (fileperms($dir)&0077)!==0 ||
             fileowner($dir)!==getmyuid()) throw new \RuntimeException();
-        return $dir.'/test-key.json';
+        return $dir.'/card.json';
     }
 
     // One lock for public-key lookup, assertion counter update and revocation.
@@ -38,10 +49,7 @@ final class AiTestKey {
             if (is_file($file)) {
                 if (is_link($file)) throw new \RuntimeException();
                 $record=json_decode(file_get_contents($file),true,5,JSON_THROW_ON_ERROR);
-                if (($record['end']??0)<=time()) {
-                    if (!unlink($file)) throw new \RuntimeException();
-                    $record=null;
-                }
+                if (!is_array($record) || empty($record['reference'])) throw new \RuntimeException();
             }
             $old=$record;
             $result=$change($record);
@@ -62,41 +70,40 @@ final class AiTestKey {
     }
 
     public static function prepare(): bool {
-        if (!self::owner() || ($_SESSION['end']??0)<=time()) return false;
+        if (!self::owner()) return false;
         return self::transact(static function (&$record) {
+            $reference=self::reference();
+            // No replacement. A revoked reference cannot be activated again.
+            if ($record!==null && (isset($record['id']) || $record['reference']===$reference)) return false;
             $key=$_SESSION['key'];
-            $id=base64_encode($key['id']);
-            if ($record===null) {
-                $record=['id'=>$id,'pem'=>$key['pem'],'count'=>$key['count'],
-                         'end'=>$_SESSION['end'],'generation'=>bin2hex(random_bytes(16))];
-            }
-            if ($record['id']!==$id || $record['pem']!==$key['pem'] || $record['end']!==$_SESSION['end']) return false;
-            if (($key['count']??0)>($record['count']??0)) $record['count']=$key['count'];
+            $record=['id'=>base64_encode($key['id']),'pem'=>$key['pem'],'count'=>$key['count'],
+                'account'=>self::account(),'reference'=>$reference,'generation'=>bin2hex(random_bytes(16))];
             return true;
         });
     }
 
-    public static function revoke(): void {
-        if (!self::owner()) return;
-        self::transact(static function (&$record) { $record=null; });
-    }
-
     public static function read(): array {
         return self::transact(static function ($record) {
-            if (!$record) throw new \RuntimeException();
+            if (!isset($record['id'])) throw new \UnderflowException();
             $record['id']=base64_decode($record['id'],true);
             if (!$record['id']) throw new \RuntimeException();
+            // Compatibility with NOVA's separate, single-use time limits. Never persist a login.
+            $record['end']=time()+8*3600;
             return $record;
         });
     }
 
-    public static function commit(array $key, ?int $counter): int {
-        return self::transact(static function (&$record) use ($key,$counter) {
-            if (!$record || $record['generation']!==$key['generation'] ||
-                $record['count']!==$key['count'] || $record['end']<=time()) throw new \RuntimeException();
+    public static function commit(array $key, ?int $counter, bool $revoke=false): int {
+        return self::transact(static function (&$record) use ($key,$counter,$revoke) {
+            if (!isset($record['id']) || $record['generation']!==$key['generation'] ||
+                $record['count']!==$key['count'] || !hash_equals($record['account'],self::account()))
+                throw new \RuntimeException();
+            if ($revoke) {
+                $record=['reference'=>$record['reference']];
+                return 0;
+            }
             $record['count']=$counter;
-            if (self::owner()) $_SESSION['key']['count']=$counter;
-            return $record['end']-time();
+            return 8*3600;
         });
     }
 }

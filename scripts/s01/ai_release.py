@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 import market_release_check as r
 
-WEB=["api/s01/ai.php","assets/js/ai-access.js","ai-access.html","assets/main-ai.html","ai.html","assets/main-doku.html","doku.html"]
+WEB=["api/s01/AiTestKey.php","api/s01/ai-link.php","api/s01/session.php","api/s01/ai.php","assets/js/ai-access.js","ai-access.html","assets/main-ai.html","ai.html","assets/main-doku.html","doku.html"]
 
 def require(value):
     if not value:
@@ -21,7 +21,7 @@ def rollout(transport,config):
 
         old={k:base64.b64decode(contents[k]) for k in contents}
         def merge(path,data):
-            before=subprocess.check_output(['git','show','44c00a5ba343667abf6c3bcbf13145fa62c2c12a:'+path])
+            before=subprocess.check_output(['git','show','a896e9e6c43f0afe0f3a6290ca0abceecfc11116:'+path])
             current=old[path]
             if current in (before,data):
                 return data
@@ -40,7 +40,13 @@ def rollout(transport,config):
             source,target=section(before),section(data)
             if section(current) not in (source,target):
                 raise ValueError('Different live content: '+path)
-            return current.replace(section(current),target,1)
+            result=current.replace(section(current),target,1)
+            if path in ('assets/main-doku.html','doku.html'):
+                stamp=rb'<p class="dw-date">.*?</p>'
+                dates=[re.search(stamp,x)[0] for x in (before,current,data)]
+                require(dates[1] in (dates[0],dates[2]))
+                result=result.replace(dates[1],dates[2],1)
+            return result
         files=[(k,merge(k,data)) for k,data in files]
         r.testsite.persist_backup(hashes,contents,config['password'])
         require(r.testsite.backup_files(fs,files)[0]==hashes)

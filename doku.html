@@ -87,7 +87,7 @@
 <main id="inhalt" class="wrap dw-page">
   <header class="dw-page-head">
     <p class="eyebrow">Technische Dokumentation</p>
-    <p class="dw-date">Stand <time datetime="2026-12-25">25.12.2026</time></p>
+    <p class="dw-date">Stand <time datetime="2026-12-26">26.12.2026</time></p>
     <h1>Datenfluss der Marktdaten</h1>
   </header>
   <figure class="dw-sheet" aria-labelledby="dw-plan">
@@ -377,14 +377,15 @@
     <p>Der Depotwert summiert Stückzahl mal Kurs. Tagesänderung und Depotbeitrag beziehen sich auf den ersten Kurs um 02:30 Uhr. Die drei offenen Ringe zeigen den aktuellen Anteil am Depot je Region. Der große Ring zeigt den Kaufanteil am Stückvolumen der letzten drei verfügbaren Fünf-Minuten-Intervalle, am Anfang entsprechend weniger. Die Balken unter der Kurslinie zeigen die Stückzahl je Intervall in der Farbe der stärkeren Seite. Umsatz ist die Summe aus Stückzahl mal Intervallkurs.</p>
   </section>
   <section id="s01">
-    <h2>AI · Zugangstest</h2>
-    <p>Die AI-Seite und ihr Menüfragment enthalten nur die Zugangskontrolle. PHP liefert die bisherige Ansicht einmalig nach einer eigenen WebAuthn-Prüfung mit Benutzerverifikation für die zugeordnete Testkarte. Bis zum Ende der ursprünglichen Testfrist hält der Server ihre Kennung, den öffentlichen Prüfschlüssel und den Signaturzähler außerhalb des Webverzeichnisses bereit. Jeder Browser erhält eine eigene einmalige Anfrage. „Zugang bestätigen“ kann den Windows-Dialog schon vor dem ersten Kartenkontakt öffnen. Erst nach gültiger Signatur und erneuter Leserprüfung zeigt der bestätigte Tab die Ansicht ohne Neuladen. Andere Sitzungen bleiben gesperrt. Die PIN bleibt im Sicherheitsdialog. M2 speichert keine PIN. Bei Abbruch bleibt die Seite gesperrt.</p>
-    <p>Die lokale Leseranzeige ist ein zusätzliches, unsigniertes Testsignal. Sie belegt keine Geräteidentität. Bei Verlust der Freigabe, Tabwechsel oder Ablauf der Testzuordnung entfernt die Seite den Inhalt. Keine Freigabe für externe Dienste.</p>
+    <h2>AI · Kartenanmeldung</h2>
+    <p>AI prüft die Zuordnung zum M2-Konto und den lokalen Leser getrennt. Fehlt eine Voraussetzung, zeigt die Seite den Grund vor dem Windows-Dialog. Nach dem Start des Kartenhelfers genügt „Erneut prüfen“. Bei leerem Leser die Karte auf Aufforderung einstecken. Liegt sie nur auf, ist kein AI-Zugang möglich.</p>
+    <p>Einmalig im S01-Labor mit Karte anmelden und die <a href="api/s01/ai-link.php">Zuordnung für AI</a> nach unabhängigem Abgleich bestätigen. M2 speichert Kontobindung, Kartenkennung, öffentlichen Prüfschlüssel, Prüfwert und Zähler außerhalb des Webverzeichnisses bis zum Widerruf. Das Löschen oder Ablaufen der Laborzuordnung ändert daran nichts. Eine neue Laborkarte kann die freigegebene Karte nicht ersetzen. Unter „Karte und Lesegerät“ lässt sich die Zuordnung durch eine eigene Windows-Bestätigung widerrufen. Bei Kartenverlust muss die Zuordnung am Server gesperrt werden.</p>
+    <p>Jeder Aufruf erfordert eine neue WebAuthn-Signatur mit Benutzerverifikation. Die PIN bleibt in Windows. PHP liefert den Inhalt erst nach gültiger Signatur und Kontaktmeldung einmalig aus. Der lokale Leserstatus ist ein unsigniertes Zusatzsignal. Entnahme, Ausfall, Tabwechsel oder spätestens acht Stunden beenden die Anzeige. Eine bereits gelieferte Ansicht in einem anderen Browser wird durch einen Widerruf nicht aus der Ferne gelöscht. Eine NOVA-Anfrage braucht weiterhin eine eigene Bestätigung.</p>
     <p><a href="s01-labor.html">S01-Zugangslabor</a> · „Mit Karte anmelden“ verlangt eine frische WebAuthn-Signatur mit Benutzerverifikation. PHP zeigt danach bis zur Sperre oder zum Ende der Testzuordnung (maximal acht Stunden ab Registrierung) ein erfundenes S2-Depot. Die Karte darf nach der Bestätigung weg. Abbruch führt zu S0. Der separate S1-Diagnosetest läuft 60 Sekunden.</p>
     <p>Für die S3-Vorschau nach S2 die Karte einstecken und das Testjournal öffnen. Nur während der Vorschau meldet der Tab den lokal erkannten Kontakt an PHP. Jede Bestätigung gilt maximal 850 ms und hat eine einmalige Folgekennung. Bei Entnahme, Tabwechsel oder Ausfall schließt die Vorschau. Erneutes Einstecken öffnet sie nicht. Die Kontaktmeldung ist unsigniert und belegt keine Kartenidentität. Echte Rechte sind ausgeschlossen.</p>
     <h2>S01 · Kartenanzeige</h2>
     <p>Während der erneuten Abfrage nach einem Tabwechsel bleibt das Symbol neutral. Rot bedeutet, dass der Leser oder der Kartenstatus nicht verfügbar ist. Weiß zeigt den leeren Leser, Blau die aufgelegte und Grün die eingesteckte FIDO-Karte. Der Text am Symbol nennt auch unbekannte Karten und fehlende Berechtigungen.</p>
-    <p>Für den Test unter Windows scripts/s01/m2_reader.py mit Python 3.8 oder neuer starten und das Fenster offen lassen. Die sichtbare Seite fragt den lokalen PC/SC-Status über 127.0.0.1:18766/m2-card ab. Bei Ausfall kann Port 8765 nur die Leserbereitschaft bestätigen. Außerhalb der Journalvorschau bleibt der Kartenstatus lokal. Das Symbol erteilt keine Rechte. Strg+C beendet den Helfer.</p>
+    <p>Für den Test unter Windows scripts/s01/m2_reader.py mit Python 3.8 oder neuer starten und das Fenster offen lassen. Die sichtbare Seite fragt den lokalen PC/SC-Status über 127.0.0.1:18766/m2-card ab. Bei Ausfall kann Port 8765 nur die Leserbereitschaft bestätigen. Nur bei der AI-Prüfung, NOVA-Bestätigung und Journalvorschau wird der jeweilige Status an M2 gemeldet. Das Symbol erteilt keine Rechte. Strg+C beendet den Helfer.</p>
   </section>
 </main>
   <footer class="wrap footer">

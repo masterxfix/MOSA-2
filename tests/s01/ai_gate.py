@@ -16,6 +16,7 @@ def exercise_ai(ctx,cdp,device):
         response=ctx.request.get(base+path)
         assert marker not in response.text()
         if path.endswith('.php'): assert not response.ok
+    assert post('check')=={'registered':False}
     post("begin",status=403)
     prepare(ctx)
     for position in ('no_card','other_card','unavailable','fido2_nfc'):
@@ -35,10 +36,10 @@ def exercise_ai(ctx,cdp,device):
     expect(p.locator("[data-reader-status]")).to_be_hidden()
     def change(position):
         button.evaluate('(b,state)=>{window.testReader=state}',position)
-    for state in ('fido2_nfc','unavailable'):
+    for state in ('fido2_nfc','unavailable','broken'):
         change(state)
         button.click()
-        expect(frame.locator('#feedback')).to_have_text('Zugang nicht bestätigt.')
+        expect(frame.locator('#feedback')).to_contain_text('Windows wurde noch nicht aufgerufen.')
         expect(button).to_be_enabled()
         expect(frame.locator('#output')).to_be_empty()
     change('fido2_contact')
@@ -85,10 +86,27 @@ def verify_owner(page,ctx,cdp,device):
     frame.locator('#close').evaluate("()=>{window.testReader='no_card'}")
     expect(frame.locator('#output')).to_be_empty(timeout=1100)
     expect(frame.locator('#unlock')).to_be_visible()
+    # A normal assertion cannot be repurposed as a revocation.
+    call('finish',403,credential=signed(),revoke=True)
+    assert call('check')['registered']
+    revoke(page,ctx)
     page.goto(base+'s01-labor.html')
     expect(page.locator('#tapLogin')).to_be_enabled()
     print('AI server UV, one-use assertion, reader change, opening and relock PASS')
 
+
+def revoke(page,ctx):
+    base='http://localhost:8176/'
+    def call(op,**kw):
+        res=ctx.request.post(base+'api/s01/ai.php',headers={'Origin':base[:-1],'X-M2-AI':'1'},
+            data=dict(op=op,reader=dict(version=1,state='fido2_contact'),revoke=True,**kw))
+        assert res.ok
+        return res.json()
+    opts=call('start')['options']
+    cred=page.evaluate("""async opts=>(await navigator.credentials.get({publicKey:
+        PublicKeyCredential.parseRequestOptionsFromJSON(opts)})).toJSON()""",opts)
+    assert call('finish',credential=cred)=={'revoked':True}
+    assert call('check')=={'registered':False}
 
 def prepare(ctx):
     base='http://localhost:8176/'
@@ -99,9 +117,10 @@ def prepare(ctx):
         setup.write_text("""<?php
         if(PHP_SAPI!=='cli-server'||getenv('S01_CI')!=='1') exit;
         session_name('S01LAB'); session_start();
-        $key=$_SESSION['key'];
+        require_once __DIR__.'/api/s01/AiTestKey.php';
+        $_SESSION['tapUntil']=$_SESSION['end'];
         $_SESSION['aiBinding']=random_bytes(32);
-        $_SESSION['ciApproved']=hash_hmac('sha256',serialize([$key['id'],$key['pem']]),$_SESSION['aiBinding']);
+        $_SESSION['ciApproved']=\\M2\\S01\\AiTestKey::reference();
         """)
         assert ctx.request.get(base+setup.name).ok
     finally:
@@ -109,7 +128,7 @@ def prepare(ctx):
     link=ctx.new_page()
     link.goto(base+'api/s01/ai-link.php')
     link.get_by_role('button').click(timeout=2500)
-    expect(link.locator('body')).to_contain_text('Testzuordnung bestätigt')
+    expect(link.locator('body')).to_contain_text('Zuordnung bestätigt')
     link.close()
 
 def independent_browser(browser, post):
@@ -132,7 +151,7 @@ def independent_browser(browser, post):
     frame=p.frame_locator("iframe[title^='AI']")
     button=frame.locator('#unlock')
     button.click(timeout=3000)
-    expect(frame.locator('#feedback')).to_have_text('Zugang nicht bestätigt.')
+    expect(frame.locator('#feedback')).to_contain_text('Keine aktive AI-Zuordnung')
     # The key is registered through the owner API, never through the second session.
     opts=post(owner,'enroll')['options']
     cred=p.evaluate("""async opts=>(await navigator.credentials.create({publicKey:
@@ -141,7 +160,7 @@ def independent_browser(browser, post):
     prepare(owner)
     assert second.request.get(base+'api/s01/ai-link.php').status==403
     assert post(second,'status')['registered']==False
-    assert post(owner,'status')['level']=='S0'
+    assert post(owner,'status')['level']=='S2'
     # A fresh physical action happens only after Windows asks for it.
     frame.locator('#feedback').evaluate('''() => {
         window.sameView=true;
@@ -151,6 +170,7 @@ def independent_browser(browser, post):
             if(window.state!=='no_card') throw new Error('Unexpected initial state');
             window.state='fido2_contact';
             window.startedEmpty=true;
+            navigator.credentials.get=get;
             return get(opts);
         }
     }''')
@@ -159,17 +179,23 @@ def independent_browser(browser, post):
     assert frame.locator('#close').evaluate('()=>window.sameView && window.startedEmpty') is True
     print('AI: Windows request starts before presentation and releases only after UV and matching final contact PASS')
     assert post(second,'status')['registered']==False
-    assert post(owner,'status')['level']=='S0'
+    assert post(owner,'status')['level']=='S2'
     frame.locator('#close').evaluate("()=>{window.state='no_card'}")
     expect(frame.locator('#output')).to_be_empty(timeout=1100)
     if __import__('os').getenv('NOVA_APPROVAL_CI')=='1':
         from nova_approval import exercise
         exercise(p,owner,base)
     post(owner,'reset')
+    assert post(owner,'status')['registered']==False
     frame.locator('#unlock').evaluate("()=>{window.state='fido2_contact'}")
     button.click(timeout=3000)
-    expect(frame.locator('#feedback')).to_have_text('Zugang nicht bestätigt.')
+    expect(frame.locator('#output h1')).to_have_text('Nutzung & Kontingente')
+    frame.locator('#close').click()
+    revoke(p,second)
+    frame.locator('#unlock').evaluate("()=>{window.state='fido2_contact'}")
+    button.click(timeout=3000)
+    expect(frame.locator('#feedback')).to_contain_text('Keine aktive AI-Zuordnung')
     expect(frame.locator('#output')).to_be_empty()
     owner.close()
     second.close()
-    print('AI independent browser, no reload after prior denial, no shared login, withdrawal and revocation PASS')
+    print('AI independent browser, no reload after prior denial, no shared login, withdrawal, lab reset persistence and signed revocation PASS')
