@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   activate:
-    if: github.repository == 'masterxfix/MOSA-2' && github.event.head_commit.message == 'M2 S01 separate AI card registration from lab expiry and diagnose reader failures'
+    if: github.repository == 'masterxfix/MOSA-2' && github.event.head_commit.message == 'M2 S01 keep the reader and activity button visible on AI'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

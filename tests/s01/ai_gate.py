@@ -33,7 +33,7 @@ def exercise_ai(ctx,cdp,device):
     frame=p.frame_locator("iframe[title^='AI']")
     button=frame.locator('#unlock')
     expect(button).to_be_enabled()
-    expect(p.locator("[data-reader-status]")).to_be_hidden()
+    expect(p.locator("[data-reader-status]")).to_be_visible()
     def change(position):
         button.evaluate('(b,state)=>{window.testReader=state}',position)
     for state in ('fido2_nfc','unavailable','broken'):
