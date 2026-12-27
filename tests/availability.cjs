@@ -20,15 +20,25 @@ assert.equal(signal(null,100,0).state,"unknown");
 assert.equal(signal(sample,100,0).state,"ok");
 assert.equal(signal(recovered,100,0).state,"alert");
 assert.equal(signal(recovered,100,40).state,"ok");
-assert.equal(signal(recovered,176,40).state,"alert");
-assert.equal(signal({...sample,kind:"timeout",count:1},100,100).state,"alert");
+assert.equal(signal(recovered,176,40).state,"unknown");
+assert.equal(signal({...sample,kind:"timeout",count:1},100,100).state,"active");
 console.log("PASS Nel header, active, read, recovered, stale and unknown");
 
 const all=Object.fromEntries(["nel","rhm","ionq","drone","max"].map(id=>[id,sample]));
 const indicator=(data,seen={})=>ctx.window.aggregate(ctx.window.signals(data,100,id=>seen[id]||0));
 assert.equal(indicator(all),"ok");
 assert.equal(indicator({...all,max:null}),"unknown");
-assert.equal(indicator({...all,max:null,rhm:recovered}),"alert");
+assert.equal(indicator({...all,max:null,rhm:recovered}),"unknown");
 assert.equal(indicator({...all,ionq:recovered,nel:recovered},{nel:40}),"alert");
 assert.equal(indicator({...all,ionq:recovered,nel:recovered},{nel:40,ionq:40}),"ok");
 console.log("PASS press indicator and independent acknowledgements");
+
+const current={...recovered,kind:"timeout",count:2,since:90,events:[[90,"timeout",0,10]]};
+assert.equal(signal(current,100,90).state,"active");
+assert.equal(indicator({...all,ionq:recovered,rhm:current}),"active");
+const day=86400;
+assert.equal(signal({...recovered,at:day+69},day+69,0).state,"alert");
+assert.equal(signal({...recovered,at:day+70},day+70,0).state,"ok");
+assert.equal(signal({...current,at:day+100},day+100,90).state,"active");
+assert.equal(signal({...recovered,events:[...recovered.events,[80,"timeout"],[95,"ok"]]},100,40).state,"alert");
+console.log("PASS recovery TTL, repeat incident and active precedence");

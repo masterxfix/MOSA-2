@@ -283,20 +283,76 @@ function snapshot(string $base,int $now,?string $selection):array {
     $out['probe']=$live?$out['history']['probe']:standby($dir,$now);
     return $out;
 }
+// Separate from the availability history. Only one timestamp per company and account.
+function pressReceipts(string $dir,string $account,array $samples,?array $change=null):array {
+    check($account!=='' && realpath($dir)===$dir && (fileperms($dir)&0777)===0700);
+    $file=$dir.'/press-read-'.hash('sha256',$account).'.json';
+    $read=static function()use($file):array {
+        check(!is_link($file));
+        return is_file($file)?array_intersect_key(load($file),array_flip(PRESS_IDS)):[];
+    };
+    if($change===null)return $read();
+    $id=$change['id']??null;$at=$change['at']??null;
+    if(!in_array($id,PRESS_IDS,true)||!is_int($at)||$at<=0)throw new \InvalidArgumentException();
+    $event=null;
+    foreach($samples[$id]['events']??[] as $row)if($row[1]!=='ok')$event=$row[0];
+    if($event!==$at)throw new \InvalidArgumentException();
+    $mask=umask(0077);
+    try{
+        $path=$dir.'/press-read.lock';
+        check(!is_link($path));
+        $lock=fopen($path,'c');
+        check($lock && flock($lock,LOCK_EX));
+        $seen=$read();
+        $seen[$id]=max($at,$seen[$id]??0);
+        $tmp=tempnam($dir,'.receipt-');
+        check($tmp!==false && dirname($tmp)===$dir);
+        $raw=json_encode($seen,JSON_THROW_ON_ERROR);
+        check(file_put_contents($tmp,$raw)===strlen($raw) && rename($tmp,$file));
+        return $seen;
+    }finally{
+        if(!empty($tmp)&&is_file($tmp))unlink($tmp);
+        if(isset($lock)&&is_resource($lock))fclose($lock);
+        umask($mask);
+    }
+}
+function pressResponse(string $base,bool $write):array {
+    require_once __DIR__.'/nova_chat_store.php';
+    $now=time();
+    $samples=pressSamples($base,$now);
+    $result=['status'=>'ok','now'=>$now,'press'=>$samples];
+    $trusted=\Mosa2\NovaChat\trustedChatRoute($_SERVER,false);
+    $dir=\Mosa2\NovaChat\privateDirectory();
+    if(!$write){
+        try{
+            if($trusted)$result['seen']=pressReceipts($dir,$_SERVER['REMOTE_USER'],$samples);
+        }catch(Throwable){error_log('M2 press receipts unavailable');}
+        return $result;
+    }
+    if(!$trusted || ($_SERVER['HTTP_ORIGIN']??'')!==\Mosa2\NovaChat\ORIGIN ||
+        ($_SERVER['HTTP_X_M2_PRESS']??'')!=='1' || ($_SERVER['CONTENT_TYPE']??'')!=='application/json'
+        || ($_SERVER['HTTP_SEC_FETCH_SITE']??'same-origin')!=='same-origin'){
+        http_response_code(403);return ['status'=>'error'];
+    }
+    $raw=file_get_contents('php://input',false,null,0,257);
+    $change=json_decode($raw,true,4);
+    if(strlen($raw)>256||!is_array($change))throw new \InvalidArgumentException();
+    return ['status'=>'ok','seen'=>pressReceipts($dir,$_SERVER['REMOTE_USER'],$samples,$change)];
+}
 function serve():void {
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store, private');
     header('X-Content-Type-Options: nosniff');
     ini_set('display_errors','0');
     try{
-        if(($_SERVER['REQUEST_METHOD']??'')!=='GET'){
-            http_response_code(405);header('Allow: GET');echo '{"status":"error"}';return;
-        }
+        $method=$_SERVER['REQUEST_METHOD']??'';
         $base=dirname(__DIR__,2).'/private/mosa2-collector/periodic';
-        if($_GET===['press'=>'1']){
-            $now=time();
-            echo json_encode(['status'=>'ok','now'=>$now,'press'=>pressSamples($base,$now)],JSON_THROW_ON_ERROR);
+        if($_GET===['press'=>'1'] && in_array($method,['GET','POST'],true)){
+            echo json_encode(pressResponse($base,$method==='POST'),JSON_THROW_ON_ERROR);
             return;
+        }
+        if($method!=='GET'){
+            http_response_code(405);header('Allow: GET');echo '{"status":"error"}';return;
         }
         if($_GET===['nel'=>'1']){
             $now=time();

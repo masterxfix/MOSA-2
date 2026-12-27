@@ -15,6 +15,7 @@ for key, data in json.loads(subprocess.check_output(["php", "tests/test_storage_
     fixture[key]["capacity"] = dict(package)
 mode = "ready"
 errors = []
+seen = {}
 
 
 def serve(route):
@@ -24,11 +25,17 @@ def serve(route):
         route.abort()
     elif name == "api/health.php":
         if parsed.query=="press=1":
+            if route.request.method=="POST":
+                body=route.request.post_data_json
+                assert body["id"] in ("nel","ionq") and body["at"]==160
+                seen[body["id"]]=body["at"]
+                route.fulfill(json=dict(status="ok",seen=seen))
+                return
             samples={key:dict(at=196,kind="ok",code=200,ms=87,count=0,next=0,events=[])
                      for key in ["nel","rhm","ionq","drone","max"]}
             for key in ["nel","ionq"]:
                 samples[key]["events"]=[[160,"timeout",0,5000],[196,"ok",200,87]]
-            route.fulfill(json=dict(status="ok",now=200,press=samples))
+            route.fulfill(json=dict(status="ok",now=200,press=samples,seen=seen))
         elif mode == "fail":
             route.fulfill(status=503, json={})
         else:
@@ -60,10 +67,18 @@ with sync_playwright() as p:
     assert page.locator(".press-list section").count()==5
     assert page.locator("[data-seen]:visible").count()==2
     page.locator("[data-seen]:visible").first.click()
+    page.wait_for_function("document.querySelectorAll('.press-list [data-seen]:not([hidden])').length===1")
     assert badge.get_attribute("data-signal")=="alert"
     page.locator("[data-seen]:visible").click()
     print("PASS press monitor, 5 companies and separate read states")
+    page.wait_for_selector('.nel-indicator[data-signal="ok"]')
     assert badge.get_attribute("data-signal")=="ok"
+    other = browser.new_page()
+    other.route("**/*", serve)
+    other.goto("http://m2.test/gesundheitsmonitor.html")
+    other.wait_for_selector('.nel-indicator[data-signal="ok"]',timeout=5000)
+    other.close()
+    print("PASS second isolated profile uses shared receipts")
     page.keyboard.press("Escape")
     check_layout(page)
     probe = fixture["ready"]["probe"]

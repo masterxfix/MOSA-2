@@ -357,6 +357,7 @@
   box-shadow:0 0 0 3px color-mix(in srgb,var(--gain) 15%,transparent);
 }
 .project-label .nel-indicator[data-signal=alert] { background:#f4c652; color:#272316; border:3px solid var(--bg); }
+.project-label .nel-indicator[data-signal=active] { background:#e33944; color:white; border:3px solid var(--bg); }
 .project-label .nel-indicator:hover { outline:1px solid var(--muted); }
 .nel-dialog { margin:auto; width:min(385px,92vw); background:var(--surface); color:var(--text);
   border:1px solid var(--line); padding:22px; border-radius:14px; font-size:.87rem; line-height:1.55; }
@@ -383,6 +384,7 @@
 .press-list section { margin-top:10px; font-size:.81rem; line-height:1.5; }
 .press-list strong::before { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:8px; background:var(--muted); }
 .press-list [data-signal=ok] strong::before { background:var(--gain); }
+.press-list [data-signal=active] strong::before { background:#e33944; }
 .press-list [data-signal=alert] strong::before { background:#f4c652; }
 .press-list small:not(:empty) { display:block; color:var(--muted); font-size:.78rem; }
 .press-list button { margin-top:4px; padding:3px 8px; }

@@ -268,12 +268,15 @@
     const rows=(n?.events||[]).filter(r=>Array.isArray(r)&&Number.isSafeInteger(r[0]));
     const fault=rows.findLast(r=>r[1]!=="ok");
     const at=fault?.[0]||0;
-    const unread=at>seen;
-    const state=!n?"unknown":tone==="hm-green"&&!unread?"ok":"alert";
+    const restored=rows.find(r=>r[0]>at&&r[1]==="ok")?.[0];
+    const unknown=!n||now-Math.max(n.at,n.next)>75;
+    const active=!unknown&&tone!=="hm-green";
+    const unread=at>seen&&(active||(!unknown&&restored!=null&&now-restored<86400));
+    const state=unknown?"unknown":active?"active":unread?"alert":"ok";
     const detail=fault ? "Letzte Abweichung · "+pressDate(at)+" · "+(pressLabels[fault[1]]||"Unbekannt")+
       (fault[2]?" · HTTP "+fault[2]:"") : "";
     const recovery=rows.findLast(r=>r[1]==="ok"&&r[0]<at)?.[0]||0;
-    return {state,label,at,detail,unread,recovery};
+    return {state,label,at,detail,unread,recovery,restored};
   }
 
   const companies={nel:"Nel",rhm:"Rheinmetall",ionq:"IonQ",drone:"DroneShield",max:"Max Power Mining"};
@@ -282,7 +285,7 @@
     return pressIds.map(id=>({id,...pressSignal(samples?.[id],now,read(id))}));
   }
   function aggregate(rows){
-    return rows.some(r=>r.state==="alert")?"alert":rows.every(r=>r.state==="ok")?"ok":"unknown";
+    return ["active","unknown","alert"].find(state=>rows.some(r=>r.state===state))||"ok";
   }
   function installPressIndicator(dot) {
     const badge=document.createElement("button"), dialog=document.createElement("dialog");
@@ -309,7 +312,12 @@
     }
     const supported=window.isSecureContext && "Notification" in window;
     const enabled=()=>supported && Notification.permission==="granted" && get("enabled")===1;
-    // Keep the existing browser preference and Nel acknowledgement.
+    // Desktop permissions and deduplication stay local. Receipts follow the M2 account.
+    const seen={};
+    let readError="";
+    function mergeSeen(values){
+      for(const id of pressIds)if(Number.isSafeInteger(values?.[id]))seen[id]=Math.max(seen[id]||0,values[id]);
+    }
     const key=(id,field)=>id==="nel"?field:id+"."+field;
     let samples=null,now=0,last=0,timer,busy=false;
     const open=()=>{if(!dialog.open)dialog.showModal();};
@@ -318,34 +326,46 @@
       const item=document.createElement("section");
       item.innerHTML='<strong></strong><div></div><small></small><button type="button" data-seen hidden>Als gelesen markieren</button>';
       item.querySelector("strong").textContent=companies[id];
-      item.querySelector("button").onclick=()=>{
-        const field=key(id,"seen");
-        set(field,Math.max(Number(item.dataset.at),get(field)));
-        draw();
+      const button=item.querySelector("button");
+      button.onclick=async()=>{
+        const at=Number(item.dataset.at);
+        button.disabled=true;
+        try{
+          const response=await fetch("api/health.php?press=1",{method:"POST",credentials:"same-origin",
+            headers:{"Content-Type":"application/json","X-M2-Press":"1"},redirect:"error",cache:"no-store",
+            body:JSON.stringify({id,at}),signal:AbortSignal.timeout(6000)});
+          if(!response.ok)throw Error();
+          const d=await response.json();
+          if(d.status!=="ok"||!Number.isSafeInteger(d.seen?.[id])||d.seen[id]<at)throw Error();
+          mergeSeen(d.seen);
+          readError="";
+        }catch{readError="Lesestatus konnte nicht gespeichert werden. Bitte erneut versuchen.";}
+        finally{button.disabled=false;draw();}
       };
       $(".press-list").append(item);
       items[id]=item;
     }
     function draw(){
-      const rows=signals(samples,now+Math.floor((performance.now()-last)/1000),id=>get(key(id,"seen")));
+      const rows=signals(samples,now+Math.floor((performance.now()-last)/1000),id=>seen[id]||0);
       const state=aggregate(rows);
       badge.dataset.signal=state;
-      badge.textContent=state==="alert"?"!":state==="unknown"?"?":"";
+      badge.textContent=state==="alert"||state==="active"?"!":state==="unknown"?"?":"";
       const names=rows.filter(s=>s.state!=="ok").map(s=>companies[s.id]);
-      badge.title="Pressemonitor · "+(names.length?"Prüfen · "+names.join(", "):"Alle fünf erreichbar");
+      const titles={active:"Aktuelle Abweichung",alert:"Behoben · ungelesen",unknown:"Messstand offen"};
+      badge.title="Pressemonitor · "+(names.length?titles[state]+" · "+rows.filter(r=>r.state===state).map(r=>companies[r.id]).join(", "):"Alle fünf erreichbar");
       badge.setAttribute("aria-label",badge.title);
       for(const s of rows){
         const item=items[s.id];
         item.dataset.at=s.at;
         item.dataset.signal=s.state;
         item.querySelector("div").textContent=s.label;
-        item.querySelector("small").textContent=s.unread?s.detail:"";
+        item.querySelector("small").textContent=s.unread?s.detail+(s.state==="alert"?" · Behoben seit "+pressDate(s.restored):""):"";
         item.querySelector("button").hidden=!s.unread;
       }
       const toggle=$("[data-alerts]");
       toggle.disabled=!supported||Notification.permission==="denied";
       toggle.textContent=enabled()?"PC-Meldungen ausschalten":"PC-Meldungen einschalten";
-      $("[data-note]").textContent=!supported?"Desktopmeldungen sind hier nicht verfügbar.":
+      $("[data-note]").textContent=readError?readError:!supported?"Desktopmeldungen sind hier nicht verfügbar.":
         toggle.disabled?"Bitte Benachrichtigungen in den Website-Einstellungen erlauben.":
         "Bei der ersten Abweichung, solange ein M2-Tab läuft. Im Hintergrund sind Verzögerungen möglich.";
       return rows;
@@ -373,6 +393,9 @@
         if(!response.ok)throw Error();
         const d=await response.json();
         if(d.status!=="ok"||!Number.isInteger(d.now))throw Error();
+        mergeSeen(d.seen);
+        if(!d.seen)readError="Lesestatus derzeit nicht verfügbar.";
+        else if(readError==="Lesestatus derzeit nicht verfügbar.")readError="";
         samples=d.press;now=d.now;last=performance.now();
       }catch{samples=null;}
       busy=false;

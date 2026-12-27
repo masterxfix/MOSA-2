@@ -53,6 +53,16 @@ try{
     file_put_contents($dir.'/nel.json','{');
     expect(snapshot($base,$at+8460,null)['press']['ionq']['code']===200,'sibling still available');
     expect($read($at+8400)===null,'corrupt snapshot isolated');
+    $events=['nel'=>['events'=>[[80,'timeout'],[90,'ok']]],'rhm'=>['events'=>[[120,'server']]]];
+    $receipt=static fn($account,$write=null)=>\Mosa2\Health\pressReceipts($dir,$account,$events,$write);
+    expect($receipt('userA')===[],'new account');
+    $receipt('userA',['id'=>'nel','at'=>80]);
+    $receipt('userA',['id'=>'rhm','at'=>120]);
+    expect($receipt('userA')===['nel'=>80,'rhm'=>120] && $receipt('userB')===[],'shared account and isolated accounts');
+    foreach([['id'=>'nel','at'=>90],['id'=>'nel','at'=>999],['id'=>'bad','at'=>80]] as $bad){
+        try{$receipt('userA',$bad);throw new \RuntimeException('invalid event accepted');}
+        catch(\InvalidArgumentException){}
+    }
     echo "PASS availability, timing, rate limits, failure isolation and recovery\n";
 }finally{
     foreach(glob($dir.'/*') as $path)unlink($path);
