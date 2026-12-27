@@ -9,8 +9,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   activate:
-    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.before == '74fb69d4f5d8a4886b3a33d8ed0d86f133044cbd' && github.event.head_commit.message == 'M2 Pressemonitor · Kontoweite Lesebestätigung und 24 Stunden ab Entwarnung'
-    runs-on: ubuntu-24.04
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.before == 'a15b513d0547d435859d997ae567963875aacac5' && github.event.head_commit.message == 'M2 Pressemonitor · Testseitenabgleich über Ubuntu 22.04'
+    runs-on: ubuntu-22.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
