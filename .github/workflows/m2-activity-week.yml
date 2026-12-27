@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   activate:
-    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.before == '786094cd382af50e9916e690f95e2f52085be2dd' && github.event.head_commit.message == 'M2 Aktivitäten · Frank, sieben Tage und getrennte AI-Zugänge'
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.before == 'd75a31021f1b176830bd9e134f54f2004d818745' && github.event.head_commit.message == 'M2 Aktivitäten · Testseitenstand mit Drei-Wege-Abgleich erhalten'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

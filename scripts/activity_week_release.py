@@ -1,5 +1,6 @@
 """NOVA test site only. Preserve unrelated live page content."""
-import difflib
+import tempfile
+from pathlib import Path
 import subprocess
 import base64
 import hashlib
@@ -26,15 +27,14 @@ def rollout(transport,config):
             if current in (before,data):
                 return data
             require(current is not None)
-            base, target = before.splitlines(True), data.splitlines(True)
-            for op,i,j,a,b in difflib.SequenceMatcher(None,base,target,autojunk=False).get_opcodes():
-                if op=='equal': continue
-                left=1 if i==j else 0
-                anchor=b''.join(base[i-left:j])
-                replacement=b''.join(target[a-left:b])
-                if not anchor.strip() or anchor.strip() in (b'{',b'}') or current.count(anchor)!=1:
-                    raise ValueError('Ambiguous change in '+path+' at '+str(i+1))
-                current=current.replace(anchor,replacement,1)
+            with tempfile.TemporaryDirectory() as tmp:
+                paths=[Path(tmp)/name for name in ('live','base','new')]
+                for file,body in zip(paths,(current,before,data)):
+                    file.write_bytes(body)
+                merged=subprocess.run(['git','merge-file','-p',*paths],capture_output=True)
+                if merged.returncode:
+                    raise ValueError('Conflicting changes: '+path)
+                current=merged.stdout
             if path.endswith('.php'): require(subprocess.run(['php','-l'],input=current,capture_output=True).returncode==0)
             return current
         files=[(k,merge(k,data)) for k,data in files]
