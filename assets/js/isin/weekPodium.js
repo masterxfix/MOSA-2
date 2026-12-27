@@ -9,12 +9,12 @@ const formatPoints=n=>Math.abs(n)<.005?(n<0?"−":"+")+"<0,01":pointsFormat.form
 // Read the already cut series, independently of table sort, quote currency or holdings.
 // Compare only complete paths. Missing days never count as quiet days.
 function podium(rows,cut){
-  const n=cut+1;
-  const complete=rows.filter(r=>Number.isFinite(r.rate)&&r.daily.length===n&&r.daily.every(Number.isFinite));
+  const n=cut+1-(rows[0]?.closed?.filter(Boolean).length??0);
+  const complete=rows.filter(r=>Number.isFinite(r.rate)&&r.daily.length===cut+1&&(r.sessions??r.daily).every(Number.isFinite));
   const result={total:rows.length,covered:complete.length,n,gold:[],silver:[],loser:[]};
   if(complete.length<2)return result;
   const scores=complete.filter(r=>r.rate!==0).map(r=>{
-    const same=r.daily.filter(v=>Math.sign(v)===Math.sign(r.rate)).length;
+    const same=(r.sessions??r.daily).filter(v=>Math.sign(v)===Math.sign(r.rate)).length;
     const points=100*r.rate*(0.8+0.2*same/n);
     return {r,same,points};
   }).filter(x=>x.points!==0).sort((a,b)=>b.points-a.points||a.r.name.localeCompare(b.r.name,"de"));

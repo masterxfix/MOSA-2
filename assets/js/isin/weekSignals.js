@@ -21,7 +21,7 @@ function streak(series){
 function ranks(rows,cut){
   for(const row of rows){
     row.ranks=Array(cut+1).fill(null);
-    row.streak=streak(row.daily);
+    row.streak=streak(row.sessions??row.daily);
     row.path=row.quotes.map(q=>change(q?.last,row.base));
   }
   for(let d=0;d<=cut;d++){
@@ -54,7 +54,9 @@ function signals(m,data,scope,cut,calendar,measure="mean",options){
   const equalContribution=scored.length&&n?scored.reduce((s,r)=>s+r.rate,0)/n:null;
   const usMean=mean(scored.map(r=>r.rate));
   const study=openingStudy(m.rows,data,scope,cut,calendar,measure==="median"?midpoint:mean,options);
-  const model=scope==="depot"&&data.model?.[cut]?.total===m.rows.length?data.model[cut]:null;
+  let modelDay=cut;
+  while(modelDay>=0&&m.closed?.[modelDay])modelDay--;
+  const model=scope==="depot"&&data.model?.[modelDay]?.total===m.rows.length?data.model[modelDay]:null;
   return {leaders,median,trimmed,active,volumeShare,us,known,...study,measure,equalContribution,usMean,model};
 }
 module.exports={signals,streak};

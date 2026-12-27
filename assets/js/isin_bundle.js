@@ -5074,7 +5074,7 @@ const { venueInfo }=require("./marketMetadata");
 const { ordered }=require("./weekModel");
 const words=weekDays.map(s=>s.slice(0,2));
 const amount=n=>n==null?"—":volumeFormat.format(n);
-const pct=n=>!Number.isFinite(n)?"—":n!==0 && Math.abs(n)<.00005?(n<0?"−":"+")+"<0,01 %":focusPercent.format(n);
+const pct=n=>!Number.isFinite(n)?"—":n!==0 && Math.abs(n)<.00005?(n<0?"−":"+")+"<0,01 %":n===0?"0,00 %":focusPercent.format(n);
 const sign=n=>n>0?"gain":n<0?"loss":"flat";
 const width=n=>Math.min(100,Math.max(0,100*n))+"%";
 const share=new Intl.NumberFormat("de-DE",{style:"percent",maximumFractionDigits:1});
@@ -5206,10 +5206,10 @@ for(let i=0;i<5;i++)chart.append(node("span","",values[i]??""));
 line("Kursdaten",words);
 const price=(q,key,time)=>q?fmtPrice(q[key])+" · "+q[time].slice(0,5):"—";
 line("Vor Montag", [r.base>0?fmtPrice(r.base)+" €":"—"]);
-line("Erster Kurs",r.quotes.map(q=>price(q,"first","start")));
-line("Letzter Kurs",r.quotes.map(q=>price(q,"last","end")));
-line("Tief / Hoch",r.quotes.map(q=>q?fmtPrice(q.low)+" / "+fmtPrice(q.high):"—"));
-line("Kursmeldungen",r.quotes.map(q=>amount(q?.count)));
+line("Erster Kurs",(r.rawQuotes??r.quotes).map(q=>price(q,"first","start")));
+line("Letzter Kurs",(r.rawQuotes??r.quotes).map(q=>price(q,"last","end")));
+line("Tief / Hoch",(r.rawQuotes??r.quotes).map(q=>q?fmtPrice(q.low)+" / "+fmtPrice(q.high):"—"));
+line("Kursmeldungen",(r.rawQuotes??r.quotes).map(q=>amount(q?.count)));
 line("Umsatz €",r.volumes.map(v=>v?.turnover?.cents==null?"—":
 (v.pieces?"≈ ":"")+eur.format(v.turnover.cents/100)+(v.partial?" *":"")));
 if(r.ranks){
@@ -5238,7 +5238,7 @@ const sort=(name,k,cls="",hint=name)=>{
 const active=k===key;
 const b=button(cls,name+(active?(dir===1?" ↑":" ↓"):""),hint+" sortieren");
 b.dataset.sort=String(k);b.setAttribute("aria-pressed",String(active));
-if(typeof k==="number"&&(k>cut||cut===0))b.disabled=true;
+if(typeof k==="number"&&(k>cut||cut===0||m.closed?.[k]))b.disabled=true;
 return b;
 };
 header.append(node("span","","#"),sort("Titel","name"),node("span","wk-axis","−    ·    0    ·    +"),
@@ -5280,9 +5280,9 @@ const rate=node("strong","wk-right "+sign(r.rate),pct(r.rate));
 rate.title=r.rate==null?"Kein durchgehender Vergleich":fmtPrice(r.base)+" → "+fmtPrice(r.close);
 b.append(rankCell,name,meter(r,m.scale),rate);
 for(let i=0;i<5;i++){
-const n=r.daily[i],cell=node("span","wk-heat "+sign(n),i>cut||cut===0?"":pct(n));
-if(n!=null&&cut>0)cell.style.setProperty("--heat",Math.min(46,8+Math.abs(n)*520)+"%");
-cell.title=weekDays[i]+" · "+(i>cut?"ausstehend":n==null?"Kein Vergleich":pct(n));b.append(cell);
+const n=r.daily[i],cell=node("span","wk-heat "+sign(n),i>cut?"":pct(n));
+if(n!=null)cell.style.setProperty("--heat",Math.min(46,8+Math.abs(n)*520)+"%");
+cell.title=weekDays[i]+" · "+(i>cut?"ausstehend":m.closed?.[i]?"Kein deutscher Handelstag":n==null?"Kein Vergleich":pct(n));b.append(cell);
 }
 const value=r[unit],money=unit==="turnover";
 const label=money?(value!=null&&r.pieces?"≈ ":"")+shortEuro(value):amount(value);
@@ -5444,26 +5444,35 @@ const total=available.reduce((a,b)=>a+b,0);
 if(!Number.isSafeInteger(total))throw Error("volume range");
 return total;
 }
-function series(item, cut) {
-const quotes=item.quotes.slice(0,cut+1), volumes=item.volume.slice(0,cut+1);
-const base=item.prior_close, close=quotes[cut]?.last;
+function series(item, cut, closed) {
+const quotes=item.quotes.slice(0,cut+1).map((q,i)=>closed[i]?null:q), volumes=item.volume.slice(0,cut+1);
+const base=item.prior_close, close=quotes.findLast((q,i)=>!closed[i])?.last;
 const rate=change(close,base);
-const daily=quotes.map((q,i)=>change(q?.last,i===0?base:quotes[i-1]?.last));
+// A holiday skips a comparison. An absent quote on an open day breaks the chain.
+let previous=base;
+const daily=quotes.map((q,i)=>{
+if(closed[i])return null;
+const value=change(q?.last,previous);
+previous=q?.last;
+return value;
+});
+const sessions=daily.filter((_,i)=>!closed[i]);
 const lows=quotes.filter(Boolean).map(q=>q.low), highs=quotes.filter(Boolean).map(q=>q.high);
 const venues=[...new Set(volumes.flatMap(v=>Object.keys(v?.venues||{})))];
 // Never rank a partial valuation as the value of all the reported pieces.
 const cents=volumes.filter(Boolean).map(v=>v.pieces===0?0:v.turnover?.cents);
 const turnover=cents.every(n=>Number.isSafeInteger(n)&&n>=0)?sum(cents):null;
-return {isin:item.isin, full:item.name, quotes, volumes, base, close, rate, daily, venues,
+return {isin:item.isin, full:item.name, closed, sessions, rawQuotes:item.quotes.slice(0,cut+1), quotes, volumes, base, close, rate, daily, venues,
 low:lows.length?change(Math.min(...lows),base):null, high:highs.length?change(Math.max(...highs),base):null,
-pieces:sum(volumes.map(v=>v?.pieces)), turnover, incomplete:volumes.some(v=>!v||v.partial),
-missing:quotes.some(q=>!q)};
+pieces:sum(volumes.map(v=>v?.pieces)), turnover, incomplete:volumes.some((v,i)=>v?v.partial:!closed[i]),
+missing:quotes.some((q,i)=>!closed[i]&&!q)};
 }
-function summarize(items, scope, cut=4) {
+function summarize(items, scope, cut=4, hours=[]) {
+const closed=Array.from({length:cut+1},(_,i)=>hours?.[i]?.de?.session===false);
 const chosen=items.filter(i=>scope==="all" || (i.tracking==="watch")===(scope==="watch"));
 const names=listNames(chosen.map(i=>({...i,instrument_type:i.asset_class==="equity"?"stock":i.asset_class})));
 const aliases=volumeAliases(Object.fromEntries(names),names);
-const rows=chosen.map(item=>({...series(item,cut),name:names.get(item.isin),alias:aliases.get(item.isin)}));
+const rows=chosen.map(item=>({...series(item,cut,closed),name:names.get(item.isin),alias:aliases.get(item.isin)}));
 const ranked=rows.filter(r=>r.rate!==null);
 const scale=Math.max(.001,...ranked.flatMap(r=>[r.high,-r.low]));
 const mean=ranked.length?ranked.reduce((n,r)=>n+r.rate,0)/ranked.length:null;
@@ -5488,7 +5497,7 @@ amounts.set(name,entry);
 const venues=[...amounts.values()].map(({mics,...v})=>({...v,mic:[...mics].sort().join(" / ")}))
 .sort((a,b)=>b.pieces-a.pieces||a.name.localeCompare(b.name,"de"));
 if(sum(venues.map(v=>v.pieces))!==pieces)throw Error("volume mismatch");
-return {rows,mean,scale,days,pieces,venues,up,down,flat:ranked.length-up-down,covered:ranked.length,
+return {closed,rows,mean,scale,days,pieces,venues,up,down,flat:ranked.length-up-down,covered:ranked.length,
 reported:days.reduce((a,d)=>a+d.reported,0),partial:days.reduce((a,d)=>a+d.partial,0)};
 }
 function ordered(rows, key, direction) {
@@ -5740,12 +5749,12 @@ const formatPoints=n=>Math.abs(n)<.005?(n<0?"−":"+")+"<0,01":pointsFormat.form
 // Read the already cut series, independently of table sort, quote currency or holdings.
 // Compare only complete paths. Missing days never count as quiet days.
 function podium(rows,cut){
-const n=cut+1;
-const complete=rows.filter(r=>Number.isFinite(r.rate)&&r.daily.length===n&&r.daily.every(Number.isFinite));
+const n=cut+1-(rows[0]?.closed?.filter(Boolean).length??0);
+const complete=rows.filter(r=>Number.isFinite(r.rate)&&r.daily.length===cut+1&&(r.sessions??r.daily).every(Number.isFinite));
 const result={total:rows.length,covered:complete.length,n,gold:[],silver:[],loser:[]};
 if(complete.length<2)return result;
 const scores=complete.filter(r=>r.rate!==0).map(r=>{
-const same=r.daily.filter(v=>Math.sign(v)===Math.sign(r.rate)).length;
+const same=(r.sessions??r.daily).filter(v=>Math.sign(v)===Math.sign(r.rate)).length;
 const points=100*r.rate*(0.8+0.2*same/n);
 return {r,same,points};
 }).filter(x=>x.points!==0).sort((a,b)=>b.points-a.points||a.r.name.localeCompare(b.r.name,"de"));
@@ -5837,7 +5846,7 @@ return direction*length;
 function ranks(rows,cut){
 for(const row of rows){
 row.ranks=Array(cut+1).fill(null);
-row.streak=streak(row.daily);
+row.streak=streak(row.sessions??row.daily);
 row.path=row.quotes.map(q=>change(q?.last,row.base));
 }
 for(let d=0;d<=cut;d++){
@@ -5869,7 +5878,9 @@ const scored=us.filter(r=>r.rate!=null);
 const equalContribution=scored.length&&n?scored.reduce((s,r)=>s+r.rate,0)/n:null;
 const usMean=mean(scored.map(r=>r.rate));
 const study=openingStudy(m.rows,data,scope,cut,calendar,measure==="median"?midpoint:mean,options);
-const model=scope==="depot"&&data.model?.[cut]?.total===m.rows.length?data.model[cut]:null;
+let modelDay=cut;
+while(modelDay>=0&&m.closed?.[modelDay])modelDay--;
+const model=scope==="depot"&&data.model?.[modelDay]?.total===m.rows.length?data.model[modelDay]:null;
 return {leaders,median,trimmed,active,volumeShare,us,known,...study,measure,equalContribution,usMean,model};
 }
 module.exports={signals,streak};
@@ -5927,7 +5938,10 @@ phase.textContent=stale?"Letzter Stand":!data.running?"Wochenabschluss":
 state.cut!==last()||interval?"Rückblick":"Laufend";
 }
 function render(){
-const m=summarize(data.items,state.scope,state.cut);
+// End the display at elapsed holiday columns without adding replay stops.
+let end=state.cut;
+if(end===last())while(end<data.through&&data.hours?.[end+1]?.de?.session===false)end++;
+const m=summarize(data.items,state.scope,end,data.hours);
 const print=d=>d.split("-").reverse().join(".");
 const title="KW "+data.kw+" · "+print(data.dates[0]).slice(0,6)+" – "+print(data.dates[4]);
 if(el("date").textContent!==title)el("date").textContent=title;
@@ -5944,20 +5958,20 @@ const i=+b.dataset.cut;
 b.disabled=!days.includes(i);
 b.setAttribute("aria-pressed",String(!b.disabled&&i===state.cut));
 }
-const span=state.cut===4?"Woche":state.cut===0?"Montag":"Mo – "+words[state.cut];
+const span=end===4?"Woche":state.cut===0?"Montag":"Mo – "+words[state.cut];
 root.querySelector("#wk-rank").textContent=days.length?"Rangliste · "+span:"Rangliste";
-breadth(el("breadth"),m,state.cut);volume(el("amount"),m,state.cut);venues(el("venues"),m);
-const insight=signals(m,data,state.scope,state.cut,window.MosaIndicators,state.measure,state);
+breadth(el("breadth"),m,end);volume(el("amount"),m,end);venues(el("venues"),m);
+const insight=signals(m,data,state.scope,end,window.MosaIndicators,state.measure,state);
 const controls=document.activeElement?.dataset;
 const restore=["measure","market","minutes"].find(key=>controls?.[key]);
 panels(el,insight,m,state.scope);
-renderPodium(el,m.rows,state.cut);
+renderPodium(el,m.rows,end);
 if(restore)el("hours").querySelector('[data-'+restore+'="'+controls[restore]+'"]')?.focus({preventScroll:true});
 const target=el("list"),focused=document.activeElement?.dataset;
 const old=interval?[...root.querySelectorAll("[data-row]")]:[];
 const tops=new Map(old.map(r=>[r.dataset.row,r.getBoundingClientRect().top]));
 const detail=target.querySelector(".wk-detail");
-list(target,m,state);
+list(target,m,{...state,cut:end});
 if(detail){
 const next=target.querySelector(".wk-detail");
 if(next?.id===detail.id)next.scrollLeft=detail.scrollLeft;
@@ -5972,8 +5986,10 @@ const delta=tops.get(row.dataset.row)-row.getBoundingClientRect().top;
 if(delta && row.animate)row.animate([{transform:"translateY("+delta+"px)"},{transform:"translateY(0)"}],{duration:480,easing:"ease-out"});
 }
 }
-const gaps=m.rows.length*(state.cut+1)-m.reported;
-const coverage=gaps===0?"":" · Fehlende Volumendaten ("+gaps+"/"+(gaps+m.reported)+")";
+const expected=m.days.filter((_,i)=>!m.closed[i]);
+const reported=expected.reduce((sum,d)=>sum+d.reported,0);
+const gaps=m.rows.length*expected.length-reported;
+const coverage=gaps===0?"":" · Fehlende Volumendaten ("+gaps+"/"+(gaps+reported)+")";
 const estimated=state.unit==="turnover"&&m.rows.some(r=>r.pieces>0&&r.turnover!=null);
 el("coverage").textContent=m.covered+" von "+m.rows.length+" Titeln im Kursvergleich"+coverage+
 (estimated?" · ≈ Geschätzter Handelsumsatz":"")+

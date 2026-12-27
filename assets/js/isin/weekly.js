@@ -54,7 +54,10 @@ function mount(root){
       state.cut!==last()||interval?"Rückblick":"Laufend";
   }
   function render(){
-    const m=summarize(data.items,state.scope,state.cut);
+    // End the display at elapsed holiday columns without adding replay stops.
+    let end=state.cut;
+    if(end===last())while(end<data.through&&data.hours?.[end+1]?.de?.session===false)end++;
+    const m=summarize(data.items,state.scope,end,data.hours);
     const print=d=>d.split("-").reverse().join(".");
     const title="KW "+data.kw+" · "+print(data.dates[0]).slice(0,6)+" – "+print(data.dates[4]);
     if(el("date").textContent!==title)el("date").textContent=title;
@@ -71,20 +74,20 @@ function mount(root){
       b.disabled=!days.includes(i);
       b.setAttribute("aria-pressed",String(!b.disabled&&i===state.cut));
     }
-    const span=state.cut===4?"Woche":state.cut===0?"Montag":"Mo – "+words[state.cut];
+    const span=end===4?"Woche":state.cut===0?"Montag":"Mo – "+words[state.cut];
     root.querySelector("#wk-rank").textContent=days.length?"Rangliste · "+span:"Rangliste";
-    breadth(el("breadth"),m,state.cut);volume(el("amount"),m,state.cut);venues(el("venues"),m);
-    const insight=signals(m,data,state.scope,state.cut,window.MosaIndicators,state.measure,state);
+    breadth(el("breadth"),m,end);volume(el("amount"),m,end);venues(el("venues"),m);
+    const insight=signals(m,data,state.scope,end,window.MosaIndicators,state.measure,state);
     const controls=document.activeElement?.dataset;
     const restore=["measure","market","minutes"].find(key=>controls?.[key]);
     panels(el,insight,m,state.scope);
-    renderPodium(el,m.rows,state.cut);
+    renderPodium(el,m.rows,end);
     if(restore)el("hours").querySelector('[data-'+restore+'="'+controls[restore]+'"]')?.focus({preventScroll:true});
     const target=el("list"),focused=document.activeElement?.dataset;
     const old=interval?[...root.querySelectorAll("[data-row]")]:[];
     const tops=new Map(old.map(r=>[r.dataset.row,r.getBoundingClientRect().top]));
     const detail=target.querySelector(".wk-detail");
-    list(target,m,state);
+    list(target,m,{...state,cut:end});
     if(detail){
       const next=target.querySelector(".wk-detail");
       if(next?.id===detail.id)next.scrollLeft=detail.scrollLeft;
@@ -99,8 +102,10 @@ function mount(root){
         if(delta && row.animate)row.animate([{transform:"translateY("+delta+"px)"},{transform:"translateY(0)"}],{duration:480,easing:"ease-out"});
       }
     }
-    const gaps=m.rows.length*(state.cut+1)-m.reported;
-    const coverage=gaps===0?"":" · Fehlende Volumendaten ("+gaps+"/"+(gaps+m.reported)+")";
+    const expected=m.days.filter((_,i)=>!m.closed[i]);
+    const reported=expected.reduce((sum,d)=>sum+d.reported,0);
+    const gaps=m.rows.length*expected.length-reported;
+    const coverage=gaps===0?"":" · Fehlende Volumendaten ("+gaps+"/"+(gaps+reported)+")";
     const estimated=state.unit==="turnover"&&m.rows.some(r=>r.pieces>0&&r.turnover!=null);
     el("coverage").textContent=m.covered+" von "+m.rows.length+" Titeln im Kursvergleich"+coverage+
       (estimated?" · ≈ Geschätzter Handelsumsatz":"")+

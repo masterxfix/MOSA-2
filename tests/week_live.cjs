@@ -279,3 +279,40 @@ test("Ranking defaults to euros, switches amount, order and bars together and re
   const next=await setup(t,data,storage);
   assert.equal(next.list.children[1].children[0].children.at(-1).textContent,"21");
 });
+
+test("Closed Thursday and Friday end the display but do not break Wednesday's result",async t=>{
+  const data=payload(4,{closed:true,first:21,at:"2026-12-26T09:00:00Z"});
+  data.hours=data.dates.map((_,i)=>({de:{session:i<3}}));
+  for(const item of data.items){
+    item.quotes[3]=item.quotes[4]=item.volume[4]=null;
+    item.volume[3]=item.tracking==="watch"?null:{pieces:7,venues:{XHKG:7},partial:false};
+  }
+  const w=await setup(t,data);
+  w.click(w.scopes[2]);
+  assert.match(w.coverage.textContent,/2 von 2/);
+  assert.doesNotMatch(w.coverage.textContent,/Fehlende Volumendaten/);
+  assert.match(w.list.textContent,/——/);
+  assert.equal(w.cuts[4].disabled,true);
+  assert.match(w.amount.textContent,/76/);
+  const {summarize}=require("../assets/js/isin/weekModel");
+  const {podium}=require("../assets/js/isin/weekPodium");
+  const m=summarize(data.items,"all",4,data.hours);
+  assert.equal(m.pieces,76);
+  assert.equal(m.rows[0].close,103);
+  assert.equal(podium(m.rows,4).covered,2);
+  assert.equal(podium(m.rows,4).n,3);
+  w.click(w.cuts[1]);
+  assert.match(w.rank.textContent,/Di/);
+});
+test("A holiday bridges prices, a missing session does not",()=>{
+  const {summarize}=require("../assets/js/isin/weekModel");
+  const {pct}=require("../assets/js/isin/weekCharts");
+  const data=payload(3,{gap:1});
+  data.items[0].quotes[2].last=101;
+  const hours=[{}, {de:{session:false}}, {}, {}];
+  const m=summarize(data.items,"all",3,hours);
+  assert.equal(m.rows[0].daily[1],null);
+  assert.equal(pct(m.rows[0].daily[2]),"0,00 %");
+  assert.equal(m.rows[0].sessions.length,3);
+  assert.equal(summarize(data.items,"all",3).rows[0].daily[2],null);
+});

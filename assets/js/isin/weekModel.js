@@ -15,27 +15,36 @@ function sum(values) {
   return total;
 }
 
-function series(item, cut) {
-  const quotes=item.quotes.slice(0,cut+1), volumes=item.volume.slice(0,cut+1);
-  const base=item.prior_close, close=quotes[cut]?.last;
+function series(item, cut, closed) {
+  const quotes=item.quotes.slice(0,cut+1).map((q,i)=>closed[i]?null:q), volumes=item.volume.slice(0,cut+1);
+  const base=item.prior_close, close=quotes.findLast((q,i)=>!closed[i])?.last;
   const rate=change(close,base);
-  const daily=quotes.map((q,i)=>change(q?.last,i===0?base:quotes[i-1]?.last));
+  // A holiday skips a comparison. An absent quote on an open day breaks the chain.
+  let previous=base;
+  const daily=quotes.map((q,i)=>{
+    if(closed[i])return null;
+    const value=change(q?.last,previous);
+    previous=q?.last;
+    return value;
+  });
+  const sessions=daily.filter((_,i)=>!closed[i]);
   const lows=quotes.filter(Boolean).map(q=>q.low), highs=quotes.filter(Boolean).map(q=>q.high);
   const venues=[...new Set(volumes.flatMap(v=>Object.keys(v?.venues||{})))];
   // Never rank a partial valuation as the value of all the reported pieces.
   const cents=volumes.filter(Boolean).map(v=>v.pieces===0?0:v.turnover?.cents);
   const turnover=cents.every(n=>Number.isSafeInteger(n)&&n>=0)?sum(cents):null;
-  return {isin:item.isin, full:item.name, quotes, volumes, base, close, rate, daily, venues,
+  return {isin:item.isin, full:item.name, closed, sessions, rawQuotes:item.quotes.slice(0,cut+1), quotes, volumes, base, close, rate, daily, venues,
     low:lows.length?change(Math.min(...lows),base):null, high:highs.length?change(Math.max(...highs),base):null,
-    pieces:sum(volumes.map(v=>v?.pieces)), turnover, incomplete:volumes.some(v=>!v||v.partial),
-    missing:quotes.some(q=>!q)};
+    pieces:sum(volumes.map(v=>v?.pieces)), turnover, incomplete:volumes.some((v,i)=>v?v.partial:!closed[i]),
+    missing:quotes.some((q,i)=>!closed[i]&&!q)};
 }
 
-function summarize(items, scope, cut=4) {
+function summarize(items, scope, cut=4, hours=[]) {
+  const closed=Array.from({length:cut+1},(_,i)=>hours?.[i]?.de?.session===false);
   const chosen=items.filter(i=>scope==="all" || (i.tracking==="watch")===(scope==="watch"));
   const names=listNames(chosen.map(i=>({...i,instrument_type:i.asset_class==="equity"?"stock":i.asset_class})));
   const aliases=volumeAliases(Object.fromEntries(names),names);
-  const rows=chosen.map(item=>({...series(item,cut),name:names.get(item.isin),alias:aliases.get(item.isin)}));
+  const rows=chosen.map(item=>({...series(item,cut,closed),name:names.get(item.isin),alias:aliases.get(item.isin)}));
   const ranked=rows.filter(r=>r.rate!==null);
   const scale=Math.max(.001,...ranked.flatMap(r=>[r.high,-r.low]));
   const mean=ranked.length?ranked.reduce((n,r)=>n+r.rate,0)/ranked.length:null;
@@ -60,7 +69,7 @@ function summarize(items, scope, cut=4) {
   const venues=[...amounts.values()].map(({mics,...v})=>({...v,mic:[...mics].sort().join(" / ")}))
     .sort((a,b)=>b.pieces-a.pieces||a.name.localeCompare(b.name,"de"));
   if(sum(venues.map(v=>v.pieces))!==pieces)throw Error("volume mismatch");
-  return {rows,mean,scale,days,pieces,venues,up,down,flat:ranked.length-up-down,covered:ranked.length,
+  return {closed,rows,mean,scale,days,pieces,venues,up,down,flat:ranked.length-up-down,covered:ranked.length,
     reported:days.reduce((a,d)=>a+d.reported,0),partial:days.reduce((a,d)=>a+d.partial,0)};
 }
 
