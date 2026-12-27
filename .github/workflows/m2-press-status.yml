@@ -9,12 +9,17 @@ concurrency:
   cancel-in-progress: false
 jobs:
   activate:
-    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.before == 'a15b513d0547d435859d997ae567963875aacac5' && github.event.head_commit.message == 'M2 Pressemonitor · Testseitenabgleich über Ubuntu 22.04'
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.before == 'b93034ec3fb413321f8984ef3a816276dac07b20' && github.event.head_commit.message == 'M2 Pressemonitor · Python 3.12 für den Datei-Abgleich'
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with: {persist-credentials: false, fetch-depth: 20}
+      - name: Use Python 3.12 for file_digest
+        run: |
+          python_bin="$(find "$RUNNER_TOOL_CACHE/Python" -path '*/3.12.*/x64/bin' -type d | sort -V | tail -1)"
+          test -x "$python_bin/python3"
+          echo "$python_bin" >> "$GITHUB_PATH"
       - name: Check documentation and generated pages
         run: |
           python3 -B scripts/build_pages.py
