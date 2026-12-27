@@ -41,7 +41,9 @@
 @media(max-width:660px){
  .activity .ac-heading,.activity .ac-bar{align-items:flex-start;flex-direction:column}
  .activity .ac-tabs button{font-size:.82rem;padding:5px 0}
- .activity thead{position:absolute;clip-path:inset(100%);height:1px;width:1px;overflow:hidden}
+ .activity thead{display:block}
+ .activity thead tr{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 6px;border-bottom:1px solid var(--line)}
+ .activity thead tr th:nth-child(n){width:auto;font-size:.69rem;padding:0;letter-spacing:0;border:0}
  .activity table,.activity tbody{display:block}
  .activity tbody tr{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 6px;padding:10px 0;border-bottom:1px solid var(--line)}
  .activity td{padding:0;border:0;font-size:.86rem}
@@ -52,4 +54,16 @@
  .activity td:nth-child(4){grid-area:2/2;text-align:right}
  .activity td:last-child{grid-area:1/2}
  .activity .ac-bottom{padding:16px 0}
+}
+
+.activity th{padding-block:0}
+.activity th button{width:100%;padding:10px 0;border:0;font:inherit;letter-spacing:inherit;text-transform:inherit;text-align:inherit;white-space:nowrap}
+.activity th button:focus-visible{outline:2px solid var(--accent)}
+.activity th button::after{content:" ↕";opacity:.65}
+.activity th[aria-sort] button{color:var(--accent);font-weight:600}
+.activity th[aria-sort=ascending] button::after{content:" ↑";opacity:1}
+.activity th[aria-sort=descending] button::after{content:" ↓";opacity:1}
+@media(min-width:661px) and (max-width:1000px){
+ .activity th:nth-child(3){width:25%}
+ .activity th{font-size:.71rem;letter-spacing:.02em}
 }

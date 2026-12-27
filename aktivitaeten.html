@@ -11,13 +11,13 @@
   <link rel="stylesheet" href="assets/css/main.css?v=33971c821786">
   <link rel="stylesheet" href="assets/css/week.css?v=8">
   <link rel="stylesheet" href="assets/css/health.css?v=431fa0db6157">
-  <link rel="stylesheet" href="assets/css/activities.css?v=768fc49d189a">
+  <link rel="stylesheet" href="assets/css/activities.css?v=6c632cbb02ea">
   <script src="assets/js/codex_status.js?v=20261110" defer></script>
   <script src="assets/js/nova_status.js?v=nova-status-1" defer></script>
   <script src="assets/js/reader_status.js?v=410e36723b87" defer></script>
   <script src="assets/js/nova_chat.js?v=m2-chat-1" defer></script>
   <script src="assets/js/nova_approval.js?v=2" defer></script>
-  <script src="assets/js/activities.js?v=18271d9eb8d2" defer></script>
+  <script src="assets/js/activities.js?v=e22a8fc54b94" defer></script>
 </head>
 <body class="activity-page" data-site-shell>
   <a class="skip-link" href="#inhalt">Zum Inhalt</a>
@@ -97,8 +97,8 @@
       <span data-ac-count></span>
     </div>
   </div>
-  <table aria-label="Aktivitäten nach Zeitpunkt, neueste zuerst">
-    <thead><tr><th scope="col">Zeit</th><th scope="col">Wer</th><th scope="col">Aktion</th><th scope="col">Ergebnis</th><th scope="col">Vorgang</th></tr></thead>
+  <table aria-label="Aktivitäten">
+    <thead><tr><th scope="col" aria-sort="descending"><button type="button" data-sort="time">Zeit</button></th><th scope="col"><button type="button" data-sort="who">Wer</button></th><th scope="col"><button type="button" data-sort="action">Aktion</button></th><th scope="col"><button type="button" data-sort="result">Ergebnis</button></th><th scope="col"><button type="button" data-sort="ref">Vorgang</button></th></tr></thead>
     <tbody data-ac-rows></tbody>
   </table>
   <p data-ac-empty hidden></p>

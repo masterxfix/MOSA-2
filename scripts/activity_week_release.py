@@ -8,8 +8,8 @@ import json
 import time
 import market_release_check as r
 
-WEB='api/activity_store.php api/nova_chat_store.php api/activities.php api/ai-view.php api/s01/ai.php assets/main-activity.html aktivitaeten.html assets/main-doku.html doku.html'.split()
-BASE='786094cd382af50e9916e690f95e2f52085be2dd'
+WEB='assets/js/activities.js assets/css/activities.css assets/main-activity.html aktivitaeten.html assets/main-doku.html doku.html'.split()
+BASE='06a42aafd9dc036cd0c3212f3ece711b96c9a670'
 
 def require(value):
     if not value:

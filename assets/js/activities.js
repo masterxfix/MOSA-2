@@ -9,9 +9,28 @@
   const clock=new Intl.DateTimeFormat("de-DE",{...options,timeStyle:"medium"});
   let rows=[], filter="all", ref="", limit=50, timer, controller, last="";
   function label(key){return "#"+key.slice(-6).toUpperCase()}
+  const sorters=main.querySelectorAll("button[data-sort]");
+  const collator=new Intl.Collator("de",{numeric:true,sensitivity:"base"});
+  let key="time", direction=-1;
+  function compare(a,b){
+    if(key==="time") return direction*(a.time-b.time);
+    if(key==="ref") return direction*label(a.ref).localeCompare(label(b.ref),"de");
+    return direction*collator.compare(a[key],b[key]);
+  }
+  for(const button of sorters) button.onclick=()=>{
+    const next=button.dataset.sort;
+    direction=next===key?-direction:(next==="time"?-1:1);
+    key=next;
+    for(const b of sorters) {
+      if(b===button) b.parentElement.setAttribute("aria-sort",direction===1?"ascending":"descending");
+      else b.parentElement.removeAttribute("aria-sort");
+    }
+    draw();
+  };
   function draw(){
     const visible=rows.filter(item=>ref ? item.ref===ref :
       filter==="all" || item.group===filter || (filter==="stop" && item.tone==="stop"));
+    visible.sort(compare);
     el("reset").hidden=!ref;
     el("reset").textContent=ref ? "Vorgang "+label(ref)+" ×" : "";
     el("count").textContent=visible.length+(visible.length===1?" Eintrag":" Einträge");
