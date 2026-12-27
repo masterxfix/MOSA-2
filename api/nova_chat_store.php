@@ -70,6 +70,17 @@ function snapshot(string $directory): array
 
 function transaction(string $directory, callable $update): array
 {
+    return lockedUpdate($directory,static function(array &$data,int $now) use ($update): array {
+        if (!isset($data['activity'])) collectActivity($data,$now);
+        expire($data, $now);
+        $result = $update($data, $now);
+        collectActivity($data,$now);
+        return $result;
+    });
+}
+
+function lockedUpdate(string $directory, callable $update): array
+{
     $path = $directory.'/chat.lock';
     if (is_link($path)) throw new \RuntimeException('Invalid lock');
     $previous = umask(0077);
@@ -83,10 +94,7 @@ function transaction(string $directory, callable $update): array
         if (!flock($handle, LOCK_EX)) throw new \RuntimeException('Lock unavailable');
         $data = snapshot($directory);
         $now = time();
-        if (!isset($data['activity'])) collectActivity($data,$now);
-        expire($data, $now);
         $result = $update($data, $now);
-        collectActivity($data,$now);
         $encoded = json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         if (strlen($encoded) > MAX_BYTES + LOG_BYTES) throw new \RuntimeException('Store limit');
         $tmp = tempnam($directory, '.chat-');

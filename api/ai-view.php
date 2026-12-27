@@ -12,7 +12,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET' || !\Mosa2\NovaChat\trustedChat
 }
 define('M2_AI_PERSONAL_VIEW', true);
 $view = require __DIR__.'/s01/ai-content.php';
-if (PHP_SAPI !== 'cli') \Mosa2\NovaChat\personalActivity('access');
+if (PHP_SAPI !== 'cli') \Mosa2\NovaChat\personalActivity('view');
 ?>
 <!doctype html>
 <html lang="de">

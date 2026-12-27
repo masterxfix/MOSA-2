@@ -1,0 +1,59 @@
+name: M2 activities testsite
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m2-activity-week.yml']
+permissions: {contents: read}
+concurrency:
+  group: mosa-2-testsite-sftp
+  cancel-in-progress: false
+jobs:
+  activate:
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.before == '786094cd382af50e9916e690f95e2f52085be2dd' && github.event.head_commit.message == 'M2 Aktivitäten · Frank, sieben Tage und getrennte AI-Zugänge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {persist-credentials: false, fetch-depth: 20}
+      - name: Check documentation and generated pages
+        run: |
+          python3 -B scripts/build_pages.py
+          python3 -B scripts/build_pages.py --check
+          python3 -B scripts/check_doku.py
+          git diff --exit-code -- assets/main-doku.html aktivitaeten.html index.html gesundheitsmonitor.html marktdaten.html wochenanalyse.html ai.html home.html doku.html anbieter-labor.html
+          php -l api/nova_chat_store.php
+          php -l api/activity_store.php
+          php -l api/activities.php
+          php -l api/ai-view.php
+          node --check assets/js/reader_status.js
+          node --check assets/js/activities.js
+          php tests/test_activities.php
+          php tests/test_activities.php codex
+          php -l api/nova_chat.php
+          php -l api/s01/ai.php
+          php -l api/nova_ai_approval.php
+          node --check assets/js/nova_approval.js
+          php tests/test_nova_approval.php
+          php tests/test_nova_chat.php
+          php tests/test_nova_chat.php codex
+          php tests/test_nova_pages.php
+          python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
+      - name: Require current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: Publish approved testsite files with backup and readback
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+        run: PYTHONPATH=scripts python3 -B scripts/activity_week_release.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: encrypted-activities-backup
+          path: ${{ runner.temp }}/mosa2-web-backup.sealed.json
+          retention-days: 7

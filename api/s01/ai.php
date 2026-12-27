@@ -110,6 +110,6 @@ try {
     // Single response. No reusable AI unlock cookie or status endpoint.
     define('M2_AI_VERIFIED',true);
     $html=require __DIR__.'/ai-content.php';
-    \Mosa2\NovaChat\personalActivity('access');
+    \Mosa2\NovaChat\personalActivity('key_access');
     reply(['html'=>$html,'seconds'=>$remaining]);
 } catch (Throwable $e) { denied(); }

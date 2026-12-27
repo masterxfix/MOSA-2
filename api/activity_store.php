@@ -5,19 +5,21 @@ namespace Mosa2\NovaChat;
 // Compact, bounded metadata committed by the same locked rename as the chat transition.
 // The reference is independent of the approval ticket, lease and WebAuthn challenge.
 const LOG_LIMIT=1000;
-const LOG_AGE=30*86400;
+const LOG_AGE=7*86400;
 const LOG_BYTES=160000;
 const EVENTS=[
     'waiting'=>['NOVA','AI lesen','Angefragt','pending'],
-    'approved'=>['Du','AI · FIDO','Freigegeben','ok'],
+    'approved'=>['Frank','AI · FIDO','Freigegeben','ok'],
     'sent'=>['M2','AI · 3 Angaben','Übergeben','info'],
     'confirmed'=>['NOVA','AI · Rückmeldung','3 von 3 korrekt','ok'],
     'expired'=>['M2','AI · Freigabe','Abgelaufen','stop'],
-    'rejected'=>['Du','AI · Freigabe','Abgelehnt','stop'],
+    'rejected'=>['Frank','AI · Freigabe','Abgelehnt','stop'],
     'failed'=>['M2','AI · Rückmeldung','Unbestätigt','stop'],
     'unavailable'=>['M2','AI · Übergabe','Gestoppt','stop'],
     'duplicate'=>['M2','AI · Anfrage','Bereits offen','info'],
-    'access'=>['Du','AI · Zugang','Freigegeben','ok'],
+    'view'=>['Frank','AI · Seitenaufruf','Aufgerufen','info'],
+    'key_access'=>['Frank','AI · FIDO-Zugang','Freigegeben','ok'],
+    'access'=>['Frank','AI · Zugang','Freigegeben','ok'],
     'denied'=>['M2','AI · Zugang','Verweigert','stop'],
     'verify'=>['M2','AI · FIDO','Unbestätigt','stop'],
     'read'=>['NOVA','Seite lesen','Gelesen','ok'],
@@ -104,7 +106,7 @@ function activityRows(array $data,string $user,string $channel,int $now): array 
         [$actor,$action,$result,$tone]=EVENTS[$event];
         if ($page!=='') $action=($page==='ai'?'AI':(PAGES[$page][0]??'Seite')).' lesen';
         $out[]=['time'=>$at,'who'=>$actor?:$channel,'action'=>$action,'result'=>$result,'tone'=>$tone,
-            'group'=>in_array($event,['queued','done','error'],true)?'chat':($page!==''?'read':'ai'),
+            'group'=>in_array($event,['queued','done','error'],true)?'chat':($page!=='' || $event==='view'?'read':'ai'),
             'ref'=>$ref];
     }
     return $out;

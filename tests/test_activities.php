@@ -45,4 +45,13 @@ trimActivity($data,$now);
 test(count($data['activity'])===LOG_LIMIT && strlen(json_encode($data['activity']))<LOG_BYTES);
 trimActivity($data,$now+LOG_AGE);
 test($data['activity']===[]);
+test(LOG_AGE===604800);
+foreach (['view','key_access','access','approved','rejected'] as $event)
+    logEntry($data,$user,'a00000000000',$now,$event);
+trimActivity($data,$now+604799);
+$rows=activityRows($data,$user,chatName(),$now+604799);
+test(array_column($rows,'who')===array_fill(0,5,'Frank'));
+test($rows[0]['group']==='read' && $rows[1]['group']==='ai' && $rows[0]['action']!==$rows[1]['action']);
+trimActivity($data,$now+604800);
+test($data['activity']===[]);
 echo chatName()." activities, privacy, history, bounds and isolation PASS\n";

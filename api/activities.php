@@ -20,12 +20,26 @@ try {
         if (!is_dir($dir) && $channel==='Codex') continue;
         if (is_link($dir) || !is_dir($dir) || (fileperms($dir)&0777)!==0700) throw new \RuntimeException();
         $data=snapshot($dir);
+        // Re-read under the chat lock only when stored events need pruning.
+        if (array_filter($data['activity']??[],static fn($e)=>$e[0]<=$now-LOG_AGE)) {
+            lockedUpdate($dir,static function(array &$state,int $at): array {
+                trimActivity($state,$at);
+                return [];
+            });
+            $data=snapshot($dir);
+        }
         collectActivity($data,$now);
         array_push($rows,...activityRows($data,$user,$channel,$now));
     }
     try {
         require_once __DIR__.'/nova_press.php';
         $press=\Mosa2\NovaPress\state(\Mosa2\NovaPress\folder());
+        if (array_filter($press['log']??[],static fn($e)=>$e['time']<=$now-LOG_AGE)) {
+            \Mosa2\NovaPress\update(\Mosa2\NovaPress\folder(),static function(&$state) use ($now) {
+                if (isset($state['log'])) $state['log']=array_values(array_filter($state['log'],
+                    static fn($e)=>$e['time']>$now-LOG_AGE));
+            });
+        }
         foreach($press['log']??[] as $row)if($row['time']>$now-LOG_AGE)$rows[]=$row;
     } catch (\Throwable) { error_log('M2 press activity unavailable'); }
     // Preserve event order, even when approval and delivery share the same second.
