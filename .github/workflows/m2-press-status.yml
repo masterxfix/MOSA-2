@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   activate:
-    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.before == 'b93034ec3fb413321f8984ef3a816276dac07b20' && github.event.head_commit.message == 'M2 Pressemonitor · Python 3.12 für den Datei-Abgleich'
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.before == '92bf8d1a42dc4c7baffd39ee8d403610d579728a' && github.event.head_commit.message == 'M2 Pressemonitor · Temporäre Kopie des abgebrochenen Uploads prüfen'
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     steps:
@@ -20,24 +20,12 @@ jobs:
           python_bin="$(find "$RUNNER_TOOL_CACHE/Python" -path '*/3.12.*/x64/bin' -type d | sort -V | tail -1)"
           test -x "$python_bin/python3"
           echo "$python_bin" >> "$GITHUB_PATH"
-      - name: Check documentation and generated pages
-        run: |
-          python3 -B scripts/build_pages.py
-          python3 -B scripts/build_pages.py --check
-          python3 -B scripts/check_doku.py
-          git diff --exit-code -- assets/main-doku.html aktivitaeten.html index.html gesundheitsmonitor.html marktdaten.html wochenanalyse.html ai.html home.html doku.html anbieter-labor.html
-          git diff --exit-code -- assets/js/isin_bundle.js
-          php -l api/health.php
-          php tests/test_availability.php
-          node tests/availability.cjs
-          python3 -m pip install --disable-pip-version-check playwright==1.56.0
-          python3 -B tests/health_browser.py
-          python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
+      - run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
       - name: Require current main
         env:
           GH_TOKEN: ${{ github.token }}
         run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
-      - name: Publish approved testsite files with backup and readback
+      - name: Verify deployed health API and remove only the matching interrupted temporary copy
         env:
           MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
           MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
@@ -45,10 +33,35 @@ jobs:
           MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
           MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
           MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
-        run: PYTHONPATH=scripts python3 -B scripts/press_status_release.py
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: encrypted-press-status-backup
-          path: ${{ runner.temp }}/mosa2-web-backup.sealed.json
-          retention-days: 7
+        run: |
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import hashlib, re, stat, time
+          import market_release_check as r
+          cfg=r.testsite.configuration()
+          name='api/health.php'
+          local=dict(r.testsite.selected_files('["api/health.php"]'))[name]
+          for attempt in range(3):
+              try:
+                  with r.ssh.ssh_client(cfg,{},r.paramiko) as transport, r.paramiko.SFTPClient.from_transport(transport) as fs:
+                      root=r.web.TEST_ROOT
+                      r.web.check_remote(fs,root,name,scoped=True)
+                      folder=root+'/api/'
+                      with fs.open(root+'/'+name,'rb') as f:
+                          live=f.read(1048576)
+                      if not live or len(live)>=1048576: raise ValueError('readback')
+                      found=[]
+                      for a in fs.listdir_attr(folder):
+                          if not re.fullmatch(r'\.mosa-upload-[0-9a-f]{32}',a.filename):continue
+                          if not stat.S_ISREG(a.st_mode) or abs(a.st_mtime-1798372719)>180:continue
+                          if a.st_size!=len(live):continue
+                          path=folder+a.filename
+                          with fs.open(path,'rb') as f:
+                              if f.read(len(live)+1)==live:found.append(path)
+                      if len(found)>1:raise ValueError('ambiguous temporary file')
+                      for path in found:fs.remove(path)
+                      print('Matching temporary files removed:',len(found))
+                      break
+              except TimeoutError:
+                  if attempt==2:raise
+                  time.sleep(5)
+          PY
