@@ -235,6 +235,11 @@
         newest?.finding, "#"+c.ref.slice(-6).toUpperCase()].filter(Boolean).join(" · "));
       line(detail,"p",[pressLabels[c.kind],c.code?"HTTP "+c.code:"",fmt(c.ms)+" ms",
         c.back?"Wieder erreichbar um "+pressDate(c.back)+" · "+fmt(c.backMs)+" ms":"Rückkehr offen"].filter(Boolean).join(" · "));
+      if(c.summary?.answer){
+        const summary=line(detail,"article","");
+        line(summary,"b","NOVA · Abschlussmeldung · "+pressDate(c.summary.time));
+        line(summary,"p",c.summary.answer);
+      }else if(c.summary?.state==="error")line(detail,"p","Abschlussmeldung nicht verfügbar");
       for(const check of [...c.checks].reverse()){
         const entry=line(detail,"article","");
         line(entry,"b",(c.test?"Test":check.minute?"+"+check.minute+" min":"Erstprüfung")+" · "+pressDate(check.time));

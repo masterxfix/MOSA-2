@@ -1,0 +1,49 @@
+name: M2 press summary testsite
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m2-press-summary.yml']
+permissions: {contents: read}
+concurrency:
+  group: mosa-2-testsite-sftp
+  cancel-in-progress: false
+jobs:
+  activate:
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && github.event.before == 'bbd25eebdd279c53b67806c741428bb0098ec38f' && github.event.head_commit.message == 'M2 NOVA · Abschlussmeldung je Pressevorgang mit unternehmensbezogener Einschätzung'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {persist-credentials: false, fetch-depth: 20}
+      - name: Use Python 3.12 for file_digest
+        run: |
+          python_bin="$(find "$RUNNER_TOOL_CACHE/Python" -path '*/3.12.*/x64/bin' -type d | sort -V | tail -1)"
+          test -x "$python_bin/python3"
+          echo "$python_bin" >> "$GITHUB_PATH"
+      - name: Check press summaries and generated pages
+        run: |
+          php -l api/nova_press.php
+          php tests/test_nova_press.php
+          node tests/availability.cjs
+          python3 -B scripts/build_pages.py --check
+          python3 -B scripts/check_doku.py
+      - run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-deploy.txt
+      - name: Require current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: Publish press summary with backup and readback
+        env:
+          MOSA_TEST_SFTP_HOST: ${{ vars.MOSA_TEST_SFTP_HOST }}
+          MOSA_TEST_SFTP_PORT: ${{ vars.MOSA_TEST_SFTP_PORT }}
+          MOSA_TEST_SFTP_USER: ${{ vars.MOSA_TEST_SFTP_USER }}
+          MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
+          MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
+          MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
+        run: PYTHONPATH=scripts python3 -B scripts/press_summary_release.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: encrypted-press-summary-backup
+          path: ${{ runner.temp }}/mosa2-web-backup.sealed.json
+          retention-days: 7

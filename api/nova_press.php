@@ -66,6 +66,59 @@ function prompt(array $case,array $step):string {
             'M2-Sammler'=>$step['pulse'],'Linkvergleich'=>$step['finding'],'Test'=>$case['test']],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
 }
 
+// A report uses stored evidence only. No extra source check or monitoring action.
+function readyForSummary(array $c):bool {
+    if($c['test'] || isset($c['steps']['summary']))return false;
+    foreach(STEPS as $n)if(!in_array($c['steps'][$n]['state']??'',['done','error','missed'],true))return false;
+    return true;
+}
+function needsSummary(array $s):bool {
+    foreach($s['cases']??[] as $c)if(readyForSummary($c))return true;
+    return false;
+}
+function priorEvents(array $case,array $cases,array $events):array {
+    $past=[];
+    foreach($cases as $c){
+        if($c['test']||$c['id']!==$case['id']||$c['at']>=$case['at'])continue;
+        $past[$c['at']]=[when($c['at']),FAULTS[$c['kind']],$c['ms'],isset($c['back'])?$c['back']-$c['at']:null];
+    }
+    // The local history also covers measurements before NOVA started. Count one per recovery.
+    $start=null;
+    foreach($events as $e){
+        if($e[0]>=$case['at'])break;
+        if(isset(FAULTS[$e[1]]))$start??=$e;
+        if($e[1]!=='ok'||!$start)continue;
+        $known=false;
+        foreach($past as $at=>$entry)if($entry[3]!==null && $at+$entry[3]===$e[0])$known=true;
+        if(!$known)$past[$start[0]]=[when($start[0]),FAULTS[$start[1]],$start[3],$e[0]-$start[0]];
+        $start=null;
+    }
+    krsort($past);
+    return array_slice(array_values($past),0,3);
+}
+function summaryPrompt(array $c,array $cases):string {
+    $events=[];
+    try{
+        require_once __DIR__.'/health.php';
+        $events=\Mosa2\Health\pressSample(dirname(folder()),time(),$c['id'])['events']??[];
+    }catch(\Throwable){}
+    $checks=[];
+    foreach(STEPS as $n){
+        $step=$c['steps'][$n];
+        $checks[]=['Minute'=>$n,'Status'=>$step['status']??'offen','Links'=>$step['finding']??'offen'];
+    }
+    $previous=priorEvents($c,$cases,$events);
+    return 'Schreibe nur eine deutsche Abschlussmeldung für '.LABELS[$c['id']].' in maximal 55 Wörtern. '
+        .'Ordne die Beobachtung vorsichtig ein. Vergleiche frühere Messungen nur desselben Unternehmens, falls vorhanden. '
+        .'Ende mit einer konkreten Empfehlung zur Verringerung möglicher Fehlalarme ohne Verlust wichtiger Hinweise. '
+        .'Bei dünner Datenlage weiter beobachten und Grenzen beibehalten. Keine Ursachen erfinden, keinen Fehlalarm behaupten. '
+        .'Zeit bis zur nächsten Erfolgsmessung ist keine Ausfalldauer. Keine Änderungen ausführen oder als erfolgt darstellen. '
+        .json_encode(['Anlass'=>FAULTS[$c['kind']],'Messdauer_ms'=>$c['ms'],
+            'Nächster Erfolg nach Sekunden'=>isset($c['back'])?$c['back']-$c['at']:null,
+            'Vorher [Zeit, Fehler, ms, Sekunden bis Erfolg]'=>$previous,'Prüfungen'=>$checks],
+            JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
+}
+
 // Called only after worker authentication. No user prompts, personal history or M2_READ.
 function dispatch(array &$s,array $req,int $now):?array {
     if(!$s)return null;
@@ -91,12 +144,22 @@ function dispatch(array &$s,array $req,int $now):?array {
                 preg_match('/\A.{1,640}\z/us',$answer) && !preg_match('~M2_READ|https?://|<[^>]+>~i',$answer);
             $step['state']=$ok?'done':'error';
             if($ok)$step['answer']=preg_replace('/\s+/u',' ',$answer);
-            logStep($s,$case,$now,'NOVA',$ok?'Kurzbericht gespeichert':'Keine verwertbare Antwort',$ok?'ok':'stop');
+            if($n==='summary'){
+                $step['time']=$now;
+                logStep($s,$case,$now,'NOVA',$ok?'Abschlussmeldung · '.$step['answer']:'Abschlussmeldung nicht verfügbar',$ok?'info':'stop');
+            }else logStep($s,$case,$now,'NOVA',$ok?'Kurzbericht gespeichert':'Keine verwertbare Antwort',$ok?'ok':'stop');
             return [200,[]];
         }
         unset($step);
     }
     unset($case);
+    if(!$pick && $claim)foreach($s['cases'] as $k=>$candidate){
+        if(!readyForSummary($candidate))continue;
+        $s['cases'][$k]['steps']['summary']=['time'=>$now,'state'=>'queued','job'=>bin2hex(random_bytes(16))];
+        $s['pending']=true;
+        $pick=[$k,'summary'];
+        break;
+    }
     if(!$pick)return null;
     [$ref,$n]=$pick;
     $case=&$s['cases'][$ref];
@@ -104,9 +167,9 @@ function dispatch(array &$s,array $req,int $now):?array {
     $step['state']='running';
     $step['lease']=bin2hex(random_bytes(16));
     $step['started']=$now;
-    logStep($s,$case,$now,'NOVA','Prüfung übernommen · +'.$n.' min','pending');
+    if($n!=='summary')logStep($s,$case,$now,'NOVA','Prüfung übernommen · +'.$n.' min','pending');
     return [200,['job'=>['id'=>$step['job'],'lease'=>$step['lease'],'history'=>[],'navigation'=>[],
-        'text'=>prompt($case,$step)],'pressOnly'=>true]];
+        'text'=>$n==='summary'?summaryPrompt($case,$s['cases']):prompt($case,$step)],'pressOnly'=>true]];
 }
 
 function route(array $req,int $now):?array {
@@ -114,7 +177,7 @@ function route(array $req,int $now):?array {
         $dir=folder();
         if(!is_file($dir.'/journal.json'))return null;
         $snapshot=state($dir);
-        if(($req['action']??'')==='claim' && empty($snapshot['pending']))return null;
+        if(($req['action']??'')==='claim' && empty($snapshot['pending']) && !needsSummary($snapshot))return null;
         return update($dir,static function(&$s)use($req,$now){
             $result=dispatch($s,$req,$now);
             if(($req['action']??'')==='claim' && $result===null)$s['pending']=false;
@@ -133,6 +196,10 @@ function reports(int $now):array {
         $row=array_intersect_key($c,array_flip(['at','kind','ref','test','ms','code','back','backMs']));
         $row['checks']=[];
         foreach($c['steps'] as $n=>$step){
+            if($n==='summary'){
+                $row['summary']=array_intersect_key($step,array_flip(['time','state','answer']));
+                continue;
+            }
             $row['checks'][]=['minute'=>$n]+array_intersect_key($step,array_flip(
                 ['time','finding','status','peers','pulse','state','answer','links']));
         }
