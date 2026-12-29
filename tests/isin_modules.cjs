@@ -71,6 +71,60 @@ test("Depot meter expands small moves, compresses larger ones and stays monotone
   }
 });
 
+test("Depot switch remembers the scale independently of the readings and portfolio button",()=>{
+  const {createBalanceMeter,MEMORY_KEY,clampBalance}=require("../assets/js/isin/balanceMeter");
+  const {focusPercent}=require("../assets/js/isin/format");
+  const memory=new Map();
+  const storage=()=>({getItem:key=>memory.get(key),setItem:(key,value)=>memory.set(key,value)});
+  function mount(useStorage=storage){
+    const scope=new AbortController(),button=new E("button"),aside=new E(),ruler=new E();
+    const toggle=Object.assign(new EventTarget(),{dataset:{},hidden:true,attributes:{},
+      setAttribute:E.prototype.setAttribute,getAttribute:E.prototype.getAttribute});
+    aside.map={".depot-scale-switch":toggle};
+    button.closest=s=>s===".focus-aside"?aside:null;
+    button.setAttribute("aria-pressed","true");
+    const track=new E(),delta=new E();
+    track.style={setProperty(k,v){this[k]=v;}};
+    ruler.ownerDocument={createElement:tag=>Object.assign(new E(tag),{style:{}})};
+    button.map={".trend-balance-track":track,".trend-balance-ruler":ruler,".trend-balance-delta":delta,
+      ".trend-balance-peak":new E(),".trend-balance-motion":new E()};
+    const meter=createBalanceMeter(button,scope.signal,{storage:useStorage,visible:()=>false});
+    const paint=balance=>meter.paint({key:"A",date:"2026-12-29",balance,value:focusPercent.format(balance)});
+    return {scope,button,ruler,toggle,track,delta,paint,click:()=>toggle.dispatchEvent(new Event("click"))};
+  }
+  const page=mount();
+  assert.equal(page.toggle.hidden,false);
+  assert.equal(page.toggle.getAttribute("aria-pressed"),"false");
+  assert.equal(page.button.dataset.scale,"line");
+  assert.equal(memory.size,0);
+  page.paint(.0023);page.paint(.0025);
+  const previous=memory.get(MEMORY_KEY),view={...page.track.style};
+  page.click();
+  assert.equal(page.button.dataset.scale,"hifi");
+  assert.equal(page.toggle.getAttribute("aria-pressed"),"true");
+  assert.equal(page.toggle.dataset.hint,"Feine Grundlinie anzeigen");
+  assert.equal(page.delta.textContent,"+0,02 Pp.");
+  assert.equal(page.button.getAttribute("aria-pressed"),"true");
+  assert.deepEqual(page.track.style,view);
+  assert.equal(memory.get(MEMORY_KEY),previous);
+  assert.equal(memory.size,2);
+  const ticks=page.ruler.children;
+  assert.equal(ticks.length,23);
+  assert.deepEqual(ticks.filter(t=>t.textContent).map(t=>t.textContent),["−5 %","−1","0","+1","+5 %"]);
+  const x=t=>parseFloat(t.style.left);
+  assert.equal(x(ticks.find(t=>t.textContent==="+1")),(1+clampBalance(.01))*50);
+  assert.ok(ticks.some(t=>x(t)===70));
+  assert.ok(ticks.every((t,i)=>!i || x(t)>x(ticks[i-1])));
+  page.scope.abort();page.click();
+  const next=mount();
+  assert.equal(next.button.dataset.scale,"hifi");
+  next.click();assert.equal(mount().button.dataset.scale,"line");
+  const blocked=mount(()=>{throw Error("storage disabled");});
+  blocked.click();assert.equal(blocked.button.dataset.scale,"hifi");
+  blocked.click();assert.equal(blocked.button.dataset.scale,"line");
+  assert.equal(blocked.toggle.dataset.hint,"HiFi-Skala anzeigen");
+});
+
 test("Depot equalizer keeps the previous marker and a horizontal arrow to the measured endpoint",()=>{
   const {createBalanceMeter,BALANCE_MOVE_MS,BALANCE_RELEASE_MS}=require("../assets/js/isin/balanceMeter");
   const {focusPercent}=require("../assets/js/isin/format");

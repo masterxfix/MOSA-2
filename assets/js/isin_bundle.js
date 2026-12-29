@@ -8,6 +8,7 @@ const {focusPercent}=require("./format");
 const BALANCE_MOVE_MS=1300;
 const BALANCE_RELEASE_MS=2600;
 const MEMORY_KEY="mosa2-depot-movement-v1";
+const SCALE_KEY="m2.depot.scale";
 // One continuous, symmetric scale for the bar and both ends of the arrow.
 // 10 of 25 LEDs up to 0.25%, then logarithmic compression to 5%.
 const fineLimit=25,fullLimit=500,fineShare=10/25;
@@ -55,6 +56,35 @@ if(existing && existing.current.asOf>memory.current.asOf)return;
 storage()?.setItem(MEMORY_KEY,JSON.stringify(memory));
 }catch{/* Storage is optional; the live display still works. */}
 }
+// Draw the divisions with the same projection as the two readings, once per view.
+function bindScale(element,signal,storage){
+const control=element.closest?.(".focus-aside")?.querySelector(".depot-scale-switch");
+const ruler=element.querySelector(".trend-balance-ruler");
+if(!control || !ruler)return;
+const steps=[5,10,15,20,fineLimit,50,100,200,300,400,fullLimit];
+const points=[...steps.map(n=>-n).reverse(),0,...steps];
+ruler.replaceChildren(...points.map(n=>{
+const tick=ruler.ownerDocument.createElement("span");
+tick.style.left=onTrack(clampBalance(n/10000))+"%";
+if(n===0 || Math.abs(n)===100 || Math.abs(n)===fullLimit){
+tick.textContent=(n<0?"−":n>0?"+":"")+Math.abs(n)/100+(Math.abs(n)===fullLimit?" %":"");
+}
+return tick;
+}));
+function display(hifi){
+element.dataset.scale=hifi?"hifi":"line";
+control.setAttribute("aria-pressed",String(hifi));
+control.dataset.hint=hifi?"Feine Grundlinie anzeigen":"HiFi-Skala anzeigen";
+}
+let initial=false;
+try{initial=storage()?.getItem(SCALE_KEY)==="hifi";}catch{}
+display(initial);
+control.hidden=false;
+control.addEventListener("click",()=>{
+display(element.dataset.scale!=="hifi");
+try{storage()?.setItem(SCALE_KEY,element.dataset.scale);}catch{/* Keep the choice for this view. */}
+},{signal});
+}
 function createBalanceMeter(element,signal,options={}){
 const track=element?.querySelector(".trend-balance-track");
 const peak=element?.querySelector(".trend-balance-peak");
@@ -66,6 +96,7 @@ const frameCancel=options.frameCancel??(id=>cancelAnimationFrame(id));
 const visible=options.visible??(()=>!document.hidden && !element.hidden);
 const reduced=options.reduced??(()=>window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 const storage=options.storage??(()=>globalThis.localStorage);
+bindScale(element,signal,storage);
 let previous=null,shown=null,target=0,frame=null,lastChange="",disposed=false;
 function draw(level){
 if(level===shown)return;

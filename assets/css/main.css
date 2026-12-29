@@ -1340,12 +1340,26 @@ m2-timeline { display: block; container-type: inline-size; }
 .portfolio-day[data-direction="down"] i { bottom:auto; top:50%; }
 .focus-aside { margin-bottom:0; container:depot-focus / inline-size; }
 .focus-aside [hidden] { display:none; }
-.trend-balance { width:100%; box-sizing:border-box; appearance:none; padding:0; border:0; background:transparent; color:inherit; font:inherit; cursor:pointer; text-align:left; grid-column:1 / -1; display:grid; grid-template-columns:5.25rem minmax(0,1fr) 5.25rem; align-items:center; gap:clamp(.65rem,1.3vw,1.2rem); margin:.6rem 0; font-size:.8rem; --trend-color:var(--muted); }
+.focus-aside .depot-heading { display:flex; align-items:center; gap:.3rem; margin-bottom:.45rem; }
+.depot-scale-switch { position:relative; appearance:none; display:grid; place-items:center; flex:none; width:2.1rem; height:2.1rem; margin-block:-.5rem; border:0; border-radius:4px; background:transparent; color:var(--muted); padding:0; cursor:pointer; }
+.focus-aside:has(.trend-balance[hidden]) .depot-scale-switch { display:none; }
+.depot-scale-switch:is([aria-pressed="true"],:hover,:focus-visible) { color:var(--text); background:var(--surface); }
+.depot-scale-switch::after { content:attr(data-hint); display:none; position:absolute; left:calc(100% + .35rem); width:min(11rem,calc(100cqw - 7rem)); color:var(--muted); font:400 .72rem/1.2 var(--display); text-align:left; letter-spacing:normal; text-transform:none; }
+.depot-scale-switch:focus-visible::after { display:block; }
+@media (hover:hover) { .depot-scale-switch:hover::after { display:block; } }
+@media (pointer:coarse) { .depot-scale-switch { width:44px; height:44px; margin-block:0; } }
+.trend-balance { width:100%; box-sizing:border-box; appearance:none; padding:1.15rem 0; border:0; background:transparent; color:inherit; font:inherit; cursor:pointer; text-align:left; grid-column:1 / -1; display:grid; grid-template-columns:5.25rem minmax(0,1fr) 5.25rem; align-items:center; gap:clamp(.65rem,1.3vw,1.2rem); margin:.6rem 0; font-size:.8rem; --trend-color:var(--muted); }
 .trend-balance[data-direction="up"] { --trend-color:var(--gain); }
 .trend-balance[data-direction="down"] { --trend-color:var(--loss); }
 .trend-balance-label { display:flex; align-items:center; gap:.4rem; }
 .trend-balance-track { position:relative; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:2px; height:.82rem; --balance-up:0%; --balance-down:0%; --balance-peak:50%; --balance-arrow-left:50%; --balance-arrow-width:0%; --balance-end:50%; }
-.trend-balance-track::after { content:""; position:absolute; left:50%; inset-block:-2px; width:1px; background:var(--text); transform:translateX(-50%); }
+.trend-balance-track::after { content:""; position:absolute; left:50%; inset-block:-2px -5px; width:1px; background:var(--text); transform:translateX(-50%); }
+.trend-balance-ruler { --axis:color-mix(in srgb,var(--muted) 55%,var(--line)); position:absolute; inset:calc(100% + 2px) 0 auto; height:1px; background:linear-gradient(to right,transparent,var(--line) 11%,var(--axis) 50%,var(--line) 89%,transparent); }
+.trend-balance-ruler > span { display:none; }
+.trend-balance[data-scale="hifi"] .trend-balance-ruler { background:var(--axis); }
+.trend-balance[data-scale="hifi"] .trend-balance-ruler > span { display:block; position:absolute; top:0; transform:translateX(-50%); padding-top:9px; color:var(--muted); font-size:.69rem; line-height:1; white-space:nowrap; }
+.trend-balance-ruler > span::before { content:""; position:absolute; top:0; left:50%; transform:translateX(-50%); width:1px; height:4px; background:var(--axis); }
+.trend-balance-ruler > span:not(:empty)::before { height:7px; background:var(--muted); }
 /* Only the active fill paints the 25 masked segments on either side of zero. */
 .trend-balance-side { position:relative; min-width:0; mask-image:repeating-linear-gradient(to right,#000 0 3.1%,transparent 3.1% 4%); }
 .trend-balance-side[data-side="down"] { mask-image:repeating-linear-gradient(to left,#000 0 3.1%,transparent 3.1% 4%); }
@@ -1363,14 +1377,15 @@ m2-timeline { display: block; container-type: inline-size; }
 .trend-balance-motion { position:absolute; z-index:2; top:-10px; height:1px; left:var(--balance-arrow-left); width:var(--balance-arrow-width); background:var(--balance-motion,var(--text)); }
 .trend-balance-motion::after { content:""; position:absolute; top:50%; right:0; width:5px; height:5px; background:var(--balance-motion,var(--text)); clip-path:polygon(0 0,100% 50%,0 100%); transform:translateY(-50%); }
 .trend-balance[data-movement="down"] .trend-balance-motion::after { right:auto; left:0; transform:translateY(-50%) rotate(180deg); }
-.trend-balance-delta { position:absolute; top:calc(100% + 3px); left:clamp(2.1rem,var(--balance-end),calc(100% - 2.1rem)); transform:translateX(-50%); color:var(--balance-motion,var(--text)); font-size:.65rem; line-height:1; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.trend-balance-delta { position:absolute; top:calc(100% + 6px); left:clamp(2.1rem,var(--balance-end),calc(100% - 2.1rem)); transform:translateX(-50%); color:var(--balance-motion,var(--text)); font-size:.69rem; line-height:1; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.trend-balance[data-scale="hifi"] .trend-balance-delta { top:auto; bottom:calc(100% + 15px); }
 .trend-balance-peak[hidden],.trend-balance-motion[hidden],.trend-balance-delta[hidden] { display:none; }
 .trend-balance-result { display:grid; min-width:5.25rem; text-align:right; line-height:1.3; color:var(--trend-color); font-variant-numeric:tabular-nums; }
 .trend-balance-result strong { white-space:nowrap; }
 .trend-balance-result small { font-size:.68rem; }
 @container depot-focus (max-width:26rem) {
-  .trend-balance { grid-template-columns:minmax(0,1fr) auto; gap:1.05rem .25rem; padding-bottom:1.05rem; }
-  .trend-balance-track { grid-area:2 / 1 / 3 / -1; }
+  .trend-balance { grid-template-columns:minmax(0,1fr) auto; gap:2.1rem .25rem; padding:.25rem 0 1.65rem; }
+  .trend-balance-track { grid-area:2 / 1 / 3 / -1; margin-inline:.85rem; }
   .trend-balance-result { grid-area:1 / 2; }
 }
 .focus-aside [data-focus-facts] { grid-column:1 / -1; color:var(--muted); font-size:.8rem; container:focus-facts / inline-size; min-width:0; }

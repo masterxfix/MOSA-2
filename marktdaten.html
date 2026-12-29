@@ -8,7 +8,7 @@
   <meta name="color-scheme" content="dark">
   <script src="assets/js/display_mode.js?v=2"></script>
   <title>MOSA 2 · Marktdaten</title>
-  <link rel="stylesheet" href="assets/css/main.css?v=62b55e68f4c9">
+  <link rel="stylesheet" href="assets/css/main.css?v=5c74f8afde9c">
   <link rel="stylesheet" href="assets/css/tickets.css?v=57952ddf1564">
   <link rel="stylesheet" href="assets/css/week.css?v=8">
   <link rel="stylesheet" href="assets/css/health.css?v=9803e4ad2190">
@@ -23,7 +23,7 @@
   <script src="assets/js/market_indicators.js?v=session-3" defer></script>
   <script src="assets/js/session_chart.js?v=8" defer></script>
   <script src="assets/js/market_sentiment.js?v=session-5" defer></script>
-  <script src="assets/js/isin_bundle.js?v=127264abd292" defer></script>
+  <script src="assets/js/isin_bundle.js?v=b56648311198" defer></script>
   <script src="assets/js/health_capacity.js?v=6c2bd1ee74cb" defer></script>
   <script src="assets/js/health_storage.js?v=7ce1dae3ea20" defer></script>
   <script src="assets/js/health_layout.js?v=15b41d4e00d8" defer></script>
@@ -125,12 +125,20 @@
         </section>
       </template>
       <aside class="hero-aside focus-aside" aria-label="Im Blick">
-        <p class="eyebrow">Im Blick</p>
+        <p class="eyebrow depot-heading">Im Blick
+          <button type="button" class="depot-scale-switch" aria-label="HiFi-Skala" aria-controls="depot-level" aria-pressed="false" hidden>
+            <svg width="19" height="14" viewBox="0 0 20 14" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true">
+              <rect x="1" y="3" width="18" height="8" rx="1.2"/>
+              <path d="M4 3v3m3-3v2m3-2v4m3-4v2m3-2v3"/>
+            </svg>
+          </button>
+        </p>
         <button type="button" class="trend-balance" data-trend-balance aria-pressed="false" aria-controls="market-focus-body" aria-label="Depot-Tagesperformance wird geladen">
           <span class="trend-balance-label">Depot heute</span>
-          <span class="trend-balance-track" aria-hidden="true">
+          <span class="trend-balance-track" id="depot-level" aria-hidden="true">
             <span class="trend-balance-side" data-side="down"><i></i></span>
             <span class="trend-balance-side" data-side="up"><i></i></span>
+            <span class="trend-balance-ruler"></span>
             <span class="trend-balance-peak" hidden></span>
             <span class="trend-balance-motion" hidden></span>
             <span class="trend-balance-delta" hidden></span>
