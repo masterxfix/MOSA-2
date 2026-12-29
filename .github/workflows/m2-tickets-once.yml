@@ -13,14 +13,14 @@ concurrency:
 
 jobs:
   tickets:
-    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && startsWith(github.event.head_commit.message, 'M2 · Interne Tickets und NOVA-Analyse') && github.event.before == '1beebcdcfe0c0e86cad778474148a83d1f593128'
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && startsWith(github.event.head_commit.message, 'M2 · NOVA-Ticketanbindung mit Erhalt der Ergänzungen auf der Testseite') && github.event.before == 'e99e6f1a48a3162293dc7eab608d13c1e59454fe'
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 2
+          fetch-depth: 8
           persist-credentials: false
       - name: Use cached Python 3.12
         run: |
@@ -29,7 +29,7 @@ jobs:
           echo "$python_bin" >> "$GITHUB_PATH"
       - name: Test isolated tickets, worker, market recovery and generated pages
         run: |
-          test "$(git rev-parse HEAD^)" = "1beebcdcfe0c0e86cad778474148a83d1f593128"
+          test "$(git rev-parse HEAD^)" = "e99e6f1a48a3162293dc7eab608d13c1e59454fe"
           python3 -B scripts/build_pages.py
           python3 -B scripts/check_doku.py
           git diff --exit-code
@@ -63,20 +63,6 @@ jobs:
           MOSA_TEST_SFTP_FILES: '["api/ticket_store.php","api/ticket_signals.php","api/ticket_nova.php","api/tickets.php","api/nova_pages.php","api/nova_chat.php","api/activities.php","assets/css/tickets.css","assets/js/tickets.js","assets/main-tickets.html","assets/js/isin_bundle.js","assets/js/navigation.js","assets/main-activity.html","assets/main-doku.html","assets/main-overview.html","tickets.html","ai.html","aktivitaeten.html","doku.html","gesundheitsmonitor.html","home.html","marktdaten.html","wochenanalyse.html","index.html"]'
           TEST_OPERATION: deploy
         run: python3 scripts/deploy_test_sftp.py backup
-      - name: Prevent replacing unrelated testsite revisions
-        run: |
-          python3 -B - <<'PY'
-          import hashlib,json,os,subprocess
-          from pathlib import Path
-          records=json.loads((Path(os.environ["RUNNER_TEMP"])/'mosa2-web-before.json').read_text())
-          if set(records)!=set(["api/ticket_store.php","api/ticket_signals.php","api/ticket_nova.php","api/tickets.php","api/nova_pages.php","api/nova_chat.php","api/activities.php","assets/css/tickets.css","assets/js/tickets.js","assets/main-tickets.html","assets/js/isin_bundle.js","assets/js/navigation.js","assets/main-activity.html","assets/main-doku.html","assets/main-overview.html","tickets.html","ai.html","aktivitaeten.html","doku.html","gesundheitsmonitor.html","home.html","marktdaten.html","wochenanalyse.html","index.html"]):raise ValueError("file scope")
-          for name,digest in records.items():
-              ok=[hashlib.sha256(Path(name).read_bytes()).hexdigest()]
-              for revision in ["HEAD^"]:
-                  old=subprocess.run(["git","show",revision+":"+name],capture_output=True)
-                  ok.append(None if old.returncode else hashlib.sha256(old.stdout).hexdigest())
-              if digest not in ok:raise ValueError("unexpected deployed revision "+name)
-          PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: encrypted-testsite-web-backup
@@ -98,10 +84,79 @@ jobs:
           MOSA_TEST_SFTP_FILES: '["api/ticket_store.php","api/ticket_signals.php","api/ticket_nova.php","api/tickets.php","api/nova_pages.php","api/nova_chat.php","api/activities.php","assets/css/tickets.css","assets/js/tickets.js","assets/main-tickets.html","assets/js/isin_bundle.js","assets/js/navigation.js","assets/main-activity.html","assets/main-doku.html","assets/main-overview.html","tickets.html","ai.html","aktivitaeten.html","doku.html","gesundheitsmonitor.html","home.html","marktdaten.html","wochenanalyse.html","index.html"]'
           TEST_OPERATION: deploy
         run: |
-          set -euo pipefail
-          python3 scripts/deploy_test_sftp.py check-config
-          case "$TEST_OPERATION" in
-            probe|deploy) python3 scripts/deploy_test_sftp.py "$TEST_OPERATION" ;;
-            *) echo 'Unsupported operation'; exit 1 ;;
-          esac
-          printf 'MOSA-2 testsite SFTP: PASS\nCommit: %s\nOperation: %s\n' "$GITHUB_SHA" "$TEST_OPERATION" >> "$GITHUB_STEP_SUMMARY"
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import base64, difflib, hashlib, json, os, subprocess, time
+          from pathlib import Path
+          import market_release_check as r
+
+          def ensure(ok, text):
+              if not ok:
+                  raise ValueError(text)
+
+          def merge(name, old, target):
+              base=subprocess.run(['git','show','1beebcdcfe0c0e86cad778474148a83d1f593128:'+name],capture_output=True)
+              if old==target or (old is None and base.returncode) or (not base.returncode and old==base.stdout):
+                  return target
+              ensure(old is not None and not base.returncode and name.endswith(('.php','.html','.js')), 'Unrelated revision '+name)
+              # The live NOVA transport has additional chat functions. Preserve all unrelated bytes.
+              a,b=base.stdout.splitlines(True),target.splitlines(True)
+              for op,i,j,k,l in difflib.SequenceMatcher(None,a,b,autojunk=False).get_opcodes():
+                  if op=='equal':continue
+                  matched=False
+                  for pad in range(5):
+                      for left in range(pad+1):
+                          right=pad-left
+                          if i<left or k<left:continue
+                          key=b''.join(a[i-left:j+right])
+                          if len(key.strip())<15 or old.count(key)!=1:continue
+                          if a[i-left:i]!=b[k-left:k] or a[j:j+right]!=b[l:l+right]:continue
+                          after=b''.join(b[k-left:l+right])
+                          old=old.replace(key,after,1)
+                          matched=True
+                          break
+                      if matched:break
+                  ensure(matched,'Ambiguous '+name+' near line '+str(i+1))
+              if name.endswith(('.php','.js')):
+                  cmd=['php','-l'] if name.endswith('.php') else ['node','--check']
+                  ensure(subprocess.run(cmd,input=old,capture_output=True).returncode==0,'Syntax '+name)
+              if name=='api/nova_chat.php':
+                  ensure(b'Tickets\\route' in old and b'NovaPress\\route' in old and b'ticketOnly' in old,'Routes')
+              print('Preserved live additions',name,flush=True)
+              return old
+
+          config=r.testsite.configuration()
+          files=r.testsite.selected_files(os.environ['MOSA_TEST_SFTP_FILES'])
+          for attempt in range(3):
+              connected=False
+              try:
+                  with r.ssh.ssh_client(config,{},r.paramiko) as transport, r.paramiko.SFTPClient.from_transport(transport) as fs:
+                      connected=True
+                      fs.get_channel().settimeout(50)
+                      root=r.web.TEST_ROOT
+                      ensure(fs.normalize(config['path'])==root,'Testsite root')
+                      before,encoded=r.testsite.backup_files(fs,files)
+                      expected=json.loads((Path(os.environ['RUNNER_TEMP'])/'mosa2-web-before.json').read_text())
+                      ensure(before==expected,'Drift since encrypted backup')
+                      old={k:base64.b64decode(v) for k,v in encoded.items()}
+                      out=[(name,merge(name,old.get(name),target)) for name,target in files]
+                      desired={name:hashlib.sha256(data).hexdigest() for name,data in out}
+                      print('Ready',len(out),'testsite files',flush=True)
+                      try:
+                          r.web.upload(fs,root,out,profile='test')
+                          actual,_=r.testsite.backup_files(fs,out)
+                          ensure(actual==desired,'Testsite readback')
+                          for name,digest in actual.items():print('SHA256',name,digest)
+                          print('Testsite upload and SHA-256 readback OK',flush=True)
+                      except BaseException:
+                          actual,_=r.testsite.backup_files(fs,out)
+                          restore=[(k,old[k]) for k,_ in reversed(out) if k in old and actual[k]==desired[k] and desired[k]!=before[k]]
+                          if restore:r.web.upload(fs,root,restore,profile='test')
+                          for k,_ in reversed(out):
+                              if k not in old and actual[k]==desired[k]:fs.remove(root+'/'+k)
+                          ensure(r.testsite.backup_files(fs,out)[0]==before,'Rollback verification')
+                          raise
+                  break
+              except TimeoutError:
+                  if connected or attempt==2:raise
+                  time.sleep(5)
+          PY
