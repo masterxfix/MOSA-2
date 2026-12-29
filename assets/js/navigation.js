@@ -56,6 +56,7 @@
     timing.removeAttribute("title");
     const modules = current.dataset.page === "market" ? [window.MosaIsinLookup, window.MosaMarket, window.MosaMarketSentiment] :
       current.dataset.page === "week" ? [window.MosaWeek] :
+      current.dataset.page === "tickets" ? [window.MosaTickets] :
       current.dataset.page === "health" ? [window.MosaHealth] : [];
     const sessions = modules.filter(module => module?.mount).map(module =>
       module===window.MosaIsinLookup?module.mount(main,initial):module.mount(main));

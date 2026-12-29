@@ -134,6 +134,11 @@ function createRefresh({ store, root, scope, marketView, paint, applyRatings, po
         }
         if(notice){
           failures=problem?failures+1:0;
+          // Independent of rendering and provider requests. Never block the next refresh.
+          try {
+            globalThis.MosaTickets?.sample(problem || "ok",httpStatus,
+              Math.round(performance.now()-started),store.marketClock?.asOf);
+          } catch { /* An unavailable journal must not hide the warning. */ }
           const message=readNotice(store,problem);
           if(notice.textContent!==message)notice.textContent=message;
           notice.hidden=!message;

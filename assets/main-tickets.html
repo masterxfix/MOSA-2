@@ -1,0 +1,41 @@
+<main id="inhalt" class="wrap tk" aria-labelledby="tk-title">
+  <div class="tk-head">
+    <h1 id="tk-title">Tickets</h1>
+    <span data-tk-time role="status">Lädt …</span>
+    <button type="button" class="tk-primary" data-tk-new aria-expanded="false" aria-controls="tk-create" disabled>＋ Neues Ticket</button>
+  </div>
+  <p data-tk-error role="alert" hidden></p>
+  <form id="tk-create" class="tk-form" hidden>
+    <label class="tk-wide">Titel<input name="title" maxlength="120" placeholder="Was ist aufgefallen?" required></label>
+    <label>Bereich<select name="area"></select></label>
+    <label>Priorität<select name="priority"></select></label>
+    <label>Bearbeiter<select name="owner"></select></label>
+    <label class="tk-wide">Beschreibung<textarea name="body" rows="3" maxlength="1500" placeholder="Zeitpunkt, Beobachtung und bekannte Messwerte"></textarea></label>
+    <div class="tk-wide tk-actions">
+      <small>Bei Auswahl von NOVA werden Titel und Beschreibung zur Analyse an den Pi übergeben. Keine Zugangsdaten eintragen.</small>
+      <button type="button" data-tk-cancel>Abbrechen</button><button class="tk-primary">Ticket anlegen</button>
+    </div>
+  </form>
+  <div class="tk-meters" role="group" aria-label="Nach Status filtern" data-tk-meters></div>
+  <div class="tk-bar">
+    <input type="search" aria-label="Tickets durchsuchen" placeholder="Nummer, Bereich oder Titel suchen" data-tk-find>
+    <span data-tk-total></span>
+    <button type="button" data-tk-refresh>Aktualisieren</button>
+  </div>
+  <section class="tk-list" aria-label="Ticketliste">
+    <div class="tk-row tk-caption" aria-hidden="true"><span>Nr.</span><span>Priorität</span><span>Bereich · Titel</span><span>Bearbeiter</span><span>Stand</span><span>Status</span><span></span></div>
+    <div data-tk-rows></div>
+    <button data-tk-more hidden>Weitere laden</button>
+  </section>
+  <details class="tk-log">
+    <summary>Letzte Auffälligkeiten <span data-tk-singlecount></span></summary>
+    <div data-tk-singles></div>
+  </details>
+  <details class="tk-log">
+    <summary>Messquellen und Regeln</summary>
+    <p>Der erste Fehler bleibt im Protokoll. Bei zwei auffälligen Messungen in Folge eröffnet M2 ein Ticket. Nach der ersten Entwarnung beginnt die Beobachtung. Fünf Minuten mit fortlaufend unauffälligen Messungen schließen das Ticket automatisch. Eine Pause unterbricht die Bestätigung.</p>
+    <p>Marktdaten im Browser werden nur im aktiven Tab geprüft. Die Servermessungen stammen aus M02.7. Fehlende Messwerte lassen die Ursache offen. WAN lässt sich manuell erfassen.</p>
+    <div data-tk-sources></div>
+    <p>Manuelle Tickets schließt du selbst. NOVA liefert Befunde und Empfehlungen. Die Zuordnung zu Frank, ChatGPT oder Codex dient der Organisation.</p>
+  </details>
+</main>

@@ -7,6 +7,7 @@ namespace Mosa2\NovaChat;
 const PAGES = [
     'overview'=>['Projektüberblick','index.html','projektüberblick|projektueberblick|projektübersicht|projektstand|fahrplan|meilenstein\\w*|gelbe[nr]? zettel|m[0-9]{2}(?:\\.[0-9]+)?'],
     'health'=>['Gesundheitsmonitor','gesundheitsmonitor.html','gesundheitsmonitor|pressemonitor|sammlerstatus'],
+    'tickets'=>['Tickets','tickets.html','tickets?|störungstickets?'],
     'market'=>['Marktdaten','marktdaten.html','marktdaten|kursliste'],
     'week'=>['Wochenanalyse','wochenanalyse.html','wochenanalyse|wochenbilanz|wochenranking'],
     'load'=>['Ladetest','marktdaten-aufbau.html','ladetest'],
@@ -142,6 +143,12 @@ function pageRead(string $key, string $question, int $budget): array
     $html = file_get_contents($path,false,null,0,262145);
     if (!is_string($html) || strlen($html)>262144) return ['Status'=>'nicht verfügbar'];
     $extra = [];
+    if ($key==='tickets') {
+        try {
+            require_once __DIR__.'/ticket_nova.php';
+            $extra['Ticketübersicht']=\Mosa2\Tickets\overview();
+        } catch (\Throwable) { $extra=['Ticketübersicht'=>'derzeit nicht verfügbar']; }
+    }
     if ($key==='week' || $key==='health') {
         try {
             $extra['Messwerte'] = $key==='week' ? weekRead($question) : healthRead();

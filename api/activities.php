@@ -42,6 +42,10 @@ try {
         }
         foreach($press['log']??[] as $row)if($row['time']>$now-LOG_AGE)$rows[]=$row;
     } catch (\Throwable) { error_log('M2 press activity unavailable'); }
+    try {
+        require_once __DIR__.'/ticket_nova.php';
+        array_push($rows,...\Mosa2\Tickets\activities($now-LOG_AGE));
+    } catch (\Throwable) { error_log('M2 ticket activity unavailable'); }
     // Preserve event order, even when approval and delivery share the same second.
     $rows=array_reverse($rows);
     usort($rows,static fn($a,$b)=>$b['time']<=>$a['time']);

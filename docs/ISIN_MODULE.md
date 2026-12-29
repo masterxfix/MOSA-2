@@ -6,7 +6,7 @@
 | --- | --- |
 | Gemeinsamer Zustand, validierte Momentaufnahme, lokale Liste | store.js, storage.js |
 | ISIN, Zeitvergleich, manuelle Kurse, Anfragen und Register | quotes.js, manual.js, requests.js, registry.js |
-| Sichtbarkeit, 30-Sekunden-Takt, Abbruch, Serverzeit und Ausfallhinweise | refresh.js, readState.js |
+| Sichtbarkeit, 30-Sekunden-Takt, Abbruch, Serverzeit und Ausfallhinweise | refresh.js, readState.js · Ergebnis ohne Kurswerte an das optionale Ticketmodul (assets/js/tickets.js) |
 | Stammdaten, Namen, Logos, Zahlen und Berliner Zeit | marketMetadata.js, instruments.js, format.js |
 | Frühe Hongkong-Meldungen und erste deutsche Kurse je Platz, getrennt von Wertung und Volumen | weekHongKong.js, weekly.js, hongKong.js |
 | Hongkong in HKD, Zeit in Berlin und Datenalter, getrennt von EUR | hongKong.js, store.js, rows.js, details.js |

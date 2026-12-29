@@ -9,8 +9,10 @@
   <script src="assets/js/display_mode.js?v=2"></script>
   <title>MOSA 2 · AI</title>
   <link rel="stylesheet" href="assets/css/main.css?v=62b55e68f4c9">
+  <link rel="stylesheet" href="assets/css/tickets.css?v=57952ddf1564">
   <link rel="stylesheet" href="assets/css/week.css?v=8">
   <link rel="stylesheet" href="assets/css/health.css?v=9803e4ad2190">
+  <script src="assets/js/tickets.js?v=89e50ef681cb" defer></script>
   <script src="assets/js/codex_status.js?v=20261110" defer></script>
   <script src="assets/js/nova_status.js?v=nova-status-1" defer></script>
   <script src="assets/js/reader_status.js?v=410e36723b87" defer></script>
@@ -21,13 +23,13 @@
   <script src="assets/js/market_indicators.js?v=session-3" defer></script>
   <script src="assets/js/session_chart.js?v=8" defer></script>
   <script src="assets/js/market_sentiment.js?v=session-5" defer></script>
-  <script src="assets/js/isin_bundle.js?v=ec79c61ea4f1" defer></script>
+  <script src="assets/js/isin_bundle.js?v=127264abd292" defer></script>
   <script src="assets/js/health_capacity.js?v=6c2bd1ee74cb" defer></script>
   <script src="assets/js/health_storage.js?v=7ce1dae3ea20" defer></script>
   <script src="assets/js/health_layout.js?v=15b41d4e00d8" defer></script>
   <script src="assets/js/health.js?v=1616cc2a14d0" defer></script>
   <script src="assets/js/timeline.js?v=10" defer></script>
-  <script src="assets/js/navigation.js?v=7c64353d5e53" defer></script>
+  <script src="assets/js/navigation.js?v=28de42f88ac4" defer></script>
 </head>
 <body class="ai-page" data-site-shell>
   <a class="skip-link" href="#inhalt">Zum Inhalt</a>
@@ -36,6 +38,7 @@
       <a class="brand" href="./" aria-label="MOSA 2 – Projektüberblick"><span class="brand-symbol" aria-hidden="true">m</span><span>MOSA<sup class="brand-version">2</sup></span></a>
       <span class="project-label"><span data-project-label-text>Codex und Nova</span> <span class="dot" aria-hidden="true"></span> Testumgebung</span>
       <span class="ai-symbols">
+        <a class="tk-icon" href="tickets.html" data-ticket-icon aria-label="Tickets" title="Tickets"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4z"/><path d="M15 5v3m0 2v4m0 2v3"/></svg><b hidden></b></a>
         <button class="codex-status-symbol" type="button" data-codex-status data-state="unavailable" aria-haspopup="dialog" aria-controls="codex-chat" aria-expanded="false" aria-label="Codex-Status unbekannt" title="Codex-Status unbekannt"></button>
         <button class="nova-symbol" type="button" data-nova-status data-state="unavailable" aria-haspopup="dialog" aria-controls="nova-chat" aria-expanded="false" aria-label="NOVA-Status nicht verfügbar" title="NOVA-Status nicht verfügbar"></button>
         <button class="reader-status-symbol" type="button" data-reader-status data-state="checking" aria-label="Lesegerät prüfen und lokalen Zugriff erlauben" title="Lesegerät prüfen und lokalen Zugriff erlauben"></button>
@@ -67,6 +70,7 @@
     </div>
     <nav class="site-nav wrap" aria-label="Seitennavigation" data-site-nav>
       <span class="market-links"><a href="./" data-page="overview" data-project-label="Finanzdaten mit Kontext" data-description="MOSA 2: persönliche, finanzorientierte Daten- und KI-Plattform. Projektziel, geprüfte Ergebnisse und nächste Entwicklungsschritte.">Projektüberblick</a><span aria-hidden="true">›</span><a href="gesundheitsmonitor.html" data-page="health" data-project-label="Projektüberblick · Gesundheitsmonitor" data-description="MOSA 2: Laufzeiten, Datenqualität und Betrieb der Marktdatenerfassung.">Gesundheitsmonitor</a></span>
+      <a href="tickets.html" data-page="tickets" data-project-label="Interne Tickets" data-description="MOSA 2 · Störungen, Messwerte, NOVA-Analysen und Verlauf.">Tickets</a>
       <span class="market-links"><a href="marktdaten.html" data-page="market" data-project-label="Gespeicherte Marktdaten" data-description="MOSA 2: persönliche, finanzorientierte Daten- und KI-Plattform. Gespeicherte Marktdaten, Datenstatus und Messungen der Testumgebung.">Marktdaten</a><span aria-hidden="true">›</span><a href="wochenanalyse.html" data-page="week" data-project-label="Marktdaten · Wochenanalyse" data-description="MOSA 2: Kursverlauf, Rangliste und gemeldetes Handelsvolumen von Montag bis Freitag.">Wochenanalyse</a></span>
       <a href="marktdaten-aufbau.html" title="Ladezeiten von Gerüst und Modulen messen">Ladetest</a>
       <a href="ai.html" data-page="ai" data-project-label="Codex und Nova" data-description="Layoutvorschau für Aufträge, Aktivitäten und Prüfergebnisse von Codex und Nova in M2." aria-current="page">AI</a>

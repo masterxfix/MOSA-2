@@ -14,6 +14,7 @@ PAGES = {
                    "MOSA 2: persönliche, finanzorientierte Daten- und KI-Plattform. Projektziel, geprüfte Ergebnisse und nächste Entwicklungsschritte."),
     "gesundheitsmonitor.html": ("health", "Gesundheitsmonitor", "Projektüberblick · Gesundheitsmonitor",
                                 "MOSA 2: Laufzeiten, Datenqualität und Betrieb der Marktdatenerfassung."),
+    "tickets.html": ("tickets", "Tickets", "Interne Tickets", "MOSA 2 · Störungen, Messwerte, NOVA-Analysen und Verlauf."),
     "marktdaten.html": ("market", "Marktdaten", "Gespeicherte Marktdaten",
                         "MOSA 2: persönliche, finanzorientierte Daten- und KI-Plattform. Gespeicherte Marktdaten, Datenstatus und Messungen der Testumgebung."),
     "wochenanalyse.html": ("week", "Wochenanalyse", "Marktdaten · Wochenanalyse",
@@ -118,7 +119,7 @@ def render(filename, quote_version):
         if page == "week":
             links.append('      <a href="marktdaten-aufbau.html" title="Ladezeiten von Gerüst und Modulen messen">Ladetest</a>')
     # Keep project and market destinations one click away, grouped in the shared navigation.
-    for pos in (2, 0):
+    for pos in (3, 0):
         links[pos:pos+2] = ['      <span class="market-links">' + links[pos].strip()
                             + '<span aria-hidden="true">›</span>' + links[pos+1].strip() + '</span>']
     # The diagnostic lab is a separate full-page destination, not a fourth SPA Main fragment.
@@ -141,6 +142,7 @@ def render(filename, quote_version):
                    (ROOT / 'assets/js/navigation.js').read_bytes()).hexdigest()[:12]]
     if key == "activity":
         scripts = scripts[:next(i for i, src in enumerate(scripts) if src.startswith("nova_approval.js?"))+1] + ["activities.js?v=" + hashlib.sha256((ROOT / "assets/js/activities.js").read_bytes()).hexdigest()[:12]]
+    scripts.insert(0, 'tickets.js?v=' + hashlib.sha256((ROOT / 'assets/js/tickets.js').read_bytes()).hexdigest()[:12])
     scripts = "\n".join(f'  <script src="assets/js/{src}" defer></script>' for src in scripts)
     if key == "activity":
         version = hashlib.sha256((ROOT / "assets/css/activities.css").read_bytes()).hexdigest()[:12]
@@ -156,6 +158,7 @@ def render(filename, quote_version):
   <script src="assets/js/display_mode.js?v=2"></script>
   <title>MOSA 2 · {escape(title)}</title>
   <link rel="stylesheet" href="assets/css/main.css?v={hashlib.sha256((ROOT / 'assets/css/main.css').read_bytes()).hexdigest()[:12]}">
+  <link rel="stylesheet" href="assets/css/tickets.css?v={hashlib.sha256((ROOT / 'assets/css/tickets.css').read_bytes()).hexdigest()[:12]}">
   <link rel="stylesheet" href="assets/css/week.css?v=8">
   <link rel="stylesheet" href="assets/css/health.css?v={hashlib.sha256((ROOT / 'assets/css/health.css').read_bytes()).hexdigest()[:12]}">
 {scripts}
@@ -167,6 +170,7 @@ def render(filename, quote_version):
       <a class="brand" href="{brand}" aria-label="MOSA 2 – Projektüberblick"><span class="brand-symbol" aria-hidden="true">m</span><span>MOSA<sup class="brand-version">2</sup></span></a>
       <span class="project-label"><span data-project-label-text>{label}</span> <span class="dot" aria-hidden="true"></span> Testumgebung</span>
       <span class="ai-symbols">
+        <a class="tk-icon" href="tickets.html" data-ticket-icon aria-label="Tickets" title="Tickets"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4z"/><path d="M15 5v3m0 2v4m0 2v3"/></svg><b hidden></b></a>
         <button class="codex-status-symbol" type="button" data-codex-status data-state="unavailable" aria-haspopup="dialog" aria-controls="codex-chat" aria-expanded="false" aria-label="Codex-Status unbekannt" title="Codex-Status unbekannt"></button>
         <button class="nova-symbol" type="button" data-nova-status data-state="unavailable" aria-haspopup="dialog" aria-controls="nova-chat" aria-expanded="false" aria-label="NOVA-Status nicht verfügbar" title="NOVA-Status nicht verfügbar"></button>
         <button class="reader-status-symbol" type="button" data-reader-status data-state="checking" aria-label="Lesegerät prüfen und lokalen Zugriff erlauben" title="Lesegerät prüfen und lokalen Zugriff erlauben"></button>

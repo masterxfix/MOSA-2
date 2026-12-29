@@ -39,7 +39,7 @@ check(!acceptsText(" \t\r\n\u{00a0}"), 'Whitespace only rejected');
 check(!acceptsText("Text\x00"), 'Invalid control character rejected');
 check(!acceptsText("\xff"), 'Invalid UTF-8 rejected');
 check(navigationLabels(file_get_contents(__DIR__.'/../index.html')) ===
-    ['Projektüberblick', 'Gesundheitsmonitor', 'Marktdaten', 'Wochenanalyse', 'AI', 'Home', 'Doku'],
+    ['Projektüberblick', 'Gesundheitsmonitor', 'Tickets', 'Marktdaten', 'Wochenanalyse', 'AI', 'Home', 'Doku'],
     'Use the generated M2 navigation');
 $now = 1000;
 $data = ['seen' => 0, 'chats' => []];
