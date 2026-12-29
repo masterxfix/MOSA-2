@@ -5,10 +5,19 @@
     "./balanceMeter": function (module, require) {
 "use strict";
 const {focusPercent}=require("./format");
-const BALANCE_SCALE=0.05;
 const BALANCE_MOVE_MS=1300;
+const BALANCE_RELEASE_MS=2600;
 const MEMORY_KEY="mosa2-depot-movement-v1";
-const clampBalance=value=>Math.max(-1,Math.min(1,value/BALANCE_SCALE));
+// One continuous, symmetric scale for the bar and both ends of the arrow.
+// 10 of 25 LEDs up to 0.25%, then logarithmic compression to 5%.
+const fineLimit=25,fullLimit=500,fineShare=10/25;
+const logSpan=Math.log(fullLimit/fineLimit);
+function clampBalance(value){
+const points=displayedHundredths(value);
+const size=Math.abs(points);
+if(size<=fineLimit)return points*fineShare/fineLimit;
+return Math.sign(points)*Math.min(1,fineShare+(1-fineShare)*Math.log(size/fineLimit)/logSpan);
+}
 const onTrack=level=>(level+1)*50;
 const pointsFormat=new Intl.NumberFormat("de-DE",{minimumFractionDigits:2,maximumFractionDigits:2,signDisplay:"exceptZero"});
 // Subtract the same rounded percentages the user sees, not a relative percent change.
@@ -84,8 +93,9 @@ lastChange="";
 draw(target);
 }
 function showMovement(old,next,gap){
-const direction=next.balance>old.balance?"up":"down";
-const change=pointsFormat.format((displayedHundredths(next.balance)-displayedHundredths(old.balance))/100);
+const difference=displayedHundredths(next.balance)-displayedHundredths(old.balance);
+const direction=difference>0?"up":"down";
+const change=pointsFormat.format(difference/100);
 lastChange=(gap?" Änderung seit letzter gespeicherter Anzeige: ":" Letzte Änderung: ")+old.value+" → "+next.value+" ("+(direction==="up"?"gestiegen":"gefallen")+", "+change+" Prozentpunkte).";
 element.dataset.movement=direction;
 target=clampBalance(next.balance);
@@ -139,14 +149,18 @@ if(validSnapshot(next) && validSnapshot(old))saveMemory(storage,{current:next,fr
 }
 previous=next;
 if(!visible() || reduced() || from===target){draw(target);return lastChange;}
+// Let a large peak recede gently. Never hold a stale sign across zero,
+// and never move the bar back out just because the scale gets finer.
+const release=from*target>=0 && Math.abs(from)>fineShare && Math.abs(target)<Math.abs(from);
+const duration=release?BALANCE_RELEASE_MS:BALANCE_MOVE_MS;
 let start=null;
 function step(now){
 frame=null;
 if(disposed)return;
 if(!visible() || reduced()){draw(target);return;}
 if(start===null)start=now;
-const progress=Math.max(0,Math.min(1,(now-start)/BALANCE_MOVE_MS));
-const eased=progress*progress*(3-2*progress);
+const progress=Math.max(0,Math.min(1,(now-start)/duration));
+const eased=release?1-(1-progress)**3:progress*progress*(3-2*progress);
 draw(progress===1?target:from+(target-from)*eased);
 if(progress<1)frame=frameRequest(step);
 }
@@ -158,7 +172,7 @@ disposed=true;stopFrame();hideMarkers();
 },{once:true});
 return {paint};
 }
-module.exports={createBalanceMeter,clampBalance,BALANCE_MOVE_MS,MEMORY_KEY};
+module.exports={createBalanceMeter,clampBalance,BALANCE_MOVE_MS,BALANCE_RELEASE_MS,MEMORY_KEY};
     },
     "./cells": function (module, require) {
 "use strict";
@@ -2520,7 +2534,7 @@ const signature=JSON.stringify([available,day?.date,day?.history_key,balance,lab
 if(previousSignature===signature)return;
 previousSignature=signature;
 const change=meter.paint(available?{balance,value,date:day.date,key:day.history_key,asOf:store.marketClock?.asOf}:null);
-const hint="Depot heute · "+value+" · "+label+". Kursänderung gegenüber dem letzten gespeicherten Kurs vor heute, gewichtet mit dem Positionswert zum Vortageskurs. Es gilt der gespeicherte Bestand. Fehlt er, schätzt M2 die Stückzahl aus Gesamteinsatz und Ø Kaufpreis. Balkenskala ±5 %."+change;
+const hint="Depot heute · "+value+" · "+label+". Kursänderung gegenüber dem letzten gespeicherten Kurs vor heute, gewichtet mit dem Positionswert zum Vortageskurs. Es gilt der gespeicherte Bestand. Fehlt er, schätzt M2 die Stückzahl aus Gesamteinsatz und Ø Kaufpreis. Dynamische Skala bis ±5 %. Bis ±0,25 % entspricht ein Baustein 0,025 Prozentpunkten. Darüber wächst der Balken langsamer."+change;
 trendBalance.title=hint;
 trendBalance.setAttribute("aria-label",hint);
 trendBalance.dataset.direction=["down","neutral","up"][Math.sign(balance)+1];
