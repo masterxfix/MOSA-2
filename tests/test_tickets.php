@@ -11,9 +11,9 @@ $base=['REMOTE_USER'=>'test','REQUEST_METHOD'=>'POST','HTTP_HOST'=>\Mosa2\NovaCh
     'HTTP_ORIGIN'=>\Mosa2\NovaChat\ORIGIN,'CONTENT_TYPE'=>'application/json'];
 verify(allowed($base));
 foreach(['HTTP_ORIGIN'=>'https://invalid','REMOTE_USER'=>'mosa2-nova-worker','HTTP_SEC_FETCH_SITE'=>'cross-site',
-    'HTTP_X_M2_TICKETS'=>'','CONTENT_TYPE'=>'text/plain','REMOTE_USER'=>'mosa2-codex-worker'] as $k=>$v)
+    'HTTP_X_M2_TICKETS'=>'','CONTENT_TYPE'=>'text/plain'] as $k=>$v)
     verify(!allowed([$k=>$v]+$base));
-verify(!allowed(['REMOTE_USER'=>'mosa2-nova-worker']+$base));
+verify(!allowed(['REMOTE_USER'=>'mosa2-codex-worker']+$base));
 $dir=sys_get_temp_dir().'/m2-ticket-'.bin2hex(random_bytes(6));
 $db=database($dir);
 $stream=str_repeat('a',32);
@@ -69,5 +69,29 @@ catch(\InvalidArgumentException){}
 verify(row($db,"SELECT at FROM signals WHERE source='market'")['at']===1840);
 unset($db);
 verify(count(detail(database($dir),1)['events'])>5);
+$db=database($dir);
+$midday=strtotime('2026-12-29 12:00:25 Europe/Berlin');
+$normal=['problems'=>[],'heartbeat'=>['age_s'=>25],'ticks'=>[],'db'=>['count'=>8],'db_ms'=>9];
+$probe=static function(int $i,?int $ms)use($db,$midday,$normal){
+    $view=$ms===null?[]:['view'=>['count'=>8],'reader_ms'=>$ms];
+    minute($db,['time'=>$midday+60*$i]+$normal+$view);
+};
+$state=static fn()=>row($db,"SELECT state FROM tickets WHERE source='reader' ORDER BY id DESC LIMIT 1")['state'];
+$probe(0,440);
+verify($state()==='Beobachtung');
+foreach([1,2,4] as $i)$probe($i,null);
+$probe(5,410);
+verify($state()==='Beobachtung'); // missing minute
+for($i=6;$i<15;$i++)$probe($i,null);
+$probe(15,408);
+verify($state()==='Beobachtung'); // mandatory full read missing at minute 10
+for($i=16;$i<20;$i++)$probe($i,null);
+$probe(20,442);
+verify($state()==='Geschlossen');
+$probe(25,2400);
+for($i=26;$i<30;$i++)$probe($i,null);
+$probe(30,2321);
+verify($state()==='Offen');
+unset($db);
 unlink($dir.'/journal.sqlite');rmdir($dir);
 echo "Tickets OK · access, duplicate delivery, retry, recurrence, recovery gap, history, private notes, isolated NOVA, timeout, rollback\n";

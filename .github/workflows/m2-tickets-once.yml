@@ -13,14 +13,14 @@ concurrency:
 
 jobs:
   tickets:
-    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && startsWith(github.event.head_commit.message, 'M2 · NOVA-Ticketanbindung mit Erhalt der Ergänzungen auf der Testseite') && github.event.before == 'e99e6f1a48a3162293dc7eab608d13c1e59454fe'
+    if: github.repository == 'masterxfix/MOSA-2' && github.actor == 'masterxfix' && startsWith(github.event.head_commit.message, 'M2 · Ticketabschluss an bestätigten M02.7-Prüftakt binden') && github.event.before == '4dad504afb697264faa1ad33983a084c68435d74'
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 8
+          fetch-depth: 3
           persist-credentials: false
       - name: Use cached Python 3.12
         run: |
@@ -29,11 +29,11 @@ jobs:
           echo "$python_bin" >> "$GITHUB_PATH"
       - name: Test isolated tickets, worker, market recovery and generated pages
         run: |
-          test "$(git rev-parse HEAD^)" = "e99e6f1a48a3162293dc7eab608d13c1e59454fe"
+          test "$(git rev-parse HEAD^)" = "4dad504afb697264faa1ad33983a084c68435d74"
           python3 -B scripts/build_pages.py
           python3 -B scripts/check_doku.py
           git diff --exit-code
-          node --test tests/market_recovery.cjs
+          node --test tests/market_recovery.cjs tests/ticket_delivery.cjs
           node --check assets/js/tickets.js
           for p in api/{ticket*,nova_chat,nova_pages,activities}.php; do php -l "$p"; done
           php tests/test_tickets.php
@@ -60,7 +60,7 @@ jobs:
           MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
           MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
           MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
-          MOSA_TEST_SFTP_FILES: '["api/ticket_store.php","api/ticket_signals.php","api/ticket_nova.php","api/tickets.php","api/nova_pages.php","api/nova_chat.php","api/activities.php","assets/css/tickets.css","assets/js/tickets.js","assets/main-tickets.html","assets/js/isin_bundle.js","assets/js/navigation.js","assets/main-activity.html","assets/main-doku.html","assets/main-overview.html","tickets.html","ai.html","aktivitaeten.html","doku.html","gesundheitsmonitor.html","home.html","marktdaten.html","wochenanalyse.html","index.html"]'
+          MOSA_TEST_SFTP_FILES: '["api/ticket_signals.php","assets/main-doku.html","doku.html"]'
           TEST_OPERATION: deploy
         run: python3 scripts/deploy_test_sftp.py backup
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -81,7 +81,7 @@ jobs:
           MOSA_TEST_SFTP_PATH: ${{ vars.MOSA_TEST_SFTP_PATH }}
           MOSA_TEST_SFTP_PASSWORD: ${{ secrets.MOSA_TEST_SFTP_PASSWORD }}
           MOSA_TEST_SFTP_HOST_KEY_SHA256: ${{ secrets.MOSA_TEST_SFTP_HOST_KEY_SHA256 }}
-          MOSA_TEST_SFTP_FILES: '["api/ticket_store.php","api/ticket_signals.php","api/ticket_nova.php","api/tickets.php","api/nova_pages.php","api/nova_chat.php","api/activities.php","assets/css/tickets.css","assets/js/tickets.js","assets/main-tickets.html","assets/js/isin_bundle.js","assets/js/navigation.js","assets/main-activity.html","assets/main-doku.html","assets/main-overview.html","tickets.html","ai.html","aktivitaeten.html","doku.html","gesundheitsmonitor.html","home.html","marktdaten.html","wochenanalyse.html","index.html"]'
+          MOSA_TEST_SFTP_FILES: '["api/ticket_signals.php","assets/main-doku.html","doku.html"]'
           TEST_OPERATION: deploy
         run: |
           PYTHONPATH=scripts python3 -B - <<'PY'
@@ -94,7 +94,7 @@ jobs:
                   raise ValueError(text)
 
           def merge(name, old, target):
-              base=subprocess.run(['git','show','1beebcdcfe0c0e86cad778474148a83d1f593128:'+name],capture_output=True)
+              base=subprocess.run(['git','show','4dad504afb697264faa1ad33983a084c68435d74:'+name],capture_output=True)
               if old==target or (old is None and base.returncode) or (not base.returncode and old==base.stdout):
                   return target
               ensure(old is not None and not base.returncode and name.endswith(('.php','.html','.js')), 'Unrelated revision '+name)

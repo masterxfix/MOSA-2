@@ -17,6 +17,10 @@ function observe(PDO $db,string $key,int $at,bool $bad,string $detail,string $st
     if($prev && $gap<($browser?12:20) && ($prev['bad']>0)===$bad)return;
     if($browser && $prev && !$same && $prev['bad'] && !$bad && $gap<=48)return;
     $continuous=$same && $gap<=($browser?48:90);
+    if($same && in_array($key,['reader','volume'],true)){
+        // A sparse read may span fully recorded minutes when no full read was due.
+        $continuous=$gap<=330 && meta($db,'covered_'.$key)===intdiv($at,60)-1;
+    }
     $t=row($db,"SELECT id,state FROM tickets WHERE source=? AND state<>'Geschlossen'",[$key]);
     $first=$stable=null;
     $n=0;
@@ -83,15 +87,34 @@ function minute(PDO $db,array $m):void {
         if($ms!==null || $has('database'))observe($db,'db',$at,$has('database') || $ms>2000,
             ($has('database')?'DB-Lesefehler':'DB-Lesezeit').($ms===null?'':' · '.$ms.' ms'));
     }
-    if($has('volume') || $has('rating') || (is_array($m['heartbeat']??null) && is_array($m['view']??null))){
+    $slot=intdiv($at,60);
+    $local=\Mosa2\Health\berlin($at);
+    $ny=$local->setTimezone(new \DateTimeZone('America/New_York'));
+    $deTime=$local->format('Hi');$usTime=$ny->format('Hi');
+    $window=(int)$local->format('N')<=5 &&
+        (($deTime>='0845' && $deTime<'0930') || ($usTime>='0830' && $usTime<'1030'));
+    $due=$window || $slot%5===0 || meta($db,'extra_read')===$slot;
+    mark($db,'extra_read',$errors?$slot+1:0);
+    $volumeRead=$has('volume') || $has('rating') || (is_array($m['heartbeat']??null) && is_array($m['view']??null));
+    if($volumeRead){
         $fail=$has('volume') || $has('rating');
         observe($db,'volume',$at,$fail,$fail?'Volumen- oder Bewertungsfehler':'Speicherung und Bewertung unauffällig');
     }
+    $serverRead=false;
     if($has('reader') || $has('projection') || is_array($m['view']??null)){
         $fail=$has('reader') || $has('projection');
         $ms=\Mosa2\Health\duration($m['reader_ms']??null);
-        if($ms!==null || $fail)observe($db,'reader',$at,$fail || $ms>2000,
+        $serverRead=$ms!==null || $fail;
+        if($serverRead)observe($db,'reader',$at,$fail || $ms>2000,
             ($fail?'Abruf oder Datenabgleich fehlgeschlagen':'Serverabruf').($ms===null?'':' · '.$ms.' ms'));
+    }
+    // Carry coverage only over scheduled gaps with a valid minute, never a skipped slot,
+    // a missing expected probe, a broken reader or an unconfirmed volume measurement.
+    foreach(['reader'=>$serverRead,'volume'=>$volumeRead] as $source=>$read){
+        $key='covered_'.$source;
+        $between=!$due && !$errors && is_array($m['heartbeat']??null) && is_array($m['db']??null)
+            && !isset($m['reader_ms']) && meta($db,$key)===$slot-1;
+        mark($db,$key,$read || $between?$slot:0);
     }
     $http=$failed=0;
     foreach($m['ticks']??[] as $tick){
