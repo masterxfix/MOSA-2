@@ -89,6 +89,7 @@ function applySnapshot(store, result, requireTime=false) {
   }
   if(requireTime && assets.size!==result.registered.length)throw Error("INVALID_REGISTRY");
   // Publish only after validating the complete response. Keep shared Map references.
+  store.tradegateNotice=next ? result.tradegate_notice??null : null;
   store.marketClock=next ? {...next,tick:clockTick()} : null;
   registeredAssets.clear();
   for (const isin of ratings.keys()) if (!assets.has(isin)) ratings.delete(isin);

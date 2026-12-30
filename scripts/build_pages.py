@@ -92,7 +92,7 @@ def test_bundle(entry):
     folder = ROOT / "assets/js"
     views = {"depot": ("contributions",), "volumen": ("volume", "impulse")}
     if entry == "isin":
-        modules = ("cells", "table", "rows", "store", "marketClock", "quoteCountdown",
+        modules = ("cells", "table", "rows", "store", "marketClock", "quoteCountdown", "tradegateNotice",
                    "quoteDisplay", "storage", "filters", "hongKong")
     elif entry == "isin-details":
         modules = ("details", "quoteSource", "volumeDirection", "venueVolume", "hkVolume")

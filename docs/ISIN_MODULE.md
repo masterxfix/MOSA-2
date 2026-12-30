@@ -13,7 +13,7 @@
 | Quelle des angezeigten Hauptkurses und Markierung beim zugehörigen Handelsplatz | quoteSource.js, details.js, rows.js, venueVolume.js |
 | Sortierung, Filter, Tabellenmodell, Zeilen und Zellen | filters.js, table.js, rows.js, cells.js |
 | Kursimpuls aus der Tagesreihe, Zeitfenster und Signalstärke | impulse.js, table.js, rows.js, filters.js, details.js |
-| Ruhephase, Gemeinsamer Countdown und jüngster Anzeigekurs, EUR- und HKD-Reihenfolge | api/market_clock.php, marketClock.js, quoteDisplay.js, quoteCountdown.js, charts.js, rows.js |
+| Ruhephase, Gemeinsamer Countdown und jüngster Anzeigekurs, EUR- und HKD-Reihenfolge | api/market_clock.php, marketClock.js, quoteDisplay.js, quoteCountdown.js, tradegateNotice.js (Tradegate-Sonderzeiten), charts.js, rows.js |
 | Kursreihen, Zeitachse und interaktive Anzeige | api/observations_read.php, api/market_clock.php, chartData.js, chartScale.js, chartInspect.js, charts.js |
 | PNE und Nvidia · Wochenprognose und Vergleich | api/market_forecast.php, chartData.js, chartForecast.js, charts.js |
 | Volumenansicht für alle Titel und Richtungen je Viertelstunde | details.js, volumeDirection.js, venueVolume.js, api/market_day_volume.php |

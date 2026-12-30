@@ -26,6 +26,46 @@ function germanSession(string $day):?bool {
         && !in_array($day,['2025-12-24','2025-12-25','2025-12-26','2025-12-31'],true);
 }
 
+// Tradegate BSX Handelskalender 2026/27. Official venue times are independent
+// of the estimated first quote and the longer, multi-venue receipt window.
+const YEAR_END='12-30';
+const TRADEGATE_EARLY=['2026-05-14','2026-05-25','2027-05-06','2027-05-17'];
+
+function tradegateNotice(Date $now):?array {
+    $local=$now->setTimezone(new Zone('Europe/Berlin'));
+    $today=$local->setTime(0,0);
+    $day=$today->format('Y-m-d');
+    if($day<'2026-01-01'||$day>'2027-12-31')return null;
+
+    // Include a shortened session from midnight, then keep the notice through
+    // adjacent holidays and weekends until the next confirmed regular opening.
+    $special=substr($day,5)===YEAR_END||in_array($day,TRADEGATE_EARLY,true);
+    if(!$special&&germanSession($day)&&$local>=$today->setTime(7,30))return null;
+    $last=$special?$today:$today->modify('-1 day');
+    $holiday=$today->format('N')<=5&&germanSession($day)===false;
+    for($i=0;$i<10;$i++){
+        $key=$last->format('Y-m-d');
+        if(germanSession($key))break;
+        if($last->format('N')<=5)$holiday=true;
+        $last=$last->modify('-1 day');
+    }
+    $yearEnd=substr($key,5)===YEAR_END;
+    $early=$yearEnd||in_array($key,TRADEGATE_EARLY,true);
+    if(!$early&&!$holiday)return null;
+
+    $next=$last;
+    for($i=0;$i<10;$i++){
+        $next=$next->modify('+1 day');
+        $session=germanSession($next->format('Y-m-d'));
+        if($session!==false)break;
+    }
+    $open=$session===true?$next->setTime(7,30):null;
+    return ['kind'=>$yearEnd?'year_end':($early?'short':'holiday'),
+            'close'=>$early?$last->setTime($yearEnd?14:20,0)->getTimestamp():null,
+            'open'=>$open?->getTimestamp(),
+            'until'=>($open??$today->modify('+1 day'))->getTimestamp()];
+}
+
 /** Shared by the instrument chart and the opening study. US holidays are checked in MosaIndicators. */
 function openingTimes(string $day):array {
     $berlin=new Zone('Europe/Berlin');
@@ -137,7 +177,7 @@ function nextWindow(Date $now,array $history,bool $hk):array {
             $typical=match($n){6=>575,7=>995,default=>430};
             $minute=median($samples,$typical);
             $from=$d->setTime(intdiv($minute,60),$minute%60);
-            $end=$d->setTime(match($n){6=>13,7=>19,default=>substr($day,5)==='12-30'?14:23},0);
+            $end=$d->setTime(match($n){6=>13,7=>19,default=>substr($day,5)===YEAR_END?14:23},0);
             $start=$d->setTime(match($n){6=>9,7=>16,default=>6},0);
         }
         if($now>=$end)continue;
@@ -148,6 +188,8 @@ function nextWindow(Date $now,array $history,bool $hk):array {
 }
 
 function attach(PDO $db,string $folder,Date $now,array &$view):void {
+    $notice=tradegateNotice($now);
+    if($notice!==null)$view['tradegate_notice']=$notice;
     try{$history=openings($db,$now);}catch(\Throwable){$history=[];}
     try{$early=hkHistory($folder,$now);}catch(\Throwable){$early=[];}
     foreach($view['registered'] as $i=>$entry){

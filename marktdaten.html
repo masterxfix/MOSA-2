@@ -8,7 +8,7 @@
   <meta name="color-scheme" content="dark">
   <script src="assets/js/display_mode.js?v=2"></script>
   <title>MOSA 2 · Marktdaten</title>
-  <link rel="stylesheet" href="assets/css/main.css?v=5c74f8afde9c">
+  <link rel="stylesheet" href="assets/css/main.css?v=845ffa22514b">
   <link rel="stylesheet" href="assets/css/tickets.css?v=57952ddf1564">
   <link rel="stylesheet" href="assets/css/week.css?v=8">
   <link rel="stylesheet" href="assets/css/health.css?v=9803e4ad2190">
@@ -23,7 +23,7 @@
   <script src="assets/js/market_indicators.js?v=session-3" defer></script>
   <script src="assets/js/session_chart.js?v=8" defer></script>
   <script src="assets/js/market_sentiment.js?v=session-5" defer></script>
-  <script src="assets/js/isin_bundle.js?v=b56648311198" defer></script>
+  <script src="assets/js/isin_bundle.js?v=2eedaa1bf530" defer></script>
   <script src="assets/js/health_capacity.js?v=6c2bd1ee74cb" defer></script>
   <script src="assets/js/health_storage.js?v=7ce1dae3ea20" defer></script>
   <script src="assets/js/health_layout.js?v=15b41d4e00d8" defer></script>
@@ -181,6 +181,7 @@
           <div class="isin-form-row"><input id="isin-market" data-isin-input name="isin" type="text" maxlength="12" minlength="12" pattern="[A-Za-z]{2}[A-Za-z0-9]{9}[0-9]" aria-label="ISIN" placeholder="z. B. DE0005313704" spellcheck="false" required><button type="submit">OK</button></div>
         </form>
       </div>
+      <p class="tradegate-notice" data-tradegate-notice role="status" hidden></p>
       <p class="context-note" data-isin-error role="status" hidden></p>
       <div class="observation-table-wrap" aria-busy="false" data-observation-region>
         <table id="observation-table" class="market-table observation-table">

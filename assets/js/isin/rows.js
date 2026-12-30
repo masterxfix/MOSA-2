@@ -14,7 +14,8 @@ const { createCountdown } = require("./quoteCountdown");
 function createRows({ root, scope, store, marketView, dbRegistry, closeDetail, paintTracking, paintVolumeCell }) {
   const { registeredAssets, storedQuotes } = store;
   const header=marketView && root.querySelector("[data-quote-countdown]");
-  const updateCountdown=header && createCountdown({store,header,signal:scope.signal});
+  const updateCountdown=header && createCountdown({store,header,signal:scope.signal,
+    notice:root.querySelector("[data-tradegate-notice]")});
   const headings=["Wertpapier","Typ","Kurs",marketView?"Geld / Brief":"Währung / Einheit",marketView?"Kurstrend":"Quelle / Handelsplatz","Marktzeit","Kursverlauf","Datenalter","ISIN","Status"];
   const rankAnimations = new Map();
   function cancelRankAnimations() {

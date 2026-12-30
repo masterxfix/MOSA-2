@@ -37,3 +37,28 @@ try{
     if($historyHK!==['sample'=>[18]])throw new RuntimeException('missed first receipt');
 }finally{unlink($file);rmdir($dir);}
 echo "RESULT earliest valid HK receipt OK\n";
+
+foreach ([
+    ['2026-12-29 10:00',null,null,null],
+    ['2026-12-30 13:59','year_end','2026-12-30 14:00','2027-01-04 07:30'],
+    ['2026-12-30 14:00','year_end','2026-12-30 14:00','2027-01-04 07:30'],
+    ['2026-12-31 16:00','year_end','2026-12-30 14:00','2027-01-04 07:30'],
+    ['2027-01-03 15:00','year_end','2026-12-30 14:00','2027-01-04 07:30'],
+    ['2027-01-04 07:29','year_end','2026-12-30 14:00','2027-01-04 07:30'],
+    ['2027-01-04 07:30',null,null,null],
+    ['2027-01-09 16:00',null,null,null],
+    ['2027-01-11 07:29',null,null,null],
+    ['2027-03-26 12:00','holiday',null,'2027-03-30 07:30'],
+    ['2027-03-29 12:00','holiday',null,'2027-03-30 07:30'],
+    ['2027-05-06 20:00','short','2027-05-06 20:00','2027-05-07 07:30'],
+    ['2027-12-30 15:00','year_end','2027-12-30 14:00',null],
+    ['2028-01-03 07:00',null,null,null]
+] as [$when,$kind,$close,$open]){
+    $at=new DateTimeImmutable($when,$berlin);
+    $notice=\Mosa2\MarketClock\tradegateNotice($at->setTimezone(new DateTimeZone('UTC')));
+    $epoch=fn($v)=>$v===null?null:(new DateTimeImmutable($v,$berlin))->getTimestamp();
+    if(($notice['kind']??null)!==$kind||($notice['close']??null)!==$epoch($close)
+        ||($notice['open']??null)!==$epoch($open)||($notice&&$notice['until']<=$at->getTimestamp()))
+        throw new RuntimeException('Tradegate notice '.$when);
+}
+echo "RESULT Tradegate special hours, holidays, weekend, reopening and calendar limits OK\n";

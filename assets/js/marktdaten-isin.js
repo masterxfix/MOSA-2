@@ -332,7 +332,8 @@ const { createCountdown } = require("./quoteCountdown");
 function createRows({ root, scope, store, marketView, dbRegistry, closeDetail, paintTracking, paintVolumeCell }) {
 const { registeredAssets, storedQuotes } = store;
 const header=marketView && root.querySelector("[data-quote-countdown]");
-const updateCountdown=header && createCountdown({store,header,signal:scope.signal});
+const updateCountdown=header && createCountdown({store,header,signal:scope.signal,
+notice:root.querySelector("[data-tradegate-notice]")});
 const headings=["Wertpapier","Typ","Kurs",marketView?"Geld / Brief":"Währung / Einheit",marketView?"Kurstrend":"Quelle / Handelsplatz","Marktzeit","Kursverlauf","Datenalter","ISIN","Status"];
 const rankAnimations = new Map();
 function cancelRankAnimations() {
@@ -707,6 +708,7 @@ reference_venue:asset.reference_venue,listingHints:result.listing_hints?.[asset.
 }
 if(requireTime && assets.size!==result.registered.length)throw Error("INVALID_REGISTRY");
 // Publish only after validating the complete response. Keep shared Map references.
+store.tradegateNotice=next ? result.tradegate_notice??null : null;
 store.marketClock=next ? {...next,tick:clockTick()} : null;
 registeredAssets.clear();
 for (const isin of ratings.keys()) if (!assets.has(isin)) ratings.delete(isin);
@@ -848,6 +850,7 @@ module.exports={phase,domesticPhase,paintPhase,referenceState,euroLabel,renderRe
 const { marketNow } = require("./store");
 const { paintPhase } = require("./marketClock");
 const { listClock } = require("./quoteDisplay");
+const { paintTradegateNotice } = require("./tradegateNotice");
 const minute=60000, hour=60*minute;
 // Absolute targets keep the timer accurate after delayed callbacks and tab changes.
 function countdown(mode,left) {
@@ -863,14 +866,14 @@ const unit=seconds?1000:minute;
 const count=Math.ceil(left/unit);
 return {text:count+(seconds?" s":" min"),delay:left-(count-1)*unit};
 }
-function createCountdown({store,header,signal}) {
+function createCountdown({store,header,signal,notice}) {
 let timer,entries=[];
 function stop(){clearTimeout(timer);}
 function tick(){
 stop();
 if(signal.aborted || document.hidden)return;
 const now=marketNow(store);
-let show=false,next=Infinity;
+let show=false,next=paintTradegateNotice(notice,store.tradegateNotice,now);
 for(const entry of entries){
 const {price,cell,isin}=entry;
 if(entry.next===undefined || now>=entry.next){
@@ -905,6 +908,43 @@ document.addEventListener("visibilitychange",tick,{signal});
 return visible=>{entries=visible;tick();};
 }
 module.exports={countdown,createCountdown};
+    },
+    "./tradegateNotice": function (module, require) {
+"use strict";
+const { todayInBerlin, axisClock } = require("./format");
+const weekday=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",weekday:"short"});
+const labels={year_end:"Jahresschlussbörse",short:"Verkürzter Handel",holiday:"Feiertagspause"};
+function tradegateNotice(plan,now) {
+if(!plan || !Object.hasOwn(labels,plan.kind) || !Number.isSafeInteger(plan.until)
+|| !(now<plan.until*1000) || plan.until*1000-now>11*86400000)return null;
+const {kind,open,close}=plan;
+if(open!==null && open!==plan.until)return null;
+const parts=["Tradegate",labels[kind]];
+let next=plan.until*1000;
+if(kind!=="holiday"){
+if(!Number.isSafeInteger(close) || close>=plan.until || plan.until-close>11*86400)return null;
+const end=close*1000;
+if(now<end)next=end;
+const sameDay=todayInBerlin(now)===todayInBerlin(end);
+parts.push(now<end?"heute bis "+axisClock.format(end)+" Uhr":
+sameDay?"Handel beendet um "+axisClock.format(end)+" Uhr":"geschlossen");
+}
+if(open!==null){
+const time=open*1000;
+const day=todayInBerlin(now)===todayInBerlin(time)?"heute":weekday.format(time);
+parts.push("Wiedereröffnung "+day+" "+axisClock.format(time)+" Uhr");
+}
+return {text:parts.join(" · "),next};
+}
+function paintTradegateNotice(element,plan,now){
+if(!element)return Infinity;
+const notice=tradegateNotice(plan,now);
+const text=notice?.text??"";
+if(element.textContent!==text)element.textContent=text;
+if(element.hidden!==!notice)element.hidden=!notice;
+return notice?.next??Infinity;
+}
+module.exports={tradegateNotice,paintTradegateNotice};
     },
     "./quoteDisplay": function (module, require) {
 "use strict";

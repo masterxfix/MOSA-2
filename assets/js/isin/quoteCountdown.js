@@ -3,6 +3,7 @@
 const { marketNow } = require("./store");
 const { paintPhase } = require("./marketClock");
 const { listClock } = require("./quoteDisplay");
+const { paintTradegateNotice } = require("./tradegateNotice");
 const minute=60000, hour=60*minute;
 
 // Absolute targets keep the timer accurate after delayed callbacks and tab changes.
@@ -20,14 +21,14 @@ function countdown(mode,left) {
   return {text:count+(seconds?" s":" min"),delay:left-(count-1)*unit};
 }
 
-function createCountdown({store,header,signal}) {
+function createCountdown({store,header,signal,notice}) {
   let timer,entries=[];
   function stop(){clearTimeout(timer);}
   function tick(){
     stop();
     if(signal.aborted || document.hidden)return;
     const now=marketNow(store);
-    let show=false,next=Infinity;
+    let show=false,next=paintTradegateNotice(notice,store.tradegateNotice,now);
     for(const entry of entries){
       const {price,cell,isin}=entry;
       if(entry.next===undefined || now>=entry.next){
